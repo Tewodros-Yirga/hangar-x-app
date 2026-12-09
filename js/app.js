@@ -1,0 +1,248 @@
+// Live flight dashboard: takes frames from a source (simulator or this phone)
+// and keeps the screen in step. Sources share one API: start(onFrame), stop().
+(() => {
+  const $ = id => document.getElementById(id);
+  const SET = Settings.get(), U = Settings.units(SET);
+  const LOW_BATTERY = SET.lowBattery;   // %
+  const WEAK_RSSI = -85;       // dBm
+  const STALE_MS = 1500;       // no frame for this long = signal lost
+
+  // ---------- Data in ----------
+  let source = null, kind = 'sim';
+  let frame = null, lastAt = 0;
+  const onFrame = f => {
+    frame = f; lastAt = performance.now();
+    if (rec.on) record(f);
+    trackGps(f);
+  };
+
+  // ---------- GPS: home point and flight path ----------
+  // Home is the first good fix. Positions become metres east/north of home.
+  const gps = { home: null, track: [], trackLL: [], lastAt: 0, pos: null, posLL: null };
+  function resetGps() {
+    Object.assign(gps, { home: null, track: [], trackLL: [], lastAt: 0, pos: null, posLL: null });
+    MapView.reset();
+    $('homeDist').textContent = '--'; $('homeBrg').textContent = '--';
+  }
+  function toMetres(f) {
+    return [(f.lon - gps.home.lon) * 111320 * Math.cos(gps.home.lat * Math.PI / 180),
+            (f.lat - gps.home.lat) * 111320];
+  }
+  function trackGps(f) {
+    if (!Sessions.hasFix(f)) return;
+    if (!gps.home) gps.home = { lat: f.lat, lon: f.lon };
+    gps.pos = toMetres(f);
+    gps.posLL = [f.lat, f.lon];
+    if (f.t - gps.lastAt >= 500) {                 // add a point twice a second
+      gps.lastAt = f.t;
+      gps.track.push(gps.pos); gps.trackLL.push(gps.posLL);
+      if (gps.track.length > 300) { gps.track.shift(); gps.trackLL.shift(); } // keep the last ~2.5 minutes
+    }
+  }
+
+  // ---------- Recording ----------
+  // Sessions are saved in the browser via Sessions (js/sessions.js)
+  const rec = { on: false, start: 0, frames: [], lastKept: 0 };
+  const r1 = (x, d = 1) => x == null ? null : +x.toFixed(d);
+  function record(f) {
+    if (f.t - rec.lastKept < 100) return;          // keep 10 per second
+    rec.lastKept = f.t;
+    rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Math.round(f.heading),
+      r1(f.airspeed), Math.round(f.altitude), Math.round(f.vs), r1(f.battery),
+      f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc)]);
+  }
+  function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0 }); }
+  function stopRec() {
+    rec.on = false;
+    $('rec').classList.remove('on'); $('rec').textContent = 'REC';
+    if (rec.frames.length < 10) { flash('Too short to save'); return; }
+    const session = { id: rec.start, start: rec.start, end: Date.now(),
+                      aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: kind,
+                      fields: Sessions.FIELDS, frames: rec.frames };
+    Sessions.add(session)
+      .then(() => flash(`Flight saved · ${fmtTime(session.end - session.start)} · see Settings → Flight log`))
+      .catch(e => flash(`Could not save flight: ${e.message}`));
+  }
+  $('rec').onclick = () => {
+    if (rec.on) { stopRec(); return; }
+    startRec(); $('rec').classList.add('on'); $('rec').textContent = 'STOP';
+  };
+
+  // ---------- Choosing the data source ----------
+  const note = (msg, err = false) => { $('srcNote').textContent = msg; $('srcNote').classList.toggle('err', err); };
+  async function useSource(next) {
+    if (rec.on) stopRec();
+    if (source) source.stop();
+    source = null; frame = null; resetGps();
+    if (next === 'phone') {
+      const ph = new PhoneSource({ hz: 20 });
+      try {
+        await ph.start(onFrame);
+        source = ph; kind = 'phone';
+        note('Hold the phone upright in landscape, like the instrument. Tap "Set as level" once. GPS needs a clear view of the sky.');
+      } catch (e) {
+        await useSource('sim');
+        note(`Phone sensors unavailable: ${e.message}`, true);   // after the fallback, so it stays visible
+        return;
+      }
+    } else {
+      source = new SimSource({ hz: 20 }); kind = 'sim';
+      source.start(onFrame);
+      note('Fake flight: an RC plane flying circuits.');
+    }
+    $('srcSim').classList.toggle('on', kind === 'sim');
+    $('srcPhone').classList.toggle('on', kind === 'phone');
+    $('simBtns').hidden = kind !== 'sim';
+    $('phoneBtns').hidden = kind !== 'phone';
+    $('aircraft').textContent = kind === 'phone' ? 'This phone · real sensors' : `${SET.aircraftName} · ${Settings.typeLabel(SET)} · simulated`;
+  }
+  $('srcSim').onclick = () => kind !== 'sim' && useSource('sim');
+  $('srcPhone').onclick = () => kind !== 'phone' && useSource('phone');
+
+  // Simulator buttons
+  $('simBatt').onclick = () => source.setBattery && source.setBattery(22);
+  $('simLoss').onclick = e => {
+    if (!source.setSignalLost) return;
+    const on = !source.signalLost; source.setSignalLost(on); e.target.classList.toggle('on', on);
+  };
+  $('simReset').onclick = () => { if (source.reset) source.reset(); resetGps(); };
+  // Phone buttons
+  $('phoneLevel').onclick = () => { if (source.setLevel) { source.setLevel(); flash('Level set'); } };
+
+  // ---------- Real map (falls back to the drawn map when offline) ----------
+  let realMap = false;
+  MapView.init($('lmap'), $('follow'), online => {
+    realMap = online;
+    document.querySelector('.mapbox').classList.toggle('offline', !online);
+    $('mapNote').textContent = online ? '' : 'Offline: simple map';
+    if (online) MapView.invalidate();
+  }, { layer: SET.mapLayer, follow: SET.mapFollow });
+  const BANDS = Settings.speedBands(SET);
+
+  // ---------- Helpers ----------
+  const fmtTime = ms => {
+    const s = Math.floor(ms / 1000);
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  let flashUntil = 0, flashMsg = '';
+  const flash = msg => { flashMsg = msg; flashUntil = performance.now() + 2500; };
+
+  // Canvas sized to its box at device resolution
+  function fit(canvas) {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return { w: r.width, h: r.height, dpr };
+  }
+  function drawScaled(canvas, fn) {
+    const { w, h, dpr } = fit(canvas), ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fn(ctx, w, h);
+  }
+
+  // ---------- Render loop ----------
+  const ai = $('ai');
+  function render() {
+    requestAnimationFrame(render);          // schedule first, so one bad frame can't stop the screen
+    try { draw(); } catch (e) { console.error(e); }
+  }
+  function draw() {
+    const now = performance.now();          // same clock as lastAt
+    const age = frame ? Math.max(0, now - lastAt) : Infinity;
+    const f = frame || { pitch: 0, roll: 0, heading: 0, airspeed: 0, altitude: 0, vs: 0 };
+    const stale = frame && age > STALE_MS;
+    const isPhone = kind === 'phone';
+
+    // Instruments
+    fit(ai);
+    const size = Math.min(ai.width, ai.height);
+    Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
+    drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: isPhone ? [] : BANDS }));
+    drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: isPhone ? -1000 : 0, side: 'right', unit: U.altUnit }));
+    drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
+    if (realMap) MapView.update({ homeLL: gps.home && [gps.home.lat, gps.home.lon], posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL });
+    else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale }));
+    $('vs').textContent = U.vsText(f.vs);
+    $('vsUnit').textContent = U.vsUnit;
+    $('pfd').classList.toggle('is-stale', !!stale);
+
+    // Link status
+    const badge = $('badge');
+    let link = 'searching';
+    if (frame) link = stale ? 'lost' : (age > 300 || (f.rssi != null && f.rssi < WEAK_RSSI)) ? 'weak' : 'live';
+    badge.className = 'badge ' + link;
+    badge.textContent = { searching: isPhone ? 'Waiting for sensors' : 'Searching', live: isPhone ? 'Live · phone' : 'Live · sim',
+                          weak: 'Weak signal', lost: isPhone ? 'Sensors stopped' : 'Signal lost' }[link];
+
+    if (frame) {
+      // Battery
+      const cellV = f.voltage != null ? f.voltage / SET.cells : null;
+      const low = f.battery <= LOW_BATTERY || (cellV != null && cellV < SET.lowCellV);
+      $('batt').textContent = Math.round(f.battery);
+      $('volt').textContent = f.voltage != null ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell` : 'Phone battery';
+      $('battBar').style.width = `${Math.max(0, Math.min(100, f.battery))}%`;
+      $('battState').textContent = low ? 'LOW' : '';
+      $('cBatt').classList.toggle('warn', low);
+
+      // GPS: satellites (sim/ESP32) or accuracy (phone)
+      const fixOk = Sessions.hasFix(f);
+      let fixLabel, satsText;
+      if (f.acc != null) {
+        fixLabel = fixOk ? 'GOOD FIX' : 'POOR FIX';
+        satsText = `±${Math.round(f.acc)} m`;
+      } else if (f.sats != null) {
+        fixLabel = f.sats >= 6 ? '3D FIX' : f.sats >= 4 ? '2D FIX' : 'NO FIX';
+        satsText = f.sats;
+      } else { fixLabel = 'NO FIX'; satsText = '--'; }
+      $('satsLabel').textContent = f.acc != null ? 'Accuracy' : 'Sats';
+      $('sats').textContent = satsText;
+      $('gpsFix').textContent = fixLabel;
+      $('pos').textContent = fixOk ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`
+        : (isPhone && source && source.gpsError) ? `GPS: ${source.gpsError}` : 'Waiting for fix…';
+      $('cGps').classList.toggle('warn', !fixOk);
+      if (gps.pos) {
+        const [e, n] = gps.pos, dist = Math.hypot(e, n);
+        $('homeDist').textContent = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
+        $('homeBrg').textContent = dist < 5 ? '--' : String(Math.round((Math.atan2(-e, -n) * 180 / Math.PI + 360) % 360)).padStart(3, '0') + '°';
+      }
+
+      // Signal: radio link (sim/ESP32) or local sensors (phone)
+      if (f.rssi != null) {
+        $('rssi').textContent = stale ? '--' : f.rssi;
+        $('rssiUnit').textContent = 'dBm';
+        const bars = stale ? 0 : f.rssi > -60 ? 4 : f.rssi > -72 ? 3 : f.rssi > WEAK_RSSI ? 2 : 1;
+        [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', i < bars));
+      } else {
+        $('rssi').textContent = 'Local';
+        $('rssiUnit').textContent = '';
+        [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', !stale));
+      }
+      $('age').textContent = stale ? `No data for ${(age / 1000).toFixed(1)} s` : `Updated ${Math.round(age)} ms ago`;
+      $('cSig').classList.toggle('warn', link === 'weak' || link === 'lost');
+      $('phase').textContent = f.phase || '';
+
+      // Alerts: impossible to miss
+      const alert = $('alert');
+      let msg = '';
+      const airborne = f.altitude > 10 && f.airspeed > 5;
+      const distHome = gps.pos ? Math.hypot(gps.pos[0], gps.pos[1]) : 0;
+      if (link === 'lost') msg = isPhone ? 'Sensors stopped · keep this page open' : 'Signal lost · data is stale';
+      else if (!isPhone && airborne && f.airspeed < SET.vs) msg = `Stall warning · ${Math.round(U.speed(f.airspeed))} ${U.speedShort}`;
+      else if (!isPhone && f.airspeed > SET.vne) msg = `Overspeed · above Vne ${Math.round(U.speed(SET.vne))} ${U.speedShort}`;
+      else if (f.altitude > SET.maxAltFt) msg = `Above altitude limit · ${Math.round(U.alt(SET.maxAltFt))} ${U.altShort}`;
+      else if (distHome > SET.maxDistM) msg = `Too far from home · ${Math.round(distHome)} m`;
+      else if (low) msg = isPhone ? `Phone battery ${Math.round(f.battery)}%` : `Low battery ${Math.round(f.battery)}%` + (cellV != null ? ` · ${cellV.toFixed(2)} V/cell` : '') + ' · land now';
+      else if (now < flashUntil) msg = flashMsg;
+      alert.textContent = msg;
+      alert.classList.toggle('show', !!msg);
+      alert.classList.toggle('info', !!msg && msg === flashMsg);
+    }
+
+    $('timer').textContent = rec.on ? fmtTime(Date.now() - rec.start) : '00:00';
+    $('timer').style.color = rec.on ? 'var(--y)' : 'var(--mute)';
+  }
+
+  // Start data last, once everything that handles a frame exists
+  useSource('sim');
+  requestAnimationFrame(render);
+})();

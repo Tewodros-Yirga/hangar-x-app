@@ -1,0 +1,79 @@
+// DB: flights stored in IndexedDB, the browser's built-in database.
+// Much larger than localStorage (typically hundreds of MB), still per device
+// and per address, still works offline. On first use it moves any flights from
+// the old localStorage key into the database.
+const DB = (() => {
+  const NAME = 'hangarx', VERSION = 1, STORE = 'sessions', LEGACY_KEY = 'hangarx.sessions';
+  let ready;
+
+  function open() {
+    if (!ready) {
+      ready = new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) { reject(new Error('This browser has no IndexedDB')); return; }
+        const req = indexedDB.open(NAME, VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('start', 'start');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }).then(migrate);
+      // Ask the browser not to clear this data when space is low (it may say no)
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    }
+    return ready;
+  }
+
+  // Run one request in a transaction; resolves when the transaction commits
+  function run(mode, fn) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, mode);
+      let result;
+      const req = fn(t.objectStore(STORE));
+      if (req) req.onsuccess = () => { result = req.result; };
+      t.oncomplete = () => resolve(result);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('Database write was aborted'));
+    }));
+  }
+
+  async function migrate(db) {
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null'); } catch { /* ignore */ }
+    if (Array.isArray(old) && old.length) {
+      await new Promise((resolve, reject) => {
+        const t = db.transaction(STORE, 'readwrite'), s = t.objectStore(STORE);
+        old.forEach(x => { if (x && x.id != null) s.put(x); });
+        t.oncomplete = resolve; t.onerror = () => reject(t.error);
+      });
+      localStorage.removeItem(LEGACY_KEY);       // only after the move succeeded
+    }
+    return db;
+  }
+
+  // Ids are numbers (start time) but arrive as strings from URLs and buttons
+  const variants = id => {
+    const out = [id];
+    if (typeof id === 'string' && id !== '' && !isNaN(id)) out.push(Number(id));
+    if (typeof id === 'number') out.push(String(id));
+    return out;
+  };
+
+  return {
+    all: () => run('readonly', s => s.getAll()).then(list => list.sort((a, b) => b.start - a.start)),
+    async get(id) {
+      for (const k of variants(id)) { const v = await run('readonly', s => s.get(k)); if (v) return v; }
+      return undefined;
+    },
+    put: session => run('readwrite', s => s.put(session)),
+    async remove(id) { for (const k of variants(id)) await run('readwrite', s => s.delete(k)); },
+    clear: () => run('readwrite', s => s.clear()),
+    count: () => run('readonly', s => s.count()),
+    async usage() {
+      if (!(navigator.storage && navigator.storage.estimate)) return null;
+      const e = await navigator.storage.estimate();
+      const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      return { used: e.usage || 0, quota: e.quota || 0, persisted };
+    },
+  };
+})();

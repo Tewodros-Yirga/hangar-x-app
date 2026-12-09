@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Settings</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="settings.html" class="active" aria-current="page">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+  </header>
+
+  <main class="log settings">
+    <div class="subnav" role="tablist" aria-label="Settings sections">
+      <button type="button" role="tab" data-view="setup">Setup</button>
+      <button type="button" role="tab" data-view="log">Flight log <span class="pill" id="logCount"></span></button>
+    </div>
+
+    <section id="view-setup" role="tabpanel">
+      <p class="count">Tap a row to change it. Changes save straight away.</p>
+      <div id="sections" class="set-grid"></div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </section>
+
+    <section id="view-log" role="tabpanel" hidden>
+      <div class="log-head">
+        <span class="count" id="count"></span>
+        <div class="spacer"></div>
+        <button class="btn" type="button" id="sample">+ Sample flight</button>
+      </div>
+      <div id="list" class="sessions"></div>
+      <div id="empty" class="empty" hidden>
+        <h2>No flights yet</h2>
+        <p>Go to <a href="index.html">Live</a>, press <b>REC</b>, let it fly, then press <b>STOP</b>.</p>
+        <p>Or tap <b>+ Sample flight</b> to add one instantly.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/sim-source.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/sessions.js"></script>
+  <script src="js/flight-log.js"></script>
+  <script src="js/settings-page.js"></script>
+</body>
+</html>

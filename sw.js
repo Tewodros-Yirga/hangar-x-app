@@ -1,0 +1,84 @@
+// Service worker: keeps a copy of the app on the device so it opens offline.
+//   App files: network first (so changes show up straight away when online),
+//              falling back to the saved copy when offline or the server is off.
+//   Map tiles: saved as you view them, served from the copy when offline.
+// When you add or rename an app file, add it to ASSETS and bump VERSION.
+const VERSION = 'hx-v2';
+const SHELL = `hangarx-shell-${VERSION}`;
+const TILES = 'hangarx-tiles-v1';
+const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
+const NET_TIMEOUT_MS = 3000;            // don't hang on a flaky field connection
+
+const ASSETS = [
+  './', 'index.html', 'log.html', 'session.html', 'settings.html', 'manifest.webmanifest',
+  'css/app.css',
+  'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/map-view.js', 'js/phone-source.js',
+  'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/settings.js',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js',
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
+  'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
+  'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
+  'vendor/fonts/Rajdhani-SemiBold.ttf', 'vendor/fonts/Rajdhani-Bold.ttf',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
+];
+const TILE_HOSTS = ['server.arcgisonline.com', 'tile.openstreetmap.org'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('hangarx-shell-') && key !== SHELL) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+async function appFile(req) {
+  const cache = await caches.open(SHELL);
+  try {
+    const res = await timeout(fetch(req), NET_TIMEOUT_MS);
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  } catch {
+    const hit = await cache.match(req, { ignoreSearch: true });   // session.html?id=... -> session.html
+    if (hit) return hit;
+    if (req.mode === 'navigate') return cache.match('index.html');
+    return new Response('Offline', { status: 503, statusText: 'Offline' });
+  }
+}
+
+let trimming = false;
+async function trimTiles(cache) {
+  if (trimming) return; trimming = true;
+  try {
+    const keys = await cache.keys();
+    for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]);   // oldest first
+  } finally { trimming = false; }
+}
+
+async function tile(req) {
+  const cache = await caches.open(TILES);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    // Only keep proper CORS responses: opaque ones count as ~7 MB each against storage
+    if (res.ok && res.type === 'cors') { cache.put(req, res.clone()); trimTiles(cache); }
+    return res;
+  } catch {
+    return new Response('', { status: 504, statusText: 'Offline tile' });
+  }
+}
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) e.respondWith(appFile(req));
+  else if (TILE_HOSTS.includes(url.hostname)) e.respondWith(tile(req));
+});

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Flight</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html" class="active" aria-current="page">Live</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+    <div class="aircraft" id="aircraft">Cessna build · simulated</div>
+    <div class="spacer"></div>
+    <div class="phase" id="phase">—</div>
+    <div class="badge" id="badge">Searching</div>
+    <div class="timer" id="timer">00:00</div>
+    <button class="rec" id="rec">REC</button>
+  </header>
+
+  <div class="alert" id="alert"></div>
+
+  <main class="dash">
+    <section class="pfd" id="pfd">
+      <canvas id="spd"></canvas>
+      <canvas id="ai"></canvas>
+      <div class="alt-col">
+        <canvas id="alt"></canvas>
+        <div class="vs"><small id="vsUnit">VS ft/min</small><span id="vs">0</span></div>
+      </div>
+      <canvas id="hdg"></canvas>
+      <div class="stale"><span>NO DATA</span></div>
+    </section>
+
+    <aside class="side">
+      <div class="card" id="cBatt">
+        <h3>Battery <span id="battState"></span></h3>
+        <div class="big"><span id="batt">--</span><small>%</small></div>
+        <div class="sub" id="volt">-- V · 3S</div>
+        <div class="bar"><i id="battBar"></i></div>
+      </div>
+      <div class="card" id="cGps">
+        <h3>GPS <span id="gpsFix"></span></h3>
+        <div class="mapbox">
+          <div id="lmap"></div>
+          <canvas id="map"></canvas>
+          <button id="follow" class="follow">Following</button>
+          <span class="mapnote" id="mapNote"></span>
+        </div>
+        <div class="maprow">
+          <div><small>Home</small><b id="homeDist">--</b></div>
+          <div><small>Bearing</small><b id="homeBrg">--</b></div>
+          <div><small id="satsLabel">Sats</small><b id="sats">--</b></div>
+        </div>
+        <div class="sub" id="pos">--</div>
+      </div>
+      <div class="card" id="cSig">
+        <h3>Signal</h3>
+        <div class="big"><span id="rssi">--</span><small id="rssiUnit">dBm</small>
+          <span class="bars" id="sigBars"><i style="height:25%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:100%"></i></span>
+        </div>
+        <div class="sub" id="age">--</div>
+      </div>
+      <div class="card simctl">
+        <h3>Data source</h3>
+        <div class="btns">
+          <button id="srcSim" class="on">Simulator</button>
+          <button id="srcPhone">This phone</button>
+        </div>
+        <div class="btns" id="simBtns">
+          <button id="simBatt">Low battery</button>
+          <button id="simLoss">Signal loss</button>
+          <button id="simReset" class="wide">Restart flight</button>
+        </div>
+        <div class="btns" id="phoneBtns" hidden>
+          <button id="phoneLevel" class="wide">Set as level</button>
+        </div>
+        <p class="srcnote" id="srcNote"></p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/instruments.js"></script>
+  <script src="js/map-view.js"></script>
+  <script src="js/sim-source.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/phone-source.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/sessions.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

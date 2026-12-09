@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Flight playback</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="settings.html" class="active" aria-current="page">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="btn" href="settings.html#log">← Flight log</a>
+  </header>
+
+  <main class="pb" id="pb" hidden>
+    <div class="pb-head">
+      <h1 id="title">Flight</h1>
+      <span class="count" id="meta"></span>
+    </div>
+
+    <div class="pb-grid">
+      <section class="card pb-inst">
+        <h3>Playback <span id="pbPhase"></span></h3>
+        <div class="pb-pfd">
+          <canvas id="spd"></canvas>
+          <canvas id="ai"></canvas>
+          <canvas id="alt"></canvas>
+          <canvas id="hdg"></canvas>
+        </div>
+      </section>
+
+      <section class="card pb-score" id="scoreCard">
+        <h3>Stability</h3>
+        <div class="score-row">
+          <div class="score"><b id="score">--</b><small>/100</small></div>
+          <div class="grade" id="grade">--</div>
+        </div>
+        <div class="metrics">
+          <div><small>Pitch hold</small><b id="mPitch">--</b><div class="bar"><i id="bPitch"></i></div></div>
+          <div><small>Bank hold</small><b id="mBank">--</b><div class="bar"><i id="bBank"></i></div></div>
+          <div><small>Deviations</small><b id="mDev">--</b></div>
+          <div><small>Avg recovery</small><b id="mRec">--</b></div>
+        </div>
+        <p class="note">Measures wobble while <b>holding</b> an attitude (turn entries and climbs don't count). A Hangar-X score, not an official training standard.</p>
+      </section>
+
+      <section class="card pb-map">
+        <h3>Track</h3>
+        <div class="mapbox">
+          <div id="lmap"></div>
+          <canvas id="map"></canvas>
+          <button id="follow" class="follow">Following</button>
+          <span class="mapnote" id="mapNote"></span>
+        </div>
+      </section>
+    </div>
+
+    <section class="card pb-timeline">
+      <div class="controls">
+        <button class="btn primary" id="play">▶ Play</button>
+        <select id="speed" class="btn">
+          <option value="1">1×</option><option value="2">2×</option>
+          <option value="4" selected>4×</option><option value="8">8×</option>
+        </select>
+        <span class="clock" id="clock">0:00 / 0:00</span>
+        <div class="legend">
+          <span><i style="background:#f1ab15"></i>Bank</span>
+          <span><i style="background:#fff"></i>Pitch</span>
+          <span><i style="background:#3a3a3a"></i>Altitude</span>
+          <span><i class="dev"></i>Deviation</span>
+        </div>
+      </div>
+      <canvas id="chart"></canvas>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
+      <div class="devs" id="devs"></div>
+    </section>
+  </main>
+
+  <div class="log" id="missing" hidden>
+    <div class="empty"><h2>Flight not found</h2><p>It may have been deleted. <a href="settings.html#log">Back to the flight log</a>.</p></div>
+  </div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/instruments.js"></script>
+  <script src="js/map-view.js"></script>
+  <script src="js/sim-source.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/sessions.js"></script>
+  <script src="js/stability.js"></script>
+  <script src="js/session.js"></script>
+</body>
+</html>
