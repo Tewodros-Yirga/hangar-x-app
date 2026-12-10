@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Design</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="design-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <button class="dz-name" id="dzName" type="button" title="Rename design">Untitled</button>
+      <span class="dz-sub" id="dzSub"></span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="dz">
+    <!-- Left: designs + parts -->
+    <aside class="dz-panel dz-left">
+      <div class="subnav dz-modes four" role="tablist" aria-label="Design workspace">
+        <a role="tab" href="design.html" aria-selected="true">3D</a>
+        <a role="tab" href="schematic.html">Schematic</a>
+        <a role="tab" href="sketch.html">Sketch</a>
+        <a role="tab" href="plan.html">Budget</a>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Design</h3></div>
+        <div class="btn-grid">
+          <button class="btn primary" id="newDesign" type="button">+ New</button>
+          <button class="btn" id="openDesign" type="button">Open</button>
+          <button class="btn" id="dupDesign" type="button">Duplicate</button>
+          <button class="btn danger" id="delDesign" type="button">Delete</button>
+        </div>
+      </div>
+      <div class="dz-card dz-parts">
+        <div class="dz-card-head"><h3>Parts <span class="pill" id="partCount"></span></h3>
+          <button class="btn primary sm" id="addPart" type="button">+ Add part</button></div>
+        <div id="partList" class="part-list" role="listbox" aria-label="Parts"></div>
+      </div>
+    </aside>
+
+    <!-- Centre: 3D viewport -->
+    <section class="dz-view" id="view">
+      <div class="hud-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="dz-toolbar top">
+        <div class="seg" role="group" aria-label="Tool">
+          <button class="seg-btn" data-tool="select" aria-pressed="true" title="Select (V)">Select</button>
+          <button class="seg-btn" data-tool="translate" aria-pressed="false" title="Move (G)">Move</button>
+          <button class="seg-btn" data-tool="rotate" aria-pressed="false" title="Rotate (R)">Rotate</button>
+        </div>
+        <div class="seg" role="group" aria-label="View">
+          <button class="seg-btn" data-view="iso">3D</button>
+          <button class="seg-btn" data-view="top">Top</button>
+          <button class="seg-btn" data-view="side">Side</button>
+          <button class="seg-btn" data-view="front">Front</button>
+        </div>
+      </div>
+      <div class="dz-toolbar bottom">
+        <div class="seg" role="group" aria-label="Display">
+          <button class="seg-btn" id="tSpin" aria-pressed="true" title="Spin propellers">Props</button>
+          <button class="seg-btn" id="tAuto" aria-pressed="false" title="Turntable">Turntable</button>
+          <button class="seg-btn" id="tWire" aria-pressed="false" title="Wireframe">Wireframe</button>
+          <button class="seg-btn" id="tGrid" aria-pressed="true" title="10 cm grid">Grid</button>
+          <button class="seg-btn" id="tCG" aria-pressed="true" title="Centre of gravity and the recommended range">CG</button>
+        </div>
+        <button class="btn primary" id="download" type="button">⤓ Download</button>
+      </div>
+      <div class="dz-empty" id="emptyHint" hidden>
+        <b>Empty design</b><span>Tap <b>+ Add part</b> to start building, or <b>+ New</b> for a template.</span>
+      </div>
+      <div class="dz-readout" id="readout"></div>
+    </section>
+
+    <!-- Right: properties -->
+    <aside class="dz-panel dz-right">
+      <div class="dz-card" id="props"></div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Numbers</h3></div>
+        <div class="stats" id="stats"></div>
+        <p class="hint">Geometry and balance only. The CG range shown is a common rule of thumb for trainers: check your plan.</p>
+      </div>
+    </aside>
+  </main>
+  <input type="file" id="importFile" accept="application/json,.json,.hxd" hidden>
+
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script type="module" src="js/design.js"></script>
+</body>
+</html>

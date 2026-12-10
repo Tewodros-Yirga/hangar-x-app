@@ -1,0 +1,782 @@
+// Schematic editor: place parts with named pins, wire them, annotate, export.
+// The sheet is SVG (A4 landscape), so downloads are sharp at any size.
+import { LIBRARY, shapeOf, pinWorld, WIRE_TYPES, SCHEMATIC_TEMPLATES, newId } from './schematic-parts.js';
+
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const G = 10;                                    // px per grid unit
+const SHEET = { w: 148, h: 105 };                // A4 landscape in grid units
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const svg = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
+const txt = (parent, x, y, s, attrs = {}) => { const t = svg('text', { x, y, ...attrs }, parent); t.textContent = s; return t; };
+const today = () => new Date().toISOString().slice(0, 10);
+
+// =====================================================================
+// Storage
+// =====================================================================
+const KEY = 'hangarx.schematics';
+let state;
+try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
+function makeSchematic(name, template) {
+  const t = SCHEMATIC_TEMPLATES[template].build();
+  return { id: newId('s'), name, template, created: Date.now(), parts: t.parts, wires: t.wires, texts: [], shapes: [],
+           meta: { date: today(), ...t.meta }, notes: t.notes };
+}
+if (!state || !Array.isArray(state.list) || !state.list.length) {
+  const first = makeSchematic('YMFC-AL quadcopter', 'ymfc');
+  state = { list: [first], currentId: first.id };
+}
+let sch = state.list.find(s => s.id === state.currentId) || state.list[0];
+let saveTimer = 0;
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 250); };
+
+const history = [], future = [];
+const snap = () => JSON.stringify({ parts: sch.parts, wires: sch.wires, texts: sch.texts, shapes: sch.shapes });
+const restore = s => Object.assign(sch, JSON.parse(s));
+function remember() { history.push(snap()); if (history.length > 100) history.shift(); future.length = 0; }
+function undo() { if (!history.length) return UI.toast('Nothing to undo'); future.push(snap()); restore(history.pop()); sel = null; changed(); }
+function redo() { if (!future.length) return UI.toast('Nothing to redo'); history.push(snap()); restore(future.pop()); sel = null; changed(); }
+
+// =====================================================================
+// Sheet setup: layers, pan & zoom
+// =====================================================================
+const root = $('sheet');
+const style = svg('style', {}, root);
+style.textContent = `
+  .sheet-bg{fill:#121318} .grid-line{stroke:#1f2128;stroke-width:1} .frame{fill:none;stroke:#3a3c45;stroke-width:1.5}
+  .ink{fill:#e9eaee} .ink-dim{fill:#8d8f98} .stroke{stroke:#d9dae0} .body{fill:#1a1c22;stroke:#d9dae0;stroke-width:1.4}
+  .pin-stub{stroke:#d9dae0;stroke-width:1.2} .pin-dot{fill:#121318;stroke:#d9dae0;stroke-width:1.1}
+  .lbl{font:600 11px ui-monospace,Menlo,Consolas,monospace} .ttl{font:700 13px system-ui,sans-serif} .pin-name{font:500 8.5px ui-monospace,Menlo,monospace}
+  .note{font:500 11px system-ui,sans-serif} .wire{fill:none;stroke-linejoin:round;stroke-linecap:round} .junction{fill:#d9dae0}
+  .user-text{font:600 14px system-ui,sans-serif} .shape{fill:none;stroke:#d9dae0;stroke-width:1.6}
+  .tb-line{stroke:#d9dae0;stroke-width:1.2;fill:none}
+  svg.paper .sheet-bg{fill:#ffffff} svg.paper .grid-line{stroke:#eef0f3} svg.paper .frame{stroke:#222}
+  svg.paper .ink{fill:#111} svg.paper .ink-dim{fill:#555} svg.paper .stroke{stroke:#222} svg.paper .body{fill:#fff;stroke:#222}
+  svg.paper .pin-stub{stroke:#222} svg.paper .pin-dot{fill:#fff;stroke:#222} svg.paper .junction{fill:#111} svg.paper .shape{stroke:#222} svg.paper .tb-line{stroke:#222}
+  .w-ground{stroke:#b9bbc3} .w-motor{stroke:#8d8f98} svg.paper .w-ground{stroke:#111} svg.paper .w-motor{stroke:#444}
+  .hit{fill:transparent;stroke:transparent;cursor:pointer} .sel-outline{fill:none;stroke:#f1ab15;stroke-width:1.5;stroke-dasharray:5 3}
+  .pin-hit{fill:transparent;cursor:crosshair} .pin-hot{fill:#f1ab15;stroke:#f1ab15} .wire-sel{stroke:#f1ab15 !important;filter:drop-shadow(0 0 3px #f1ab15)}
+`;
+const L = {};
+for (const name of ['bg', 'frame', 'shapes', 'wires', 'parts', 'texts', 'overlay']) L[name] = svg('g', { 'data-layer': name }, root);
+
+let vb = { x: -40, y: -40, w: SHEET.w * G + 80, h: SHEET.h * G + 80 };
+const applyVB = () => root.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+function fit() {
+  const r = root.getBoundingClientRect(), pad = 30, sw = SHEET.w * G, sh = SHEET.h * G;
+  const scale = Math.max(sw / Math.max(1, r.width - pad * 2), sh / Math.max(1, r.height - 160));
+  vb = { w: r.width * scale, h: r.height * scale }; vb.x = sw / 2 - vb.w / 2; vb.y = sh / 2 - vb.h / 2 + 10 * scale;
+  applyVB();
+}
+function zoomAt(f, cx, cy) {
+  const nw = Math.min(6000, Math.max(120, vb.w * f)), k = nw / vb.w;
+  vb.x = cx - (cx - vb.x) * k; vb.y = cy - (cy - vb.y) * k; vb.w = nw; vb.h *= k; applyVB();
+}
+function toSheet(e) {          // client -> sheet px
+  const p = root.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  return p.matrixTransform(root.getScreenCTM().inverse());
+}
+new ResizeObserver(() => { if (!fitted) { fit(); fitted = true; } else { const r = root.getBoundingClientRect(); vb.h = vb.w * r.height / Math.max(1, r.width); applyVB(); } }).observe(root);
+let fitted = false;
+
+// =====================================================================
+// Drawing
+// =====================================================================
+function drawBackground() {
+  L.bg.textContent = '';
+  svg('rect', { class: 'sheet-bg', x: 0, y: 0, width: SHEET.w * G, height: SHEET.h * G, rx: 2 }, L.bg);
+  const grid = svg('g', {}, L.bg);
+  for (let x = 0; x <= SHEET.w; x += 2) svg('line', { class: 'grid-line', x1: x * G, y1: 0, x2: x * G, y2: SHEET.h * G }, grid);
+  for (let y = 0; y <= SHEET.h; y += 2) svg('line', { class: 'grid-line', x1: 0, y1: y * G, x2: SHEET.w * G, y2: y * G }, grid);
+}
+
+function drawFrame() {
+  const f = L.frame; f.textContent = '';
+  svg('rect', { class: 'frame', x: 6, y: 6, width: SHEET.w * G - 12, height: SHEET.h * G - 12 }, f);
+  // Legend (top-left), like the old schematic
+  const lg = svg('g', { transform: 'translate(20 20)' }, f);
+  svg('rect', { class: 'tb-line', x: 0, y: 0, width: 300, height: 120 }, lg);
+  txt(lg, 14, 20, 'No connection', { class: 'note ink-dim' }); txt(lg, 160, 20, 'Connected (dot)', { class: 'note ink-dim' });
+  svg('line', { class: 'pin-stub', x1: 20, y1: 50, x2: 100, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 60, y1: 30, x2: 60, y2: 70 }, lg);
+  svg('line', { class: 'pin-stub', x1: 170, y1: 50, x2: 250, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 210, y1: 30, x2: 210, y2: 70 }, lg);
+  svg('circle', { class: 'junction', cx: 210, cy: 50, r: 3.5 }, lg);
+  svg('line', { class: 'wire', x1: 14, y1: 88, x2: 80, y2: 88, stroke: '#888', 'stroke-width': 1.6 }, lg); txt(lg, 88, 92, 'Low current wiring', { class: 'note ink-dim' });
+  svg('line', { class: 'wire', x1: 14, y1: 108, x2: 80, y2: 108, stroke: '#888', 'stroke-width': 3.6 }, lg); txt(lg, 88, 112, 'High current wiring', { class: 'note ink-dim' });
+  // Wire colour key
+  const keys = Object.values(WIRE_TYPES), kx = 320;
+  keys.forEach((t, i) => {
+    const y = 26 + i * 12;
+    svg('line', { class: 'wire', x1: kx, y1: y, x2: kx + 22, y2: y, stroke: t.color, 'stroke-width': 2.4 }, f);
+    txt(f, kx + 28, y + 3.5, t.label, { class: 'pin-name ink-dim' });
+  });
+  // Title block (bottom-right)
+  const m = sch.meta, tw = 380, th = 90, tx = SHEET.w * G - tw - 20, ty = SHEET.h * G - th - 20;
+  const tb = svg('g', { transform: `translate(${tx} ${ty})` }, f);
+  svg('rect', { class: 'tb-line', x: 0, y: 0, width: tw, height: th }, tb);
+  svg('line', { class: 'tb-line', x1: 0, y1: 30, x2: tw, y2: 30 }, tb); svg('line', { class: 'tb-line', x1: 0, y1: 60, x2: tw, y2: 60 }, tb);
+  svg('line', { class: 'tb-line', x1: 190, y1: 30, x2: 190, y2: th }, tb);
+  txt(tb, 10, 21, `Project: ${m.project || ''}`, { class: 'ttl ink' });
+  txt(tb, 10, 51, `Name: ${m.title || ''}`, { class: 'note ink' }); txt(tb, 200, 51, `Drawn: ${m.author || ''}`, { class: 'note ink' });
+  txt(tb, 10, 81, `Date: ${m.date || ''}`, { class: 'note ink' }); txt(tb, 200, 81, m.page || '', { class: 'note ink' });
+  txt(tb, tw, th + 14, 'Hangar-X', { class: 'pin-name ink-dim', 'text-anchor': 'end' });
+  // Notes (bottom-left)
+  (sch.notes || []).slice(0, 8).forEach((n, i) => txt(f, 24, SHEET.h * G - 24 - ((sch.notes.length > 8 ? 8 : sch.notes.length) - 1 - i) * 16, n, { class: 'note ink-dim' }));
+}
+
+const isTwoPin = kind => !!LIBRARY[kind]?.symbol;
+
+// Text that stays upright even when its part is rotated
+function upright(node, rot) {
+  if (!rot) return node;
+  const x = +node.getAttribute('x'), y = +node.getAttribute('y'), prev = node.getAttribute('transform') || '';
+  node.setAttribute('transform', `${prev} rotate(${-rot} ${x} ${y - 4})`.trim());
+  return node;
+}
+
+function drawPart(p) {
+  const def = LIBRARY[p.kind], sh = shapeOf(p), W = sh.w * G, H = sh.h * G;
+  const R = p.rot || 0;
+  const g = svg('g', { transform: `translate(${p.x * G} ${p.y * G}) rotate(${p.rot || 0} ${W / 2} ${H / 2})`, 'data-part': p.id }, L.parts);
+  svg('rect', { class: 'hit', x: -6, y: -6, width: W + 12, height: H + 12 }, g);
+  const pr = p.props || {};
+  if (isTwoPin(p.kind)) {
+    const y = H / 2;
+    svg('line', { class: 'pin-stub', x1: -G, y1: y, x2: 12, y2: y }, g); svg('line', { class: 'pin-stub', x1: W - 12, y1: y, x2: W + G, y2: y }, g);
+    const s = { class: 'pin-stub', fill: 'none' };
+    const k = p.kind;
+    if (k === 'resistor') svg('polyline', { ...s, points: `12,${y} 16,${y - 6} 22,${y + 6} 28,${y - 6} 34,${y + 6} 40,${y - 6} 44,${y + 6} 48,${y}` }, g);
+    else if (k === 'capacitor' || k === 'ecap') {
+      svg('line', { ...s, x1: 12, y1: y, x2: 27, y2: y }, g); svg('line', { ...s, x1: 33, y1: y, x2: 48, y2: y }, g);
+      svg('line', { ...s, x1: 27, y1: y - 9, x2: 27, y2: y + 9 }, g);
+      if (k === 'ecap') { svg('path', { ...s, d: `M36 ${y - 9} Q31 ${y} 36 ${y + 9}` }, g); txt(g, 20, y - 6, '+', { class: 'pin-name ink' }); }
+      else svg('line', { ...s, x1: 33, y1: y - 9, x2: 33, y2: y + 9 }, g);
+    }
+    else if (k === 'inductor') { svg('line', { ...s, x1: 12, y1: y, x2: 14, y2: y }, g); svg('path', { ...s, d: `M14 ${y} a4 4 0 0 1 8 0 a4 4 0 0 1 8 0 a4 4 0 0 1 8 0 a4 4 0 0 1 8 0` }, g); svg('line', { ...s, x1: 46, y1: y, x2: 48, y2: y }, g); }
+    else if (k === 'fuse') { svg('line', { ...s, x1: 12, y1: y, x2: 48, y2: y }, g); svg('rect', { ...s, x: 18, y: y - 5, width: 24, height: 10, rx: 2 }, g); }
+    else if (k === 'crystal') { svg('line', { ...s, x1: 12, y1: y, x2: 22, y2: y }, g); svg('line', { ...s, x1: 38, y1: y, x2: 48, y2: y }, g);
+      svg('line', { ...s, x1: 22, y1: y - 8, x2: 22, y2: y + 8 }, g); svg('line', { ...s, x1: 38, y1: y - 8, x2: 38, y2: y + 8 }, g); svg('rect', { ...s, x: 25, y: y - 7, width: 10, height: 14 }, g); }
+    else if (k === 'switch') { svg('line', { ...s, x1: 12, y1: y, x2: 20, y2: y }, g); svg('line', { ...s, x1: 20, y1: y, x2: 40, y2: y - 9 }, g); svg('line', { ...s, x1: 40, y1: y, x2: 48, y2: y }, g); svg('circle', { class: 'pin-dot', cx: 20, cy: y, r: 2 }, g); svg('circle', { class: 'pin-dot', cx: 40, cy: y, r: 2 }, g); }
+    else if (k === 'button') { svg('line', { ...s, x1: 12, y1: y, x2: 20, y2: y }, g); svg('line', { ...s, x1: 40, y1: y, x2: 48, y2: y }, g); svg('circle', { class: 'pin-dot', cx: 20, cy: y, r: 2 }, g); svg('circle', { class: 'pin-dot', cx: 40, cy: y, r: 2 }, g);
+      svg('line', { ...s, x1: 17, y1: y - 7, x2: 43, y2: y - 7 }, g); svg('line', { ...s, x1: 30, y1: y - 7, x2: 30, y2: y - 13 }, g); }
+    else {     // diode / LED: triangle + bar (anode left, cathode right)
+      svg('line', { ...s, x1: 12, y1: y, x2: 48, y2: y }, g);
+      svg('polygon', { class: 'body', points: `22,${y - 8} 22,${y + 8} 36,${y}` }, g);
+      svg('line', { ...s, x1: 37, y1: y - 8, x2: 37, y2: y + 8 }, g);
+      if (k === 'led') for (const dx of [0, 6]) svg('path', { ...s, d: `M${28 + dx} ${y - 10} L${34 + dx} ${y - 16} M${34 + dx} ${y - 16} L${30 + dx} ${y - 16} M${34 + dx} ${y - 16} L${34 + dx} ${y - 12}` }, g);
+    }
+    upright(txt(g, W / 2, -8, `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`, { class: 'lbl ink', 'text-anchor': 'middle' }), R);
+  } else if (def?.round) {
+    const r = Math.min(W, H) / 2;
+    sh.pins.forEach(pin => svg('line', { class: 'pin-stub', x1: pin.x * G, y1: pin.y * G, x2: Math.max(0, W / 2 - Math.sqrt(Math.max(0, r * r - (pin.y * G - H / 2) ** 2))), y2: pin.y * G }, g));
+    svg('circle', { class: 'body', cx: W / 2, cy: H / 2, r }, g);
+    upright(txt(g, W / 2, H / 2 + 5, pr.label ?? def.defaults.label ?? 'M', { class: 'ttl ink', 'text-anchor': 'middle' }), R);
+    const a = pr.spin === 'ccw' ? -1 : 1, rr = r * 0.68;     // rotation arrow
+    svg('path', { class: 'stroke', fill: 'none', 'stroke-width': 1.2, d: `M ${W / 2 - rr * 0.7} ${H / 2 - rr * 0.7 * a} A ${rr} ${rr} 0 0 ${a > 0 ? 1 : 0} ${W / 2 + rr * 0.7} ${H / 2 - rr * 0.7 * a}` }, g);
+    upright(txt(g, W / 2, H + 14, pr.spin === 'ccw' ? 'CCW' : 'CW', { class: 'pin-name ink-dim', 'text-anchor': 'middle' }), R);
+  } else {
+    svg('rect', { class: 'body', x: 0, y: 0, width: W, height: H, rx: 3 }, g);
+    // Labels stay readable: they turn with the part at 90°/270°, and are flipped back at 180°
+    const flip = R === 180, swap = a => flip ? ({ start: 'end', end: 'start' }[a] || a) : a;
+    const label = (x, y, s2, cls, anchor, vertical) => {
+      const t = txt(g, x, y, s2, { class: cls, 'text-anchor': swap(anchor), 'dominant-baseline': 'middle' });
+      const tf = [vertical ? `rotate(-90 ${x} ${y})` : '', flip ? `rotate(180 ${x} ${y})` : ''].filter(Boolean).join(' ');
+      if (tf) t.setAttribute('transform', tf);
+      return t;
+    };
+    for (const pin of sh.pins) {
+      const ex = pin.dir === 'l' ? 0 : pin.dir === 'r' ? W : pin.x * G, ey = pin.dir === 'u' ? 0 : pin.dir === 'd' ? H : pin.y * G;
+      svg('line', { class: 'pin-stub', x1: ex, y1: ey, x2: pin.x * G, y2: pin.y * G }, g);
+      if (pin.dir === 'l') label(ex + 4, ey, pin.name, 'pin-name ink-dim', 'start');
+      else if (pin.dir === 'r') label(ex - 4, ey, pin.name, 'pin-name ink-dim', 'end');
+      else if (pin.dir === 'u') label(ex, 4, pin.name, 'pin-name ink-dim', 'end', true);       // reads upward, ends at the top edge
+      else label(ex, H - 4, pin.name, 'pin-name ink-dim', 'start', true);                     // reads upward from the bottom edge
+    }
+    const tx = sh.text ? sh.text.x * G : W / 2, ty = sh.text ? sh.text.y * G : H / 2;
+    const lines = [sh.text ? sh.text.title : (pr.label || def?.label || p.kind), ...(sh.text ? sh.text.notes : [])];
+    lines.forEach((l, i) => {
+      const t = label(tx, ty + (i ? 4 + i * 14 : 0), l, i ? 'note ink-dim' : 'ttl ink', 'middle');
+      if (!i) {                                            // very long names shrink to fit the box
+        const room = W - 8, len = t.getComputedTextLength ? t.getComputedTextLength() : 0;
+        if (len > room && room > 0) { t.setAttribute('textLength', room); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+      }
+    });
+  }
+  // Pin hit targets (for wiring)
+  for (const pin of sh.pins) svg('circle', { class: 'pin-hit', cx: pin.x * G, cy: pin.y * G, r: 5, 'data-pin': pin.id, 'data-part': p.id }, g);
+  if (sel && sel.kind === 'part' && sel.id === p.id) svg('rect', { class: 'sel-outline', x: -8, y: -8, width: W + 16, height: H + 16, rx: 4 }, g);
+}
+
+// ---------- Wire routing ----------
+// Simple dog-leg route (used while dragging, and as a fallback)
+const STEP = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] };
+function simpleRoute(a, b) {
+  const A1 = [a.x + STEP[a.dir][0], a.y + STEP[a.dir][1]], B1 = [b.x + STEP[b.dir][0], b.y + STEP[b.dir][1]];
+  const horiz = a.dir === 'l' || a.dir === 'r', pts = [[a.x, a.y], A1];
+  if (horiz) { const mx = Math.round((A1[0] + B1[0]) / 2); pts.push([mx, A1[1]], [mx, B1[1]]); }
+  else { const my = Math.round((A1[1] + B1[1]) / 2); pts.push([A1[0], my], [B1[0], my]); }
+  pts.push(B1, [b.x, b.y]);
+  return pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);
+}
+
+// Smart route: A* on the grid around parts and sheet furniture, few bends, spread from other wires
+const GW = SHEET.w + 1, GH = SHEET.h + 1;
+function blockedGrid() {
+  const g = new Uint8Array(GW * GH);
+  const mark = (x0, y0, x1, y1) => { for (let y = Math.max(0, y0); y <= Math.min(SHEET.h, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(SHEET.w, x1); x++) g[y * GW + x] = 1; };
+  for (const p of sch.parts) {
+    const sh = shapeOf(p), swap = (p.rot || 0) % 180 !== 0;
+    const w = swap ? sh.h : sh.w, h = swap ? sh.w : sh.h;
+    const cx = p.x + sh.w / 2, cy = p.y + sh.h / 2;
+    mark(Math.ceil(cx - w / 2), Math.ceil(cy - h / 2), Math.floor(cx + w / 2), Math.floor(cy + h / 2));
+  }
+  mark(1, 1, 49, 14);                                     // legend + wire colour key
+  mark(SHEET.w - 41, SHEET.h - 12, SHEET.w - 1, SHEET.h - 1);   // title block
+  if ((sch.notes || []).length) mark(1, SHEET.h - 3 - Math.min(8, sch.notes.length) * 1.6, 75, SHEET.h - 1);   // notes
+  return g;
+}
+function astar(start, goal, blocked, used) {
+  const N = GW * GH, best = new Float64Array(N * 4).fill(Infinity), prev = new Int32Array(N * 4).fill(-1);
+  const heap = [];
+  const push = (f, s) => { heap.push([f, s]); let i = heap.length - 1; while (i > 0) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } } return top; };
+  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const si = start[1] * GW + start[0], gi = goal[1] * GW + goal[0];
+  const h = i => Math.abs(i % GW - goal[0]) + Math.abs(((i / GW) | 0) - goal[1]);
+  for (let d = 0; d < 4; d++) { best[si * 4 + d] = 0; push(h(si), si * 4 + d); }
+  let found = -1, guard = 0;
+  while (heap.length && guard++ < 200000) {
+    const [f, s] = pop(), i = s >> 2, d = s & 3, g0 = best[s];
+    if (f - h(i) > g0 + 1e-9) continue;
+    if (i === gi) { found = s; break; }
+    const x = i % GW, y = (i / GW) | 0;
+    for (let nd = 0; nd < 4; nd++) {
+      if ((nd ^ 1) === d && g0 > 0) continue;            // no U-turns
+      const nx = x + D[nd][0], ny = y + D[nd][1];
+      if (nx < 0 || ny < 0 || nx > SHEET.w || ny > SHEET.h) continue;
+      const ni = ny * GW + nx;
+      if (blocked[ni] && ni !== gi) continue;
+      const cost = g0 + 1 + (nd !== d && g0 > 0 ? 4 : 0) + (used[ni] ? 3 : 0);
+      const ns = ni * 4 + nd;
+      if (cost < best[ns]) { best[ns] = cost; prev[ns] = s; push(cost + h(ni), ns); }
+    }
+  }
+  if (found < 0) return null;
+  const cells = [];
+  for (let s = found; s >= 0; s = prev[s]) { const i = s >> 2; cells.push([i % GW, (i / GW) | 0]); if (s >> 2 === si && best[s] === 0) break; }
+  return cells.reverse();
+}
+const routeCache = new Map();
+function smartRoutes() {
+  const blocked = blockedGrid(), used = new Uint8Array(GW * GH), out = new Map();
+  const key0 = sch.parts.map(p => `${p.id}${p.x},${p.y},${p.rot}`).join('|') + (sch.notes || []).length;
+  for (const w of sch.wires) {
+    const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
+    const key = `${key0}#${w.id}`;
+    let pts = routeCache.get(key);
+    if (!pts) {
+      const A1 = [a.x + STEP[a.dir][0], a.y + STEP[a.dir][1]], B1 = [b.x + STEP[b.dir][0], b.y + STEP[b.dir][1]];
+      const inside = q => q[0] >= 0 && q[1] >= 0 && q[0] <= SHEET.w && q[1] <= SHEET.h;
+      const cells = inside(A1) && inside(B1) ? astar(A1, B1, blocked, used) : null;
+      if (cells) {
+        const raw = [[a.x, a.y], ...cells, [b.x, b.y]];
+        pts = raw.filter((p, i) => i === 0 || i === raw.length - 1 || (raw[i - 1][0] !== raw[i + 1][0] && raw[i - 1][1] !== raw[i + 1][1]));   // keep corners
+      } else pts = simpleRoute(a, b);
+      routeCache.set(key, pts);
+      if (routeCache.size > 3000) routeCache.clear();
+    }
+    for (let i = 1; i < pts.length; i++) {                // mark cells so later wires keep their distance
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) if (x >= 0 && y >= 0 && x <= SHEET.w && y <= SHEET.h) used[y * GW + x] = 1;
+    }
+    out.set(w.id, pts);
+  }
+  return out;
+}
+const partById = id => sch.parts.find(p => p.id === id);
+function endPoint(e) { const p = partById(e.part); return p && pinWorld(p, e.pin); }
+
+let fastRoutes = false;                                    // true while dragging: skip the smart router
+function drawWires() {
+  L.wires.textContent = '';
+  const use = new Map();                                   // pin -> how many wires (for junction dots)
+  const routes = fastRoutes ? null : smartRoutes();
+  for (const w of sch.wires) {
+    const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
+    const pts = routes ? routes.get(w.id) : simpleRoute(a, b);
+    const t = WIRE_TYPES[w.type] || WIRE_TYPES.signal;
+    const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x * G} ${y * G}`).join(' ');
+    svg('path', { class: 'hit', d, 'stroke-width': 10, 'data-wire': w.id, fill: 'none' }, L.wires);
+    const path = svg('path', { class: `wire w-${w.type}` + (sel && sel.kind === 'wire' && sel.id === w.id ? ' wire-sel' : ''), d, stroke: t.color, 'stroke-width': w.current === 'high' ? 3.6 : 1.6, 'data-wire': w.id }, L.wires);
+    path.style.pointerEvents = 'none';
+    for (const [e, pt] of [[w.a, pts[1]], [w.b, pts[pts.length - 2]]]) {
+      const k = `${e.part}:${e.pin}`, u = use.get(k) || { n: 0, at: pt };
+      u.n++; use.set(k, u);
+    }
+  }
+  for (const u of use.values()) if (u.n >= 2) svg('circle', { class: 'junction', cx: u.at[0] * G, cy: u.at[1] * G, r: 3.2 }, L.wires);
+}
+
+function drawTexts() {
+  L.texts.textContent = ''; L.shapes.textContent = '';
+  for (const t of sch.texts) {
+    const node = txt(L.texts, t.x * G, t.y * G, t.text, { class: 'user-text ink', 'font-size': t.size || 14, 'data-text': t.id });
+    node.style.cursor = 'move';
+    if (sel && sel.kind === 'text' && sel.id === t.id) { const bb = node.getBBox(); svg('rect', { class: 'sel-outline', x: bb.x - 4, y: bb.y - 3, width: bb.width + 8, height: bb.height + 6 }, L.texts); }
+  }
+  for (const s of sch.shapes) {
+    const a = { 'data-shape': s.id };
+    if (s.type === 'rect') svg('rect', { class: 'shape', x: Math.min(s.x1, s.x2) * G, y: Math.min(s.y1, s.y2) * G, width: Math.abs(s.x2 - s.x1) * G, height: Math.abs(s.y2 - s.y1) * G, rx: 3, ...a }, L.shapes);
+    else svg('line', { class: 'shape', x1: s.x1 * G, y1: s.y1 * G, x2: s.x2 * G, y2: s.y2 * G, ...a }, L.shapes);
+    const hit = s.type === 'rect'
+      ? svg('rect', { class: 'hit', x: Math.min(s.x1, s.x2) * G, y: Math.min(s.y1, s.y2) * G, width: Math.abs(s.x2 - s.x1) * G, height: Math.abs(s.y2 - s.y1) * G, fill: 'none', 'stroke-width': 10, ...a }, L.shapes)
+      : svg('line', { class: 'hit', x1: s.x1 * G, y1: s.y1 * G, x2: s.x2 * G, y2: s.y2 * G, 'stroke-width': 10, ...a }, L.shapes);
+    hit.style.fill = 'none';
+    if (sel && sel.kind === 'shape' && sel.id === s.id) svg(s.type === 'rect' ? 'rect' : 'line', s.type === 'rect'
+      ? { class: 'sel-outline', x: Math.min(s.x1, s.x2) * G - 4, y: Math.min(s.y1, s.y2) * G - 4, width: Math.abs(s.x2 - s.x1) * G + 8, height: Math.abs(s.y2 - s.y1) * G + 8 }
+      : { class: 'sel-outline', x1: s.x1 * G, y1: s.y1 * G, x2: s.x2 * G, y2: s.y2 * G }, L.shapes);
+  }
+}
+
+function render() {
+  drawFrame();
+  L.parts.textContent = ''; sch.parts.forEach(drawPart);
+  drawWires(); drawTexts();
+}
+let sel = null;          // { kind: 'part'|'wire'|'text'|'shape', id }
+function changed() { render(); renderProps(); renderSheetInfo(); renderTitle(); save(); }
+
+// =====================================================================
+// Tools & pointer handling
+// =====================================================================
+let tool = 'select', wireType = 'signal', wireCurrent = 'low';
+function setTool(t) {
+  tool = t; pending = null; L.overlay.textContent = '';
+  document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  root.style.cursor = t === 'select' ? 'default' : 'crosshair';
+  $('readout').textContent = { select: 'Drag parts to move · drag the sheet to pan · scroll or pinch to zoom', wire: 'Tap a pin, then tap another pin to connect them',
+    text: 'Tap where the text should go', line: 'Drag to draw a line', rect: 'Drag to draw a box' }[t];
+}
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+let drag = null, pending = null;                       // pending = wire start
+const pointers = new Map();
+const snapG = v => Math.round(v / G);
+
+root.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) { drag = { kind: 'pinch' }; return; }
+  const pt = toSheet(e), t = e.target;
+  const pinEl = t.closest('[data-pin]'), partEl = t.closest('[data-part]'), wireEl = t.closest('[data-wire]'), textEl = t.closest('[data-text]'), shapeEl = t.closest('[data-shape]');
+  root.setPointerCapture(e.pointerId);
+  if (tool === 'wire') {
+    if (!pinEl) { if (pending) { pending = null; L.overlay.textContent = ''; UI.toast('Wire cancelled'); } return; }
+    const end = { part: pinEl.dataset.part, pin: pinEl.dataset.pin };
+    if (!pending) { pending = end; drawRubber(pt); return; }
+    if (pending.part === end.part && pending.pin === end.pin) return;
+    remember();
+    const w = { id: newId('w'), a: pending, b: end, type: wireType, current: wireCurrent };
+    sch.wires.push(w); pending = null; L.overlay.textContent = ''; sel = { kind: 'wire', id: w.id }; changed();
+    return;
+  }
+  if (tool === 'text') {
+    UI.prompt({ title: 'Add text', fields: [{ key: 't', label: 'Text', type: 'text', value: '', maxlength: 120, placeholder: 'e.g. *1 = do not connect' },
+      { key: 's', label: 'Size', type: 'segmented', value: 14, options: [{ value: 11, label: 'Small' }, { value: 14, label: 'Normal' }, { value: 20, label: 'Large' }] }],
+      submitText: 'Add', validate: v => !v.t && 'Type some text' }).then(v => {
+      if (!v) return; remember();
+      const t2 = { id: newId('t'), x: snapG(pt.x), y: snapG(pt.y), text: v.t, size: v.s };
+      sch.texts.push(t2); sel = { kind: 'text', id: t2.id }; setTool('select'); changed();
+    });
+    return;
+  }
+  if (tool === 'line' || tool === 'rect') { drag = { kind: 'draw', x1: snapG(pt.x), y1: snapG(pt.y), x2: snapG(pt.x), y2: snapG(pt.y) }; return; }
+  // Select tool
+  if (partEl && !pinEl || partEl && pinEl) {
+    const p = partById(partEl.dataset.part); sel = { kind: 'part', id: p.id };
+    drag = { kind: 'part', p, ox: pt.x - p.x * G, oy: pt.y - p.y * G, moved: false };
+  } else if (wireEl) { sel = { kind: 'wire', id: wireEl.dataset.wire }; drag = null; }
+  else if (textEl) { const tt = sch.texts.find(q => q.id === textEl.dataset.text); sel = { kind: 'text', id: tt.id }; drag = { kind: 'text', t: tt, ox: pt.x - tt.x * G, oy: pt.y - tt.y * G, moved: false }; }
+  else if (shapeEl) { sel = { kind: 'shape', id: shapeEl.dataset.shape }; drag = null; }
+  else { sel = null; drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: vb.x, vy: vb.y }; }
+  render(); renderProps();
+});
+
+root.addEventListener('pointermove', e => {
+  const prev = pointers.get(e.pointerId);
+  if (prev) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (drag?.kind === 'pinch' && pointers.size === 2 && prev) {
+    const [p1, p2] = [...pointers.values()];
+    const others = [...pointers.entries()].find(([k]) => k !== e.pointerId)[1];
+    const before = Math.hypot(prev.x - others.x, prev.y - others.y), after = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    if (before > 0) { const c = toSheet({ clientX: (p1.x + p2.x) / 2, clientY: (p1.y + p2.y) / 2 }); zoomAt(before / after, c.x, c.y); }
+    return;
+  }
+  const pt = toSheet(e);
+  if (tool === 'wire' && pending) { drawRubber(pt); highlightPin(e.target); return; }
+  if (tool === 'wire') { highlightPin(e.target); return; }
+  if (!drag) return;
+  if (drag.kind === 'pan') {
+    const k = vb.w / root.getBoundingClientRect().width;
+    vb.x = drag.vx - (e.clientX - drag.sx) * k; vb.y = drag.vy - (e.clientY - drag.sy) * k; applyVB();
+  } else if (drag.kind === 'part') {
+    const nx = snapG(pt.x - drag.ox), ny = snapG(pt.y - drag.oy);
+    if (nx !== drag.p.x || ny !== drag.p.y) { if (!drag.moved) { remember(); drag.moved = true; } drag.p.x = nx; drag.p.y = ny; fastRoutes = true; render(); }
+  } else if (drag.kind === 'text') {
+    const nx = snapG(pt.x - drag.ox), ny = snapG(pt.y - drag.oy);
+    if (nx !== drag.t.x || ny !== drag.t.y) { if (!drag.moved) { remember(); drag.moved = true; } drag.t.x = nx; drag.t.y = ny; drawTexts(); }
+  } else if (drag.kind === 'draw') {
+    drag.x2 = snapG(pt.x); drag.y2 = snapG(pt.y);
+    L.overlay.textContent = '';
+    if (tool === 'rect') svg('rect', { class: 'sel-outline', x: Math.min(drag.x1, drag.x2) * G, y: Math.min(drag.y1, drag.y2) * G, width: Math.abs(drag.x2 - drag.x1) * G, height: Math.abs(drag.y2 - drag.y1) * G }, L.overlay);
+    else svg('line', { class: 'sel-outline', x1: drag.x1 * G, y1: drag.y1 * G, x2: drag.x2 * G, y2: drag.y2 * G }, L.overlay);
+  }
+});
+
+root.addEventListener('pointerup', e => {
+  pointers.delete(e.pointerId);
+  if (drag?.kind === 'draw') {
+    L.overlay.textContent = '';
+    if (drag.x1 !== drag.x2 || drag.y1 !== drag.y2) {
+      remember(); const s = { id: newId('g'), type: tool === 'rect' ? 'rect' : 'line', x1: drag.x1, y1: drag.y1, x2: drag.x2, y2: drag.y2 };
+      sch.shapes.push(s); sel = { kind: 'shape', id: s.id }; changed();
+    }
+  } else if (drag?.moved) { fastRoutes = false; changed(); }
+  if (pointers.size === 0) drag = null;
+});
+root.addEventListener('dblclick', e => { const partEl = e.target.closest('[data-part]'); if (partEl && tool === 'select') editPart(partById(partEl.dataset.part)); });
+root.addEventListener('wheel', e => { e.preventDefault(); const c = toSheet(e); zoomAt(Math.exp(e.deltaY * 0.0012), c.x, c.y); }, { passive: false });
+
+function drawRubber(pt) {
+  L.overlay.textContent = '';
+  const a = endPoint(pending); if (!a) return;
+  svg('line', { x1: a.x * G, y1: a.y * G, x2: pt.x, y2: pt.y, stroke: WIRE_TYPES[wireType].color, 'stroke-width': 2, 'stroke-dasharray': '6 4' }, L.overlay);
+  svg('circle', { class: 'pin-hot', cx: a.x * G, cy: a.y * G, r: 4 }, L.overlay);
+}
+let hot = null;
+function highlightPin(target) {
+  const pin = target.closest && target.closest('[data-pin]');
+  if (hot && hot !== pin) hot.classList.remove('pin-hot');
+  if (pin) { pin.classList.add('pin-hot'); hot = pin; const p = partById(pin.dataset.part); const w = p && pinWorld(p, pin.dataset.pin);
+    $('readout').textContent = w ? `${p.props.label || LIBRARY[p.kind].label} · pin ${w.name}` : ''; }
+}
+
+$('zoomIn').onclick = () => zoomAt(0.8, vb.x + vb.w / 2, vb.y + vb.h / 2);
+$('zoomOut').onclick = () => zoomAt(1.25, vb.x + vb.w / 2, vb.y + vb.h / 2);
+$('zoomFit').onclick = fit;
+
+// Wire type picker (also sets the selected wire's type)
+function renderWireTypes() {
+  const box = $('wireTypes'); box.textContent = '';
+  for (const [k, t] of Object.entries(WIRE_TYPES)) {
+    const b = el('button', 'seg-btn sw'); b.type = 'button'; b.style.setProperty('--sw', t.color); b.title = t.label; b.setAttribute('aria-label', t.label);
+    b.setAttribute('aria-pressed', String(k === wireType));
+    b.onclick = () => { wireType = k; renderWireTypes(); const w = sel?.kind === 'wire' && sch.wires.find(q => q.id === sel.id); if (w) { remember(); w.type = k; changed(); } else UI.toast(`Wire colour: ${t.label}`); };
+    box.appendChild(b);
+  }
+  const hc = el('button', 'seg-btn', wireCurrent === 'high' ? 'High A' : 'Low A'); hc.type = 'button'; hc.title = 'Low or high current wire';
+  hc.setAttribute('aria-pressed', String(wireCurrent === 'high'));
+  hc.onclick = () => { wireCurrent = wireCurrent === 'high' ? 'low' : 'high'; renderWireTypes(); const w = sel?.kind === 'wire' && sch.wires.find(q => q.id === sel.id); if (w) { remember(); w.current = wireCurrent; changed(); } };
+  box.appendChild(hc);
+}
+
+$('tPaper').onclick = () => { const on = !root.classList.contains('paper'); root.classList.toggle('paper', on); $('tPaper').setAttribute('aria-pressed', String(on)); };
+$('undoBtn').onclick = undo;
+
+// =====================================================================
+// Library
+// =====================================================================
+let libQuery = '', libOpen = new Set(['Boards']);
+function renderLibrary() {
+  const box = $('library'); box.textContent = '';
+  const search = el('input', 'lib-search'); search.type = 'search'; search.placeholder = `Search ${Object.keys(LIBRARY).length} parts… (e.g. bluetooth, gy, lipo)`;
+  search.value = libQuery; search.setAttribute('aria-label', 'Search parts');
+  search.oninput = () => { libQuery = search.value; renderLibrary(); const s = $('library').querySelector('.lib-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); };
+  box.appendChild(search);
+  const q = libQuery.trim().toLowerCase();
+  const cats = {};
+  for (const [k, d] of Object.entries(LIBRARY)) {
+    if (q && !`${d.label} ${d.cat} ${d.defaults.label} ${k}`.toLowerCase().includes(q)) continue;
+    (cats[d.cat] = cats[d.cat] || []).push([k, d]);
+  }
+  if (!Object.keys(cats).length) box.appendChild(el('p', 'hint', 'No parts match. Try another word, or use Custom block for anything else.'));
+  for (const [cat, items] of Object.entries(cats)) {
+    const open = !!q || libOpen.has(cat);
+    const head = el('button', 'lib-cat' + (open ? ' open' : ''), `${cat}  ·  ${items.length}`); head.type = 'button';
+    head.setAttribute('aria-expanded', String(open));
+    head.onclick = () => { open ? libOpen.delete(cat) : libOpen.add(cat); renderLibrary(); };
+    box.appendChild(head);
+    if (!open) continue;
+    for (const [k, d] of items) {
+      const b = el('button', 'lib-item'); b.type = 'button';
+      b.append(el('b', null, d.label), el('small', null, k === 'custom' ? 'your own name and pins' : `${shapeOf({ kind: k, props: d.defaults }).pins.length} pins`));
+      b.onclick = () => addPart(k);
+      box.appendChild(b);
+    }
+  }
+}
+function addPart(kind) {
+  remember();
+  const def = LIBRARY[kind], sh = shapeOf({ kind, props: def.defaults });
+  // Drop it in the middle of what's on screen
+  const cx = snapG(vb.x + vb.w / 2) - Math.round(sh.w / 2), cy = snapG(vb.y + vb.h / 2) - Math.round(sh.h / 2);
+  const same = sch.parts.filter(p => p.kind === kind).length;
+  const props = { ...def.defaults };
+  if (/^(R|RV|D|C|L|F|Y|Q|SW|M|J)\d+$/.test(props.label || '')) props.label = props.label.replace(/\d+$/, String(same + 1));
+  const p = { id: newId('c'), kind, x: Math.max(2, cx), y: Math.max(2, cy), rot: 0, props };
+  sch.parts.push(p); sel = { kind: 'part', id: p.id }; setTool('select'); changed();
+  UI.toast(`${def.label} added · drag it into place`);
+}
+
+// =====================================================================
+// Properties panel
+// =====================================================================
+function row(container, label, value, onClick) {
+  const b = el('button', 'set-row'); b.type = 'button';
+  b.append(el('span', 'set-label', label), el('span', 'set-value', value), el('span', 'set-chev', '›'));
+  b.onclick = onClick; container.appendChild(b);
+}
+function actions(container, list) {
+  const r = el('div', 'btn-row');
+  for (const [label, fn, cls] of list) { const b = el('button', 'btn ' + (cls || ''), label); b.type = 'button'; b.onclick = fn; r.appendChild(b); }
+  container.appendChild(r);
+}
+async function editPart(p) {
+  const def = LIBRARY[p.kind], fields = [{ key: 'label', label: 'Name', type: 'text', value: p.props.label || '', maxlength: 60 }];
+  if ('value' in def.defaults) fields.push({ key: 'value', label: 'Value', type: 'text', value: p.props.value || '', maxlength: 30, placeholder: 'e.g. 1k, 100nF, 1N4001' });
+  if ('note' in def.defaults || def.custom || p.kind === 'lipo' || p.kind === 'esc') fields.push({ key: 'note', label: 'Note (shown inside)', type: 'textarea', rows: 2, value: p.props.note || '', maxlength: 160 });
+  if (p.kind === 'motor') fields.push({ key: 'spin', label: 'Spin', type: 'segmented', value: p.props.spin || 'cw', options: [{ value: 'cw', label: 'Clockwise' }, { value: 'ccw', label: 'Counter-clockwise' }] });
+  if (def.custom) {
+    fields.push({ key: 'left', label: 'Left pins (comma separated)', type: 'text', value: p.props.left || '', maxlength: 400 });
+    fields.push({ key: 'right', label: 'Right pins (comma separated)', type: 'text', value: p.props.right || '', maxlength: 400 });
+  }
+  const v = await UI.prompt({ title: `Edit ${def.label}`, fields });
+  if (!v) return;
+  remember(); Object.assign(p.props, v);
+  if (def.custom) {                                      // drop wires whose pins no longer exist
+    const pins = new Set(shapeOf(p).pins.map(q => q.id));
+    sch.wires = sch.wires.filter(w => !((w.a.part === p.id && !pins.has(w.a.pin)) || (w.b.part === p.id && !pins.has(w.b.pin))));
+  }
+  changed();
+}
+function renderProps() {
+  const box = $('props'); box.textContent = '';
+  const head = (t, pill) => { const h = el('div', 'dz-card-head'); h.appendChild(el('h3', null, t)); if (pill) h.appendChild(el('span', 'pill', pill)); box.appendChild(h); };
+  if (!sel) {
+    head('How to draw');
+    const ul = el('ul', 'tips');
+    for (const t of ['Tap a part in the library to add it.', 'Wire tool: tap a pin, then another pin. Pick the colour first (or change it after).',
+      '“High A” draws thick high-current wires (battery, ESC, motors).', 'Double-tap a part to rename it or set its value.',
+      'Keys: V select · W wire · T text · L line · B box · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F fit'])
+      ul.appendChild(el('li', null, t));
+    box.appendChild(ul); return;
+  }
+  if (sel.kind === 'part') {
+    const p = partById(sel.id); if (!p) { sel = null; return renderProps(); }
+    const def = LIBRARY[p.kind]; head(p.props.label || def.label, def.label);
+    row(box, 'Name & details', [p.props.value, p.props.note].filter(Boolean).join(' · ') || 'Edit', () => editPart(p));
+    const pins = shapeOf(p).pins, used = pins.filter(pin => sch.wires.some(w => (w.a.part === p.id && w.a.pin === pin.id) || (w.b.part === p.id && w.b.pin === pin.id)));
+    box.appendChild(el('p', 'hint', `${pins.length} pins · ${used.length} connected${used.length ? ': ' + used.map(q => q.name).join(', ') : ''}`));
+    actions(box, [['Rotate ⟳', () => rotateSel()], ['Duplicate', duplicateSel], ['Delete', deleteSel, 'danger']]);
+  } else if (sel.kind === 'wire') {
+    const w = sch.wires.find(q => q.id === sel.id); if (!w) { sel = null; return renderProps(); }
+    const a = partById(w.a.part), b = partById(w.b.part), an = a && pinWorld(a, w.a.pin), bn = b && pinWorld(b, w.b.pin);
+    head('Wire', WIRE_TYPES[w.type]?.label);
+    box.appendChild(el('p', 'hint', `${a?.props.label || '?'} · ${an?.name || w.a.pin}  →  ${b?.props.label || '?'} · ${bn?.name || w.b.pin}`));
+    box.appendChild(el('p', 'hint', 'Pick a colour or High/Low A at the bottom of the sheet to change this wire.'));
+    actions(box, [['Delete wire', deleteSel, 'danger']]);
+  } else if (sel.kind === 'text') {
+    const t = sch.texts.find(q => q.id === sel.id); if (!t) { sel = null; return renderProps(); }
+    head('Text');
+    row(box, 'Text', t.text, async () => { const v = await UI.prompt({ title: 'Edit text', fields: [{ key: 't', label: 'Text', type: 'text', value: t.text, maxlength: 120 }], validate: v => !v.t && 'Type some text' }); if (v) { remember(); t.text = v.t; changed(); } });
+    actions(box, [['Delete', deleteSel, 'danger']]);
+  } else if (sel.kind === 'shape') {
+    head(sch.shapes.find(q => q.id === sel.id)?.type === 'rect' ? 'Box' : 'Line');
+    actions(box, [['Delete', deleteSel, 'danger']]);
+  }
+}
+function rotateSel() { const p = sel?.kind === 'part' && partById(sel.id); if (!p) return; remember(); p.rot = ((p.rot || 0) + 90) % 360; changed(); }
+function duplicateSel() {
+  const p = sel?.kind === 'part' && partById(sel.id); if (!p) return;
+  remember(); const c = JSON.parse(JSON.stringify(p)); c.id = newId('c'); c.x += 4; c.y += 4; sch.parts.push(c); sel = { kind: 'part', id: c.id }; changed();
+}
+function deleteSel() {
+  if (!sel) return; remember();
+  if (sel.kind === 'part') { sch.parts = sch.parts.filter(p => p.id !== sel.id); sch.wires = sch.wires.filter(w => w.a.part !== sel.id && w.b.part !== sel.id); }
+  if (sel.kind === 'wire') sch.wires = sch.wires.filter(w => w.id !== sel.id);
+  if (sel.kind === 'text') sch.texts = sch.texts.filter(t => t.id !== sel.id);
+  if (sel.kind === 'shape') sch.shapes = sch.shapes.filter(s => s.id !== sel.id);
+  sel = null; changed(); UI.toast('Deleted · Ctrl+Z to undo');
+}
+
+// =====================================================================
+// Sheet info: title block, notes, bill of materials
+// =====================================================================
+function bom() {
+  const rows = new Map();
+  for (const p of sch.parts) {
+    const def = LIBRARY[p.kind], name = def.custom ? (p.props.label || 'Custom block') : def.label;
+    const spec = [def.custom ? '' : p.props.label !== def.defaults.label ? '' : '', p.props.value].filter(Boolean).join(' ');
+    const k = `${name}|${p.props.value || ''}`;
+    const r = rows.get(k) || { name, value: p.props.value || '', qty: 0, refs: [] };
+    r.qty++; r.refs.push(p.props.label || ''); rows.set(k, r); void spec;
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+function renderSheetInfo() {
+  const m = sch.meta; $('metaVal').textContent = [m.project, m.date].filter(Boolean).join(' · ') || 'Edit';
+  $('notesVal').textContent = `${(sch.notes || []).length} note${(sch.notes || []).length === 1 ? '' : 's'}`;
+  const box = $('bom'); box.textContent = '';
+  box.appendChild(el('div', 'prop-sec', `Parts list (${sch.parts.length})`));
+  for (const r of bom()) { const d = el('div', 'stat'); d.append(el('span', null, `${r.name}${r.value ? ' · ' + r.value : ''}`), el('b', null, `×${r.qty}`)); box.appendChild(d); }
+  if (!sch.parts.length) box.appendChild(el('p', 'hint', 'No parts yet.'));
+}
+$('metaBtn').onclick = async () => {
+  const m = sch.meta;
+  const v = await UI.prompt({ title: 'Title block', fields: [
+    { key: 'project', label: 'Project', type: 'text', value: m.project || '', maxlength: 60 }, { key: 'title', label: 'Drawing name', type: 'text', value: m.title || '', maxlength: 60 },
+    { key: 'author', label: 'Drawn by', type: 'text', value: m.author || '', maxlength: 40 }, { key: 'date', label: 'Date', type: 'text', value: m.date || today(), maxlength: 20 },
+    { key: 'page', label: 'Page', type: 'text', value: m.page || 'Page 1 of 1', maxlength: 20 } ] });
+  if (v) { Object.assign(sch.meta, v); changed(); }
+};
+$('notesBtn').onclick = async () => {
+  const v = await UI.prompt({ title: 'Notes', message: 'One note per line. They print at the bottom-left of the sheet.', fields: [
+    { key: 'n', label: 'Notes', type: 'textarea', rows: 7, value: (sch.notes || []).join('\n'), maxlength: 1200 } ] });
+  if (v) { sch.notes = v.n.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8); changed(); }
+};
+
+// =====================================================================
+// Schematic management
+// =====================================================================
+function renderTitle() {
+  $('dzName').textContent = sch.name;
+  $('dzSub').textContent = `Schematic · ${sch.parts.length} parts · ${sch.wires.length} wires`;
+  document.title = `Hangar-X · ${sch.name}`;
+}
+function switchTo(s) { sch = s; state.currentId = s.id; sel = null; history.length = future.length = 0; changed(); fit(); }
+$('newSch').onclick = async () => {
+  const v = await UI.prompt({ title: 'New schematic', fields: [
+    { key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40, placeholder: 'e.g. Plane wiring v1' },
+    { key: 't', label: 'Start from', type: 'segmented', value: 'blank', options: Object.entries(SCHEMATIC_TEMPLATES).map(([k, t]) => ({ value: k, label: t.label })) } ],
+    submitText: 'Create', validate: v => !v.name && 'Give it a name' });
+  if (!v) return;
+  const s = makeSchematic(v.name, v.t); state.list.unshift(s); switchTo(s); UI.toast(`${s.name} created`);
+};
+$('openSch').onclick = async () => {
+  const v = await UI.prompt({ title: 'Open schematic', fields: [
+    { key: 'id', label: `Your schematics (${state.list.length})`, type: 'segmented', value: sch.id, options: state.list.map(s => ({ value: s.id, label: s.name })) } ],
+    submitText: 'Open', actions: [{ label: 'Import a schematic file…', onClick: () => $('importFile').click() }] });
+  if (v) switchTo(state.list.find(s => s.id === v.id));
+};
+$('dupSch').onclick = () => { const c = JSON.parse(JSON.stringify(sch)); c.id = newId('s'); c.name = `${sch.name} copy`; c.created = Date.now(); state.list.unshift(c); switchTo(c); UI.toast('Duplicated'); };
+$('delSch').onclick = async () => {
+  const ok = await UI.confirm({ title: `Delete “${sch.name}”?`, message: 'This removes the schematic. Download it first if you want a copy.', confirmText: 'Delete', danger: true });
+  if (!ok) return;
+  state.list = state.list.filter(s => s.id !== sch.id);
+  if (!state.list.length) state.list.push(makeSchematic('New schematic', 'blank'));
+  switchTo(state.list[0]); UI.toast('Deleted');
+};
+$('dzName').onclick = async () => {
+  const v = await UI.prompt({ title: 'Rename schematic', fields: [{ key: 'n', label: 'Name', type: 'text', value: sch.name, maxlength: 40 }], validate: v => !v.n && 'Enter a name' });
+  if (v) { sch.name = v.n; renderTitle(); save(); }
+};
+const okEnd = e => e && typeof e.part === 'string' && typeof e.pin === 'string';
+function validSchematic(s) {
+  return s && typeof s.name === 'string' && Array.isArray(s.parts) && Array.isArray(s.wires)
+    && s.parts.every(p => p && LIBRARY[p.kind] && Number.isFinite(p.x) && Number.isFinite(p.y) && p.props && typeof p.props === 'object' && Object.values(p.props).every(v => typeof v === 'string' || Number.isFinite(v)))
+    && s.wires.every(w => w && okEnd(w.a) && okEnd(w.b) && WIRE_TYPES[w.type]);
+}
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()), s = data && data.schematic ? data.schematic : data;
+    if (!validSchematic(s)) throw new Error('not a Hangar-X schematic file');
+    const clean = str => String(str ?? '').slice(0, 200);
+    const copy = { id: newId('s'), name: clean(s.name).slice(0, 40), template: 'blank', created: Date.now(),
+      parts: s.parts.map(p => ({ id: String(p.id), kind: p.kind, x: p.x, y: p.y, rot: [0, 90, 180, 270].includes(p.rot) ? p.rot : 0, props: Object.fromEntries(Object.entries(p.props).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : v])) })),
+      wires: s.wires.map(w => ({ id: String(w.id), a: { part: String(w.a.part), pin: String(w.a.pin) }, b: { part: String(w.b.part), pin: String(w.b.pin) }, type: w.type, current: w.current === 'high' ? 'high' : 'low' })),
+      texts: (Array.isArray(s.texts) ? s.texts : []).filter(t => t && Number.isFinite(t.x) && Number.isFinite(t.y)).map(t => ({ id: String(t.id), x: t.x, y: t.y, text: clean(t.text), size: Number.isFinite(t.size) ? t.size : 14 })),
+      shapes: (Array.isArray(s.shapes) ? s.shapes : []).filter(g => g && ['rect', 'line'].includes(g.type) && [g.x1, g.y1, g.x2, g.y2].every(Number.isFinite)).map(g => ({ id: String(g.id), type: g.type, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 })),
+      meta: Object.fromEntries(Object.entries(s.meta || {}).map(([k, v]) => [k, clean(v)])), notes: (Array.isArray(s.notes) ? s.notes : []).map(clean).slice(0, 8) };
+    state.list.unshift(copy); switchTo(copy); UI.toast(`Imported “${copy.name}”`);
+  } catch (err) { UI.toast(`Import failed: ${err.message}`, 4000); }
+};
+
+// =====================================================================
+// Downloads: PDF (print), PNG, SVG, parts list (CSV), schematic file
+// =====================================================================
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const safeName = () => sch.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'schematic';
+// Standalone paper-style SVG of the whole sheet, without selection or hit areas
+function sheetSVG() {
+  const keepSel = sel; sel = null; render();
+  const clone = root.cloneNode(true);
+  sel = keepSel; render();
+  clone.setAttribute('class', 'paper'); clone.setAttribute('viewBox', `0 0 ${SHEET.w * G} ${SHEET.h * G}`);
+  clone.setAttribute('width', SHEET.w * G); clone.setAttribute('height', SHEET.h * G);
+  clone.querySelectorAll('.hit, .pin-hit, [data-layer="overlay"] > *').forEach(n => n.remove());
+  clone.querySelectorAll('[data-layer="bg"] g').forEach(n => n.remove());          // no grid on paper
+  return new XMLSerializer().serializeToString(clone);
+}
+function toPNG(scale = 2) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(new Blob([sheetSVG()], { type: 'image/svg+xml' }));
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = SHEET.w * G * scale; c.height = SHEET.h * G * scale;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(resolve, 'image/png');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not draw the sheet')); };
+    img.src = url;
+  });
+}
+function printPDF() {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write(`<!DOCTYPE html><html><head><title>${safeName()}</title><style>@page{size:A4 landscape;margin:8mm}html,body{margin:0}svg{width:100%;height:auto;display:block}</style></head><body>${sheetSVG()}</body></html>`);
+  doc.close();
+  setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 60000); }, 300);
+}
+$('download').onclick = async () => {
+  const v = await UI.prompt({ title: 'Download', message: `“${sch.name}” on an A4 landscape sheet`, fields: [
+    { key: 'f', label: 'Format', type: 'segmented', value: 'pdf', options: [
+      { value: 'pdf', label: 'PDF (print)' }, { value: 'png', label: 'Picture (PNG)' }, { value: 'svg', label: 'Vector (SVG)' },
+      { value: 'csv', label: 'Parts list (CSV)' }, { value: 'hxs', label: 'Schematic file' } ] } ], submitText: 'Download' });
+  if (!v) return;
+  try {
+    if (v.f === 'pdf') { printPDF(); UI.toast('In the print window, choose “Save as PDF”', 4000); }
+    else if (v.f === 'png') { saveBlob(await toPNG(2), `${safeName()}.png`); UI.toast('Picture downloaded'); }
+    else if (v.f === 'svg') { saveBlob(new Blob([sheetSVG()], { type: 'image/svg+xml' }), `${safeName()}.svg`); UI.toast('SVG downloaded'); }
+    else if (v.f === 'csv') {
+      const q = s => `"${String(s).replace(/"/g, '""')}"`;
+      const lines = [['Qty', 'Part', 'Value', 'References'].map(q).join(','), ...bom().map(r => [r.qty, r.name, r.value, r.refs.join(' ')].map(q).join(','))];
+      saveBlob(new Blob([lines.join('\n')], { type: 'text/csv' }), `${safeName()}-parts.csv`); UI.toast('Parts list downloaded');
+    } else {
+      saveBlob(new Blob([JSON.stringify({ app: 'hangar-x', kind: 'schematic', version: 1, exported: new Date().toISOString(), schematic: sch }, null, 1)], { type: 'application/json' }), `${safeName()}.hxs`);
+      UI.toast('Schematic file downloaded');
+    }
+  } catch (e) { UI.toast(`Download failed: ${e.message}`, 4000); }
+};
+
+// =====================================================================
+// Keyboard
+// =====================================================================
+addEventListener('keydown', e => {
+  if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === 'y') { e.preventDefault(); redo(); }
+  else if (mod && k === 'd') { e.preventDefault(); duplicateSel(); }
+  else if (k === 'delete' || k === 'backspace') { if (sel) { e.preventDefault(); deleteSel(); } }
+  else if (k === 'escape') { if (pending) { pending = null; L.overlay.textContent = ''; } else { sel = null; render(); renderProps(); } }
+  else if (k === 'r') rotateSel();
+  else if (k === 'f') fit();
+  else if ({ v: 'select', w: 'wire', t: 'text', l: 'line', b: 'rect' }[k]) setTool({ v: 'select', w: 'wire', t: 'text', l: 'line', b: 'rect' }[k]);
+});
+
+// =====================================================================
+// Start
+// =====================================================================
+drawBackground(); renderLibrary(); renderWireTypes(); setTool('select'); changed(); applyVB();
+window.__sch = { get sch() { return sch; }, render: () => changed(), create: t => { const s = makeSchematic(SCHEMATIC_TEMPLATES[t].label, t); state.list.unshift(s); switchTo(s); }, sheetSVG, toPNG, setTool };   // for testing

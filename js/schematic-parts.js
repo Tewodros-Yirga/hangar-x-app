@@ -1,0 +1,313 @@
+// Schematic parts library: components with named pins, drawn as SVG.
+// Grid: positions are in grid units (1 unit = 10 px on the sheet).
+// Pin = { id, name, x, y, dir } where (x, y) is the wire end point relative to
+// the part's top-left corner and dir is the way the pin points out ('l','r','u','d').
+// Pin names follow the labels printed on common boards and modules. Layouts and
+// order vary between makers: always check against the exact board you buy.
+
+const S = 2;                                  // pin spacing (grid units)
+const CH_PIN = 0.56, CH_TITLE = 0.8, CH_NOTE = 0.62;   // approx. character widths (grid units)
+const even = v => Math.ceil(v / 2) * 2;
+
+// Rectangular block with pins on any side, sized from its pin names, title and note.
+// The title gets its own band (top; bottom if there are top pins; centre if both),
+// so it never sits on top of pin labels. Duplicate names get unique ids (GND, GND_2…).
+function block(spec, title = '', note = '') {
+  const { left = [], right = [], top = [], bottom = [], w = 0, minH = 0 } = spec;
+  const nm = n => typeof n === 'object' ? n.name : n;
+  const len = list => Math.max(0, ...list.map(n => String(nm(n)).length));
+  const notes = String(note || '').split('\n').map(t => t.trim()).filter(Boolean).slice(0, 3);
+  const textW = Math.max(Math.min(32, String(title).length) * CH_TITLE, ...notes.map(n => Math.min(48, n.length) * CH_NOTE));
+  const textH = 1.6 + notes.length * 1.4;
+  const sideL = left.length ? len(left) * CH_PIN + 1.2 : 0, sideR = right.length ? len(right) * CH_PIN + 1.2 : 0;
+  const bandT = top.length ? len(top) * CH_PIN + 1.4 : 0, bandB = bottom.length ? len(bottom) * CH_PIN + 1.4 : 0;
+  const place = !top.length ? 'top' : !bottom.length ? 'bottom' : 'centre';
+  const rows = Math.max(left.length, right.length), cols = Math.max(top.length, bottom.length);
+  const colStart = Math.max(2, Math.ceil(sideL) + 1), colEnd = Math.max(1, Math.ceil(sideR));
+  const rowStart = place === 'top' ? Math.max(2, Math.ceil(textH + 0.6)) : Math.max(2, Math.ceil(bandT) + (rows ? 1 : 0));
+  const width = even(Math.max(10, w, colStart + Math.max(0, cols - 1) * S + 1 + colEnd,
+    (place === 'centre' ? sideL + sideR : 0) + textW + 2, sideL + sideR + 2));
+  const rowsEnd = rows ? rowStart + (rows - 1) * S + 1 : 0;
+  const height = even(Math.max(4, minH,
+    place === 'top' ? Math.max(rowsEnd + 1, textH + 1.4 + bandB) : 0,
+    place === 'bottom' ? Math.max(rowsEnd + textH + 1, bandT + textH + 1) : 0,
+    place === 'centre' ? Math.max(rowsEnd + 1, bandT + bandB + textH + 1) : 0));
+  const pins = [], seen = {};
+  const id = n => { if (typeof n === 'object') return n.id; const base = String(n).replace(/\s+/g, '_'); seen[base] = (seen[base] || 0) + 1; return seen[base] > 1 ? `${base}_${seen[base]}` : base; };
+  left.forEach((n, i) => n && pins.push({ id: id(n), name: nm(n), x: -1, y: rowStart + i * S, dir: 'l' }));
+  right.forEach((n, i) => n && pins.push({ id: id(n), name: nm(n), x: width + 1, y: rowStart + i * S, dir: 'r' }));
+  top.forEach((n, i) => n && pins.push({ id: id(n), name: nm(n), x: colStart + i * S, y: -1, dir: 'u' }));
+  bottom.forEach((n, i) => n && pins.push({ id: id(n), name: nm(n), x: colStart + i * S, y: height + 1, dir: 'd' }));
+  // y of the first text line's centre
+  const ty = place === 'top' ? 1.4 : place === 'bottom' ? height - textH + 0.6 : bandT + (height - bandT - bandB - textH) / 2 + 0.8;
+  return { w: width, h: height, pins, text: { x: width / 2, y: ty, title: String(title), notes } };
+}
+
+// Two-terminal symbols (resistor, LED, diode, capacitor, switch, fuse…): pins left/right
+const twoPin = (a = '1', b = '2') => ({ w: 6, h: 2, pins: [{ id: a, name: a, x: -1, y: 1, dir: 'l' }, { id: b, name: b, x: 7, y: 1, dir: 'r' }], symbol: true });
+const range = (prefix, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${prefix}${a + i}`);
+const part = (cat, label, def, defaults = {}) => ({ cat, label, defaults: { label, ...defaults }, ...def });
+const B = (cat, label, spec, defaults = {}) => ({ cat, label, defaults: { label, ...defaults }, spec });
+const threePin = (cat, label, names, defaults) => B(cat, label, { left: names, w: 8 }, defaults);
+
+export const LIBRARY = {
+  // ================= Boards =================
+  arduino_uno: B('Boards', 'Arduino UNO', { left: ['0','1','2','3','4','5','6','7','8','9','10','11','12','13','GND','AREF','SDA','SCL'],
+    right: ['A5','A4','A3','A2','A1','A0','Vin','GND','GND','5V','3.3V','RST','IOREF'], w: 16 }),
+  arduino_nano: B('Boards', 'Arduino Nano', { left: ['D13','3V3','REF','A0','A1','A2','A3','A4','A5','A6','A7','5V','RST','GND','VIN'],
+    right: ['D12','D11','D10','D9','D8','D7','D6','D5','D4','D3','D2','GND','RST','RX0','TX1'] }),
+  arduino_mega: B('Boards', 'Arduino Mega 2560', { left: [...range('D', 0, 21)],
+    right: [...range('A', 0, 15), 'Vin', 'GND', 'GND', '5V', '3.3V', 'AREF'],
+    top: range('D', 22, 37), bottom: range('D', 38, 53) }),
+  arduino_promini: B('Boards', 'Arduino Pro Mini', { left: ['TXO','RXI','RST','GND','2','3','4','5','6','7','8','9'],
+    right: ['RAW','GND','RST','VCC','A3','A2','A1','A0','13','12','11','10'], bottom: ['A4/SDA','A5/SCL'] }),
+  esp32: B('Boards', 'ESP32 DevKit (30-pin)', { left: ['EN','VP/36','VN/39','34','35','32','33','25','26','27','14','12','13','GND','VIN'],
+    right: ['23','22','TX0','RX0','21','19','18','5','17','16','4','2','15','GND','3V3'] }, { label: 'ESP32 DevKit' }),
+  esp32cam: B('Boards', 'ESP32-CAM', { left: ['5V','GND','IO12','IO13','IO15','IO14','IO2','IO4'], right: ['3V3','IO16','IO0','GND','VCC','U0R','U0T','GND'] }),
+  esp8266: B('Boards', 'ESP8266 NodeMCU', { left: ['A0','RSV','RSV','SD3','SD2','SD1','CMD','SD0','CLK','GND','3V3','EN','RST','GND','Vin'],
+    right: ['D0','D1','D2','D3','D4','3V3','GND','D5','D6','D7','D8','RX','TX','GND','3V3'] }, { label: 'NodeMCU ESP8266' }),
+  pico: B('Boards', 'Raspberry Pi Pico', { left: ['GP0','GP1','GND','GP2','GP3','GP4','GP5','GND','GP6','GP7','GP8','GP9','GND','GP10','GP11','GP12','GP13','GND','GP14','GP15'],
+    right: ['VBUS','VSYS','GND','3V3_EN','3V3','ADC_VREF','GP28','AGND','GP27','GP26','RUN','GP22','GND','GP21','GP20','GP19','GP18','GND','GP17','GP16'] }),
+  bluepill: B('Boards', 'STM32 Blue Pill', { left: ['B12','B13','B14','B15','A8','A9','A10','A11','A12','A15','B3','B4','B5','B6','B7','B8','B9','5V','GND','3V3'],
+    right: ['VB','C13','C14','C15','A0','A1','A2','A3','A4','A5','A6','A7','B0','B1','B10','B11','R','3V3','GND','GND'] }),
+
+  // ================= Sensors =================
+  mpu6050: B('Sensors', 'GY-521 MPU-6050 (IMU)', { top: ['VCC','GND','SCL','SDA','XDA','XCL','AD0','INT'], minH: 5 }, { label: 'MPU-6050' }),
+  mpu9250: B('Sensors', 'GY-9250 MPU-9250 (9-axis)', { top: ['VCC','GND','SCL','SDA','EDA','ECL','AD0','INT','NCS','FSYNC'] }, { label: 'MPU-9250' }),
+  gy87: B('Sensors', 'GY-87 10-DOF (IMU+compass+baro)', { top: ['VCC_IN','3.3V','GND','SCL','SDA','FSYNC','INTA','DRDY'] }, { label: 'GY-87' }),
+  gy271: B('Sensors', 'GY-271 compass (HMC/QMC5883L)', { top: ['VCC','GND','SCL','SDA','DRDY'] }, { label: 'GY-271' }),
+  bmp280: B('Sensors', 'GY-BMP280 barometer', { top: ['VCC','GND','SCL','SDA','CSB','SDO'] }, { label: 'BMP280' }),
+  bmp180: B('Sensors', 'GY-68 BMP180 barometer', { top: ['VIN','GND','SCL','SDA'] }, { label: 'BMP180' }),
+  hcsr04: B('Sensors', 'HC-SR04 ultrasonic', { top: ['VCC','Trig','Echo','GND'] }, { label: 'HC-SR04' }),
+  ina219: B('Sensors', 'INA219 current/voltage (I²C)', { left: ['VIN+','VIN-'], right: ['VCC','GND','SCL','SDA'] }, { label: 'INA219' }),
+  acs712: B('Sensors', 'ACS712 current sensor', { left: ['IP+','IP-'], right: ['VCC','OUT','GND'] }, { label: 'ACS712' }),
+  voltsensor: B('Sensors', 'Voltage sensor (0–25 V)', { left: ['VCC','GND'], right: ['S','+','-'] }, { label: 'Voltage sensor' }),
+  gps: B('Sensors', 'GPS NEO-6M (GY-NEO6MV2)', { left: ['VCC','RX','TX','GND'] }, { label: 'GPS NEO-6M' }),
+  gpsm8n: B('Sensors', 'GPS M8N with compass', { left: ['VCC','GND','TX','RX','SDA','SCL'] }, { label: 'GPS M8N' }),
+
+  // ================= Displays & storage =================
+  oled: B('Displays', 'OLED 0.96" (I²C)', { top: ['GND','VCC','SCL','SDA'], minH: 6 }, { label: 'OLED I²C' }),
+  oledspi: B('Displays', 'OLED 0.96" (SPI, 7-pin)', { top: ['GND','VCC','D0','D1','RES','DC','CS'], minH: 6 }, { label: 'OLED SPI' }),
+  tft7735: B('Displays', 'TFT 1.8" ST7735 (SPI)', { top: ['LED','SCK','SDA','A0','RESET','CS','GND','VCC'], minH: 8 }, { label: 'TFT ST7735' }),
+  lcd1602: B('Displays', 'LCD 16×2 with I²C backpack', { left: ['GND','VCC','SDA','SCL'] }, { label: 'LCD 1602 I²C' }),
+  sdcard: B('Displays', 'Micro SD card module', { left: ['GND','VCC','MISO','MOSI','SCK','CS'] }, { label: 'SD card' }),
+
+  // ================= Wireless & radio =================
+  hc05: B('Wireless', 'HC-05 Bluetooth', { left: ['STATE','RXD','TXD','GND','VCC','EN'] }, { label: 'HC-05 Bluetooth' }),
+  hc06: B('Wireless', 'HC-06 Bluetooth', { left: ['VCC','GND','TXD','RXD'] }, { label: 'HC-06 Bluetooth' }),
+  esp01: B('Wireless', 'ESP-01 WiFi (ESP8266)', { left: ['GND','GPIO2','GPIO0','RXD'], right: ['TXD','CH_PD','RST','VCC'] }, { label: 'ESP-01 WiFi' }),
+  nrf24: B('Wireless', 'nRF24L01 2.4 GHz radio', { left: ['GND','VCC','CE','CSN','SCK','MOSI','MISO','IRQ'] }, { label: 'nRF24L01' }),
+  hc12: B('Wireless', 'HC-12 433 MHz radio', { left: ['VCC','GND','RXD','TXD','SET'] }, { label: 'HC-12' }),
+  lora: B('Wireless', 'LoRa SX1278 (Ra-02)', { left: ['3.3V','GND','NSS','SCK','MOSI','MISO','RST','DIO0'] }, { label: 'LoRa SX1278' }),
+
+  // ================= RC & flight =================
+  receiver: B('RC & flight', 'RC receiver (6 ch, generic)', { bottom: ['CH1','CH2','CH3','CH4','CH5','CH6'], left: ['+5V','GND'], minH: 6 }, { label: 'Receiver' }),
+  fsia6b: B('RC & flight', 'FlySky FS-iA6B receiver', { bottom: ['CH1','CH2','CH3','CH4','CH5','CH6'], left: ['VCC','GND'], right: ['i-BUS','SENS'], minH: 6 }, { label: 'FS-iA6B' }),
+  kk2: B('RC & flight', 'KK2.0 / KK2.1 flight controller', { left: ['AIL','ELE','THR','RUD','AUX','+5V','GND'], right: ['M1','M2','M3','M4','M5','M6','M7','M8'] }, { label: 'KK2 flight board' }),
+  fcf4: B('RC & flight', 'F4 flight controller (generic)', { left: ['BAT+','GND','5V','RX1','TX1','RX2','TX2','SBUS'], right: ['M1','M2','M3','M4','LED','BZ+','BZ-','VTX'], top: ['CAM','VID'] }, { label: 'F4 flight controller' }),
+  fpvcam: B('RC & flight', 'FPV camera', { left: ['VCC','GND','VIDEO'] }, { label: 'FPV camera' }),
+  vtx: B('RC & flight', 'Video transmitter (VTX)', { left: ['VIN','GND','VIDEO'] }, { label: 'VTX 5.8 GHz' }),
+
+  // ================= Input =================
+  joystick: B('Input', 'Joystick module (KY-023)', { left: ['GND','+5V','VRx','VRy','SW'] }, { label: 'Joystick' }),
+  pot: threePin('Input', 'Potentiometer', ['1','W','3'], { label: 'RV1', value: '10k' }),
+  button: part('Input', 'Push button', twoPin(), { label: 'SW', value: '' }),
+  switch: part('Input', 'Switch', twoPin(), { label: 'SW1', value: '' }),
+
+  // ================= Power & batteries =================
+  lipo1s: B('Power', 'LiPo 1S 3.7 V', { right: ['+','-'], minH: 5, w: 18 }, { label: 'LiPo 1S 3.7V', note: '1200 mAh' }),
+  lipo2s: B('Power', 'LiPo 2S 7.4 V', { right: ['+','-'], minH: 5, w: 18 }, { label: 'LiPo 2S 7.4V', note: '1500 mAh' }),
+  lipo: B('Power', 'LiPo 3S 11.1 V', { right: ['+','-'], minH: 5, w: 26 }, { label: 'LiPo 3S 11.1V', note: '2200 mAh, 20C or higher' }),
+  lipo4s: B('Power', 'LiPo 4S 14.8 V', { right: ['+','-'], minH: 5, w: 18 }, { label: 'LiPo 4S 14.8V', note: '1500 mAh' }),
+  lipo6s: B('Power', 'LiPo 6S 22.2 V', { right: ['+','-'], minH: 5, w: 18 }, { label: 'LiPo 6S 22.2V', note: '1300 mAh' }),
+  li18650: B('Power', 'Li-ion 18650 cell', { right: ['+','-'], minH: 5 }, { label: '18650 3.7V' }),
+  bat9v: B('Power', '9 V battery', { right: ['+','-'], minH: 5 }, { label: '9V battery' }),
+  aapack: B('Power', 'AA battery pack', { right: ['+','-'], minH: 5 }, { label: '4×AA 6V' }),
+  balance3s: B('Power', 'LiPo balance lead (3S)', { left: ['GND','1S','2S','3S'] }, { label: 'Balance lead 3S' }),
+  lipoalarm: B('Power', 'LiPo voltage alarm', { left: ['GND','1S','2S','3S','4S'] }, { label: 'LiPo alarm' }),
+  xt60: B('Power', 'Battery connector (XT60)', { left: [{ id: 'in+', name: '+' }, { id: 'in-', name: '-' }], right: [{ id: 'out+', name: '+' }, { id: 'out-', name: '-' }] }, { label: 'XT60' }),
+  pdb: B('Power', 'Power distribution board', { left: ['BAT+','BAT-'], right: ['1+','1-','2+','2-','3+','3-','4+','4-'] }, { label: 'PDB' }),
+  powermod: B('Power', 'Power module (V/I sense)', { left: ['BAT+','BAT-'], right: ['OUT+','OUT-','5V','GND','CURR','VOLT'] }, { label: 'Power module' }),
+  bec: B('Power', 'BEC / regulator module', { left: ['IN+','IN-'], right: ['OUT+','OUT-'] }, { label: '5V BEC' }),
+  lm2596: B('Power', 'LM2596 buck (step-down)', { left: ['IN+','IN-'], right: ['OUT+','OUT-'] }, { label: 'LM2596 buck' }),
+  mt3608: B('Power', 'MT3608 boost (step-up)', { left: ['VIN+','VIN-'], right: ['VOUT+','VOUT-'] }, { label: 'MT3608 boost' }),
+  ams1117: threePin('Power', 'AMS1117 3.3 V regulator', ['VIN','GND','VOUT'], { label: 'AMS1117-3.3' }),
+  lm7805: threePin('Power', '7805 5 V regulator', ['IN','GND','OUT'], { label: '7805' }),
+  tp4056: B('Power', 'TP4056 LiPo charger', { left: ['B+','B-'], right: ['OUT+','OUT-'], top: ['USB'] }, { label: 'TP4056 charger' }),
+
+  // ================= Motors & drivers =================
+  esc: B('Motors', 'ESC (speed controller)', { left: ['SIG','5V','GND'], right: ['A','B','C'], top: ['+','-'], minH: 8, w: 20 }, { label: 'ESC', note: '' }),
+  esc4in1: B('Motors', '4-in-1 ESC', { left: ['S1','S2','S3','S4','GND','CURR','BAT+','BAT-'], right: ['M1A','M1B','M1C','M2A','M2B','M2C','M3A','M3B','M3C','M4A','M4B','M4C'] }, { label: '4-in-1 ESC' }),
+  motor: part('Motors', 'Brushless motor', { w: 6, h: 6, round: true, pins: [{ id: 'A', name: 'A', x: -1, y: 1, dir: 'l' }, { id: 'B', name: 'B', x: -1, y: 3, dir: 'l' }, { id: 'C', name: 'C', x: -1, y: 5, dir: 'l' }] }, { label: 'M1', spin: 'cw' }),
+  dcmotor: part('Motors', 'DC motor', { w: 6, h: 6, round: true, pins: [{ id: '+', name: '+', x: -1, y: 2, dir: 'l' }, { id: '-', name: '-', x: -1, y: 4, dir: 'l' }] }, { label: 'M', spin: 'cw' }),
+  stepper: B('Motors', 'Stepper motor (bipolar)', { left: ['A+','A-','B+','B-'] }, { label: 'Stepper' }),
+  servo: B('Motors', 'Servo', { left: ['SIG','+','-'], w: 14 }, { label: 'Servo' }),
+  a4988: B('Motors', 'A4988 stepper driver', { left: ['EN','MS1','MS2','MS3','RST','SLP','STEP','DIR'], right: ['VMOT','GND','2B','2A','1A','1B','VDD','GND'] }, { label: 'A4988' }),
+  l298n: B('Motors', 'L298N motor driver', { left: ['IN1','IN2','IN3','IN4','ENA','ENB'], right: ['OUT1','OUT2','OUT3','OUT4'], top: ['+12V','GND','+5V'] }, { label: 'L298N' }),
+  pca9685: B('Motors', 'PCA9685 16-ch servo driver', { left: ['GND','OE','SCL','SDA','VCC','V+'], right: range('PWM', 0, 15) }, { label: 'PCA9685' }),
+  relay: B('Motors', 'Relay module (1 ch)', { left: ['VCC','GND','IN'], right: ['COM','NO','NC'] }, { label: 'Relay' }),
+
+  // ================= Passives & discrete =================
+  resistor:  part('Passives', 'Resistor', twoPin(), { label: 'R1', value: '1k' }),
+  capacitor: part('Passives', 'Capacitor', twoPin(), { label: 'C1', value: '100nF' }),
+  ecap:      part('Passives', 'Electrolytic capacitor', twoPin('+', '-'), { label: 'C1', value: '470µF' }),
+  inductor:  part('Passives', 'Inductor', twoPin(), { label: 'L1', value: '10µH' }),
+  fuse:      part('Passives', 'Fuse', twoPin(), { label: 'F1', value: '5A' }),
+  crystal:   part('Passives', 'Crystal', twoPin(), { label: 'Y1', value: '16MHz' }),
+  diode:     part('Passives', 'Diode', twoPin('A', 'K'), { label: 'D1', value: '1N4001' }),
+  led:       part('Passives', 'LED', twoPin('A', 'K'), { label: 'LED', value: '' }),
+  rgbled:    B('Passives', 'RGB LED (common cathode)', { left: ['R','GND','G','B'] }, { label: 'RGB LED' }),
+  npn:       threePin('Passives', 'NPN transistor', ['B','C','E'], { label: 'Q1', value: '2N2222' }),
+  mosfet:    threePin('Passives', 'N-channel MOSFET', ['G','D','S'], { label: 'Q1', value: 'IRLZ44N' }),
+  buzzer:    B('Passives', 'Buzzer', { left: ['+','-'] }, { label: 'Buzzer' }),
+
+  // ================= Connectors =================
+  xt30: B('Connectors', 'XT30 connector', { left: ['+','-'], right: ['+','-'] }, { label: 'XT30' }),
+  jst: B('Connectors', 'JST-PH 2-pin', { left: ['+','-'], right: ['+','-'] }, { label: 'JST-PH' }),
+  servohdr: B('Connectors', 'Servo header (3-pin)', { left: ['S','+','-'] }, { label: 'Servo plug' }),
+  usb: B('Connectors', 'USB (power)', { right: ['5V','D-','D+','GND'] }, { label: 'USB' }),
+  header: B('Connectors', 'Pin header (6-pin)', { left: ['1','2','3','4','5','6'] }, { label: 'J1' }),
+
+  // ================= Custom =================
+  custom: { cat: 'Custom', label: 'Custom block', defaults: { label: 'Module', left: 'IN1, IN2, GND', right: 'OUT1, OUT2, VCC' }, custom: true },
+};
+
+// Geometry of a part. Blocks are sized from the part's own name and note, so a
+// renamed part never overflows its box. Custom blocks also take their pins from props.
+const memo = new Map();
+export function shapeOf(part) {
+  const def = LIBRARY[part.kind];
+  if (!def) return { w: 8, h: 4, pins: [] };
+  if (!def.spec && !def.custom) return def;
+  const pr = part.props || {};
+  const title = pr.label ?? def.defaults.label, note = pr.note ?? def.defaults.note ?? '';
+  const list = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 40);
+  const spec = def.custom ? { left: list(pr.left), right: list(pr.right) } : def.spec;
+  const key = `${part.kind}|${title}|${note}|${def.custom ? pr.left + '|' + pr.right : ''}`;
+  let sh = memo.get(key);
+  if (!sh) { sh = block(spec, title, note); memo.set(key, sh); if (memo.size > 2000) memo.clear(); }
+  return sh;
+}
+
+// Rotate a point (grid units, relative to top-left) by the part's rotation about its centre
+export function rotatePoint(x, y, w, h, rot) {
+  const cx = w / 2, cy = h / 2, dx = x - cx, dy = y - cy;
+  switch (((rot % 360) + 360) % 360) {
+    case 90: return [cx - dy, cy + dx];
+    case 180: return [cx - dx, cy - dy];
+    case 270: return [cx + dy, cy - dx];
+    default: return [x, y];
+  }
+}
+const DIRS = ['u', 'r', 'd', 'l'];
+export function rotateDir(dir, rot) { return DIRS[(DIRS.indexOf(dir) + Math.round(rot / 90)) % 4]; }
+
+// World position (grid units) and direction of a pin
+export function pinWorld(part, pinId) {
+  const sh = shapeOf(part);
+  const pin = sh.pins.find(p => p.id === pinId) || sh.pins.find(p => p.id === String(pinId).replace(/^(\D+?)(\d)$/, '$1_$2'));
+  if (!pin) return null;
+  const [x, y] = rotatePoint(pin.x, pin.y, sh.w, sh.h, part.rot || 0);
+  return { x: part.x + x, y: part.y + y, dir: rotateDir(pin.dir, part.rot || 0), name: pin.name };
+}
+
+// ---------- Wire types (colours follow common practice and the old schematic) ----------
+export const WIRE_TYPES = {
+  power:  { label: 'Power +', color: '#e53935' },
+  ground: { label: 'Ground', color: '#222222' },
+  signal: { label: 'Signal / PWM', color: '#f1ab15' },
+  sda:    { label: 'I²C SDA', color: '#8e6bd6' },
+  scl:    { label: 'I²C SCL', color: '#38b6d8' },
+  sense:  { label: 'Sense / analog', color: '#e86bd0' },
+  motor:  { label: 'Motor phase', color: '#3a3a3a' },
+  data:   { label: 'Data / serial', color: '#2fa05a' },
+};
+
+// ---------- Templates ----------
+let n = 0;
+const id = p => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
+const P = (kind, x, y, props = {}, rot = 0) => ({ id: id('c'), kind, x, y, rot, props: { ...LIBRARY[kind].defaults, ...props } });
+const W = (a, ap, b, bp, type = 'signal', current = 'low') => ({ id: id('w'), a: { part: a.id, pin: ap }, b: { part: b.id, pin: bp }, type, current });
+
+// Your YMFC-AL quadcopter, after quadcopter-old/Schematics.pdf
+function ymfc() {
+  const uno = P('arduino_uno', 54, 30), rx = P('receiver', 22, 40), mpu = P('mpu6050', 34, 70);
+  const bat = P('lipo', 74, 6, { label: 'LiPo battery 3 cell 11.1V only!', note: '20C or higher, 2200mAh or 3800mAh' });
+  const conn = P('xt60', 104, 7, { label: 'Battery connector' });
+  const d1 = P('diode', 102, 19, { label: 'D1', value: '1N4001 *3' }, 180);
+  const r3 = P('resistor', 90, 19, { label: 'R3', value: '1.5k' }), r2 = P('resistor', 90, 24, { label: 'R2', value: '1k' });
+  const r1 = P('resistor', 30, 58, { label: 'R1', value: '330' }, 90), led = P('led', 26, 64, { label: 'LED' }, 90);
+  const names = [['ESC 1', 'right front counterclockwise', 'ccw'], ['ESC 2', 'right rear clockwise', 'cw'], ['ESC 3', 'left rear counterclockwise', 'ccw'], ['ESC 4', 'left front clockwise', 'cw']];
+  const escs = names.map(([l, note], i) => P('esc', 92, 32 + i * 16, { label: l, note }));
+  const motors = names.map(([, , spin], i) => P('motor', 122, 33 + i * 16, { label: `M${i + 1}`, spin }));
+  const parts = [uno, rx, mpu, bat, conn, d1, r3, r2, r1, led, ...escs, ...motors];
+  const wires = [
+    W(rx, 'CH1', uno, '8'), W(rx, 'CH2', uno, '9'), W(rx, 'CH3', uno, '10'), W(rx, 'CH4', uno, '11'),
+    W(rx, '+5V', uno, '5V', 'power'), W(rx, 'GND', uno, 'GND', 'ground'),
+    W(mpu, 'SDA', uno, 'SDA', 'sda'), W(mpu, 'SCL', uno, 'SCL', 'scl'), W(mpu, 'VCC', uno, '5V', 'power'), W(mpu, 'GND', uno, 'GND', 'ground'),
+    W(uno, '12', r1, '1'), W(r1, '2', led, 'A'), W(led, 'K', uno, 'GND', 'ground'),
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', d1, 'A', 'power'), W(d1, 'K', uno, 'Vin', 'power'), W(d1, 'K', r3, '1', 'power'),
+    W(r3, '2', uno, 'A0', 'sense'), W(r2, '1', uno, 'A0', 'sense'), W(r2, '2', uno, 'GND_2', 'ground'),
+  ];
+  escs.forEach((e, i) => {
+    wires.push(W(uno, String(4 + i), e, 'SIG'), W(e, 'GND', uno, 'GND_3', 'ground'),
+      W(conn, 'out+', e, '+', 'power', 'high'), W(conn, 'out-', e, '-', 'ground', 'high'),
+      W(e, 'A', motors[i], 'A', 'motor', 'high'), W(e, 'B', motors[i], 'B', 'motor', 'high'), W(e, 'C', motors[i], 'C', 'motor', 'high'));
+  });
+  return { parts, wires, meta: { project: 'Quadcopter', title: 'Schematic', author: 'Tewodros', page: 'Page 1 of 1' },
+    notes: ['*1 = do not connect the +5V BEC wire of the ESCs', '*2 = switch 2 of the 3 wires to reverse the direction of the motor',
+            '*3 = 1N4001 or similar', '*4 = for the YMFC-3D the L3G4200D or L3GD20H can also be used',
+            'Based on the YMFC-AL design by Joop Brokking. Provided "as is", without warranty of any kind.'] };
+}
+
+// ESP32 handheld attitude indicator (stage 2 hardware)
+function handheld() {
+  const esp = P('esp32', 92, 22), mpu = P('mpu6050', 118, 24), oled = P('oled', 122, 46, { label: 'OLED 0.96" I²C' });
+  const bat = P('lipo1s', 4, 22, { label: 'LiPo 1S 3.7V', note: '1200 mAh' }), chg = P('tp4056', 40, 22, { label: 'TP4056 charger', note: 'with protection' });
+  const sw = P('switch', 60, 24, { label: 'SW1', value: 'power' }), ldo = P('bec', 72, 22, { label: '3.3V LDO' });
+  const ra = P('resistor', 70, 40, { label: 'R1', value: '100k' }, 90), rb = P('resistor', 70, 52, { label: 'R2', value: '100k' }, 90);
+  const parts = [esp, mpu, oled, bat, chg, sw, ldo, ra, rb];
+  const wires = [
+    W(bat, '+', chg, 'B+', 'power'), W(bat, '-', chg, 'B-', 'ground'),
+    W(chg, 'OUT+', sw, '1', 'power'), W(sw, '2', ldo, 'IN+', 'power'), W(chg, 'OUT-', ldo, 'IN-', 'ground'),
+    W(ldo, 'OUT+', esp, '3V3', 'power'), W(ldo, 'OUT-', esp, 'GND', 'ground'),
+    W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
+    W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND_2', 'ground'), W(oled, 'SDA', esp, '21', 'sda'), W(oled, 'SCL', esp, '22', 'scl'),
+    W(sw, '2', ra, '1', 'sense'), W(ra, '2', esp, '34', 'sense'), W(rb, '1', esp, '34', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Handheld attitude indicator', title: 'Schematic', author: '', page: 'Page 1 of 1' },
+    notes: ['MPU-6050 and OLED share the I²C bus (GPIO21 = SDA, GPIO22 = SCL).',
+            'A 1-cell LiPo (3.0–4.2 V) is too low for the DevKit VIN regulator: feed 3V3 from a low-dropout 3.3 V regulator.',
+            'R1/R2 halve the battery voltage for GPIO34 (an ADC1 pin) so the app can show battery level.',
+            'Check every pin against your exact board before soldering.'] };
+}
+
+// RC plane: receiver drives servos and the ESC; the ESC's BEC powers the receiver
+function rcPlane() {
+  const rx = P('receiver', 44, 22), bat = P('lipo', 4, 54, { label: 'LiPo 3S 11.1V', note: '2200 mAh, 25C' }), conn = P('xt60', 40, 55);
+  const esc = P('esc', 58, 54, { label: 'ESC 30A', note: 'BEC powers the receiver' }), mot = P('motor', 92, 55, { label: 'M', spin: 'ccw' });
+  const ail = P('servo', 90, 18, { label: 'Aileron servo' }), ele = P('servo', 90, 28, { label: 'Elevator servo' }), rud = P('servo', 90, 38, { label: 'Rudder servo' });
+  const parts = [rx, bat, conn, esc, mot, ail, ele, rud];
+  const wires = [
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', esc, '+', 'power', 'high'), W(conn, 'out-', esc, '-', 'ground', 'high'),
+    W(esc, 'A', mot, 'A', 'motor', 'high'), W(esc, 'B', mot, 'B', 'motor', 'high'), W(esc, 'C', mot, 'C', 'motor', 'high'),
+    W(rx, 'CH3', esc, 'SIG'), W(esc, '5V', rx, '+5V', 'power'), W(esc, 'GND', rx, 'GND', 'ground'),
+    W(rx, 'CH1', ail, 'SIG'), W(rx, 'CH2', ele, 'SIG'), W(rx, 'CH4', rud, 'SIG'),
+    W(ail, '+', rx, '+5V', 'power'), W(ail, '-', rx, 'GND', 'ground'),
+    W(ele, '+', rx, '+5V', 'power'), W(ele, '-', rx, 'GND', 'ground'),
+    W(rud, '+', rx, '+5V', 'power'), W(rud, '-', rx, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'RC plane', title: 'Wiring', author: '', page: 'Page 1 of 1' },
+    notes: ['CH1 aileron, CH2 elevator, CH3 throttle, CH4 rudder (common Mode 2 order; check your transmitter).',
+            'Swap any 2 of the 3 motor wires to reverse the motor.'] };
+}
+
+export const SCHEMATIC_TEMPLATES = {
+  ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
+  handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
+  rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
+  blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
+};
+export const newId = id;

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Budget</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="design-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <button class="dz-name" id="dzName" type="button" title="Rename plan">Untitled</button>
+      <span class="dz-sub" id="dzSub"></span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="dz bud">
+    <!-- Left: workspace tabs, plans, category breakdown -->
+    <aside class="dz-panel dz-left">
+      <div class="subnav dz-modes four" role="tablist" aria-label="Design workspace">
+        <a role="tab" href="design.html">3D</a>
+        <a role="tab" href="schematic.html">Schematic</a>
+        <a role="tab" href="sketch.html">Sketch</a>
+        <a role="tab" href="plan.html" aria-selected="true">Budget</a>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Build plans</h3><span class="pill" id="planCount"></span></div>
+        <div class="btn-grid">
+          <button class="btn primary" id="newPlan" type="button">+ New</button>
+          <button class="btn" id="openPlan" type="button">Open</button>
+          <button class="btn" id="dupPlan" type="button">Duplicate</button>
+          <button class="btn danger" id="delPlan" type="button">Delete</button>
+        </div>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Cost by category</h3></div>
+        <div id="cats" class="catbars" role="list"></div>
+        <button class="linkish" id="catTable" type="button" aria-expanded="false">Show as table</button>
+        <div id="catTableBox" hidden></div>
+      </div>
+    </aside>
+
+    <!-- Centre: key figures + shopping list -->
+    <section class="bud-main">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="dz-card list-card">
+        <div class="list-tools">
+          <div class="search-wrap"><input id="search" type="search" placeholder="Search items…" aria-label="Search items"></div>
+          <div class="spacer"></div>
+          <button class="btn" id="importBom" type="button" title="Add the parts list of a schematic">From schematic</button>
+          <button class="btn" id="exportCsv" type="button" title="Download the list as CSV">⤓ CSV</button>
+          <button class="btn primary" id="addItem" type="button">+ Add item</button>
+        </div>
+        <div class="seg filter-row" role="group" aria-label="Show" id="filter"></div>
+        <div id="items" class="blist" role="list"></div>
+      </div>
+    </section>
+
+    <!-- Right: buying timeline -->
+    <aside class="dz-panel dz-right">
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Buying plan</h3><button class="btn sm" id="budgetBtn" type="button"></button></div>
+        <div id="timeline"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/plan.js"></script>
+</body>
+</html>

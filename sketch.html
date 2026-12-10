@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Sketch</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="design-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <button class="dz-name" id="dzName" type="button" title="Rename sketch">Untitled</button>
+      <span class="dz-sub" id="dzSub"></span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="dz">
+    <aside class="dz-panel dz-left">
+      <div class="subnav dz-modes four" role="tablist" aria-label="Design workspace">
+        <a role="tab" href="design.html">3D</a>
+        <a role="tab" href="schematic.html">Schematic</a>
+        <a role="tab" href="sketch.html" aria-selected="true">Sketch</a>
+        <a role="tab" href="plan.html">Budget</a>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Sketch</h3></div>
+        <div class="btn-grid">
+          <button class="btn primary" id="newSk" type="button">+ New</button>
+          <button class="btn" id="openSk" type="button">Open</button>
+          <button class="btn" id="dupSk" type="button">Duplicate</button>
+          <button class="btn danger" id="delSk" type="button">Delete</button>
+        </div>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Tools</h3></div>
+        <div class="tool-grid" id="tools"></div>
+        <button class="btn" id="insertImg" type="button" style="width:100%;margin-top:8px">Insert picture to trace…</button>
+        <input type="file" id="imgFile" accept="image/*" hidden>
+      </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Page</h3></div>
+        <div id="pageCtl"></div>
+      </div>
+    </aside>
+
+    <section class="dz-view sch-view" id="view">
+      <div class="hud-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="dz-toolbar top">
+        <div class="seg" role="group" aria-label="Edit">
+          <button class="seg-btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+          <button class="seg-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button>
+        </div>
+        <div class="seg" role="group" aria-label="View">
+          <button class="seg-btn" id="tSnap" aria-pressed="true" title="Snap to grid (hold Alt to draw freely)">Snap</button>
+          <button class="seg-btn" id="tGrid" aria-pressed="true" title="Show grid">Grid</button>
+          <button class="seg-btn" id="zoomOut" title="Zoom out">−</button>
+          <button class="seg-btn" id="zoomFit" title="Fit page (F)">Fit</button>
+          <button class="seg-btn" id="zoomIn" title="Zoom in">+</button>
+        </div>
+      </div>
+      <svg id="sheet" xmlns="http://www.w3.org/2000/svg" aria-label="Sketch page"></svg>
+      <div class="dz-toolbar bottom">
+        <div class="dz-readout static" id="readout"></div>
+        <button class="btn primary" id="download" type="button">⤓ Download</button>
+      </div>
+    </section>
+
+    <aside class="dz-panel dz-right">
+      <div class="dz-card" id="props"></div>
+    </aside>
+  </main>
+  <input type="file" id="importFile" accept="application/json,.json,.hxk" hidden>
+
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/sketch.js"></script>
+</body>
+</html>

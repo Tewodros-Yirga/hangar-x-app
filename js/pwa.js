@@ -22,7 +22,7 @@ const PWA = (() => {
   }
 
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; notify(); });
-  addEventListener('appinstalled', () => { deferred = null; notify(); if (window.UI) UI.toast('Hangar-X installed'); });
+  addEventListener('appinstalled', () => { deferred = null; notify(); if (typeof UI !== 'undefined') UI.toast('Hangar-X installed'); });
 
   async function install() {
     if (!deferred) return false;

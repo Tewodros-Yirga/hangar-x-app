@@ -1,0 +1,468 @@
+// Design model: an aircraft is a list of PARTS. Each part has a type, size
+// parameters, a position, a rotation, a colour and an optional mirror copy.
+// Templates (Cessna, DA-40, quad, hex, flying wing, glider, blank) are just
+// starting part lists: anything can be added, changed or removed.
+// Units: 1 scene unit = 1 cm. Axes: x = right, y = up, z = forward (nose).
+import * as THREE from 'three';
+
+// ---------- Part catalogue ----------
+// Each param: [key, label, unit, min, max, step]; 'choice' params have options.
+export const PART_TYPES = {
+  fuselage:  { label: 'Fuselage',  params: [['length', 'Length', 'cm', 10, 250, 1], ['width', 'Width', 'cm', 2, 40, 0.5], ['height', 'Height', 'cm', 2, 40, 0.5]],
+               choice: { key: 'shape', label: 'Shape', options: [['cabin', 'Cabin'], ['teardrop', 'Teardrop'], ['pod', 'Pod'], ['boom', 'Boom']] } },
+  wing:      { label: 'Wing / stabilizer', params: [['span', 'Span', 'cm', 5, 400, 1], ['rootChord', 'Root chord', 'cm', 2, 80, 0.5], ['taper', 'Taper (tip/root)', '', 0.2, 1, 0.05],
+               ['dihedral', 'Dihedral', '°', -10, 20, 0.5], ['sweep', 'Sweep', '°', -10, 50, 1], ['thickness', 'Thickness', '%', 4, 20, 1], ['camber', 'Camber', '%', 0, 6, 0.5]] },
+  fin:       { label: 'Fin', params: [['rootChord', 'Root chord', 'cm', 2, 60, 0.5], ['tipChord', 'Tip chord', 'cm', 0.5, 60, 0.5], ['height', 'Height', 'cm', 2, 80, 0.5],
+               ['sweep', 'Sweep back', 'cm', -20, 60, 0.5], ['thick', 'Thickness', 'cm', 0.2, 5, 0.1]] },
+  propeller: { label: 'Propeller', params: [['diameter', 'Diameter', 'in', 2, 24, 0.5], ['blades', 'Blades', '', 2, 5, 1]],
+               choice: { key: 'spin', label: 'Spin', options: [['cw', 'Clockwise'], ['ccw', 'Counter-clockwise']] } },
+  spinner:   { label: 'Spinner / nose cone', params: [['diameter', 'Diameter', 'cm', 1, 20, 0.5], ['length', 'Length', 'cm', 1, 25, 0.5]] },
+  motor:     { label: 'Motor', params: [['diameter', 'Diameter', 'mm', 10, 80, 1], ['length', 'Length', 'mm', 8, 80, 1]] },
+  box:       { label: 'Box (plate, arm, battery…)', params: [['width', 'Width', 'cm', 0.1, 200, 0.1], ['height', 'Height', 'cm', 0.1, 200, 0.1], ['depth', 'Depth', 'cm', 0.1, 200, 0.1]] },
+  tube:      { label: 'Tube / boom', params: [['diameter', 'Diameter', 'cm', 0.2, 40, 0.1], ['length', 'Length', 'cm', 1, 300, 0.5]] },
+  ellipsoid: { label: 'Ellipsoid (fairing, pod)', params: [['width', 'Width', 'cm', 0.5, 100, 0.5], ['height', 'Height', 'cm', 0.5, 100, 0.5], ['depth', 'Length', 'cm', 0.5, 150, 0.5]] },
+  canopy:    { label: 'Canopy', params: [['width', 'Width', 'cm', 1, 60, 0.5], ['height', 'Height', 'cm', 0.5, 40, 0.5], ['length', 'Length', 'cm', 1, 80, 0.5]] },
+  wheel:     { label: 'Wheel', params: [['diameter', 'Diameter', 'cm', 1, 30, 0.5], ['width', 'Width', 'cm', 0.3, 10, 0.1]] },
+  strut:     { label: 'Strut / leg', params: [['length', 'Length', 'cm', 1, 150, 0.5], ['diameter', 'Diameter', 'cm', 0.1, 6, 0.1]] },
+};
+export const COLORS = { white: 0xf2f2f0, yellow: 0xf1ab15, black: 0x15161a, metal: 0x9a9ca5, glass: 0x1d2b3a, red: 0xd23b3b, blue: 0x2f6fd0, green: 0x2fa05a };
+
+// ---------- Materials ----------
+const mats = {};
+function material(color, wire) {
+  const k = color + (wire ? ':w' : '');
+  if (!mats[k]) {
+    const opts = { color: COLORS[color] ?? COLORS.white, roughness: 0.5, metalness: 0.08, wireframe: !!wire };
+    if (color === 'metal') Object.assign(opts, { roughness: 0.3, metalness: 0.75 });
+    if (color === 'glass') Object.assign(opts, { roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.85 });
+    mats[k] = new THREE.MeshStandardMaterial(opts);
+  }
+  return mats[k];
+}
+const DISC = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false });
+
+// ---------- Geometry helpers ----------
+function loft(sections) {
+  const n = sections[0].length, pos = [], idx = [];
+  for (const s of sections) for (const p of s) pos.push(p.x, p.y, p.z);
+  for (let i = 0; i < sections.length - 1; i++) for (let j = 0; j < n; j++) {
+    const a = i * n + j, b = i * n + (j + 1) % n, c = (i + 1) * n + j, d = (i + 1) * n + (j + 1) % n;
+    idx.push(a, c, b, b, c, d);
+  }
+  const cap = (s, flip) => {
+    const ring = sections[s], ctr = new THREE.Vector3();
+    ring.forEach(p => ctr.add(p)); ctr.divideScalar(n);
+    const ci = pos.length / 3; pos.push(ctr.x, ctr.y, ctr.z);
+    for (let j = 0; j < n; j++) { const a = s * n + j, b = s * n + (j + 1) % n; flip ? idx.push(ci, b, a) : idx.push(ci, a, b); }
+  };
+  cap(0, false); cap(sections.length - 1, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+// NACA 4-digit airfoil loop (default 2412, the Cessna 172's airfoil)
+function airfoil(t = 0.12, m = 0.02, p = 0.4, n = 18) {
+  const xs = []; for (let i = 0; i <= n; i++) xs.push(0.5 * (1 - Math.cos(Math.PI * i / n)));
+  const at = x => {
+    const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1015 * x ** 4);
+    const yc = m === 0 ? 0 : x < p ? m / (p * p) * (2 * p * x - x * x) : m / ((1 - p) ** 2) * ((1 - 2 * p) + 2 * p * x - x * x);
+    return [yc + yt, yc - yt];
+  };
+  return xs.slice().reverse().map(x => [x, at(x)[0]]).concat(xs.slice(1, -1).map(x => [x, at(x)[1]]));
+}
+
+const FUSE_PROFILES = {
+  cabin: [ { t: 0, w: .55, h: .55, y: -.05 }, { t: .07, w: .88, h: .85, y: -.02 }, { t: .22, w: 1, h: 1, y: .02 }, { t: .45, w: 1, h: .98, y: .04 },
+           { t: .62, w: .62, h: .66, y: .14 }, { t: .84, w: .34, h: .42, y: .24 }, { t: 1, w: .14, h: .3, y: .28 } ],
+  teardrop: [ { t: 0, w: .5, h: .48, y: -.08 }, { t: .1, w: .86, h: .78, y: -.04 }, { t: .3, w: 1, h: 1, y: 0 }, { t: .46, w: .94, h: .9, y: .02 },
+              { t: .66, w: .5, h: .55, y: .08 }, { t: .9, w: .22, h: .32, y: .14 }, { t: 1, w: .12, h: .26, y: .17 } ],
+  pod: [ { t: 0, w: .35, h: .35, y: 0 }, { t: .12, w: .85, h: .85, y: 0 }, { t: .35, w: 1, h: 1, y: 0 }, { t: .6, w: .8, h: .8, y: 0 }, { t: .85, w: .45, h: .45, y: 0 }, { t: 1, w: .25, h: .25, y: 0 } ],
+  boom: [ { t: 0, w: .9, h: .9, y: 0 }, { t: .05, w: 1, h: 1, y: 0 }, { t: .95, w: 1, h: 1, y: 0 }, { t: 1, w: .9, h: .9, y: 0 } ],
+};
+export function fuseSample(shape, t) {
+  const pr = FUSE_PROFILES[shape] || FUSE_PROFILES.cabin;
+  for (let i = 0; i < pr.length - 1; i++) {
+    const a = pr[i], b = pr[i + 1];
+    if (t >= a.t && t <= b.t) { const k = (t - a.t) / (b.t - a.t || 1), mix = q => a[q] + (b[q] - a[q]) * k; return { w: mix('w'), h: mix('h'), y: mix('y') }; }
+  }
+  return pr[pr.length - 1];
+}
+
+// ---------- Build one part (local geometry, before position/rotation) ----------
+function partObject(part, wire) {
+  const p = part.p, mat = material(part.color, wire), g = new THREE.Group();
+  const add = (geo, m = mat) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = m !== DISC; g.add(mesh); return mesh; };
+  switch (part.type) {
+    case 'fuselage': {
+      const pr = FUSE_PROFILES[p.shape] || FUSE_PROFILES.cabin, n = 24, e = p.shape === 'boom' ? 2 : 2.6;
+      add(loft(pr.map(s => {
+        const z = p.length / 2 - s.t * p.length, ring = [];
+        for (let i = 0; i < n; i++) {
+          const a = 2 * Math.PI * i / n, c = Math.cos(a), sn = Math.sin(a);
+          ring.push(new THREE.Vector3((p.width * s.w / 2) * Math.sign(c) * Math.abs(c) ** (2 / e),
+            s.y * p.height + (p.height * s.h / 2) * Math.sign(sn) * Math.abs(sn) ** (2 / e), z));
+        }
+        return ring;
+      })));
+      break;
+    }
+    case 'wing': {
+      const af = airfoil(p.thickness / 100, p.camber / 100), half = p.span / 2, st = 9, secs = [];
+      for (let i = 0; i < st; i++) {
+        const x = -half + p.span * i / (st - 1), f = Math.abs(x) / half;
+        const c = p.rootChord * (1 - (1 - p.taper) * f);
+        const y0 = Math.abs(x) * Math.tan(p.dihedral * Math.PI / 180);
+        const zq = -Math.abs(x) * Math.tan(p.sweep * Math.PI / 180);           // quarter-chord sweeps back
+        secs.push(af.map(([xc, yc]) => new THREE.Vector3(x, y0 + yc * c, zq + (0.25 - xc) * c)));
+      }
+      add(loft(secs.reverse()));                            // right-to-left keeps faces pointing outward
+      break;
+    }
+    case 'fin': {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0); s.lineTo(p.rootChord, 0); s.lineTo(p.sweep + p.tipChord, p.height); s.lineTo(p.sweep, p.height); s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, { depth: p.thick, bevelEnabled: false });
+      geo.rotateY(Math.PI / 2); geo.translate(-p.thick / 2, 0, 0);
+      add(geo);
+      break;
+    }
+    case 'propeller': {
+      const r = p.diameter * 2.54 / 2, chord = Math.max(0.8, r * 0.14), spin = new THREE.Group();
+      const n = Math.round(p.blades);
+      for (let i = 0; i < n; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(chord, r * 0.95, 0.3), mat);
+        b.castShadow = true;
+        const arm = new THREE.Group(); b.position.y = r * 0.5; b.rotation.y = 0.35; arm.add(b);
+        arm.rotation.z = 2 * Math.PI * i / n; spin.add(arm);
+      }
+      spin.add(new THREE.Mesh(new THREE.CircleGeometry(r, 48), DISC));
+      g.add(spin); g.userData.spin = spin; g.userData.dir = p.spin === 'ccw' ? 1 : -1;
+      break;
+    }
+    case 'spinner': { const geo = new THREE.ConeGeometry(p.diameter / 2, p.length, 24); geo.rotateX(Math.PI / 2); add(geo); break; }
+    case 'motor': {
+      const r = p.diameter / 20, h = p.length / 10;
+      add(new THREE.CylinderGeometry(r, r, h, 24));
+      const cap = new THREE.CylinderGeometry(r * 0.6, r * 0.6, h * 0.15, 16); cap.translate(0, h * 0.55, 0); add(cap, material('yellow', wire));
+      break;
+    }
+    case 'box': add(new THREE.BoxGeometry(p.width, p.height, p.depth)); break;
+    case 'tube': { const geo = new THREE.CylinderGeometry(p.diameter / 2, p.diameter / 2, p.length, 20); geo.rotateX(Math.PI / 2); add(geo); break; }
+    case 'ellipsoid': { const m = add(new THREE.SphereGeometry(0.5, 28, 18)); m.scale.set(p.width, p.height, p.depth); break; }
+    case 'canopy': { const m = add(new THREE.SphereGeometry(0.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2)); m.scale.set(p.width, p.height * 2, p.length); break; }
+    case 'wheel': {
+      const r = p.diameter / 2, geo = new THREE.CylinderGeometry(r, r, p.width, 24); geo.rotateZ(Math.PI / 2); add(geo);
+      const hub = new THREE.CylinderGeometry(r * 0.45, r * 0.45, p.width * 1.05, 14); hub.rotateZ(Math.PI / 2); add(hub, material('metal', wire));
+      break;
+    }
+    case 'strut': add(new THREE.CylinderGeometry(p.diameter / 2, p.diameter / 2, p.length, 12)); break;
+  }
+  return g;
+}
+
+const D2R = Math.PI / 180;
+function place(obj, pos, rot) { obj.position.set(pos[0], pos[1], pos[2]); obj.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R); }
+
+// Build the whole design. Returns { root, objects: Map(partId -> [main, mirror?]), stats }
+export function buildDesign(design, { wire = false } = {}) {
+  const root = new THREE.Group(), objects = new Map();
+  for (const part of design.parts) {
+    const list = [];
+    const main = partObject(part, wire); place(main, part.pos, part.rot);
+    main.userData.partId = part.id; root.add(main); list.push(main);
+    if (part.mirror) {                                     // reflection across the centre plane (x -> -x)
+      const m = partObject(part, wire);
+      place(m, [-part.pos[0], part.pos[1], part.pos[2]], [part.rot[0], -part.rot[1], -part.rot[2]]);
+      if (part.type === 'propeller') m.userData.dir *= -1;  // a mirrored prop spins the other way
+      m.userData.partId = part.id; m.userData.mirror = true; root.add(m); list.push(m);
+    }
+    objects.set(part.id, list);
+  }
+  const bal = balance(design, objects);
+  return { root, objects, balance: bal, stats: stats(design, root, bal) };
+}
+
+// ---------- Weight & balance ----------
+// Each part's weight acts at the centre of its shape (and its mirror copy's).
+// Planes: CG as % of the main wing's mean aerodynamic chord (MAC).
+// Multirotors: CG offset from the centre of the propellers.
+export function balance(design, objects) {
+  let M = 0, thrust = 0; const c = new THREE.Vector3(), tmp = new THREE.Vector3(), box = new THREE.Box3();
+  for (const part of design.parts) {
+    const m = +part.mass || 0, objs = objects.get(part.id) || [];
+    for (const o of objs) {
+      if (m) { box.setFromObject(o); box.getCenter(tmp); c.addScaledVector(tmp, m); M += m; }
+      if (part.type === 'motor' && +part.thrust) thrust += +part.thrust;
+    }
+  }
+  const out = { mass: M, thrust, cg: M ? c.divideScalar(M) : null };
+  const wing = design.parts.find(p => p.role === 'main' && p.type === 'wing');
+  if (wing && out.cg) {
+    const w = wing.p, lam = w.taper, half = w.span / 2;
+    const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
+    const yMac = (w.span / 6) * (1 + 2 * lam) / (1 + lam);               // spanwise station of the MAC
+    const zLE = wing.pos[2] - yMac * Math.tan(w.sweep * D2R) + 0.25 * mac;  // MAC leading edge (z forward)
+    const area = w.span * w.rootChord * (1 + lam) / 2;
+    const tailed = design.parts.some(p => p.role === 'stab') || design.parts.some(p => p.type === 'fin' && !p.mirror);
+    out.wing = { mac, zLE, area, half, y: wing.pos[1], pct: (zLE - out.cg.z) / mac * 100,
+      range: tailed ? [25, 33] : null, loading: M / (area / 100) };
+    if (out.wing.range && (out.wing.pct < out.wing.range[0] || out.wing.pct > out.wing.range[1])) {
+      const bat = design.parts.find(p => /batter/i.test(p.name) && +p.mass > 0);
+      if (bat) {
+        const zT = zLE - 0.29 * mac, k = bat.mirror ? 2 : 1;
+        out.fix = { part: bat.id, name: bat.name, dz: (zT - out.cg.z) * M / (bat.mass * k) };
+      }
+    }
+  }
+  const props = [];
+  for (const p of design.parts.filter(q => q.type === 'propeller')) { props.push([p.pos[0], p.pos[2]]); if (p.mirror) props.push([-p.pos[0], p.pos[2]]); }
+  if (!out.wing && props.length >= 3 && out.cg) {
+    const cx = props.reduce((a, q) => a + q[0], 0) / props.length, cz = props.reduce((a, q) => a + q[1], 0) / props.length;
+    out.multi = { offset: Math.hypot(out.cg.x - cx, out.cg.z - cz), dx: out.cg.x - cx, dz: out.cg.z - cz };
+  }
+  return out;
+}
+
+// Move the battery so a plane's CG sits at about 29% MAC (inside its fuselage if possible)
+export function autoBalance(design) {
+  const b = balance(design, buildDesign(design).objects);
+  if (!b.fix) return null;
+  const bat = design.parts.find(p => p.id === b.fix.part);
+  bat.pos[2] = +(bat.pos[2] + b.fix.dz).toFixed(1);
+  return b.fix;
+}
+
+// ---------- Numbers (geometry only; no guessed performance) ----------
+function stats(design, root, bal = {}) {
+  const box = new THREE.Box3().setFromObject(root), size = box.isEmpty() ? new THREE.Vector3() : box.getSize(new THREE.Vector3());
+  const out = [
+    { label: 'Width', value: `${size.x.toFixed(0)} cm` }, { label: 'Length', value: `${size.z.toFixed(0)} cm` },
+    { label: 'Height', value: `${size.y.toFixed(0)} cm` }, { label: 'Parts', value: String(design.parts.reduce((n, p) => n + (p.mirror ? 2 : 1), 0)) },
+  ];
+  const wing = design.parts.find(p => p.role === 'main' && p.type === 'wing') || design.parts.find(p => p.type === 'wing');
+  if (wing) {
+    const w = wing.p, lam = w.taper, area = w.span * w.rootChord * (1 + lam) / 2;
+    const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
+    out.push({ label: 'Wing area', value: `${(area / 100).toFixed(1)} dm²` }, { label: 'Aspect ratio', value: (w.span * w.span / area).toFixed(1) },
+             { label: 'Mean chord', value: `${mac.toFixed(1)} cm` });
+    const stab = design.parts.find(p => p.role === 'stab' && p.type === 'wing');
+    if (stab) {
+      const s = stab.p, sh = s.span * s.rootChord * (1 + s.taper) / 2, lh = Math.abs(wing.pos[2] - stab.pos[2]);
+      out.push({ label: 'Tail volume (Vh)', value: (sh * lh / (area * mac)).toFixed(2), hint: 'Rule of thumb for trainers: about 0.4–0.6' });
+    }
+  }
+  // Propeller clearance: closest pair of propellers (works for any multirotor)
+  const props = [];
+  for (const p of design.parts.filter(q => q.type === 'propeller')) {
+    const r = p.p.diameter * 2.54 / 2;
+    props.push({ c: new THREE.Vector3(...p.pos), r });
+    if (p.mirror) props.push({ c: new THREE.Vector3(-p.pos[0], p.pos[1], p.pos[2]), r });
+  }
+  if (props.length >= 2) {
+    let gap = Infinity;
+    for (let i = 0; i < props.length; i++) for (let j = i + 1; j < props.length; j++) gap = Math.min(gap, props[i].c.distanceTo(props[j].c) - props[i].r - props[j].r);
+    out.push({ label: 'Closest prop gap', value: `${gap.toFixed(1)} cm`, warn: gap < 1,
+               hint: gap < 0 ? 'Propellers overlap: smaller props or move motors apart' : gap < 1 ? 'Very tight: props may touch' : '' });
+  }
+  out.push({ section: 'Weight & balance' });
+  if (!bal.mass) { out.push({ label: 'Total weight', value: '—', hint: 'Select a part and enter its weight (g) to see the balance.' }); return out; }
+  out.push({ label: 'Total weight', value: bal.mass >= 1000 ? `${(bal.mass / 1000).toFixed(2)} kg` : `${Math.round(bal.mass)} g` });
+  if (bal.wing) {
+    const w = bal.wing, [lo, hi] = w.range || [];
+    out.push({ label: 'Wing loading', value: `${w.loading.toFixed(0)} g/dm²` });
+    out.push({ label: 'CG position', value: `${w.pct.toFixed(0)}% MAC`, warn: w.range && (w.pct < lo || w.pct > hi),
+      hint: !w.range ? 'Tailless design: use the CG your airfoil or plan recommends.'
+        : w.pct > hi ? `Tail-heavy: dangerous. Aim for ${lo}–${hi}% (a common rule of thumb for trainers).`
+        : w.pct < lo ? `Nose-heavy: flies, but sluggish. Aim for ${lo}–${hi}%.` : `Inside ${lo}–${hi}%, the usual range for trainers.` });
+    out.push({ label: 'CG from wing leading edge', value: `${(w.zLE - bal.cg.z).toFixed(1)} cm`, hint: 'Measured back from the leading edge at the mean chord.' });
+    if (bal.fix) out.push({ label: `Move ${bal.fix.name}`, value: `${bal.fix.dz > 0 ? 'forward' : 'back'} ${Math.abs(bal.fix.dz).toFixed(1)} cm`, warn: true, fix: true });
+  }
+  if (bal.multi) out.push({ label: 'CG off centre', value: `${bal.multi.offset.toFixed(1)} cm`, warn: bal.multi.offset > 1,
+    hint: bal.multi.offset > 1 ? 'Shift the battery or electronics toward the middle of the motors.' : 'Well centred between the motors.' });
+  if (bal.thrust) out.push({ label: 'Thrust / weight', value: (bal.thrust / bal.mass).toFixed(2), warn: bal.thrust / bal.mass < (bal.multi ? 2 : 0.6),
+    hint: bal.multi ? 'Multirotors want about 2 or more.' : 'Trainers fly fine from about 0.6–0.8; aerobatics want 1+.' });
+  if (design.parts.some(p => p.estimate)) out.push({ note: 'Weights marked “typical” are rough estimates: weigh your parts and type the real values.' });
+  return out;
+}
+
+// ---------- Templates ----------
+let seq = 0;
+const uid = () => `p${Date.now().toString(36)}${(seq++).toString(36)}`;
+const part = (type, name, color, pos, rot, p, extra = {}) => ({ id: uid(), type, name, color, pos, rot, mirror: false, p, ...extra });
+// Typical weight (g): a rough estimate, flagged so the app can remind you to weigh the real part
+const g = (p, mass) => Object.assign(p, { mass, estimate: true });
+const WING = (span, root, taper, dihedral, extra = {}) => ({ span, rootChord: root, taper, dihedral, sweep: 0, thickness: 12, camber: 2, ...extra });
+
+// Rotation (degrees) that points a vertical strut from a to b
+function strutBetween(name, color, a, b, dia) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), dir = B.clone().sub(A);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  const e = new THREE.Euler().setFromQuaternion(q);
+  const mid = A.add(B).multiplyScalar(0.5);
+  return part('strut', name, color, [mid.x, mid.y, mid.z], [e.x / D2R, e.y / D2R, e.z / D2R], { length: dir.length(), diameter: dia });
+}
+
+function planeTemplate(kind) {
+  const isC = kind === 'cessna', shape = isC ? 'cabin' : 'teardrop';
+  const L = isC ? 78 : 76, W = isC ? 10 : 9, H = isC ? 13 : 11;
+  const zAt = t => L / 2 - t * L, S = t => fuseSample(shape, t);
+  const parts = [part('fuselage', 'Fuselage', 'white', [0, 0, 0], [0, 0, 0], { length: L, width: W, height: H, shape })];
+  const wingT = isC ? 0.3 : 0.38, ws = S(wingT), chord = 17, span = 100, dih = isC ? 2 : 5, taper = isC ? 0.85 : 0.6;
+  const wingY = isC ? ws.y * H + ws.h * H / 2 + chord * 0.04 : ws.y * H - ws.h * H * 0.32, wingZ = zAt(wingT);
+  parts.push(part('wing', 'Main wing', 'white', [0, wingY, wingZ], [0, 0, 0], WING(span, chord, taper, dih), { role: 'main' }));
+  const tipC = chord * taper, tipY = wingY + (span / 2) * Math.tan(dih * D2R);
+  parts.push(part('box', 'Wingtip', 'yellow', [span / 2 + 0.3, tipY + tipC * 0.03, wingZ - tipC * 0.22], [0, 0, 0], { width: 0.6, height: tipC * 0.12, depth: tipC * 0.95 }, { mirror: true }));
+  if (isC) {
+    const a = [W * ws.w * 0.45, ws.y * H - ws.h * H * 0.3, wingZ - chord * 0.1], xs = span * 0.28;
+    parts.push({ ...strutBetween('Wing strut', 'white', a, [xs, wingY + xs * Math.tan(dih * D2R) - chord * 0.02, wingZ - chord * 0.1], Math.max(0.7, W * 0.07)), mirror: true });
+    const sw = S(0.3);
+    parts.push(part('box', 'Side window', 'glass', [W * sw.w / 2 + 0.05, sw.y * H + H * 0.22, zAt(0.31)], [0, 0, 0], { width: 0.25, height: H * 0.28, depth: L * 0.17 }, { mirror: true }));
+    const w2 = S(0.18);
+    parts.push(part('box', 'Windshield', 'glass', [0, w2.y * H + H * 0.3, zAt(0.19)], [-43, 0, 0], { width: W * 0.8, height: H * 0.32, depth: 0.3 }));
+  } else {
+    const sc = S(0.34);
+    parts.push(part('canopy', 'Canopy', 'glass', [0, sc.y * H + sc.h * H * 0.42, zAt(0.34)], [0, 0, 0], { width: W * 0.92, height: H * 0.55, length: L * 0.34 }));
+  }
+  const s5 = S(0.5);
+  parts.push(part('box', 'Stripe', 'yellow', [W * s5.w / 2 + 0.05, s5.y * H - H * 0.12, zAt(0.48)], [0, 0, 0], { width: 0.2, height: H * 0.06, depth: L * 0.55 }, { mirror: true }));
+  // Tail
+  const ts = S(0.9), hChord = isC ? 10 : 9, vH = isC ? 14 : 15, finRoot = hChord * 1.35, finBaseY = ts.y * H + ts.h * H * 0.3, finLeZ = zAt(0.97) + finRoot * 0.85;
+  parts.push(part('fin', 'Fin', 'yellow', [0, finBaseY, finLeZ], [0, 0, 0], { rootChord: finRoot, tipChord: finRoot * 0.6, height: vH, sweep: finRoot * (isC ? 0.55 : 0.35), thick: Math.max(0.5, W * 0.06) }));
+  const stabPos = isC ? [0, ts.y * H, zAt(0.95) + hChord * 0.35] : [0, finBaseY + vH - hChord * 0.04, finLeZ - finRoot * 0.35 - hChord * 0.5];
+  parts.push(part('wing', 'Horizontal stabilizer', 'white', stabPos, [0, 0, 0], WING(isC ? 34 : 30, hChord, 0.75, 0, { thickness: 8, camber: 0 }), { role: 'stab' }));
+  // Nose
+  const n = S(0);
+  parts.push(part('spinner', 'Spinner', 'yellow', [0, n.y * H, L / 2 + W * 0.2], [0, 0, 0], { diameter: W * n.w * 0.64, length: W * 0.45 }));
+  parts.push(part('propeller', 'Propeller', 'black', [0, n.y * H, L / 2 + W * 0.08], [0, 0, 0], { diameter: 9, blades: 2, spin: 'cw' }));
+  // Landing gear
+  const bottom = t => { const s = S(t); return s.y * H - s.h * H / 2; }, wr = Math.max(1.2, H * 0.2), ww = wr * 0.7, gy = bottom(0.38) - H * 0.55;
+  const foot = [Math.max(W * 0.95, span * 0.11), gy + wr, zAt(0.42)];
+  parts.push({ ...strutBetween('Main gear leg', isC ? 'metal' : 'white', [W * 0.3, bottom(0.38) + 0.3, zAt(0.4)], foot, Math.max(0.6, W * 0.06)), mirror: true });
+  parts.push(part('wheel', 'Main wheel', 'black', foot, [0, 0, 0], { diameter: wr * 2, width: ww }, { mirror: true }));
+  if (!isC) parts.push(part('ellipsoid', 'Wheel fairing', 'white', [foot[0], foot[1] + wr * 0.15, foot[2]], [0, 0, 0], { width: ww * 1.8, height: wr * 2.3, depth: wr * 4.2 }, { mirror: true }));
+  const nf = [0, gy + wr * 0.85, zAt(0.06)];
+  parts.push(strutBetween('Nose gear leg', 'metal', [0, bottom(0.08) + 0.3, zAt(0.08)], nf, Math.max(0.6, W * 0.06)));
+  parts.push(part('wheel', 'Nose wheel', 'black', nf, [0, 0, 0], { diameter: wr * 1.7, width: ww * 0.9 }));
+  // Electronics inside (typical weights for a ~1 m foam trainer: replace with your scale readings)
+  const inside = t => { const q = S(t); return q.y * H; };
+  parts.push(g(part('motor', 'Motor 2814', 'black', [0, n.y * H, L / 2 - 2], [90, 0, 0], { diameter: 35, length: 30 }), 70));
+  parts.push(g(part('box', 'Battery 3S 2200', 'yellow', [0, inside(0.2), zAt(0.2)], [0, 0, 0], { width: 3.4, height: 2.4, depth: 10.5 }), 180));
+  parts.push(g(part('box', 'ESC 30A', 'blue', [0, inside(0.1) - H * 0.2, zAt(0.1)], [0, 0, 0], { width: 2.5, height: 1, depth: 5 }), 30));
+  parts.push(g(part('box', 'Receiver', 'green', [0, inside(0.36), zAt(0.36)], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }), 10));
+  parts.push(g(part('box', 'Elevator/rudder servo', 'blue', [W * 0.2, inside(0.45), zAt(0.45)], [0, 0, 0], { width: 1.2, height: 2.2, depth: 2.3 }, { mirror: true }), 9));
+  parts.push(g(part('box', 'Aileron servo', 'blue', [span * 0.25, wingY - 0.6, wingZ - chord * 0.2], [0, 0, 0], { width: 2.3, height: 1.2, depth: 2.2 }, { mirror: true }), 9));
+  const W8 = { Fuselage: 120, 'Main wing': 160, Wingtip: 2, 'Wing strut': 4, Fin: 12, 'Horizontal stabilizer': 25, Spinner: 5, Propeller: 10,
+    'Main gear leg': 8, 'Main wheel': 6, 'Wheel fairing': 4, 'Nose gear leg': 8, 'Nose wheel': 5, Canopy: 6 };
+  for (const q of parts) if (W8[q.name] != null) g(q, W8[q.name]);
+  return parts;
+}
+
+function multirotorTemplate(arms) {
+  const D = arms === 6 ? 55 : 45, armLen = D / 2, body = 11, y0 = 7, prop = arms === 6 ? 10 : 10;
+  const parts = [
+    part('box', 'Bottom plate', 'black', [0, y0, 0], [0, 0, 0], { width: body, height: 0.3, depth: body * 1.25 }),
+    part('box', 'Top plate', 'black', [0, y0 + body * 0.32, 0], [0, 0, 0], { width: body * 0.9, height: 0.3, depth: body * 1.1 }),
+    part('box', 'Flight controller', 'white', [0, y0 + body * 0.1, 0], [0, 0, 0], { width: body * 0.36, height: body * 0.08, depth: body * 0.36 }),
+    part('box', 'Battery', 'yellow', [0, y0 + body * 0.32 + 1.6, 0], [0, 0, 0], { width: body * 0.42, height: body * 0.26, depth: body * 0.95 }),
+  ];
+  // Arms come in mirrored pairs (right side defined, left mirrored)
+  const angles = arms === 6 ? [30, 90, 150] : [45, 135];
+  angles.forEach((deg, i) => {
+    const a = deg * D2R, dx = Math.sin(a), dz = Math.cos(a), front = dz > 0.1;
+    parts.push(part('box', `Arm ${i + 1}`, front ? 'yellow' : 'white', [dx * armLen / 2, y0 + 0.6, dz * armLen / 2], [0, deg, 0], { width: 2.2, height: 1.2, depth: armLen }, { mirror: true }));
+    parts.push(part('motor', `Motor ${i + 1}`, 'black', [dx * armLen, y0 + 2.4, dz * armLen], [0, 0, 0], { diameter: 28, length: 24 }, { mirror: true }));
+    parts.push(part('propeller', `Propeller ${i + 1}`, 'black', [dx * armLen, y0 + 4.2, dz * armLen], [-90, 0, 0], { diameter: prop, blades: 2, spin: i % 2 ? 'cw' : 'ccw' }, { mirror: true }));
+  });
+  for (const z of [1, -1]) {
+    parts.push(strutBetween(`Leg ${z > 0 ? 'front' : 'rear'}`, 'black', [body * 0.4, y0, z * body * 0.5], [body * 0.55, 0.4, z * body * 0.6], 0.8));
+    parts[parts.length - 1].mirror = true;
+  }
+  // ESCs on the arms, then typical weights (an F450 frame is about 280 g; replace with your scale readings)
+  angles.forEach((deg, i) => {
+    const a = deg * D2R;
+    parts.push(g(part('box', `ESC ${i + 1}`, 'blue', [Math.sin(a) * armLen * 0.55, y0 - 0.7, Math.cos(a) * armLen * 0.55], [0, deg, 0], { width: 2.2, height: 0.8, depth: 4.5 }, { mirror: true }), 25));
+  });
+  const W8 = { 'Bottom plate': 55, 'Top plate': 45, 'Flight controller': 20, Battery: 180 };
+  for (const q of parts) {
+    if (W8[q.name] != null) g(q, W8[q.name]);
+    else if (/^Arm /.test(q.name)) g(q, arms === 6 ? 30 : 45);
+    else if (/^Motor /.test(q.name)) g(q, 55);
+    else if (/^Propeller /.test(q.name)) g(q, 10);
+    else if (/^Leg /.test(q.name)) g(q, 8);
+  }
+  return parts;
+}
+
+function flyingWingTemplate() {
+  return [
+    part('wing', 'Wing', 'white', [0, 3, 0], [0, 0, 0], WING(110, 30, 0.45, 1, { sweep: 25, thickness: 11, camber: 0 }), { role: 'main' }),
+    part('ellipsoid', 'Centre pod', 'white', [0, 3.5, 2], [0, 0, 0], { width: 9, height: 6, depth: 34 }),
+    part('canopy', 'Camera dome', 'glass', [0, 5.6, 10], [0, 0, 0], { width: 5, height: 2.5, length: 9 }),
+    part('fin', 'Winglet', 'yellow', [55, 9.5, -17], [0, 0, 0], { rootChord: 10, tipChord: 6, height: 10, sweep: 4, thick: 0.4 }, { mirror: true }),
+    part('motor', 'Motor', 'black', [0, 3.5, -16], [90, 0, 0], { diameter: 28, length: 26 }),
+    part('propeller', 'Pusher prop', 'black', [0, 3.5, -18.5], [0, 0, 0], { diameter: 8, blades: 2, spin: 'ccw' }),
+    part('box', 'Battery 3S 1300', 'yellow', [0, 3.8, -2], [0, 0, 0], { width: 3.4, height: 2.2, depth: 7.5 }),
+    part('box', 'ESC 20A', 'blue', [0, 3.6, -9], [0, 0, 0], { width: 2.2, height: 0.9, depth: 4 }),
+    part('box', 'Receiver', 'green', [0, 3.8, -2], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }),
+    part('box', 'Elevon servo', 'blue', [18, 3.6, -14], [0, 0, 0], { width: 2.3, height: 1.2, depth: 2.2 }, { mirror: true }),
+  ].map(q => g(q, { Wing: 150, 'Centre pod': 40, 'Camera dome': 5, Winglet: 6, Motor: 60, 'Pusher prop': 8, 'Battery 3S 1300': 120, 'ESC 20A': 20, Receiver: 10, 'Elevon servo': 9 }[q.name] ?? 0));
+}
+
+function gliderTemplate() {
+  return [
+    part('fuselage', 'Pod', 'white', [0, 6, 12], [0, 0, 0], { length: 40, width: 6.5, height: 8, shape: 'pod' }),
+    part('tube', 'Tail boom', 'white', [0, 7, -34], [0, 0, 0], { diameter: 1.8, length: 56 }),
+    part('canopy', 'Canopy', 'glass', [0, 9, 20], [0, 0, 0], { width: 5.5, height: 3, length: 16 }),
+    part('wing', 'Main wing', 'white', [0, 10.5, 8], [0, 0, 0], WING(200, 16, 0.55, 4, { thickness: 10, camber: 3 }), { role: 'main' }),
+    part('wing', 'Horizontal stabilizer', 'white', [0, 7.4, -58], [0, 0, 0], WING(40, 8, 0.7, 0, { thickness: 8, camber: 0 }), { role: 'stab' }),
+    part('fin', 'Fin', 'yellow', [0, 7.4, -52], [0, 0, 0], { rootChord: 10, tipChord: 6, height: 14, sweep: 5, thick: 0.5 }),
+    part('spinner', 'Spinner', 'yellow', [0, 6, 33], [0, 0, 0], { diameter: 3.5, length: 3 }),
+    part('propeller', 'Folding prop', 'black', [0, 6, 32], [0, 0, 0], { diameter: 10, blades: 2, spin: 'cw' }),
+    part('motor', 'Motor', 'black', [0, 6, 29], [90, 0, 0], { diameter: 28, length: 26 }),
+    part('box', 'Battery 3S 1300', 'yellow', [0, 6, 18], [0, 0, 0], { width: 3, height: 2.2, depth: 7.5 }),
+    part('box', 'ESC 20A', 'blue', [0, 5, 24], [0, 0, 0], { width: 2.2, height: 0.9, depth: 4 }),
+    part('box', 'Receiver', 'green', [0, 6, 8], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }),
+    part('box', 'Tail servo', 'blue', [1.4, 6, 2], [0, 0, 0], { width: 1.2, height: 2.2, depth: 2.3 }, { mirror: true }),
+  ].map(q => g(q, { Pod: 60, 'Tail boom': 25, Canopy: 5, 'Main wing': 220, 'Horizontal stabilizer': 15, Fin: 8, Spinner: 4, 'Folding prop': 10,
+    Motor: 50, 'Battery 3S 1300': 120, 'ESC 20A': 20, Receiver: 10, 'Tail servo': 9 }[q.name] ?? 0));
+}
+
+export const TEMPLATES = {
+  cessna: { label: 'Cessna 172 style', build: () => planeTemplate('cessna') },
+  da40:   { label: 'DA-40 style', build: () => planeTemplate('da40') },
+  quad:   { label: 'Quadcopter (X)', build: () => multirotorTemplate(4) },
+  hex:    { label: 'Hexacopter', build: () => multirotorTemplate(6) },
+  flyingwing: { label: 'Flying wing', build: () => flyingWingTemplate() },
+  glider: { label: 'Glider', build: () => gliderTemplate() },
+  blank:  { label: 'Blank', build: () => [] },
+};
+
+// New design from a template, sitting on the ground (lowest point at y = 0)
+export function newDesign(name, template) {
+  const d = { id: `d${Date.now().toString(36)}`, name, template, created: Date.now(), parts: TEMPLATES[template].build() };
+  if (d.parts.length) {
+    const box = new THREE.Box3().setFromObject(buildDesign(d).root);
+    for (const p of d.parts) p.pos[1] = +(p.pos[1] - box.min.y).toFixed(2);
+  }
+  for (const p of d.parts) { p.pos = p.pos.map(v => +(+v).toFixed(2)); p.rot = p.rot.map(v => +(+v).toFixed(1)); }
+  autoBalance(d);                                     // planes start with the battery placed for a sensible CG
+  return d;
+}
+
+// Default parameters for a part added by hand
+export function newPart(type) {
+  const defaults = {
+    fuselage: { length: 60, width: 9, height: 11, shape: 'cabin' }, wing: WING(80, 15, 0.8, 2),
+    fin: { rootChord: 12, tipChord: 7, height: 12, sweep: 5, thick: 0.5 }, propeller: { diameter: 9, blades: 2, spin: 'cw' },
+    spinner: { diameter: 4, length: 4 }, motor: { diameter: 28, length: 26 }, box: { width: 5, height: 3, depth: 8 },
+    tube: { diameter: 1.5, length: 40 }, ellipsoid: { width: 6, height: 6, depth: 10 }, canopy: { width: 7, height: 3.5, length: 18 },
+    wheel: { diameter: 5, width: 1.8 }, strut: { length: 10, diameter: 0.6 },
+  };
+  const color = { propeller: 'black', motor: 'black', wheel: 'black', canopy: 'glass', strut: 'metal' }[type] || 'white';
+  const rot = type === 'propeller' ? [0, 0, 0] : [0, 0, 0];
+  return { id: uid(), type, name: PART_TYPES[type].label.split(' (')[0].split(' / ')[0], color, pos: [0, 10, 0], rot, mirror: false, p: { ...defaults[type] } };
+}
+
+export const uidPart = uid;

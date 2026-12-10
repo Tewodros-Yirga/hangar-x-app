@@ -3,21 +3,23 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v2';
+const VERSION = 'hx-v6';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
 const NET_TIMEOUT_MS = 3000;            // don't hang on a flaky field connection
 
 const ASSETS = [
-  './', 'index.html', 'log.html', 'session.html', 'settings.html', 'manifest.webmanifest',
+  './', 'index.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'manifest.webmanifest',
   'css/app.css',
   'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/map-view.js', 'js/phone-source.js',
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/settings.js',
-  'js/sim-source.js', 'js/stability.js', 'js/ui.js',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
+  'vendor/three/three.module.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/TransformControls.js',
+  'vendor/three/STLExporter.js', 'vendor/three/GLTFExporter.js',
   'vendor/fonts/Rajdhani-SemiBold.ttf', 'vendor/fonts/Rajdhani-Bold.ttf',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
 ];
