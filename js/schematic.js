@@ -27,6 +27,17 @@ if (!state || !Array.isArray(state.list) || !state.list.length) {
   state = { list: [first], currentId: first.id };
 }
 let sch = state.list.find(s => s.id === state.currentId) || state.list[0];
+// Example-project links (project.html): ?example=<template> opens that example, creating it once.
+{
+  const ex = new URLSearchParams(location.search).get('example');
+  if (ex && SCHEMATIC_TEMPLATES[ex]) {
+    let s = state.list.find(x => x.example === ex);
+    if (!s) { s = makeSchematic(SCHEMATIC_TEMPLATES[ex].label, ex); s.example = ex; state.list.unshift(s); }
+    sch = s; state.currentId = s.id;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+    window.history.replaceState(null, '', location.pathname);   // window.: this file has its own undo "history"
+  }
+}
 let saveTimer = 0;
 const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 250); };
 

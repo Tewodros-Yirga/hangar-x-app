@@ -24,6 +24,17 @@ if (!state || !Array.isArray(state.designs) || !state.designs.length) {
   state = { designs: [first], currentId: first.id };
 }
 let design = state.designs.find(d => d.id === state.currentId) || state.designs[0];
+// Example-project links (project.html): ?example=<template> opens that example, creating it once.
+{
+  const ex = new URLSearchParams(location.search).get('example');
+  if (ex && TEMPLATES[ex]) {
+    let d = state.designs.find(x => x.example === ex);
+    if (!d) { d = newDesign(TEMPLATES[ex].label, ex); d.example = ex; state.designs.unshift(d); }
+    design = d; state.currentId = d.id;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+    window.history.replaceState(null, '', location.pathname);   // window.: this file has its own undo "history"
+  }
+}
 let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);

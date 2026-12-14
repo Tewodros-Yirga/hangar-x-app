@@ -429,6 +429,64 @@ function gliderTemplate() {
     Motor: 50, 'Battery 3S 1300': 120, 'ESC 20A': 20, Receiver: 10, 'Tail servo': 9 }[q.name] ?? 0));
 }
 
+// ---------- Hangar-X example project (quadcopter-new + rc-link-new) ----------
+
+// F450 quad with the ESP32 flight controller and its sensors (see quadcopter-new/WIRING.md).
+// Weights are typical values: weigh your parts.
+function hxQuadTemplate() {
+  const y0 = 7, top = y0 + 11 * 0.32;                       // bottom plate / top plate height (as multirotorTemplate)
+  // Start from the F450 template, then replace its mirrored arm/motor/prop/ESC pairs
+  // with four individual ones in the YMFC numbering used everywhere else (firmware,
+  // schematic, setup-menu motor test): 1 front-right CCW, 2 rear-right CW,
+  // 3 rear-left CCW, 4 front-left CW. Axes: nose = +z, up = +y, so RIGHT = -x.
+  const parts = multirotorTemplate(4).filter(p => p.name !== 'Flight controller' && !/^(Arm|Motor|Propeller|ESC) /.test(p.name));
+  const bat = parts.find(p => p.name === 'Battery');
+  bat.name = 'Battery 3S 3300 mAh'; g(bat, 270);
+  const armLen = 45 / 2;
+  const MOTORS = [[1, 'front-right', -45, 'ccw'], [2, 'rear-right', -135, 'cw'], [3, 'rear-left', 135, 'ccw'], [4, 'front-left', 45, 'cw']];
+  for (const [n, where, deg, spin] of MOTORS) {
+    const a = deg * D2R, dx = Math.sin(a), dz = Math.cos(a), front = dz > 0;
+    parts.push(
+      g(part('box', `Arm ${n} (${where})`, front ? 'yellow' : 'white', [dx * armLen / 2, y0 + 0.6, dz * armLen / 2], [0, deg, 0], { width: 2.2, height: 1.2, depth: armLen }), 45),
+      // Typical max thrust for a ~1000 KV motor with a 10x4.5 prop on 3S: a rough figure,
+      // replace it with your motor's datasheet value (it drives thrust/weight).
+      Object.assign(g(part('motor', `Motor ${n} (${where}, ${spin.toUpperCase()})`, 'black', [dx * armLen, y0 + 2.4, dz * armLen], [0, 0, 0], { diameter: 28, length: 24 }), 55), { thrust: 800 }),
+      g(part('propeller', `Propeller ${n} (${spin.toUpperCase()})`, 'black', [dx * armLen, y0 + 4.2, dz * armLen], [-90, 0, 0], { diameter: 10, blades: 2, spin }), 10),
+      g(part('box', `ESC ${n}`, 'blue', [dx * armLen * 0.55, y0 - 0.7, dz * armLen * 0.55], [0, deg, 0], { width: 2.2, height: 0.8, depth: 4.5 }), 25),
+    );
+  }
+  parts.push(
+    g(part('box', 'ESP32 flight controller', 'black', [0, y0 + 0.6, -0.6], [0, 0, 0], { width: 2.8, height: 0.4, depth: 5.5 }), 10),
+    g(part('box', 'MPU-6050 (centre, on foam)', 'blue', [0, y0 + 1.15, 1.7], [0, 0, 0], { width: 1.6, height: 0.3, depth: 2.1 }), 3),
+    g(part('box', 'Barometer BMP280 (under foam)', 'white', [2.3, y0 + 1.1, -2.4], [0, 0, 0], { width: 1.3, height: 0.7, depth: 1.3 }), 2),
+    g(part('box', 'Receiver (Nano + nRF24)', 'green', [-2.5, y0 + 1.2, -2.2], [0, 0, 0], { width: 1.9, height: 0.9, depth: 4.5 }), 12),
+    g(part('strut', 'nRF24 antenna', 'black', [-3.6, top + 3.2, -4.2], [0, 0, 0], { length: 6, diameter: 0.6 }), 3),
+    g(part('box', 'Power module (5V + battery sense)', 'red', [0, y0 - 0.55, -4.2], [0, 0, 0], { width: 2.3, height: 0.8, depth: 3 }), 15),
+    g(part('strut', 'GPS mast', 'metal', [0, top + 5, -5.6], [0, 0, 0], { length: 10, diameter: 0.8 }), 8),
+    g(part('tube', 'GPS + compass (M8N)', 'black', [0, top + 10.6, -5.6], [90, 0, 0], { diameter: 5, length: 1.2 }), 22),
+    g(part('tube', 'Buzzer', 'black', [2.3, y0 + 1.2, 2.6], [90, 0, 0], { diameter: 1.2, length: 0.9 }), 2),
+  );
+  return parts;
+}
+
+// The DIY transmitter (see rc-link-new/WIRING.md): ESP32 + nRF24 + two sticks in a case.
+function hxTxTemplate() {
+  const y = 3;                                               // top of the case
+  return [
+    g(part('box', 'Case (old toy transmitter)', 'black', [0, 1.5, 0], [0, 0, 0], { width: 18, height: 3, depth: 11 }), 70),
+    g(part('ellipsoid', 'Grip', 'black', [6.5, 0.2, 1], [0, 0, 0], { width: 4.5, height: 3, depth: 8 }, { mirror: true }), 10),
+    g(part('tube', 'Stick base', 'metal', [4.5, y + 0.2, 0.8], [90, 0, 0], { diameter: 3.4, length: 0.4 }, { mirror: true }), 12),
+    part('strut', 'Stick', 'metal', [4.5, y + 2, 0.8], [0, 0, 0], { length: 3.4, diameter: 0.5 }, { mirror: true }),
+    part('ellipsoid', 'Stick knob', 'yellow', [4.5, y + 3.8, 0.8], [0, 0, 0], { width: 1.2, height: 0.9, depth: 1.2 }, { mirror: true }),
+    part('strut', 'Arm switch', 'red', [-6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
+    part('strut', 'Mode switch', 'white', [6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
+    g(part('strut', 'nRF24 antenna (PA+LNA)', 'black', [7.5, y + 5, -5], [0, 0, 0], { length: 10, diameter: 0.9 }), 8),
+    g(part('box', 'ESP32 + nRF24 (inside)', 'blue', [0, 1.4, -2.5], [0, 0, 0], { width: 5.5, height: 0.8, depth: 2.8 }), 20),
+    g(part('box', 'LiPo 1S 1200 mAh (inside)', 'yellow', [0, 0.9, 2.4], [0, 0, 0], { width: 3.5, height: 0.6, depth: 5 }), 25),
+    g(part('tube', 'Buzzer', 'black', [0, y + 0.3, -3.8], [90, 0, 0], { diameter: 1.2, length: 0.5 }), 2),
+  ];
+}
+
 export const TEMPLATES = {
   cessna: { label: 'Cessna 172 style', build: () => planeTemplate('cessna') },
   da40:   { label: 'DA-40 style', build: () => planeTemplate('da40') },
@@ -436,6 +494,8 @@ export const TEMPLATES = {
   hex:    { label: 'Hexacopter', build: () => multirotorTemplate(6) },
   flyingwing: { label: 'Flying wing', build: () => flyingWingTemplate() },
   glider: { label: 'Glider', build: () => gliderTemplate() },
+  hxquad: { label: 'Hangar-X quad (ESP32 FC, GPS, baro)', build: () => hxQuadTemplate() },
+  hxtx:   { label: 'Hangar-X RC transmitter', build: () => hxTxTemplate() },
   blank:  { label: 'Blank', build: () => [] },
 };
 

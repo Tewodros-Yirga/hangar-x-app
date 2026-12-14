@@ -72,16 +72,23 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 | Screen | What it does |
 |---|---|
 | **Live** | Instruments (attitude, speed, altitude, heading), battery, GPS map, signal. **REC** records a flight. |
-| Live → **Data source** | **Simulator** (a fake RC plane flying circuits) or **This phone** (real gyro, accelerometer and GPS). |
+| Live → **Data source** | **Simulator** (a fake RC plane flying circuits), **This phone** (real gyro, accelerometer and GPS) or **Quad (Bluetooth)** (the real Hangar-X quad, through the DIY transmitter). |
 | **Design → 3D model** | Build any aircraft from parts (templates: Cessna, DA-40, quad, hex, flying wing, glider, blank). Tap a part to edit it; Move/Rotate handles; mirror left/right; undo. **Download** as PNG, STL (3D printing, mm), GLB (3D model) or a design file. |
 | **Design → 3D → weight & balance** | Give each part its weight (templates start with rough typical weights, marked “typical”). Numbers shows total weight, wing loading, CG as % of the mean chord (with the usual 25–33% trainer range drawn on the wing) and a one-tap “move the battery” fix; multirotors show CG offset from the motors; motor thrust from the datasheet gives thrust/weight. |
-| **Design → Budget** | Shopping lists in Birr: templates for the plane, quadcopter and handheld with prices seen earlier at Vector 4 Engineering (check current prices; unknown ones left blank), status (to buy / bought / have it / maybe), priority, monthly budget and a month-by-month buying order. Import a schematic's parts list; download a CSV. |
+| **Design → Budget** | Shopping lists in Birr: templates for the plane, quadcopter, handheld and the Hangar-X quad + DIY radio with prices seen earlier at Vector 4 Engineering (check current prices; unknown ones left blank), status (to buy / bought / have it / maybe), priority, monthly budget and a month-by-month buying order. Import a schematic's parts list; download a CSV. |
+| **Design → Project** | The Hangar-X example project: system diagram, what each device (transmitter, receiver, flight controller) can do and how far it's tested, motor order, checks before power-up, roadmap. Buttons open its 3D models, schematics and budget plan (created the first time you open them). |
 | **Design → Schematic** | Wiring diagrams like a printed schematic: searchable library of 89 parts with real pin names: boards (Arduino UNO/Nano/Mega/Pro Mini, ESP32, ESP32-CAM, ESP8266, Pico, STM32), sensors (GY-521/MPU-6050, MPU-9250, GY-87, GY-271, BMP280/180, HC-SR04, INA219, ACS712, GPS), displays, Bluetooth/WiFi/radio modules (HC-05/06, ESP-01, nRF24L01, HC-12, LoRa), joystick and inputs, RC receivers and flight controllers, LiPo 1S–6S and other batteries, power converters, motors, ESCs and drivers, passives, connectors, plus a custom block, wires drawn pin-to-pin with automatic routing, colour-coded types and high/low current, text, lines, boxes, notes, legend and title block. Templates include the YMFC-AL quadcopter. Pin layouts follow common boards: check your exact board. **Download** PDF (print → Save as PDF), PNG, SVG, parts list (CSV) or a schematic file. |
 | **Design → Sketch** | A drawing board in millimetres (A4, A3 or Letter): pencil, line, arrow, rectangle, ellipse, polyline, text, dimensions (show the measured length), eraser, airfoil rib generator (NACA 4-digit) and pictures to trace over. Colours, line widths and styles, fill, move/resize, box-select, copy/paste, undo, 1/5/10 mm snap, Shift for straight angles. **Download** PDF at true size (print at 100% / Actual size), PNG (200 dpi), SVG (true mm) or a sketch file. |
 | **Settings → Setup** | Aircraft profile, battery, V-speeds, limits, units, map, scoring, simulator field, app install. Tap a row to change it; changes save straight away. |
 | **Settings → Flight log** | All recorded flights. **Open** replays one with its stability score. **+ Sample flight** adds a demo flight. |
 
 **Phone as the aircraft:** in Live, tap **This phone**, allow location, hold the phone upright in landscape, and tap **Set as level**. GPS needs a clear view of the sky.
+
+**The real quad:** switch on the DIY transmitter (it shows up over Bluetooth as **HangarX-TX**), then in Live tap **Quad (Bluetooth)** and pick it. The data travels flight controller → receiver → radio → transmitter → Bluetooth, so it only arrives while the radio link is up.
+- Works in **Chrome on Android, Windows, Mac and Linux** (Web Bluetooth). Not on iPhone/Safari or Firefox.
+- Speed is GPS ground speed (GS), height comes from the quad's barometer, home distance is the quad's own (set when it was armed). Battery % is a rough estimate from the voltage.
+- If it shows "No telemetry", the link is up but the flight controller → receiver wire isn't delivering (see `rc-link-new/CHECKLIST.md`).
+- Out of range or transmitter off: "Signal lost"; the app keeps trying to reconnect.
 
 ## 5. Where your data is saved
 

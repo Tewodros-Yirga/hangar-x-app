@@ -304,10 +304,120 @@ function rcPlane() {
             'Swap any 2 of the 3 motor wires to reverse the motor.'] };
 }
 
+// ---------- Hangar-X example project (matches rc-link-new/ and quadcopter-new/ WIRING.md) ----------
+
+// Quadcopter: ESP32 flight controller (firmware quadcopter-new, target fc)
+function hxFc() {
+  const esp = P('esp32', 56, 30, { label: 'ESP32 flight controller' }, 180);
+  const mpu = P('mpu6050', 22, 50, { label: 'MPU-6050 (required)' });
+  const baro = P('bmp280', 22, 62, { label: 'BMP280 (optional)' });
+  const gps = P('gpsm8n', 22, 24, { label: 'GPS + compass (optional)' }, 180);
+  const rx = P('custom', 30, 74, { label: 'Receiver (rc-link-new, rx_ppm)', left: '', right: 'PPM, 5V, GND, TLM' });
+  const rp1 = P('resistor', 58, 75, { label: 'R1', value: '1k' }), rp2 = P('resistor', 66, 80, { label: 'R2', value: '2k' }, 90);
+  const rb1 = P('resistor', 86, 84, { label: 'R3', value: '33k' }), rb2 = P('resistor', 96, 84, { label: 'R4', value: '10k' });
+  const buz = P('buzzer', 2, 30, { label: 'Buzzer (optional)' }, 180);
+  const bat = P('lipo', 56, 4, { label: 'LiPo 3S 11.1V', note: '2200-3300 mAh' });
+  const conn = P('xt60', 88, 4), pm = P('powermod', 104, 2, { label: 'Power module / 5V BEC' });
+  const pdb = P('pdb', 128, 46, { label: 'PDB' }, 180);
+  const names = [['ESC 1', 'front-right CCW', 'ccw'], ['ESC 2', 'rear-right CW', 'cw'], ['ESC 3', 'rear-left CCW', 'ccw'], ['ESC 4', 'front-left CW', 'cw']];
+  const escs = names.map(([l, note], i) => P('esc', 82, 24 + i * 14, { label: l, note }));
+  const mots = names.map(([, , spin], i) => P('motor', 110, 25 + i * 14, { label: `M${i + 1}`, spin }));
+  const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, buz, bat, conn, pm, pdb, ...escs, ...mots];
+  const wires = [
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', pm, 'BAT+', 'power', 'high'), W(conn, 'out-', pm, 'BAT-', 'ground', 'high'),
+    W(pm, 'OUT+', pdb, 'BAT+', 'power', 'high'), W(pm, 'OUT-', pdb, 'BAT-', 'ground', 'high'),
+    W(pm, '5V', esp, 'VIN', 'power'), W(pm, 'GND', esp, 'GND', 'ground'),
+    W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
+    W(baro, 'VCC', esp, '3V3', 'power'), W(baro, 'GND', esp, 'GND_2', 'ground'), W(baro, 'SDA', esp, '21', 'sda'), W(baro, 'SCL', esp, '22', 'scl'),
+    W(gps, 'VCC', pm, '5V', 'power'), W(gps, 'GND', esp, 'GND_2', 'ground'), W(gps, 'TX', esp, '16', 'data'), W(gps, 'RX', esp, '17', 'data'),
+    W(gps, 'SDA', esp, '21', 'sda'), W(gps, 'SCL', esp, '22', 'scl'),
+    W(rx, 'PPM', rp1, '1'), W(rp1, '2', esp, '34'), W(rp2, '1', esp, '34'), W(rp2, '2', rx, 'GND', 'ground'),
+    W(rx, '5V', pm, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'),
+    W(pdb, '1+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', pdb, '1-', 'ground'),
+    W(buz, '+', esp, '13'), W(buz, '-', esp, 'GND_2', 'ground'),
+    W(esp, '4', rx, 'TLM', 'data'),
+  ];
+  const sig = ['25', '26', '27', '14'];
+  escs.forEach((e, i) => {
+    wires.push(W(esp, sig[i], e, 'SIG'), W(e, 'GND', esp, 'GND', 'ground'),
+      W(pdb, `${i + 1}+`, e, '+', 'power', 'high'), W(pdb, `${i + 1}-`, e, '-', 'ground', 'high'),
+      W(e, 'A', mots[i], 'A', 'motor', 'high'), W(e, 'B', mots[i], 'B', 'motor', 'high'), W(e, 'C', mots[i], 'C', 'motor', 'high'));
+  });
+  return { parts, wires, meta: { project: 'Hangar-X quadcopter', title: 'Flight controller', author: 'Tewodros', page: 'Page 1 of 3' },
+    notes: ['Firmware: quadcopter-new, build target fc. Pins match quadcopter-new/WIRING.md.',
+            'Required: MPU-6050 + receiver. Optional: barometer, GPS+compass, battery divider, buzzer (it flies without them).',
+            'R1/R2 drop the receiver PPM from 5 V to 3.3 V. R3/R4 = battery monitor (3S: 12.6 V -> 2.9 V on GPIO35). GPIO4 = telemetry to the receiver (RX0).',
+            'ESC 5V/BEC wires NOT connected (the power module feeds 5 V). GPS VCC on 5 V: most modules have a 3.3 V regulator; check yours.',
+            'Check every pin against your exact boards before soldering.'] };
+}
+
+// RC link transmitter (firmware rc-link-new, target tx)
+function hxTx() {
+  const esp = P('esp32', 70, 30, { label: 'ESP32 transmitter' });
+  const nrf = P('nrf24', 102, 34, { label: 'nRF24L01 (PA+LNA)' });
+  const cap = P('capacitor', 92, 26, { label: 'C1', value: '100uF' });
+  const jl = P('joystick', 40, 18, { label: 'Left stick: throttle / yaw' }, 180), jr = P('joystick', 40, 36, { label: 'Right stick: roll / pitch' }, 180);
+  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch', 54, 60, { label: 'SW2', value: 'mode' });
+  const buz = P('buzzer', 44, 64, { label: 'Buzzer' }, 180);
+  const bat = P('lipo1s', 2, 72, { label: 'LiPo 1S 3.7V', note: '1200 mAh' }), chg = P('tp4056', 28, 72, { label: 'TP4056 charger', note: 'with protection' });
+  const reg = P('bec', 50, 74, { label: 'LDO 3.3 V' });
+  const ra = P('resistor', 82, 74, { label: 'R1', value: '100k' }), rb = P('resistor', 92, 78, { label: 'R2', value: '100k' }, 90);
+  const parts = [esp, nrf, cap, jl, jr, arm, mode, buz, bat, chg, reg, ra, rb];
+  const wires = [
+    W(bat, '+', chg, 'B+', 'power'), W(bat, '-', chg, 'B-', 'ground'),
+    W(chg, 'OUT+', reg, 'IN+', 'power'), W(chg, 'OUT-', reg, 'IN-', 'ground'),
+    W(reg, 'OUT+', esp, '3V3', 'power'), W(reg, 'OUT-', esp, 'GND', 'ground'),
+    W(nrf, 'VCC', esp, '3V3', 'power'), W(nrf, 'GND', esp, 'GND_2', 'ground'),
+    W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
+    W(nrf, 'CE', esp, '4'), W(nrf, 'CSN', esp, '5'), W(nrf, 'SCK', esp, '18', 'data'), W(nrf, 'MOSI', esp, '23', 'data'), W(nrf, 'MISO', esp, '19', 'data'),
+    W(jl, 'VRy', esp, '33', 'sense'), W(jl, 'VRx', esp, '32', 'sense'), W(jl, '+5V', esp, '3V3', 'power'), W(jl, 'GND', esp, 'GND', 'ground'),
+    W(jr, 'VRx', esp, 'VP/36', 'sense'), W(jr, 'VRy', esp, 'VN/39', 'sense'), W(jr, '+5V', esp, '3V3', 'power'), W(jr, 'GND', esp, 'GND', 'ground'),
+    W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, '1', esp, '26'), W(mode, '2', esp, 'GND', 'ground'),
+    W(buz, '+', esp, '27'), W(buz, '-', esp, 'GND', 'ground'),
+    W(chg, 'OUT+', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Transmitter', author: 'Tewodros', page: 'Page 2 of 3' },
+    notes: ['Firmware: rc-link-new, build target tx. Pins match rc-link-new/WIRING.md.',
+            'Stick pots on 3.3 V (not 5 V), ADC1 pins only. BOOT button (GPIO0) = stick calibration (hold 2 s).',
+            'nRF24: capacitor C1 at the module, or the adapter board. 1S LiPo needs the low-dropout regulator.',
+            'Switches close to GND (internal pull-ups). R1/R2 halve the battery voltage for GPIO35.'] };
+}
+
+// RC link receiver (firmware rc-link-new, target rx_ppm for the quad / rx for a plane)
+function hxRx() {
+  const nano = P('arduino_nano', 60, 30, { label: 'Arduino Nano receiver' });
+  const nrf = P('nrf24', 98, 30, { label: 'nRF24L01' });
+  const adp = P('ams1117', 98, 56, { label: 'nRF adapter 3.3V' });
+  const cap = P('capacitor', 112, 26, { label: 'C1', value: '100uF' });
+  const fc = P('custom', 118, 66, { label: 'Flight controller (PPM=GPIO34, TLM=GPIO4)', left: 'PPM, 5V, GND, TLM', right: '' });
+  const rp1 = P('resistor', 92, 70, { label: 'R1', value: '1k' }), rp2 = P('resistor', 104, 74, { label: 'R2', value: '2k' }, 90);
+  const buz = P('buzzer', 30, 38, { label: 'Alarm buzzer (optional)' }, 180);
+  const rl = P('resistor', 40, 50, { label: 'R3', value: '220' }), led = P('led', 30, 50, { label: 'Alarm LED' }, 180);
+  const parts = [nano, nrf, adp, cap, fc, rp1, rp2, buz, rl, led];
+  const wires = [
+    W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
+    W(adp, 'VIN', nano, '5V', 'power'), W(adp, 'GND', nano, 'GND_2', 'ground'), W(adp, 'VOUT', nrf, 'VCC', 'power'), W(nrf, 'GND', nano, 'GND_2', 'ground'),
+    W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
+    W(nano, 'D2', rp1, '1'), W(rp1, '2', fc, 'PPM'), W(rp2, '1', fc, 'PPM'), W(rp2, '2', fc, 'GND', 'ground'),
+    W(fc, '5V', nano, '5V', 'power'), W(fc, 'GND', nano, 'GND_2', 'ground'), W(fc, 'TLM', nano, 'RX0', 'data'),
+    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    W(nano, 'A3', rl, '2'), W(rl, '1', led, 'A'), W(led, 'K', nano, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
+    notes: ['Firmware: rc-link-new. rx_ppm: PPM on D2 to the flight controller (shown). rx: 8 PWM outputs for a plane:',
+            'D2 roll, D3 pitch, D4 throttle (ESC), D5 yaw, D6 arm, D9 mode, A0 aux1, A1 link status.',
+            'R1/R2 drop the 5 V PPM to 3.3 V for the ESP32. nRF24 powered through the adapter (the Nano 3V3 pin is too weak).',
+            'FC telemetry (GPIO4) into RX0: unplug it while uploading over USB. Uploaded from Windows (this Mac cannot run the AVR compiler).'] };
+}
+
 export const SCHEMATIC_TEMPLATES = {
   ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
   rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
+  hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: hxFc },
+  hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: hxTx },
+  hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24)', build: hxRx },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

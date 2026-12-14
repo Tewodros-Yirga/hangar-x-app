@@ -4,7 +4,8 @@
 const Sessions = (() => {
   const FIELDS = ['t', 'pitch', 'roll', 'heading', 'airspeed', 'altitude', 'vs', 'battery', 'sats', 'rssi', 'lat', 'lon', 'acc'];
   // Good GPS fix? Phones report accuracy (m); the sim/ESP32 report satellites.
-  const hasFix = r => r.acc != null ? r.acc <= 30 : r.sats >= 6;
+  // (A position of exactly 0,0 means "none": the quad sends that when its fix isn't good.)
+  const hasFix = r => r.acc != null ? r.acc <= 30 : r.sats >= 6 && !!(r.lat || r.lon);
 
   // Turn compact rows back into objects: [{t, pitch, roll, ...}, ...]
   function rows(session) {

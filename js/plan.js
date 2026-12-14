@@ -37,7 +37,7 @@
       I('Propellers (CW + CCW)', 'Motors & ESC', 4, 2000, 1, { note: `${SEEN} · price per listing` }),
       I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 15500, 1, { note: `${SEEN} (was out of stock)` }),
       I('Balance charger (IMAX B3)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (was out of stock)` }),
-      I('Flight controller (KK2.0) or your own Arduino + MPU-6050', 'Electronics', 1, 7500, 2, { note: 'KK2.0 seen at Br 7,500 (out of stock). Your old YMFC-AL Arduino build may do instead: check what you still have.' }),
+      I('Flight controller (KK2.0, or the Hangar-X ESP32 FC: see the Hangar-X plan)', 'Electronics', 1, 7500, 2, { note: 'KK2.0 seen at Br 7,500 (out of stock). The Hangar-X ESP32 flight controller replaces it: start the "Hangar-X quad + DIY radio" plan instead.' }),
       I('Power distribution / wiring / XT60', 'Power', 1, 0, 2),
     ] },
     handheld: { label: 'ESP32 handheld attitude indicator', items: () => [
@@ -49,6 +49,31 @@
       I('3.3 V low-dropout regulator', 'Power', 1, 0, 2),
       I('Switch, wires, breadboard', 'Other', 1, 0, 2),
     ] },
+    hxquad: { label: 'Hangar-X quad + DIY radio (ESP32)', items: () => [
+      // Quad (quadcopter-new/PARTS.md)
+      I('F450 quad frame', 'Airframe', 1, 4500, 1, { mass: 280 }),
+      I('Brushless motor ~1000 KV', 'Motors & ESC', 4, 2250, 1, { mass: 55 }),
+      I('ESC 30A (3.3 V signal, 250 Hz OK)', 'Motors & ESC', 4, 2000, 1, { mass: 25 }),
+      I('Propellers 10x4.5 (CW + CCW)', 'Motors & ESC', 2, 2000, 1, { note: `${SEEN} · price per listing; buy spares`, mass: 10 }),
+      I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 15500, 1, { note: `${SEEN} (was out of stock)`, mass: 270 }),
+      I('Balance charger (IMAX B3)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (was out of stock)` }),
+      I('Power module (5 V + battery sense)', 'Power', 1, 2500, 1, { mass: 15 }),
+      I('ESP32 DevKit (flight controller)', 'Electronics', 1, 0, 1, { mass: 10 }),
+      I('MPU-6050 (GY-521)', 'Electronics', 1, 0, 1, { mass: 3 }),
+      I('PDB, XT60, wires, 1k/2k + 33k/10k resistors', 'Power', 1, 0, 1),
+      I('BMP280 barometer (optional)', 'Electronics', 1, 0, 2, { note: 'Optional: controlled descent when landing · price unknown', mass: 2 }),
+      I('GPS NEO-M8N with compass (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: home point + return-to-home · price unknown', mass: 22 }),
+      I('Buzzer (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: lost-model alarm · price unknown', mass: 2 }),
+      // DIY radio (rc-link-new/PARTS.md)
+      I('ESP32 DevKit (transmitter)', 'Radio', 1, 0, 1),
+      I('nRF24L01 PA+LNA (transmitter)', 'Radio', 1, 0, 1),
+      I('nRF24L01 (receiver) + 2 adapter boards', 'Radio', 1, 0, 1),
+      I('Arduino Nano (receiver)', 'Radio', 1, 0, 1, { mass: 7 }),
+      I('Joystick modules', 'Radio', 2, 0, 2, { note: 'Or the stick assembly from the old toy transmitter · price unknown' }),
+      I('LiPo 1S 3.7 V 1200 mAh (transmitter)', 'Radio', 1, 1200, 1),
+      I('TP4056 charger + 3.3 V low-dropout regulator', 'Radio', 1, 0, 1),
+      I('Old toy transmitter (case, switches, buzzer)', 'Radio', 1, 0, 3, { status: 'own', note: 'Parts bin for the DIY transmitter' }),
+    ] },
     blank: { label: 'Blank list', items: () => [] },
   };
 
@@ -59,6 +84,17 @@
   const make = (name, t) => ({ id: uid('b'), name, template: t, created: Date.now(), monthly: 0, items: TEMPLATES[t].items() });
   if (!state || !Array.isArray(state.list) || !state.list.length) { const p = make('RC plane', 'plane'); state = { list: [p], currentId: p.id }; }
   let plan = state.list.find(p => p.id === state.currentId) || state.list[0];
+  // Example-project links (project.html): ?example=<template> opens that plan, creating it once.
+  {
+    const ex = new URLSearchParams(location.search).get('example');
+    if (ex && TEMPLATES[ex]) {
+      let p = state.list.find(x => x.example === ex);
+      if (!p) { p = make(TEMPLATES[ex].label, ex); p.example = ex; state.list.unshift(p); }
+      plan = p; state.currentId = p.id;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+      window.history.replaceState(null, '', location.pathname);
+    }
+  }
   let saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 200); };
   let filter = 'all';

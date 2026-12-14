@@ -1,0 +1,124 @@
+// quad-source.js — live data from the Hangar-X quad, through the DIY transmitter,
+// over Bluetooth (Web Bluetooth: Chrome on Android, Windows, Mac, Linux).
+// The path: flight controller -> receiver (wire) -> radio reply -> transmitter -> Bluetooth.
+// Same API as SimSource / PhoneSource: start(onFrame) and stop().
+//
+// Page layout: rc-link-new/src/tx/ble_telemetry.h (kept in step with QuadSource.decode).
+
+class QuadSource {
+  static SERVICE = '6e7a0001-4858-4b1d-9a3c-2f1e8d5c0a01';
+  static TLM = '6e7a0002-4858-4b1d-9a3c-2f1e8d5c0a01';
+  static NAME = 'HangarX-TX';
+
+  // fc_flags bits (rc_link.h RC_TLM_*)
+  static F = { ARMED: 1, AUTO: 2, BARO: 4, GPS_FIX: 8, COMPASS: 16, HOME: 32, BATT_LOW: 64, BATT_CRIT: 128 };
+  static PHASES = ['Flying', 'Auto-landing · link lost', 'Landing · battery critical', 'Return home · climbing',
+                   'Return home · flying home', 'Return home · settling over home', 'Return home · landing', 'IMU FAILED · motors stopped'];
+  // Short versions for the top bar (the long ones go in the alert banner)
+  static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED'];
+
+  static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
+
+  constructor({ cells = 3 } = {}) {
+    this.cells = cells;
+    this.st = { p1: null };                 // latest page 1 (GPS); merged into each page-0 frame
+    this.stopped = true;
+    this.device = null;
+  }
+
+  // Must be called from a tap (the browser shows its device chooser).
+  async start(onFrame) {
+    if (!QuadSource.supported()) throw new Error('this browser has no Web Bluetooth (use Chrome on Android, Windows, Mac or Linux)');
+    this.onFrame = onFrame;
+    this.stopped = false;
+    this.device = await navigator.bluetooth.requestDevice({ filters: [{ name: QuadSource.NAME }], optionalServices: [QuadSource.SERVICE] });
+    this.onGone = () => this.reconnect();
+    this.device.addEventListener('gattserverdisconnected', this.onGone);
+    await this.connect();
+  }
+
+  async connect() {
+    const server = await this.device.gatt.connect();
+    const svc = await server.getPrimaryService(QuadSource.SERVICE);
+    this.chr = await svc.getCharacteristic(QuadSource.TLM);
+    this.onValue = e => {
+      const f = QuadSource.decode(e.target.value, this.st, this.cells);
+      if (f && !this.stopped) this.onFrame(f);
+    };
+    this.chr.addEventListener('characteristicvaluechanged', this.onValue);
+    await this.chr.startNotifications();
+  }
+
+  // Out of range or transmitter switched off: no frames arrive (the dashboard shows
+  // "Signal lost"); keep trying to reconnect every 2 s until stopped.
+  async reconnect() {
+    if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
+    while (!this.stopped) {
+      await new Promise(r => setTimeout(r, 2000));
+      if (this.stopped) return;
+      try { await this.connect(); return; } catch { /* try again */ }
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
+    if (this.device) {
+      this.device.removeEventListener('gattserverdisconnected', this.onGone);
+      if (this.device.gatt.connected) this.device.gatt.disconnect();
+    }
+  }
+
+  // Decodes one Bluetooth page (a DataView). Page 1 (GPS) is stored; page 0 returns a
+  // dashboard frame. Units out: degrees, kt, ft, ft/min, % and V, like the other sources.
+  static decode(dv, st, cells = 3) {
+    if (!dv || dv.byteLength < 1) return null;
+    const page = dv.getUint8(0);
+    if (page === 1 && dv.byteLength >= 16) {
+      st.p1 = { lat: dv.getInt32(1, true) / 1e7, lon: dv.getInt32(5, true) / 1e7, sats: dv.getUint8(9),
+                hdop: dv.getUint8(10) === 255 ? null : dv.getUint8(10) / 10, gs: dv.getUint16(11, true) / 100,
+                home: dv.getUint16(13, true) === 65535 ? null : dv.getUint16(13, true),
+                ageS: dv.getUint8(15) === 255 ? null : dv.getUint8(15) / 10 };
+      return null;
+    }
+    if (page !== 0 || dv.byteLength < 20) return null;
+    const F = QuadSource.F;
+    const ackFlags = dv.getUint8(3), fc = dv.getUint8(4), phase = dv.getUint8(5);
+    const fresh = !!(ackFlags & 2);                           // RC_ACK_TLM
+    const battV = dv.getUint16(16, true) / 100, txV = dv.getUint16(18, true) / 100;
+    const g = st.p1 || {};
+    const perCell = battV > 0 ? battV / cells : null;
+    let phaseText = !fresh ? 'No telemetry' : (QuadSource.SHORT[phase] || `Phase ${phase}`);
+    if (fresh && phase === 0) phaseText = (fc & F.ARMED) ? 'Flying' : 'Disarmed';
+    return {
+      t: Date.now(),
+      roll: dv.getInt16(6, true) / 10,
+      pitch: dv.getInt16(8, true) / 10,
+      heading: (fc & F.COMPASS) ? dv.getUint16(10, true) / 10 : 0,
+      airspeed: (g.gs || 0) * 1.94384,                         // m/s -> kt (GPS ground speed)
+      speedType: 'GS',
+      altitude: (fc & F.BARO) ? dv.getInt16(12, true) / 10 * 3.28084 : 0,
+      vs: (fc & F.BARO) ? dv.getInt16(14, true) / 100 * 196.85 : 0,   // m/s -> ft/min
+      battery: perCell == null ? null : Math.max(0, Math.min(100, (perCell - 3.3) / 0.9 * 100)),   // rough: 3.3 V empty, 4.2 V full
+      voltage: battV > 0 ? battV : null,
+      sats: g.sats ?? 0,
+      acc: null,
+      rssi: null,
+      linkq: dv.getUint8(1),                                   // receiver's packet rate, %
+      txLink: dv.getUint8(2),                                  // transmitter's acknowledged rate, %
+      txVolts: txV > 0 ? txV : null,
+      lat: (fc & F.GPS_FIX) ? g.lat || 0 : 0,
+      lon: (fc & F.GPS_FIX) ? g.lon || 0 : 0,
+      homeM: (fc & F.HOME) ? g.home ?? null : null,           // the flight controller's own home distance
+      fcFlags: fc,
+      fresh,
+      phase: phaseText,
+      alert: !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
+           : phase === 7 ? 'IMU failed · motors stopped'
+           : phase > 0 ? QuadSource.PHASES[phase]
+           : (fc & F.BATT_CRIT) ? 'Battery critical · landing soon'
+           : null,
+      rxFailsafe: !!(ackFlags & 1),
+    };
+  }
+}
