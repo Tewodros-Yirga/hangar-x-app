@@ -1176,3 +1176,31 @@ html.daylight body { font-weight: 500; }
 .explode { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: rgba(10,11,14,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border: 1px solid #30323b; border-radius: 8px; font: 600 14px/1 var(--display); letter-spacing: 1px; text-transform: uppercase; color: #ccc; }
 .explode input { width: 96px; accent-color: var(--y); }
+
+/* ---------- Project: buying checklist ---------- */
+.buy-sec { border: 1px solid #2a2c33; border-radius: 10px; padding: 12px 14px; margin-top: 12px; background: rgba(255,255,255,.015); }
+.buy-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.buy-head h4 { margin: 0; font: 700 17px var(--display); letter-spacing: .5px; color: #fff; }
+.buy-n { color: var(--y); margin-right: 6px; }
+.buy-sum { color: #a3a5ad; font-size: 13px; } .buy-sum b { color: #fff; }
+.buy-bar { height: 6px; background: #2a2b31; border-radius: 3px; margin: 10px 0 2px; overflow: hidden; }
+.buy-bar i { display: block; height: 100%; width: 0; background: var(--y); transition: width .25s; }
+.buy-group { margin: 14px 0 4px; font: 700 12px var(--display); letter-spacing: 1.5px; text-transform: uppercase; color: var(--y); }
+.buy-items { list-style: none; margin: 0; padding: 0; }
+.buy-items label { display: flex; gap: 12px; align-items: flex-start; padding: 8px 6px; border-radius: 8px; cursor: pointer; }
+.buy-items label:hover { background: rgba(255,255,255,.04); }
+.buy-items input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 22px; height: 22px; margin: 0; border: 2px solid #555862; border-radius: 6px; display: grid; place-items: center; cursor: pointer; background: transparent; }
+.buy-items input[type=checkbox]:checked { background: var(--y); border-color: var(--y); }
+.buy-items input[type=checkbox]:checked::after { content: ""; width: 6px; height: 11px; border: solid #000; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.buy-items input[type=checkbox]:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
+.buy-txt { flex: 1; min-width: 0; }
+.buy-name { font-weight: 600; color: #f2f2f2; }
+.buy-note { display: block; color: #9a9ca5; font-size: 13px; margin-top: 1px; }
+.buy-links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 3px; font-size: 13px; }
+.buy-links a { color: var(--y); text-decoration: none; border-bottom: 1px solid rgba(241,171,21,.35); }
+.buy-links a:hover { border-bottom-color: var(--y); }
+.buy-price { white-space: nowrap; color: var(--y); font-weight: 600; font-variant-numeric: tabular-nums; }
+.buy-items li.done .buy-name, .buy-items li.done .buy-price { text-decoration: line-through; color: #6b6d75; }
+.buy-items li.done .buy-note { color: #55575e; }
+.buy-items li.done .buy-links a { color: #6b6d75; border-bottom-color: transparent; }
+@media print { .buy-name, .buy-price, .buy-sum b, .buy-head h4 { color: #000 !important; } #buyHide, #buyClear { display: none !important; } }

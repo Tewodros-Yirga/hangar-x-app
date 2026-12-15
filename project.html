@@ -37,7 +37,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <button class="btn" id="printBtn" type="button">Print</button>
@@ -68,6 +68,13 @@
     </section>
 
     <!-- Steps -->
+    <section class="dz-card proj-card" id="buy">
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span></div>
+      <p class="hint">Tap a part when you have it: it's ticked and struck through. Radio link first, then the flight controller. Prices: Vector 4, checked 2026-12-15. Check them at the counter.</p>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyHide" aria-pressed="false">Hide what I have</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <div id="buyList"></div>
+    </section>
+
     <section class="dz-card proj-card" id="steps">
       <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span></div>
       <p class="hint">In order. <b>Props off</b> until phase 7. Each step lists the exact pins; the wiring tables below have them all in one place.</p>
@@ -164,6 +171,7 @@
   <script src="js/project-data.js"></script>
   <script src="js/project-parts-art.js"></script>
   <script src="js/project.js"></script>
+  <script src="js/project-buy.js"></script>
   <script type="module" src="js/project-3d.js"></script>
 </body>
 </html>

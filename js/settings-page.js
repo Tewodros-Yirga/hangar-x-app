@@ -140,7 +140,7 @@
   // ---------- Full backup: everything Hangar-X keeps in this browser ----------
   // Flights (IndexedDB) + every hangarx.* store: settings, 3D designs, schematics,
   // sketches, budgets, build-manual ticks. One file, for a new phone or laptop.
-  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project'];
+  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project', 'hangarx.buying'];
   async function backupAll() {
     const stores = {};
     for (const k of STORES) { const v = localStorage.getItem(k); if (v != null) stores[k] = v; }
