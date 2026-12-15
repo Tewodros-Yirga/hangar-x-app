@@ -96,6 +96,10 @@
   button('bFc', 'Stop live view', () => send('x'));
   button('bFc', 'IMU mounting (o)', () => send('o'));
   button('bFc', 'Next pose ⏎', () => send(''));
+  button('bFc', 'Motor test (m)', async () => { if (await UI.confirm({ title: 'Motor test (PROPS OFF)', message: 'Remove all propellers, plug in the battery, then type 1–4 in the terminal to spin one motor for 2 s.', confirmText: 'Open test' })) send('m'); });
+  button('bFc', 'ESC cal (e)', async () => { if (await UI.confirm({ title: 'ESC calibration (PROPS OFF)', message: 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.', confirmText: 'Start' })) send('e'); });
+  button('bFc', 'Battery cal (v)', () => send('v'));
+  button('bFc', 'RX order (p)', () => send('p'));
   button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { await send('vibration'); setTimeout(() => send('y'), 400); } });
   button('bFc', 'Settings', readParams, 'primary');
   button('bFc', 'Help', () => send('h'));

@@ -226,9 +226,9 @@
         : isQuad ? 'Not measured on the quad' : 'Phone battery';
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
       // Quad over the radio: the transmitter's own 1S battery too (both matter at the field)
-      const txV = isQuad ? f.txVolts : null, txLow = txV != null && txV < 3.5;
+      const txV = isQuad ? f.txVolts : null, txLow = txV != null && txV < 4.6;   // 4 x AA pack: same level as the transmitter's LOW beep (1.15 V per cell)
       $('txBatt').hidden = txV == null;
-      if (txV != null) $('txBatt').textContent = `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, charge it' : ''}`;
+      if (txV != null) $('txBatt').textContent = `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, replace or charge the AAs' : ''}`;
       $('battState').textContent = low ? 'LOW' : txLow ? 'TX LOW' : '';
       $('cBatt').classList.toggle('warn', low || txLow);
 

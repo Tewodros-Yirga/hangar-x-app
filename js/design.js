@@ -64,26 +64,27 @@ const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.22;
 view.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d0e12);
-scene.fog = new THREE.Fog(0x0d0e12, 600, 1400);
+scene.background = new THREE.Color(0x1e2636);
+scene.fog = new THREE.Fog(0x1e2636, 700, 1500);
 const camera = new THREE.PerspectiveCamera(38, 1, 1, 5000);
 camera.position.set(140, 90, 150);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1b22, 0.9));
-const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x3b4860, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
 sun.position.set(120, 220, 90); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight(0xf1ab15, 0.22); rim.position.set(-150, 60, -160); scene.add(rim);
+const rim = new THREE.DirectionalLight(0xffdf9a, 0.8); rim.position.set(-150, 70, -160); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xbcd3ff, 0.9); fill.position.set(-120, 80, 140); scene.add(fill);
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShadowMaterial({ opacity: 0.35 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const grid = new THREE.GridHelper(600, 60, 0x6a5420, 0x24262d);   // 10 cm squares
-grid.material.transparent = true; grid.material.opacity = 0.7; scene.add(grid);
+const grid = new THREE.GridHelper(600, 60, 0xb88b26, 0x39455c);   // 10 cm squares
+grid.material.transparent = true; grid.material.opacity = 0.68; scene.add(grid);
 
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true; orbit.dampingFactor = 0.08; orbit.target.set(0, 15, 0);

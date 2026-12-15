@@ -15,15 +15,18 @@ function start(host) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.22;
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0d0e12);
+  scene.background = new THREE.Color(0x1e2636);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 2000);
   camera.position.set(-38, 34, -62);                       // behind, above, to the right: the pilot's view
-  scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a1b22, 0.9));
-  const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(40, 80, 50); scene.add(key);
-  const grid = new THREE.GridHelper(120, 24, 0x6a5420, 0x24262d); grid.material.transparent = true; grid.material.opacity = 0.4; scene.add(grid);
+  scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x3b4860, 1.4));
+  const key = new THREE.DirectionalLight(0xffffff, 2.15); key.position.set(40, 80, 50); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbcd3ff, 0.9); fill.position.set(-45, 28, 55); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffdf9a, 0.75); rim.position.set(-50, 35, -60); scene.add(rim);
+  const grid = new THREE.GridHelper(120, 24, 0xb88b26, 0x39455c); grid.material.transparent = true; grid.material.opacity = 0.65; scene.add(grid);
 
   const model = buildQuad();
   model.root.traverse(o => { if (o.userData.helper || o.isSprite) o.visible = false; });   // no labels or arrows here

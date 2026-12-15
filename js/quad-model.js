@@ -9,9 +9,9 @@ import * as THREE from 'three';
 const D2R = Math.PI / 180;
 
 // ---------------------------------------------------------------- Helpers ---
-const COL = { yellow: 0xf1ab15, black: 0x16171b, char: 0x24262c, grey: 0x3a3d45, metal: 0xb9bcc4, steel: 0x7d828c,
-              pcbGreen: 0x1d4a34, pcbBlue: 0x1f4fa0, pcbBlack: 0x15161a, gold: 0xc9a24a, red: 0xd23b3b, white: 0xe8e8ea, rubber: 0x101114 };
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.55, metalness: o.m ?? 0.1, ...(o.extra || {}) });
+const COL = { yellow: 0xf1ab15, black: 0x323947, char: 0x464f62, grey: 0x646e82, metal: 0xb9bcc4, steel: 0x8b93a2,
+              pcbGreen: 0x236645, pcbBlue: 0x2666cc, pcbBlack: 0x2a3140, gold: 0xd4ad52, red: 0xdc4444, white: 0xedeef2, rubber: 0x2b323f };
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.48, metalness: o.m ?? 0.14, ...(o.extra || {}) });
 
 // A model is a list of named parts; each part is a group of meshes (for highlight).
 function newModel() {
@@ -192,25 +192,33 @@ function buildQuad() {
   add(mpu, new THREE.BoxGeometry(0.4, 0.08, 0.4), mat(COL.black), -1.6, yT + 1.46, 0);
   const fwd = decal('▲', 0.8, 0.8, { fg: '#ffffff', font: 'bold 300px sans-serif' }); fwd.position.set(-1.6, yT + 1.43, 0.7); mpu.add(fwd);
 
-  // Barometer under foam, buzzer
+  // Barometer under foam, buzzer, status light, optional OLED
   const baro = M.part('Barometer BMP280 (under foam)', 2);
   add(baro, new THREE.BoxGeometry(1.5, 0.12, 1.2), mat(0x6c2a8a, { r: 0.4 }), -2.0, yT + 1.1, -2.2);
   add(baro, new THREE.BoxGeometry(1.8, 0.9, 1.5), mat(0xd9d4c4, { r: 0.95, extra: { transparent: true, opacity: 0.55 } }), -2.0, yT + 1.6, -2.2);
   const buz = M.part('Buzzer', 2);
   add(buz, new THREE.CylinderGeometry(0.6, 0.6, 0.8, 24), mat(COL.black, { r: 0.4 }), 3.6, yT + 0.4, -3.6);
+  const sl = M.part('Status light (RGB LED)', 1);
+  add(sl, new THREE.CylinderGeometry(0.32, 0.34, 0.25, 16), mat(COL.black, { r: 0.5 }), 3.6, yT + 0.12, 1.1);
+  add(sl, new THREE.SphereGeometry(0.28, 16, 12), mat(0x34d36a, { r: 0.25, extra: { emissive: 0x1a9c45 } }), 3.6, yT + 0.35, 1.1);
+  const oled = M.part('OLED 0.96" I²C (optional)', 3);
+  add(oled, new THREE.BoxGeometry(2.5, 0.14, 2.3), mat(COL.pcbBlue, { r: 0.4 }), 0, yT + 0.16, 4.3);
+  add(oled, new THREE.BoxGeometry(2.3, 0.12, 1.3), mat(0x162033, { r: 0.25 }), 0, yT + 0.28, 4.3);
+  const qscr = decal('READY 12.4V', 2.1, 1.0, { fg: '#7ee6ff', bg: '#091420', font: 'bold 72px ui-monospace, monospace' });
+  qscr.position.set(0, yT + 0.35, 4.3); oled.add(qscr);
 
   // Receiver: Arduino Nano + nRF24 with antenna, on the top plate
   const rx = M.part('Receiver: Arduino Nano + nRF24', 12);
-  add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x1f6fb0, { r: 0.4 }), 3.9, yT + 0.12, 0.6);
-  add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x1f3a2a, { r: 0.45 }), -3.9, yT + 0.12, 2.3);
-  const ant = add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.6, yT + 3.2, 3.0, -0.25, 0, 0.35);
+  add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
+  add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0);
+  const ant = add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35);
   void ant;
 
   // GPS + compass on a folding mast at the back
   const gps = M.part('GPS M8N + compass on mast', 30);
-  add(gps, new THREE.BoxGeometry(1.4, 0.6, 1.4), mat(COL.black, { r: 0.5 }), 0, yT + 0.3, -4.1);
+  add(gps, new THREE.BoxGeometry(1.4, 0.6, 1.4), mat(COL.black, { r: 0.45 }), 0, yT + 0.3, -4.1);
   add(gps, new THREE.CylinderGeometry(0.3, 0.3, 11, 12), mat(COL.steel, { r: 0.3, m: 0.9 }), 0, yT + 6.1, -4.1);
-  add(gps, new THREE.CylinderGeometry(2.9, 3.1, 1.2, 40), mat(0x2a2c32, { r: 0.45 }), 0, yT + 12.0, -4.1);
+  add(gps, new THREE.CylinderGeometry(2.9, 3.1, 1.2, 40), mat(0x3d4452, { r: 0.42 }), 0, yT + 12.0, -4.1);
   const gl = decal('▲ GPS', 3.6, 1.6, { fg: '#f1ab15', font: 'bold 120px Rajdhani, sans-serif' }); gl.position.set(0, yT + 12.62, -4.1); gps.add(gl);
 
   // Nose marker (which way is front)
@@ -231,9 +239,9 @@ function buildTransmitter() {
     return s;
   })();
   const body = M.part('Case (old toy transmitter case or printed)', 120);
-  add(body, slab(shell, H, 0.6), mat(0x2a2e36, { r: 0.6 }), 0, 0, 0);
+  add(body, slab(shell, H, 0.6), mat(0x3b4354, { r: 0.48 }), 0, 0, 0);
   const face = roundedRect(15.8, 8.4, 1.6);
-  add(body, slab(face, 0.14), mat(0x3a3f4a, { r: 0.45 }), 0, H + 0.6, -0.4);
+  add(body, slab(face, 0.14), mat(0x4e586d, { r: 0.4 }), 0, H + 0.6, -0.4);
   const logo = decal('HANGAR-X', 5.4, 1.1); logo.position.set(0, H + 0.76, -3.6); body.add(logo);
 
   // Gimbals: bezel ring, dark well, rubber boot, metal shaft, knurled end
@@ -241,11 +249,11 @@ function buildTransmitter() {
   for (const [sx, name] of [[1, 'Left stick: throttle / yaw'], [-1, 'Right stick: roll / pitch']]) {
     const g = M.part(name, 18);
     const cx = sx * 5.0, cz = 0.4;
-    add(g, new THREE.TorusGeometry(2.25, 0.22, 12, 48), mat(COL.steel, { r: 0.3, m: 0.85 }), cx, yF + 0.05, cz, Math.PI / 2, 0, 0);
-    add(g, new THREE.CylinderGeometry(2.1, 2.1, 0.12, 40), mat(COL.rubber, { r: 0.9 }), cx, yF - 0.02, cz);
-    add(g, new THREE.CylinderGeometry(0.95, 1.2, 0.45, 32), mat(0x0b0c0e, { r: 0.95 }), cx, yF + 0.2, cz);
+    add(g, new THREE.TorusGeometry(2.25, 0.22, 12, 48), mat(COL.steel, { r: 0.25, m: 0.85 }), cx, yF + 0.05, cz, Math.PI / 2, 0, 0);
+    add(g, new THREE.CylinderGeometry(2.1, 2.1, 0.12, 40), mat(COL.rubber, { r: 0.75 }), cx, yF - 0.02, cz);
+    add(g, new THREE.CylinderGeometry(0.95, 1.2, 0.45, 32), mat(0x212734, { r: 0.75 }), cx, yF + 0.2, cz);
     add(g, new THREE.CylinderGeometry(0.17, 0.17, 2.6, 12), mat(COL.metal, { r: 0.2, m: 1 }), cx, yF + 1.6, cz);
-    add(g, new THREE.CylinderGeometry(0.5, 0.5, 1.0, 24), mat(0x101114, { r: 0.6 }), cx, yF + 3.2, cz);
+    add(g, new THREE.CylinderGeometry(0.5, 0.5, 1.0, 24), mat(0x2d3544, { r: 0.45 }), cx, yF + 3.2, cz);
     add(g, new THREE.TorusGeometry(0.5, 0.07, 8, 24), mat(COL.yellow, { r: 0.4 }), cx, yF + 3.45, cz, Math.PI / 2, 0, 0);
   }
 
@@ -259,22 +267,27 @@ function buildTransmitter() {
 
   // Antenna on a hinge at the back right
   const ant = M.part('nRF24 PA+LNA antenna', 8);
-  add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.5 }), -8.4, H + 0.9, -4.6);
+  add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.45 }), -8.4, H + 0.9, -4.6);
   const stick = new THREE.Group(); stick.position.set(-8.4, H + 1.3, -4.6); stick.rotation.set(-0.35, 0, 0.18); ant.add(stick);
-  add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x111215, { r: 0.5 }), 0, 4.8, 0);
+  add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x2f3644, { r: 0.38 }), 0, 4.8, 0);
   add(stick, new THREE.CylinderGeometry(0.36, 0.36, 0.3, 16), mat(COL.yellow, { r: 0.4 }), 0, 9.4, 0);
 
-  // Power slider, status LED, speaker grille (buzzer)
+  // Power slider, status LED, speaker grille (buzzer), optional OLED screen
   const pw = M.part('Power switch', 2);
-  add(pw, new THREE.BoxGeometry(2.0, 0.08, 0.7), mat(0x08090a), 0, yF + 0.0, 2.6);
+  add(pw, new THREE.BoxGeometry(2.0, 0.08, 0.7), mat(0x222834), 0, yF + 0.0, 2.6);
   add(pw, new THREE.BoxGeometry(0.7, 0.35, 0.5), mat(COL.yellow, { r: 0.4 }), -0.4, yF + 0.17, 2.6);
   const led = M.part('Status LED + buzzer', 2);
   add(led, new THREE.SphereGeometry(0.22, 14, 10), mat(0x34d36a, { r: 0.3, extra: { emissive: 0x1a9c45 } }), 1.6, yF + 0.1, 2.6);
-  for (let i = 0; i < 4; i++) add(led, new THREE.BoxGeometry(1.6, 0.05, 0.12), mat(0x08090a), 0, yF + 0.02, -1.4 + i * 0.35);
+  for (let i = 0; i < 4; i++) add(led, new THREE.BoxGeometry(1.6, 0.05, 0.12), mat(0x222834), 0, yF + 0.02, -2.5 + i * 0.32);
+  const txOled = M.part('OLED 0.96" I²C (optional)', 3);
+  add(txOled, new THREE.BoxGeometry(2.9, 0.14, 2.2), mat(COL.pcbBlue, { r: 0.4 }), 0, yF + 0.08, 0.2);
+  add(txOled, new THREE.BoxGeometry(2.6, 0.10, 1.5), mat(0x162033, { r: 0.25 }), 0, yF + 0.18, 0.2);
+  const tscr = decal('TX 99%  RX 99%', 2.4, 1.2, { fg: '#7ee6ff', bg: '#091420', font: 'bold 64px ui-monospace, monospace' });
+  tscr.position.set(0, yF + 0.24, 0.2); txOled.add(tscr);
 
   // Inside (not visible): electronics and battery
-  M.part('ESP32 + nRF24 + regulator (inside)', 24);
-  M.part('LiPo 1S 1200 mAh (inside)', 25);
+  M.part('ESP32 + nRF24 + adapter (inside)', 24);
+  M.part('4×AA batteries (inside, 4.8–6 V)', 95);
   return M;
 }
 

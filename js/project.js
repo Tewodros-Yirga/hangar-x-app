@@ -23,38 +23,40 @@
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
         ['sim',  'Stick calibration: hold BOOT 2 s, saved in flash'],
         ['sim',  'Arm switch with power-on and throttle-low check'],
-        ['done', 'Mode switch (channel 6), buzzer, LED'],
+        ['done', '3-position MODE and AUX switches (Position / Altitude / Stabilise; Return home / off / Land now)'],
+        ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
+        ['done', 'Stick expo, broken-wire fault detection (Land now), band scanner (serial s), radio self-recovery'],
         ['done', 'Link warnings: weak = beep every 2 s, lost = fast beeping'],
-        ['done', '1S battery monitor with low / critical beeps'],
+        ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps)'],
         ['sim',  'Telemetry bridge to this app over Bluetooth (HangarX-TX)'],
         ['hw',   'First bench test'],
       ] },
     { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx']],
       features: [
-        ['done', 'Accepts only valid packets (link ID, version, CRC, range)'],
+        ['done', 'Accepts only valid packets (link ID, protocol 4 CRC, range)'],
         ['sim',  'Two-stage failsafe: hold 250 ms, then failsafe'],
         ['sim',  'Quad: hands over to the flight controller ("link lost") · plane: cuts the motor'],
         ['done', 'Throttle forced low while disarmed'],
-        ['done', '8 PWM outputs (plane) or PPM on one wire (quad)'],
-        ['done', 'Lost-model alarm: buzzer + LED'],
+        ['done', '8 PWM outputs (plane) or 20 ms PPM frame on one wire (quad)'],
+        ['done', 'Lost-model alarm: buzzer (A2) + RGB status light (A3/A4) + radio self-recovery'],
         ['done', 'Link quality sent back to the transmitter'],
         ['sim',  'Relays the quad\'s telemetry in every reply (wire in on RX0, CRC-16 checked)'],
         ['hw',   'First bench test (uploaded from Windows)'],
       ] },
     { name: 'Flight controller', sub: 'ESP32 on an F450 frame · quadcopter-new, target fc', links: [['3D model', 'design.html?example=hxquad'], ['Schematic', 'schematic.html?example=hxfc']],
       features: [
-        ['done', 'YMFC-AL flight maths on the ESP32: PPM in, hardware PWM to the ESCs, 250 Hz'],
-        ['done', 'Arms only with the switch and throttle low; IMU required'],
-        ['done', 'I²C can\'t freeze the loop (timeouts, byte counts)'],
-        ['sim',  'Auto-land on link loss (6 scenarios)'],
+        ['done', 'YMFC-AL flight maths on the ESP32: PPM in, hardware PWM to the ESCs (GPIO 23 for M4), 250 Hz'],
+        ['done', 'Mixer desaturation, crash/flip cutoff, armed watchdog, stuck-I²C bus recovery'],
+        ['done', 'Arms only with switch cycled, throttle low, upright; won\'t-arm reasons sent in telemetry'],
+        ['sim',  'Auto-land on link loss (6 scenarios), switch-off in flight, or critical battery'],
         ['sim',  'Barometer: steady 0.7 m/s descent, touchdown detection'],
-        ['sim',  'Battery: warnings, assisted landing when critical'],
-        ['sim',  'Compass: tilt compensation (600 cases), calibration'],
+        ['sim',  'Compass: tilt compensation (QMC5883L/P, HMC5883L), auto-mount + calibration'],
         ['sim',  'Return-to-home with wind hold: lands within ~2 m (simulated)'],
-        ['sim',  'Level calibration, no I-term kick at take-off'],
-        ['done', 'Setup menu over USB: status, live views, motor test, ESC calibration'],
-        ['sim',  'Telemetry 10×/s: attitude, height, battery, GPS, mode, sensor health'],
-        ['planned', 'Flight modes (altitude / position hold)'],
+        ['sim',  'Flight modes: Altitude hold & Position hold with graceful sensor fallback'],
+        ['sim',  'Auto IMU mounting (setup o, 3 poses), level calibration, ground I-term reset'],
+        ['sim',  'Setup CLI & Web Serial Bench: s i r c m e o p v, motor vibration check, live params, 25 Hz blackbox'],
+        ['done', 'Optional RGB status light (GPIO 32/33) + disarmed-only OLED screen (GPIO 18/19)'],
+        ['sim',  'Telemetry 10×/s: attitude, height, battery, GPS, mode, events, sensor health'],
         ['hw',   'Bench check of IMU and compass directions, first hover'],
       ] },
   ];
@@ -63,11 +65,10 @@
     ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, warnings'],
     ['sim',  '11 Dec', 'Flight controller moved to the ESP32', 'Auto-land, barometer, GPS, battery, compass, return-to-home'],
     ['sim',  '11 Dec', 'Setup menu, ESC calibration, docs', 'CHECKLIST, PARTS and WIRING for both projects'],
-    ['done', '14 Dec', 'This build manual in the app', 'Parts, steps, wiring, schematics, 3D, settings, troubleshooting'],
-    ['sim',  '14 Dec', 'Telemetry to this app', 'FC → receiver → radio reply → transmitter → Bluetooth → Live screen'],
-    ['planned', 'Next', 'Review notes.md, item by item', 'Each item checked before anything changes'],
+    ['done', '14 Dec', 'Build manual & telemetry to this app', 'Parts, steps, wiring, schematics, 3D; FC → RX → TX → Bluetooth → Live'],
+    ['sim',  '15 Dec', 'Flight modes, screens, bench tools & 3D updates', 'Alt/Pos hold, RGB status LEDs, OLEDs, blackbox, params CLI, USB Bench, vibration check, wiring ERC'],
     ['hw', 'When parts arrive', 'Buy in priority order', 'See the Budget plan'],
-    ['hw', '', 'Bench test (props off)', 'Setup menu: s, i, r, c, m, e'],
+    ['hw', '', 'Bench test (props off)', 'Setup menu / Bench (USB): s, o, i, r, c, m, e, vibration'],
     ['hw', '', 'First hover, then link-loss test', 'Low, over grass, calm air'],
     ['hw', '', 'Return-to-home test', 'Short distance first'],
   ];
@@ -96,57 +97,102 @@
       .map(([l, v]) => `<div class="proj-bar"><span>${l}</span><div class="kpi-meter" role="progressbar" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100" aria-label="${l} ${v} %"><i style="width:${v}%"></i></div><b>${v} %</b></div>`).join('');
     $('partsCount').textContent = `${partsDone} / ${allParts.length}`;
     $('stepsCount').textContent = `${stepsDone} / ${allSteps.length}`;
+    D.PARTS.forEach((g, i) => {
+      const done = g.items.filter(p => ticks['p:' + p[0]]).length, el = document.getElementById(`pgroup-${i}`);
+      if (el) el.textContent = `${done} / ${g.items.length}`;
+    });
     D.STEPS.forEach((ph, i) => {
       const done = ph.steps.filter(s => ticks['s:' + s[0]]).length, el = document.getElementById(`phase-${i}`);
       if (el) el.textContent = `${done} / ${ph.steps.length}`;
     });
   }
 
-  // ---------- Icons (same line drawings as the Budget tab) ----------
-  const ART = {
-    transmitter: '<rect x="28" y="22" width="64" height="44" rx="10"/><circle cx="46" cy="44" r="8"/><circle cx="74" cy="44" r="8"/><circle cx="46" cy="44" r="2" class="f"/><circle cx="74" cy="44" r="2" class="f"/><path d="M84 22 L92 4"/><rect x="52" y="28" width="16" height="7" rx="1.5" class="a"/>',
-    receiver: '<rect x="34" y="26" width="52" height="32" rx="4"/><path d="M42 58v8M50 58v8M58 58v8M66 58v8M74 58v8"/><path d="M80 26 L94 10M86 26 L100 14"/><circle cx="44" cy="36" r="2.5" class="f a"/>',
-    battery: '<rect x="20" y="26" width="72" height="32" rx="5"/><rect x="26" y="32" width="40" height="20" rx="2" class="a"/><path d="M92 34h10M92 42h12M92 50h10"/><path d="M74 36l-5 8h7l-5 8" class="a"/>',
-    charger: '<rect x="24" y="20" width="62" height="44" rx="6"/><rect x="32" y="28" width="30" height="14" rx="2" class="a"/><circle cx="72" cy="35" r="5"/><path d="M32 52h8M46 52h8M60 52h8M86 42 C100 42 100 58 110 58"/>',
-    motor: '<rect x="40" y="18" width="40" height="40" rx="8"/><path d="M40 30h40M40 46h40"/><circle cx="60" cy="38" r="5" class="a"/><path d="M60 10v8M52 66l-6 10M60 66v10M68 66l6 10"/>',
-    esc: '<rect x="26" y="28" width="60" height="26" rx="5"/><path d="M14 34h12M14 41h12M14 48h12" class="a"/><path d="M86 33h18M86 41h18M86 49h18"/><text x="56" y="45" class="t">ESC</text>',
-    propeller: '<path d="M60 40 C52 26 30 16 16 22 C26 32 46 38 60 40 Z"/><path d="M60 40 C68 54 90 64 104 58 C94 48 74 42 60 40 Z"/><circle cx="60" cy="40" r="5" class="a"/>',
-    foam: '<path d="M18 52 L60 30 L102 44 L60 66 Z"/><path d="M18 46 L60 24 L102 38" class="a"/><path d="M18 40 L60 18 L102 32"/>',
-    glue: '<rect x="22" y="34" width="54" height="16" rx="4"/><path d="M76 38h12l14 4-14 4H76" class="a"/><path d="M30 50v8h20v-8"/><path d="M22 42h-8"/>',
-    board: '<rect x="22" y="20" width="76" height="44" rx="3"/><rect x="48" y="30" width="24" height="24" rx="2" class="a"/><path d="M28 20v-6M36 20v-6M44 20v-6M76 20v-6M84 20v-6M92 20v-6M28 64v6M36 64v6M84 64v6M92 64v6"/>',
-    sensor: '<rect x="34" y="22" width="52" height="40" rx="3"/><rect x="50" y="34" width="20" height="16" rx="2" class="a"/><path d="M40 62v8M48 62v8M56 62v8M64 62v8M72 62v8M80 62v8"/>',
-    display: '<rect x="24" y="18" width="72" height="48" rx="4"/><rect x="30" y="24" width="60" height="34" rx="1" class="a"/><path d="M34 46 L50 36 L60 42 L78 30"/>',
-    frame: '<path d="M30 20 L90 60M90 20 L30 60"/><circle cx="30" cy="20" r="9"/><circle cx="90" cy="20" r="9"/><circle cx="30" cy="60" r="9"/><circle cx="90" cy="60" r="9"/><rect x="50" y="32" width="20" height="16" rx="2" class="a"/>',
-    wire: '<path d="M18 30 C40 10 60 60 82 36 S104 30 108 44"/><path d="M18 46 C40 26 60 76 82 52 S104 46 108 60" class="a"/>',
-    box: '<path d="M30 30 L60 18 L90 30 L90 56 L60 68 L30 56 Z"/><path d="M30 30 L60 42 L90 30M60 42v26" class="a"/>',
-  };
-  const ICON_FOR = { frame: 'frame', motors: 'motor', escs: 'esc', props: 'propeller', lipo3s: 'battery', lipo1s: 'battery', xt60: 'wire', pm: 'board',
-    charger: 'charger', lipobag: 'box', 'fc-esp': 'board', mpu: 'sensor', 'r-ppm': 'wire', perf: 'board', foam: 'foam', baro: 'sensor', 'baro-foam': 'foam',
-    gps: 'sensor', 'r-batt': 'wire', 'fc-buzz': 'box', 'fc-led': 'box', 'rx-led': 'box', 'tx-led': 'box', 'fc-oled': 'board', 'tx-oled': 'board', nano: 'board', 'rx-nrf': 'receiver', 'rx-adp': 'board', 'rx-cap': 'box', 'rx-alarm': 'box',
-    shifter: 'board', 'tx-esp': 'board', 'tx-nrf': 'receiver', 'tx-adp': 'board', sticks: 'transmitter', switches: 'box', switches3: 'box', 'pwr-sw': 'box', 'tx-buzz': 'box',
-    tp4056: 'charger', ldo: 'board', 'r-tx': 'wire', case: 'transmitter', iron: 'glue', meter: 'display', shrink: 'glue', usb: 'wire', pc: 'display' };
-  const icon = id => `<span class="pl-icon item-pic"><svg viewBox="0 0 120 80" aria-hidden="true">${ART[ICON_FOR[id] || 'box']}</svg></span>`;
-  // Pins, supplies and resistor values as small chips, so they stand out in the text
-  const PIN_RE = /\b(GPIO \d+|D\d{1,2}|A[0-7]|RX0|3V3|VIN|GND|BOOT|\d+(?:\.\d+)? V|\d+ ?k[Ω]?|\d+ µF)(?![\w])/g;
+  // Pins, supplies and component values as small chips, so they stand out in the text
+  const PIN_RE = /\b(GPIO \d+|D\d{1,2}|A[0-7]|RX0|3V3|VIN|GND|BOOT|\d+(?:\.\d+)? V|\d+ ?k?Ω|\d+ ?(?:µF|nF))(?![\w])/g;
   const chips = t => esc(t).replace(PIN_RE, '<span class="pin">$1</span>');
+  const artReal = id => (typeof HX_PART_ART !== 'undefined' ? HX_PART_ART.real(id) : '');
+  const artSch  = id => (typeof HX_PART_ART !== 'undefined' ? HX_PART_ART.sch(id) : '');
 
-  // ---------- Parts ----------
+  // ---------- Parts (organized by subsystem, with real look + schematic) ----------
   const known = (pred) => allParts.filter(pred).reduce((t, p) => t + p[2] * p[3], 0);
-  $('partsList').innerHTML = D.PARTS.map(g => `
-    <h4 class="proj-h4">${esc(g.group)}</h4>
-    <ul class="proj-checklist">${g.items.map(([id, name, qty, price, need, note]) => `
-      <li><label><input type="checkbox" data-tick="p:${id}"${ticks['p:' + id] ? ' checked' : ''}>${icon(id)}
-        <span class="pl-main"><span class="pl-name">${qty > 1 ? `<b>${qty} ×</b> ` : ''}${esc(name)}</span>${note ? `<span class="pl-note">${esc(note)}</span>` : ''}</span>
-        <span class="pl-side"><span class="need ${NEED[need][1]}">${NEED[need][0]}</span><span class="pl-price">${price ? fmtBr(price * qty) : '–'}</span></span>
-      </label></li>`).join('')}</ul>`).join('');
+  let partFilter = 'all';
+  const matchFilter = p => partFilter === 'all' ? true
+    : partFilter === 'req' ? p[4] === 'req'
+    : partFilter === 'opt' ? p[4] === 'opt'
+    : partFilter === 'need' ? (!ticks['p:' + p[0]] && (p[4] === 'req' || p[4] === 'opt'))
+    : (p[4] === 'own' || p[4] === 'tool');
+
+  const syncToggle = (sel, btnId) => {
+    const btn = $(btnId); if (!btn) return;
+    const boxes = [...document.querySelectorAll(sel)];
+    btn.disabled = !boxes.length;
+    btn.textContent = boxes.some(d => d.open) ? 'Collapse all' : 'Expand all';
+  };
+  const wireToggle = (listId, sel, btnId) => {
+    const btn = $(btnId);
+    if (btn) btn.onclick = () => {
+      const boxes = [...document.querySelectorAll(sel)];
+      const openAny = boxes.some(d => d.open);
+      boxes.forEach(d => d.open = !openAny);
+      syncToggle(sel, btnId);
+    };
+    const host = $(listId);
+    if (host) host.addEventListener('toggle', () => syncToggle(sel, btnId), true);
+  };
+
+  function renderPartsBar() {
+    const bar = $('partsBar'); if (!bar) return;
+    const opts = [['all', `All (${allParts.length})`], ['req', 'Required'], ['opt', 'Optional'], ['need', 'Still needed'], ['have', 'Have / Tools']];
+    bar.innerHTML = `<div class="seg" role="group" aria-label="Filter parts">${opts.map(([k, l]) =>
+      `<button class="seg-btn" type="button" data-pfilter="${k}" aria-pressed="${partFilter === k}">${esc(l)}</button>`).join('')}</div>
+      <span class="spacer"></span>
+      <button class="btn sm" type="button" id="partsToggleAll">Expand all</button>`;
+    bar.querySelectorAll('[data-pfilter]').forEach(b => b.onclick = () => { partFilter = b.dataset.pfilter; renderPartsBar(); renderParts(); });
+    wireToggle('partsList', '.parts-group', 'partsToggleAll');
+    syncToggle('.parts-group', 'partsToggleAll');
+  }
+
+  function renderParts() {
+    const openState = new Map([...document.querySelectorAll('.parts-group')].map(d => [d.dataset.gidx, d.open]));
+    $('partsList').innerHTML = D.PARTS.map((g, gi) => {
+      const items = g.items.filter(matchFilter);
+      if (!items.length) return '';
+      const sub = g.items.reduce((t, p) => t + p[2] * p[3], 0);
+      const isOpen = openState.has(String(gi)) ? openState.get(String(gi)) : false;
+      return `
+      <details class="proj-phase parts-group" data-gidx="${gi}"${isOpen ? ' open' : ''}>
+        <summary><span class="ph-num">${gi + 1}</span><span class="ph-name">${esc(g.group)}</span>${sub ? `<span class="file-chip">${fmtBr(sub)}</span>` : ''}<span class="pill" id="pgroup-${gi}"></span></summary>
+        <div class="parts-grid">${items.map(([id, name, qty, price, need, note]) => `
+          <label class="part-card">
+            <div class="part-card-head">
+              <input type="checkbox" data-tick="p:${id}"${ticks['p:' + id] ? ' checked' : ''}>
+              <span class="pl-name">${qty > 1 ? `<b>${qty} ×</b> ` : ''}${esc(name)}</span>
+              <span class="pl-side"><span class="need ${NEED[need][1]}">${NEED[need][0]}</span><span class="pl-price">${price ? fmtBr(price * qty) : '–'}</span></span>
+            </div>
+            <div class="part-visuals">
+              <div class="part-vis"><span class="part-vis-lbl">Real look</span>${artReal(id)}</div>
+              <div class="part-vis part-vis-sch"><span class="part-vis-lbl">Schematic</span>${artSch(id)}</div>
+            </div>
+            ${note ? `<span class="pl-note">${chips(note)}</span>` : ''}
+          </label>`).join('')}</div>
+      </details>`;
+    }).join('') || '<p class="hint">Nothing matches this filter.</p>';
+    renderSummary();
+    syncToggle('.parts-group', 'partsToggleAll');
+  }
+  renderPartsBar();
+  renderParts();
   const reqBr = known(p => p[4] === 'req'), allBr = known(p => p[4] === 'req' || p[4] === 'opt');
   $('partsTotal').innerHTML = `Known prices, required parts: <b>${fmtBr(reqBr)}</b>${allBr > reqBr ? ` · with optional: <b>${fmtBr(allBr)}</b>` : ''}. Parts without a price aren't counted: check the shop.`;
 
   // ---------- Steps ----------
+  if ($('stepsBar')) {
+    $('stepsBar').innerHTML = `<span class="bar-note"><b>${D.STEPS.length}</b> build phases · collapsed until you open one</span><span class="spacer"></span><button class="btn sm" type="button" id="stepsToggleAll">Expand all</button>`;
+  }
   $('stepsList').innerHTML = D.STEPS.map((ph, i) => {
     const [num, ...rest] = ph.phase.split(' · ');
     return `
-    <details class="proj-phase" ${i < 2 ? 'open' : ''}>
+    <details class="proj-phase step-phase">
       <summary><span class="ph-num">${esc(num)}</span><span class="ph-name">${esc(rest.join(' · '))}</span><span class="pill" id="phase-${i}"></span></summary>
       <ol class="proj-steps">${ph.steps.map(([id, title, lines, check], k) => `
         <li><label><input type="checkbox" data-tick="s:${id}"${ticks['s:' + id] ? ' checked' : ''}>
@@ -154,6 +200,8 @@
         </label></li>`).join('')}</ol>
     </details>`;
   }).join('');
+  wireToggle('stepsList', '.step-phase', 'stepsToggleAll');
+  syncToggle('.step-phase', 'stepsToggleAll');
 
   document.addEventListener('change', e => {
     const k = e.target.dataset && e.target.dataset.tick;
@@ -181,21 +229,80 @@
     <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
       <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('');
   $('wireKey').innerHTML = Object.values(WIRE).map(([c, l]) => `<span class="wk"><span class="wdot" style="background:${c}"></span>${l}</span>`).join('');
-  $('settingsTable').innerHTML = `<thead><tr><th>File</th><th>Setting</th><th>Now</th><th>What to do</th></tr></thead><tbody>${
-    D.SETTINGS.map(r => `<tr><td><span class="file-chip">${esc(r[0])}</span></td><td><code>${esc(r[1])}</code></td><td>${esc(r[2])}</td><td>${chips(r[3])}</td></tr>`).join('')}</tbody>`;
-  $('troubleTable').innerHTML = `<thead><tr><th>Problem</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody>${
-    D.TROUBLE.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody>`;
+  const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : 'fc';
+  let settingFilter = 'all';
+  const matchSetting = r => settingFilter === 'all' ? true
+    : settingFilter === 'fc' ? /^(FC config|FC \(flash\))/.test(r[0])
+    : settingFilter === 'menu' ? /setup menu/i.test(r[0])
+    : /^(rc_link|TX)/.test(r[0]);
+  function renderSettings() {
+    const rows = D.SETTINGS.filter(matchSetting);
+    if ($('settingsCount')) $('settingsCount').textContent = `${rows.length} / ${D.SETTINGS.length} settings`;
+    if ($('settingsBar')) {
+      const sopts = [['all', `All (${D.SETTINGS.length})`], ['fc', 'FC firmware'], ['menu', 'FC setup CLI'], ['link', 'RC link & TX']];
+      $('settingsBar').innerHTML = `<div class="seg" role="group" aria-label="Filter settings">${sopts.map(([k, l]) =>
+        `<button class="seg-btn" type="button" data-sfilter="${k}" aria-pressed="${settingFilter === k}">${esc(l)}</button>`).join('')}</div>`;
+      $('settingsBar').querySelectorAll('[data-sfilter]').forEach(b => b.onclick = () => { settingFilter = b.dataset.sfilter; renderSettings(); });
+    }
+    $('settingsTable').innerHTML = `<thead><tr><th>File</th><th>Setting</th><th>Now</th><th>What to do</th></tr></thead><tbody>${rows.map(r =>
+      `<tr><td><span class="file-chip scope-${fileScope(r[0])}">${esc(r[0])}</span></td><td><code class="set-key">${esc(r[1])}</code></td><td><span class="set-now">${esc(r[2])}</span></td><td class="set-todo">${chips(r[3])}</td></tr>`).join('')}</tbody>`;
+  }
+  renderSettings();
+
+  const troubleCat = ([p, c, f]) => {
+    const t = `${p} ${c} ${f}`.toLowerCase();
+    if (/nrf24|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
+    if (/arm|stick fault|gyro calibration|motors kept running/.test(t)) return ['arm', 'Arming & safety'];
+    if (/motor|drift|wobbled|esc signal/.test(t)) return ['flight', 'Motors & flight'];
+    if (/imu|battery|status light|gps|compass|barometer|mode/.test(t)) return ['sensor', 'Sensors & power'];
+    return ['app', 'App & USB'];
+  };
+  let troubleFilter = 'all', troubleQuery = '';
+  function renderTrouble() {
+    const q = troubleQuery.trim().toLowerCase();
+    const rows = D.TROUBLE.map(r => ({ r, cat: troubleCat(r) })).filter(({ r, cat }) =>
+      (troubleFilter === 'all' || cat[0] === troubleFilter) && (!q || r.join(' ').toLowerCase().includes(q)));
+    if ($('troubleCount')) $('troubleCount').textContent = `${rows.length} / ${D.TROUBLE.length} checks`;
+    $('troubleTable').innerHTML = rows.length
+      ? `<thead><tr><th>Problem</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody>${rows.map(({ r, cat }) =>
+          `<tr class="tr-row tr-${cat[0]}"><td><div class="tr-prob"><span class="tr-badge tr-${cat[0]}">${esc(cat[1])}</span><b>${esc(r[0])}</b></div></td><td class="tr-cause">${chips(r[1])}</td><td class="tr-fix"><span class="tr-fix-tag">Fix</span>${chips(r[2])}</td></tr>`).join('')}</tbody>`
+      : `<tbody><tr><td colspan="3" class="hint">No troubleshooting entry matches "${esc(troubleQuery)}".</td></tr></tbody>`;
+  }
+  if ($('troubleBar')) {
+    const topts = [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', 'Motors & flight'], ['sensor', 'Sensors & power'], ['app', 'App & USB']];
+    $('troubleBar').innerHTML = `<div class="seg" role="group" aria-label="Filter troubleshooting">${topts.map(([k, l]) =>
+      `<button class="seg-btn" type="button" data-tfilter="${k}" aria-pressed="${troubleFilter === k}">${esc(l)}</button>`).join('')}</div>
+      <div class="search-wrap trouble-search"><input type="search" id="troubleSearch" placeholder="Search symptom, pin, error…" aria-label="Filter troubleshooting"></div>`;
+    $('troubleBar').querySelectorAll('[data-tfilter]').forEach(b => b.onclick = () => {
+      troubleFilter = b.dataset.tfilter;
+      $('troubleBar').querySelectorAll('[data-tfilter]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tfilter === troubleFilter)));
+      renderTrouble();
+    });
+    const ts = $('troubleSearch');
+    if (ts) ts.oninput = () => { troubleQuery = ts.value; renderTrouble(); };
+  }
+  renderTrouble();
 
   // ---------- Status (device cards) and roadmap ----------
+  const devTheme = ['tx', 'rx', 'fc'];
   $('legend').innerHTML = Object.keys(STATUS).map(chip).join('');
-  $('status').innerHTML = DEVICES.map(d => `
-    <article class="dz-card proj-device">
-      <div class="dz-card-head"><h3>${esc(d.name)}: what's done</h3></div>
+  $('status').innerHTML = DEVICES.map((d, di) => {
+    const simN = d.features.filter(f => f[0] === 'sim').length;
+    const doneN = d.features.filter(f => f[0] === 'done').length;
+    const readyPct = Math.round(100 * (simN + doneN) / d.features.length);
+    return `
+    <article class="dz-card proj-device dev-${devTheme[di] || 'fc'}">
+      <div class="dz-card-head"><h3>${esc(d.name)}: what's done</h3><span class="pill dev-pill">${simN + doneN} / ${d.features.length} ready</span></div>
       <p class="proj-sub">${esc(d.sub)}</p>
-      <ul class="proj-feats">${d.features.map(([s, t]) => `<li>${chip(s)}<span>${esc(t)}</span></li>`).join('')}</ul>
-    </article>`).join('');
+      <div class="dev-meter" aria-hidden="true"><i style="width:${readyPct}%"></i></div>
+      <ul class="proj-feats">${d.features.map(([s, t]) => `<li class="${STATUS[s].cls}">${chip(s)}<span>${chips(t)}</span></li>`).join('')}</ul>
+      ${d.links && d.links.length ? `<div class="proj-links">${d.links.map(([l, href]) => `<a class="btn sm" href="${esc(href)}">${esc(l)}</a>`).join('')}</div>` : ''}
+    </article>`;
+  }).join('');
+  const roadDone = ROAD.filter(([s]) => s === 'sim' || s === 'done').length;
+  if ($('roadCount')) $('roadCount').textContent = `${roadDone} / ${ROAD.length} milestones ready`;
   $('road').innerHTML = ROAD.map(([s, when, t, sub]) =>
-    `<li class="${STATUS[s].cls}"><span class="road-dot" aria-hidden="true">${STATUS[s].icon}</span><div><span class="road-when">${esc(when)}</span><b>${esc(t)}</b><span class="road-sub">${esc(sub)}</span></div>${chip(s)}</li>`).join('');
+    `<li class="${STATUS[s].cls}"><span class="road-dot" aria-hidden="true">${STATUS[s].icon}</span><div class="road-body">${when ? `<span class="road-when">${esc(when)}</span>` : '<span class="road-when next">Next</span>'}<b>${esc(t)}</b><span class="road-sub">${chips(sub)}</span></div>${chip(s)}</li>`).join('');
   renderSummary();
   $('printBtn').onclick = () => { document.querySelectorAll('.proj-phase').forEach(d => d.open = true); window.print(); };
 
@@ -228,26 +335,26 @@
   const mk = el(defs, 'marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
   el(mk, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead' });
 
-  const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, map, log'], 'sim', { tag: 'Quad (Bluetooth)' });
-  const tx  = node(svg, 10, 150, 205, 124, 'Transmitter', ['ESP32 + nRF24 PA+LNA', 'Sticks, arm + mode switch', 'Buzzer, 1S LiPo'], 'sim');
-  const rx  = node(svg, 360, 150, 205, 124, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over', 'Lost-model alarm'], 'done');
-  const fc  = node(svg, 665, 150, 205, 124, 'Flight controller', ['ESP32 · 250 Hz', 'Auto-land, home', 'Setup menu (USB)'], 'sim');
-  const es  = node(svg, 895, 150, 100, 124, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
-  arrow(svg, tx.x + tx.w, tx.cy - 16, rx.x, rx.cy - 16, ['2.4 GHz · ch 80', '100 packets/s']);
+  const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Quad (Bluetooth)' });
+  const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
+  const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
+  const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');
+  const es  = node(svg, 895, 142, 100, 134, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
+  arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · ch 80', '100 packets/s']);
   arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
-  arrow(svg, rx.x + rx.w, rx.cy - 16, fc.x, fc.cy - 16, 'PPM · 8 ch');
+  arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
   arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
-  arrow(svg, fc.x + fc.w, fc.cy, es.x, es.cy, 'PWM', { dy: -70 });          // narrow gap: label above the boxes
+  arrow(svg, fc.x + fc.w, fc.cy, es.x, es.cy, 'PWM', { dy: -75 });          // narrow gap: label above the boxes
   arrow(svg, tx.cx, tx.y, app.x, app.cy, 'Bluetooth', { dx: -30, dy: -6 });
 
   const S = [['IMU', 'MPU-6050', 'required', 'sim'], ['Barometer', 'BMP280', 'optional', 'sim'], ['GPS + compass', 'M8N', 'optional', 'sim'],
-             ['Battery sense', '33k / 10k', 'optional', 'sim'], ['Buzzer', 'alarm', 'optional', 'done']];
+             ['Battery sense', '33k / 10k + 100nF', 'optional', 'sim'], ['Status light', 'RGB LED (32/33)', 'optional', 'done'], ['OLED + buzzer', '18/19 · GPIO 13', 'optional', 'done']];
   S.forEach(([t, l, req, st], i) => {
-    const n = node(svg, 300 + i * 139, 330, 131, 84, t, [l], st, { optional: req === 'optional', tag: req === 'required' ? 'Required' : 'Optional' });
-    el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 30 + i * 35, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
+    const n = node(svg, 224 + i * 129, 330, 123, 84, t, [l], st, { optional: req === 'optional', tag: req === 'required' ? 'Required' : 'Optional' });
+    el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 25 + i * 31, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
   });
-  el(svg, 'text', { x: 20, y: 372, class: 'dg-note' }, 'Optional parts are detected at start-up:');
-  el(svg, 'text', { x: 20, y: 390, class: 'dg-note' }, 'missing = warning beep, it still flies.');
+  el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Optional parts are detected at start-up:');
+  el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'missing = warning, it still flies.');
 
   // ---------- Motor map (YMFC numbering) ----------
   const mm = $('motorMap');
@@ -306,15 +413,19 @@
     tag(340, 186, '5 V', 'v5');
     box(262, 250, 160, 64, 'ESP32 flight ctrl', ['VIN 5 V · 3V3 out'], 'fc');
     box(40, 250, 160, 64, 'Receiver (Nano)', ['5 V'], 'rx');
-    // battery sense from the PDB +
+    // battery sense from the PDB + (with 100 nF decoupling cap on GPIO 35)
     wire([[500, 220], [500, 236]], 'sense'); res(500, 236, '33k');
     wire([[500, 270], [500, 284]], 'sense'); el(pv, 'circle', { cx: 500, cy: 277, r: 4, class: 'pw-node sense' });
     wire([[500, 277], [422, 277]], 'sense'); tag(430, 270, 'GPIO 35', 'sense');
+    wire([[458, 277], [458, 297]], 'sense'); el(pv, 'circle', { cx: 458, cy: 277, r: 3.5, class: 'pw-node sense' });
+    el(pv, 'path', { d: 'M449 297 h18 M449 303 h18', class: 'pw-wire sense' }); tag(424, 308, '100 nF', 'res');
+    wire([[458, 303], [458, 330]], 'sense');
     res(500, 284, '10k'); wire([[500, 318], [500, 330]], 'sense');
-    el(pv, 'path', { d: 'M488 330 h24 M492 335 h16 M496 340 h8', class: 'pw-gnd' });
+    wire([[458, 330], [500, 330]], 'sense');
+    el(pv, 'path', { d: 'M476 330 h36 M484 335 h20 M490 340 h8', class: 'pw-gnd' });
     // 3.3 V to the sensors
     wire([[342, 314], [342, 370], [540, 370]], 'v33'); tag(350, 362, '3.3 V', 'v33');
-    box(540, 340, 200, 60, 'MPU-6050 · baro · compass', ['3.3 V from the ESP32'], 'sens');
+    box(540, 340, 200, 60, 'MPU-6050 · baro · mag · OLED', ['3.3 V from the ESP32'], 'sens');
     // the ESCs' own 5 V wires stay unconnected
     el(pv, 'path', { d: 'M645 222 v14', class: 'pw-wire v5 dashed' });
     el(pv, 'path', { d: 'M638 238 l14 14 M652 238 l-14 14', class: 'pw-x' });
@@ -322,10 +433,47 @@
     tag(20, 408, 'All grounds connected together.', 'note');
   })();
 
-  // ---------- Schematic sheet viewer (full screen, zoom and pan) ----------
+  // ---------- Schematic sheet viewer & downloads ----------
+  async function downloadSheet(url, name, fmt) {
+    const saveBlob = (blob, file) => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    try {
+      const raw = await (await fetch(url)).text();
+      if (fmt === 'svg') {
+        saveBlob(new Blob([raw], { type: 'image/svg+xml' }), `${name}.svg`);
+        UI.toast(`Downloaded ${name}.svg`);
+        return;
+      }
+      if (fmt === 'pdf') {
+        const paperSvg = raw.replace(/^<\?xml[^>]*>\s*/, '').replace(/<svg\b([^>]*)>/, (_, attrs) =>
+          /\bclass=/.test(attrs) ? `<svg${attrs.replace(/\bclass="([^"]*)"/, 'class="$1 paper"')}>` : `<svg class="paper"${attrs}>`);
+        UI.printHTML(`<!DOCTYPE html><html><head><title>${esc(name)}</title><style>@page{size:A4 landscape;margin:8mm}html,body{margin:0}svg{width:100%;height:auto;display:block}</style></head><body>${paperSvg}</body></html>`, name);
+        return;
+      }
+      const img = new Image();
+      const svgUrl = URL.createObjectURL(new Blob([raw], { type: 'image/svg+xml' }));
+      await new Promise((res, rej) => {
+        img.onload = () => {
+          const c = document.createElement('canvas'); c.width = 2960; c.height = 2100;
+          const ctx = c.getContext('2d'); ctx.fillStyle = '#fbf8ef'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(svgUrl);
+          c.toBlob(b => { saveBlob(b, `${name}.png`); UI.toast(`Downloaded ${name}.png`); res(); });
+        };
+        img.onerror = () => { URL.revokeObjectURL(svgUrl); rej(new Error('could not render sheet')); };
+        img.src = svgUrl;
+      });
+    } catch (e) { UI.toast(`Download failed: ${e.message}`, 3500); }
+  }
+  document.querySelectorAll('[data-dl-sheet]').forEach(b => b.onclick = () =>
+    downloadSheet(b.dataset.dlSheet, b.dataset.dlName || 'hangarx-schematic', b.dataset.dlFmt || 'svg'));
+
   (() => {
     const viewer = $('sheetViewer'), stage = $('svStage'), page = $('svPage');
     let sc = 1, tx = 0, ty = 0, natW = 1480, natH = 1050, lastFocus = null;
+    let curUrl = '', curName = 'hangarx-schematic';
     const apply = () => { page.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`; };
     const fit = () => {
       const r = stage.getBoundingClientRect();
@@ -336,8 +484,9 @@
       const ns = Math.max(0.15, Math.min(6, sc * k));
       tx = cx - (cx - tx) * (ns / sc); ty = cy - (cy - ty) * (ns / sc); sc = ns; apply();
     };
-    async function open(url, title) {
+    async function open(url, title, dlName) {
       lastFocus = document.activeElement;
+      curUrl = url; curName = dlName || 'hangarx-schematic';
       $('svTitle').textContent = title;
       page.innerHTML = '<p class="hint">Loading…</p>';
       viewer.hidden = false; document.body.classList.add('no-scroll');
@@ -351,7 +500,14 @@
       fit(); $('svClose').focus();
     }
     function close() { viewer.hidden = true; document.body.classList.remove('no-scroll'); page.innerHTML = ''; if (lastFocus) lastFocus.focus(); }
-    document.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => open(b.dataset.sheet, b.dataset.title));
+    document.querySelectorAll('[data-sheet]').forEach(b => {
+      const card = b.closest('.proj-sheet-card');
+      const dl = card && card.querySelector('[data-dl-name]');
+      b.onclick = () => open(b.dataset.sheet, b.dataset.title, dl ? dl.dataset.dlName : 'hangarx-schematic');
+    });
+    if ($('svDlSvg')) $('svDlSvg').onclick = () => curUrl && downloadSheet(curUrl, curName, 'svg');
+    if ($('svDlPng')) $('svDlPng').onclick = () => curUrl && downloadSheet(curUrl, curName, 'png');
+    if ($('svPrint')) $('svPrint').onclick = () => curUrl && downloadSheet(curUrl, curName, 'pdf');
     $('svClose').onclick = close; $('svFit').onclick = fit;
     $('svIn').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.4, r.width / 2, r.height / 2); };
     $('svOut').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1 / 1.4, r.width / 2, r.height / 2); };

@@ -25,7 +25,7 @@ export const PART_TYPES = {
   wheel:     { label: 'Wheel', params: [['diameter', 'Diameter', 'cm', 1, 30, 0.5], ['width', 'Width', 'cm', 0.3, 10, 0.1]] },
   strut:     { label: 'Strut / leg', params: [['length', 'Length', 'cm', 1, 150, 0.5], ['diameter', 'Diameter', 'cm', 0.1, 6, 0.1]] },
 };
-export const COLORS = { white: 0xf2f2f0, yellow: 0xf1ab15, black: 0x15161a, metal: 0x9a9ca5, glass: 0x1d2b3a, red: 0xd23b3b, blue: 0x2f6fd0, green: 0x2fa05a };
+export const COLORS = { white: 0xf2f2f0, yellow: 0xf1ab15, black: 0x323947, metal: 0xadb2be, glass: 0x3a5d82, red: 0xe04848, blue: 0x387be0, green: 0x34b468 };
 
 // ---------- Materials ----------
 const mats = {};
@@ -548,6 +548,8 @@ function hxQuadTemplate() {
     g(part('strut', 'GPS mast', 'metal', [0, top + 5, -5.6], [0, 0, 0], { length: 10, diameter: 0.8 }), 8),
     g(part('tube', 'GPS + compass (M8N)', 'black', [0, top + 10.6, -5.6], [90, 0, 0], { diameter: 5, length: 1.2 }), 22),
     g(part('tube', 'Buzzer', 'black', [2.3, y0 + 1.2, 2.6], [90, 0, 0], { diameter: 1.2, length: 0.9 }), 2),
+    g(part('box', 'OLED 0.96" I²C (optional)', 'blue', [0, top + 0.35, 4.3], [0, 0, 0], { width: 2.5, height: 0.35, depth: 2.3 }), 3),
+    g(part('tube', 'Status light (RGB)', 'green', [3.6, top + 0.45, 1.1], [90, 0, 0], { diameter: 0.6, length: 0.7 }), 1),
   );
   return parts;
 }
@@ -565,9 +567,12 @@ function hxTxTemplate() {
     part('strut', 'Mode switch (3-pos)', 'white', [6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
     part('strut', 'Aux switch (3-pos)', 'yellow', [5.2, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
     g(part('strut', 'nRF24 antenna (PA+LNA)', 'black', [7.5, y + 5, -5], [0, 0, 0], { length: 10, diameter: 0.9 }), 8),
-    g(part('box', 'ESP32 + nRF24 (inside)', 'blue', [0, 1.4, -2.5], [0, 0, 0], { width: 5.5, height: 0.8, depth: 2.8 }), 20),
-    g(part('box', 'LiPo 1S 1200 mAh (inside)', 'yellow', [0, 0.9, 2.4], [0, 0, 0], { width: 3.5, height: 0.6, depth: 5 }), 25),
+    g(part('box', 'ESP32 + nRF24 + adapter (inside)', 'blue', [0, 1.4, -2.5], [0, 0, 0], { width: 5.5, height: 0.8, depth: 2.8 }), 24),
+    g(part('box', '4×AA batteries (inside, 4.8–6 V)', 'yellow', [0, 0.9, 2.4], [0, 0, 0], { width: 5.8, height: 1.5, depth: 5.2 }), 95),
     g(part('tube', 'Buzzer', 'black', [0, y + 0.3, -3.8], [90, 0, 0], { diameter: 1.2, length: 0.5 }), 2),
+    g(part('box', 'OLED 0.96" I²C (optional)', 'blue', [0, y + 0.2, 0.2], [0, 0, 0], { width: 2.9, height: 0.3, depth: 2.2 }), 3),
+    g(part('box', 'Power switch', 'yellow', [0, y + 0.2, 2.7], [0, 0, 0], { width: 1.6, height: 0.35, depth: 0.6 }), 2),
+    g(part('tube', 'Status light (RGB)', 'green', [1.6, y + 0.25, 2.7], [90, 0, 0], { diameter: 0.5, length: 0.6 }), 1),
   ];
 }
 

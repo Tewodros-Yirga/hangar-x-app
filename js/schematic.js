@@ -17,10 +17,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
+const EXAMPLE_VER = 3;
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
-  return { id: newId('s'), name, template, created: Date.now(), parts: t.parts, wires: t.wires, texts: [], shapes: [],
-           meta: { date: today(), ...t.meta }, notes: t.notes };
+  return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
+           parts: t.parts, wires: t.wires, texts: [], shapes: [], meta: { date: today(), ...t.meta }, notes: t.notes };
 }
 if (!state || !Array.isArray(state.list) || !state.list.length) {
   const first = makeSchematic('YMFC-AL quadcopter', 'ymfc');
@@ -28,11 +29,18 @@ if (!state || !Array.isArray(state.list) || !state.list.length) {
 }
 let sch = state.list.find(s => s.id === state.currentId) || state.list[0];
 // Example-project links (project.html): ?example=<template> opens that example, creating it once.
+let staleExample = null;
 {
   const ex = new URLSearchParams(location.search).get('example');
   if (ex && SCHEMATIC_TEMPLATES[ex]) {
     let s = state.list.find(x => x.example === ex);
     if (!s) { s = makeSchematic(SCHEMATIC_TEMPLATES[ex].label, ex); s.example = ex; state.list.unshift(s); }
+    else if ((s.templateVer || 0) < EXAMPLE_VER) {
+      if (s.templateVer && !s.dirty) {
+        const fresh = makeSchematic(SCHEMATIC_TEMPLATES[ex].label, ex);
+        Object.assign(s, { parts: fresh.parts, wires: fresh.wires, texts: [], shapes: [], meta: fresh.meta, notes: fresh.notes, templateVer: EXAMPLE_VER, dirty: false });
+      } else staleExample = ex;
+    }
     sch = s; state.currentId = s.id;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
     window.history.replaceState(null, '', location.pathname);   // window.: this file has its own undo "history"
@@ -50,7 +58,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const history = [], future = [];
 const snap = () => JSON.stringify({ parts: sch.parts, wires: sch.wires, texts: sch.texts, shapes: sch.shapes });
 const restore = s => Object.assign(sch, JSON.parse(s));
-function remember() { history.push(snap()); if (history.length > 100) history.shift(); future.length = 0; }
+function remember() { sch.dirty = true; history.push(snap()); if (history.length > 100) history.shift(); future.length = 0; }
 function undo() { if (!history.length) return UI.toast('Nothing to undo'); future.push(snap()); restore(history.pop()); sel = null; changed(); }
 function redo() { if (!future.length) return UI.toast('Nothing to redo'); history.push(snap()); restore(future.pop()); sel = null; changed(); }
 
@@ -60,17 +68,34 @@ function redo() { if (!future.length) return UI.toast('Nothing to redo'); histor
 const root = $('sheet');
 const style = svg('style', {}, root);
 style.textContent = `
-  .sheet-bg{fill:#121318} .grid-line{stroke:#1f2128;stroke-width:1} .frame{fill:none;stroke:#3a3c45;stroke-width:1.5}
-  .ink{fill:#e9eaee} .ink-dim{fill:#8d8f98} .stroke{stroke:#d9dae0} .body{fill:#1a1c22;stroke:#d9dae0;stroke-width:1.4}
-  .pin-stub{stroke:#d9dae0;stroke-width:1.2} .pin-dot{fill:#121318;stroke:#d9dae0;stroke-width:1.1}
-  .lbl{font:600 11px ui-monospace,Menlo,Consolas,monospace} .ttl{font:700 13px system-ui,sans-serif} .pin-name{font:500 8.5px ui-monospace,Menlo,monospace}
-  .note{font:500 11px system-ui,sans-serif} .wire{fill:none;stroke-linejoin:round;stroke-linecap:round} .junction{fill:#d9dae0}
-  .user-text{font:600 14px system-ui,sans-serif} .shape{fill:none;stroke:#d9dae0;stroke-width:1.6}
-  .tb-line{stroke:#d9dae0;stroke-width:1.2;fill:none}
-  svg.paper .sheet-bg{fill:#ffffff} svg.paper .grid-line{stroke:#eef0f3} svg.paper .frame{stroke:#222}
-  svg.paper .ink{fill:#111} svg.paper .ink-dim{fill:#555} svg.paper .stroke{stroke:#222} svg.paper .body{fill:#fff;stroke:#222}
-  svg.paper .pin-stub{stroke:#222} svg.paper .pin-dot{fill:#fff;stroke:#222} svg.paper .junction{fill:#111} svg.paper .shape{stroke:#222} svg.paper .tb-line{stroke:#222}
-  .w-ground{stroke:#b9bbc3} .w-motor{stroke:#8d8f98} svg.paper .w-ground{stroke:#111} svg.paper .w-motor{stroke:#444}
+  .sheet-bg{fill:#0e1015} .grid-line{stroke:#1b1e26;stroke-width:1} .frame{fill:none;stroke:rgba(241,171,21,.55);stroke-width:1.6}
+  .ink{fill:#f3f4f8} .ink-dim{fill:#b4bac8} .stroke{stroke:#e4e7f0} .body{fill:#1a1d26;stroke:#e4e7f0;stroke-width:1.6}
+  .pin-stub{stroke:#cfd5e3;stroke-width:1.4} .pin-dot{fill:#0e1015;stroke:#f1ab15;stroke-width:1.2}
+  .lbl{font:600 11px ui-monospace,Menlo,Consolas,monospace} .ttl{font:700 13px system-ui,sans-serif;fill:#ffd27a} .pin-name{font:600 8.5px ui-monospace,Menlo,monospace}
+  .note{font:500 11px system-ui,sans-serif} .wire{fill:none;stroke-linejoin:round;stroke-linecap:round} .junction{fill:#f1ab15}
+  .user-text{font:600 14px system-ui,sans-serif} .shape{fill:none;stroke:#f1ab15;stroke-width:1.6}
+  .tb-line{stroke:rgba(241,171,21,.55);stroke-width:1.2;fill:none}
+  .cat-boards .body{fill:#12223a;stroke:#4da3ff;stroke-width:1.9} .cat-boards .ttl{fill:#84c5ff}
+  .cat-sensors .body{fill:#1d1736;stroke:#a78bfa;stroke-width:1.7} .cat-sensors .ttl{fill:#c7b8ff}
+  .cat-displays .body{fill:#0f2530;stroke:#38bdf8;stroke-width:1.8} .cat-displays .ttl{fill:#7dd3fc}
+  .cat-wireless .body{fill:#0f281f;stroke:#34d399;stroke-width:1.8} .cat-wireless .ttl{fill:#6ee7b7}
+  .cat-rcflight .body{fill:#142230;stroke:#60a5fa;stroke-width:1.7} .cat-rcflight .ttl{fill:#93c5fd}
+  .cat-input .body{fill:#13252a;stroke:#60a5fa;stroke-width:1.7} .cat-input .ttl{fill:#93c5fd}
+  .cat-power .body{fill:#2b1714;stroke:#f87171;stroke-width:1.8} .cat-power .ttl{fill:#fca5a5}
+  .cat-motors .body{fill:#261f10;stroke:#f1ab15;stroke-width:1.9} .cat-motors .ttl{fill:#ffd27a}
+  .cat-passives .body{fill:#231e14;stroke:#fbbf24;stroke-width:1.6} .cat-passives .pin-stub{stroke:#fbbf24} .cat-passives .lbl{fill:#fde68a}
+  .cat-custom .body{fill:#162432;stroke:#38bdf8;stroke-width:1.8} .cat-custom .ttl{fill:#7dd3fc}
+  .w-ground{stroke:#cfd5e3} .w-motor{stroke:#9ca3b4}
+  svg.paper .sheet-bg{fill:#fbf8ef} svg.paper .grid-line{stroke:#ede7d5;stroke-width:0.8} svg.paper .grid-line.major{stroke:#ddd4ba;stroke-width:1.1} svg.paper .frame{stroke:#1f2937;stroke-width:1.8}
+  svg.paper .ink{fill:#111827} svg.paper .ink-dim{fill:#374151} svg.paper .stroke{stroke:#1f2937} svg.paper .body{fill:#fbf8ef;stroke:#1f2937;stroke-width:1.6}
+  svg.paper .ttl{fill:#111827} svg.paper .pin-stub{stroke:#1f2937} svg.paper .pin-dot{fill:#fbf8ef;stroke:#1f2937} svg.paper .junction{fill:#111827} svg.paper .shape{stroke:#b45309} svg.paper .tb-line{stroke:#1f2937}
+  svg.paper .cat-boards .body{fill:#eef4ff;stroke:#1d4ed8} svg.paper .cat-sensors .body{fill:#f4f0ff;stroke:#6d28d9} svg.paper .cat-displays .body{fill:#ecf8ff;stroke:#0284c7}
+  svg.paper .cat-wireless .body{fill:#ebfbf4;stroke:#047857} svg.paper .cat-rcflight .body{fill:#eff6ff;stroke:#2563eb} svg.paper .cat-input .body{fill:#eef6ff;stroke:#2563eb}
+  svg.paper .cat-power .body{fill:#fef1f1;stroke:#b91c1c} svg.paper .cat-motors .body{fill:#fef8e8;stroke:#b45309}
+  svg.paper .cat-passives .body{fill:#fbf8ef;stroke:#1f2937} svg.paper .cat-passives .pin-stub{stroke:#1f2937} svg.paper .cat-passives .lbl{fill:#111827}
+  svg.paper .cat-custom .body{fill:#eef8ff;stroke:#0369a1}
+  svg.paper .w-power{stroke:#c81e1e} svg.paper .w-ground{stroke:#111827} svg.paper .w-signal{stroke:#b45309} svg.paper .w-sda{stroke:#6d28d9}
+  svg.paper .w-scl{stroke:#0369a1} svg.paper .w-sense{stroke:#be185d} svg.paper .w-motor{stroke:#4b5563} svg.paper .w-data{stroke:#047857}
   .hit{fill:transparent;stroke:transparent;cursor:pointer} .sel-outline{fill:none;stroke:#f1ab15;stroke-width:1.5;stroke-dasharray:5 3}
   .pin-hit{fill:transparent;cursor:crosshair} .pin-hot{fill:#f1ab15;stroke:#f1ab15} .wire-sel{stroke:#f1ab15 !important;filter:drop-shadow(0 0 3px #f1ab15)}
 `;
@@ -104,8 +129,8 @@ function drawBackground() {
   L.bg.textContent = '';
   svg('rect', { class: 'sheet-bg', x: 0, y: 0, width: SHEET.w * G, height: SHEET.h * G, rx: 2 }, L.bg);
   const grid = svg('g', {}, L.bg);
-  for (let x = 0; x <= SHEET.w; x += 2) svg('line', { class: 'grid-line', x1: x * G, y1: 0, x2: x * G, y2: SHEET.h * G }, grid);
-  for (let y = 0; y <= SHEET.h; y += 2) svg('line', { class: 'grid-line', x1: 0, y1: y * G, x2: SHEET.w * G, y2: y * G }, grid);
+  for (let x = 2; x < SHEET.w; x += 2) svg('line', { class: x % 10 === 0 ? 'grid-line major' : 'grid-line', x1: x * G, y1: 0, x2: x * G, y2: SHEET.h * G }, grid);
+  for (let y = 2; y < SHEET.h; y += 2) svg('line', { class: y % 10 === 0 ? 'grid-line major' : 'grid-line', x1: 0, y1: y * G, x2: SHEET.w * G, y2: y * G }, grid);
 }
 
 function drawFrame() {
@@ -121,10 +146,10 @@ function drawFrame() {
   svg('line', { class: 'wire', x1: 14, y1: 88, x2: 80, y2: 88, stroke: '#888', 'stroke-width': 1.6 }, lg); txt(lg, 88, 92, 'Low current wiring', { class: 'note ink-dim' });
   svg('line', { class: 'wire', x1: 14, y1: 108, x2: 80, y2: 108, stroke: '#888', 'stroke-width': 3.6 }, lg); txt(lg, 88, 112, 'High current wiring', { class: 'note ink-dim' });
   // Wire colour key
-  const keys = Object.values(WIRE_TYPES), kx = 320;
-  keys.forEach((t, i) => {
+  const keys = Object.entries(WIRE_TYPES), kx = 320;
+  keys.forEach(([k, t], i) => {
     const y = 26 + i * 12;
-    svg('line', { class: 'wire', x1: kx, y1: y, x2: kx + 22, y2: y, stroke: t.color, 'stroke-width': 2.4 }, f);
+    svg('line', { class: `wire w-${k}`, x1: kx, y1: y, x2: kx + 22, y2: y, stroke: t.color, 'stroke-width': 2.4 }, f);
     txt(f, kx + 28, y + 3.5, t.label, { class: 'pin-name ink-dim' });
   });
   // Title block (bottom-right)
@@ -154,7 +179,8 @@ function upright(node, rot) {
 function drawPart(p) {
   const def = LIBRARY[p.kind], sh = shapeOf(p), W = sh.w * G, H = sh.h * G;
   const R = p.rot || 0;
-  const g = svg('g', { transform: `translate(${p.x * G} ${p.y * G}) rotate(${p.rot || 0} ${W / 2} ${H / 2})`, 'data-part': p.id }, L.parts);
+  const catCls = 'cat-' + (def?.cat || 'custom').toLowerCase().replace(/[^a-z]+/g, '');
+  const g = svg('g', { class: catCls, transform: `translate(${p.x * G} ${p.y * G}) rotate(${p.rot || 0} ${W / 2} ${H / 2})`, 'data-part': p.id }, L.parts);
   svg('rect', { class: 'hit', x: -6, y: -6, width: W + 12, height: H + 12 }, g);
   const pr = p.props || {};
   if (isTwoPin(p.kind)) {
@@ -335,7 +361,7 @@ function drawWires() {
     const t = WIRE_TYPES[w.type] || WIRE_TYPES.signal;
     const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x * G} ${y * G}`).join(' ');
     svg('path', { class: 'hit', d, 'stroke-width': 10, 'data-wire': w.id, fill: 'none' }, L.wires);
-    const path = svg('path', { class: `wire w-${w.type}` + (sel && sel.kind === 'wire' && sel.id === w.id ? ' wire-sel' : netWires && netWires.has(w.id) ? ' wire-net' : ''), d, stroke: t.color, 'stroke-width': w.current === 'high' ? 3.6 : 1.6, 'data-wire': w.id }, L.wires);
+    const path = svg('path', { class: `wire w-${w.type}` + (sel && sel.kind === 'wire' && sel.id === w.id ? ' wire-sel' : netWires && netWires.has(w.id) ? ' wire-net' : ''), d, stroke: t.color, 'stroke-width': w.current === 'high' ? 4.0 : 2.1, 'data-wire': w.id }, L.wires);
     path.style.pointerEvents = 'none';
     for (const [e, pt] of [[w.a, pts[1]], [w.b, pts[pts.length - 2]]]) {
       const k = `${e.part}:${e.pin}`, u = use.get(k) || { n: 0, at: pt };
@@ -746,23 +772,24 @@ $('importFile').onchange = async e => {
 // =====================================================================
 function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 const safeName = () => sch.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'schematic';
-// Standalone paper-style SVG of the whole sheet, without selection or hit areas
-function sheetSVG() {
+// Standalone SVG of the whole sheet, without selection or hit areas
+function sheetSVG(paper = true) {
   const keepSel = sel; sel = null; render();
   const clone = root.cloneNode(true);
   sel = keepSel; render();
-  clone.setAttribute('class', 'paper'); clone.setAttribute('viewBox', `0 0 ${SHEET.w * G} ${SHEET.h * G}`);
+  if (paper) clone.setAttribute('class', 'paper'); else clone.removeAttribute('class');
+  clone.setAttribute('viewBox', `0 0 ${SHEET.w * G} ${SHEET.h * G}`);
   clone.setAttribute('width', SHEET.w * G); clone.setAttribute('height', SHEET.h * G);
   clone.querySelectorAll('.hit, .pin-hit, [data-layer="overlay"] > *').forEach(n => n.remove());
-  clone.querySelectorAll('[data-layer="bg"] g').forEach(n => n.remove());          // no grid on paper
+  if (!paper) clone.querySelectorAll('[data-layer="bg"] g').forEach(n => n.remove());          // keep drafting grid on paper
   return new XMLSerializer().serializeToString(clone);
 }
-function toPNG(scale = 2) {
+function toPNG(scale = 2, paper = true) {
   return new Promise((resolve, reject) => {
-    const img = new Image(), url = URL.createObjectURL(new Blob([sheetSVG()], { type: 'image/svg+xml' }));
+    const img = new Image(), url = URL.createObjectURL(new Blob([sheetSVG(paper)], { type: 'image/svg+xml' }));
     img.onload = () => {
       const c = document.createElement('canvas'); c.width = SHEET.w * G * scale; c.height = SHEET.h * G * scale;
-      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = paper ? '#fbf8ef' : '#0e1015'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url); c.toBlob(resolve, 'image/png');
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not draw the sheet')); };
@@ -775,13 +802,14 @@ function printPDF() {
 $('download').onclick = async () => {
   const v = await UI.prompt({ title: 'Download', message: `“${sch.name}” on an A4 landscape sheet`, fields: [
     { key: 'f', label: 'Format', type: 'segmented', value: 'pdf', options: [
-      { value: 'pdf', label: 'PDF (print)' }, { value: 'png', label: 'Picture (PNG)' }, { value: 'svg', label: 'Vector (SVG)' },
+      { value: 'pdf', label: 'PDF (print)' }, { value: 'png', label: 'Picture (PNG)' }, { value: 'pngdark', label: 'Highlighted PNG' }, { value: 'svg', label: 'Vector (SVG)' },
       { value: 'csv', label: 'Parts list (CSV)' }, { value: 'hxs', label: 'Schematic file' } ] } ], submitText: 'Download' });
   if (!v) return;
   try {
     if (v.f === 'pdf') { printPDF(); UI.toast('In the print window, choose “Save as PDF”', 4000); }
-    else if (v.f === 'png') { saveBlob(await toPNG(2), `${safeName()}.png`); UI.toast('Picture downloaded'); }
-    else if (v.f === 'svg') { saveBlob(new Blob([sheetSVG()], { type: 'image/svg+xml' }), `${safeName()}.svg`); UI.toast('SVG downloaded'); }
+    else if (v.f === 'png') { saveBlob(await toPNG(2, true), `${safeName()}.png`); UI.toast('Picture downloaded'); }
+    else if (v.f === 'pngdark') { saveBlob(await toPNG(2, false), `${safeName()}-dark.png`); UI.toast('Highlighted picture downloaded'); }
+    else if (v.f === 'svg') { saveBlob(new Blob([sheetSVG(root.classList.contains('paper'))], { type: 'image/svg+xml' }), `${safeName()}.svg`); UI.toast('SVG downloaded'); }
     else if (v.f === 'csv') {
       const q = s => `"${String(s).replace(/"/g, '""')}"`;
       const lines = [['Qty', 'Part', 'Value', 'References'].map(q).join(','), ...bom().map(r => [r.qty, r.name, r.value, r.refs.join(' ')].map(q).join(','))];
@@ -813,4 +841,17 @@ addEventListener('keydown', e => {
 // Start
 // =====================================================================
 drawBackground(); renderLibrary(); renderWireTypes(); setTool('select'); changed(); applyVB();
+if (staleExample) (async () => {
+  const s = state.list.find(x => x.example === staleExample);
+  if (!s) return;
+  const ok = await UI.confirm({
+    title: 'Newer Hangar-X schematic available',
+    message: 'This saved example sheet is from an earlier version (before the OLED screens, status lights, or 100 nF filter capacitors). Update it to the latest template?',
+    confirmText: 'Update sheet',
+  });
+  if (!ok) { s.templateVer = EXAMPLE_VER; s.dirty = true; save(); return; }
+  const fresh = makeSchematic(SCHEMATIC_TEMPLATES[staleExample].label, staleExample);
+  Object.assign(s, { parts: fresh.parts, wires: fresh.wires, texts: [], shapes: [], meta: fresh.meta, notes: fresh.notes, templateVer: EXAMPLE_VER, dirty: false });
+  sel = null; save(); changed(); fit(); UI.toast('Updated to the latest template');
+})();
 window.__sch = { get sch() { return sch; }, render: () => changed(), create: t => { const s = makeSchematic(SCHEMATIC_TEMPLATES[t].label, t); state.list.unshift(s); switchTo(s); }, sheetSVG, toPNG, setTool };   // for testing

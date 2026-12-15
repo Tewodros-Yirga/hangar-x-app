@@ -60,8 +60,9 @@
 
     <!-- Parts -->
     <section class="dz-card proj-card" id="parts">
-      <div class="dz-card-head"><h3>Parts</h3><span class="pill" id="partsCount"></span></div>
-      <p class="hint">Tick what you have. <b>Required</b> = it won't work without it · <b>Optional</b> = extra features, it still flies · <b>Have it</b> = from the old toy transmitter. Prices only where seen at Vector 4 Engineering: check current prices.</p>
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span></div>
+      <p class="hint">Organized by subsystem. Every part shows its <b>real hardware look</b> beside its <b>schematic symbol and pins</b> so you can spot each board on your bench and in the diagrams. Tick what you have (saved on this device). Prices only where seen at Vector 4 Engineering.</p>
+      <div class="proj-parts-bar" id="partsBar"></div>
       <div id="partsList"></div>
       <p class="proj-total" id="partsTotal"></p>
     </section>
@@ -70,6 +71,7 @@
     <section class="dz-card proj-card" id="steps">
       <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span></div>
       <p class="hint">In order. <b>Props off</b> until phase 7. Each step lists the exact pins; the wiring tables below have them all in one place.</p>
+      <div class="proj-parts-bar" id="stepsBar"></div>
       <div id="stepsList"></div>
     </section>
 
@@ -93,12 +95,21 @@
     <!-- Schematics -->
     <section class="dz-card proj-card" id="schematics">
       <div class="dz-card-head"><h3>Schematics</h3></div>
-      <p class="hint">Tap a sheet to open it full screen: pinch or scroll to zoom, drag to move.</p>
+      <p class="hint">Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below.</p>
       <div class="proj-wirekey" id="wireKey"></div>
       <div class="proj-sheets">
-        <button class="proj-sheet" type="button" data-sheet="project/schematic-flight-controller.svg" data-title="1 · Flight controller, sensors, ESCs, power"><img src="project/schematic-flight-controller.svg" alt="Flight controller schematic"><span>1 · Flight controller, sensors, ESCs, power</span></button>
-        <button class="proj-sheet" type="button" data-sheet="project/schematic-transmitter.svg" data-title="2 · Transmitter"><img src="project/schematic-transmitter.svg" alt="Transmitter schematic"><span>2 · Transmitter</span></button>
-        <button class="proj-sheet" type="button" data-sheet="project/schematic-receiver.svg" data-title="3 · Receiver"><img src="project/schematic-receiver.svg" alt="Receiver schematic"><span>3 · Receiver</span></button>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project/schematic-flight-controller.svg" data-title="1 · Flight controller, sensors, ESCs, power"><img src="project/schematic-flight-controller.svg" alt="Flight controller schematic"><span>1 · Flight controller, sensors, ESCs, power</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project/schematic-flight-controller.svg" data-dl-fmt="svg" data-dl-name="hangarx-flight-controller">SVG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-flight-controller.svg" data-dl-fmt="png" data-dl-name="hangarx-flight-controller">PNG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-flight-controller.svg" data-dl-fmt="pdf" data-dl-name="hangarx-flight-controller">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project/schematic-transmitter.svg" data-title="2 · Transmitter"><img src="project/schematic-transmitter.svg" alt="Transmitter schematic"><span>2 · Transmitter</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project/schematic-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-transmitter">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project/schematic-receiver.svg" data-title="3 · Receiver"><img src="project/schematic-receiver.svg" alt="Receiver schematic"><span>3 · Receiver</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-receiver">PDF</button></div>
+        </div>
       </div>
     </section>
 
@@ -113,33 +124,35 @@
       </div>
       <div class="proj-3d">
         <div class="proj-3d-view" id="view3d"><p class="hint" id="view3dNote">Loading the 3D view…</p></div>
-        <div class="proj-3d-parts"><p class="hint">Drag to turn, pinch or scroll to zoom. Tap a part to highlight it.</p><ul id="modelParts"></ul><p class="proj-total" id="modelTotal"></p></div>
       </div>
     </section>
 
     <!-- Settings -->
-    <section class="dz-card proj-card" id="settings">
-      <div class="dz-card-head"><h3>Settings to check</h3></div>
+    <section class="dz-card proj-card proj-settings-card" id="settings">
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span></div>
       <p class="hint">Values in the firmware that are guesses or depend on your parts. Change, rebuild, upload. Anything in <code>rc_link.h</code>: upload all three (transmitter, receiver, flight controller).</p>
-      <div class="proj-table-wrap"><table class="proj-table" id="settingsTable"></table></div>
+      <div class="proj-parts-bar" id="settingsBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
     </section>
 
     <!-- Trouble -->
-    <section class="dz-card proj-card" id="trouble">
-      <div class="dz-card-head"><h3>Troubleshooting</h3></div>
-      <div class="proj-table-wrap"><table class="proj-table" id="troubleTable"></table></div>
+    <section class="dz-card proj-card proj-trouble-card" id="trouble">
+      <div class="dz-card-head"><h3>Troubleshooting</h3><span class="pill accent-rose" id="troubleCount"></span></div>
+      <div class="proj-parts-bar" id="troubleBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table trouble-table" id="troubleTable"></table></div>
     </section>
 
     <!-- Status -->
     <section class="proj-devices" id="status"></section>
-    <section class="dz-card proj-card">
-      <div class="dz-card-head"><h3>Roadmap</h3></div>
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Roadmap</h3><span class="pill accent-emerald" id="roadCount"></span></div>
       <ol class="proj-road" id="road"></ol>
     </section>
   </main>
 
   <div class="sheet-viewer" id="sheetViewer" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
     <div class="sv-bar"><b id="svTitle"></b><span class="spacer"></span>
+      <button class="btn" id="svDlSvg" type="button">SVG</button><button class="btn" id="svDlPng" type="button">PNG</button><button class="btn" id="svPrint" type="button">PDF</button>
       <button class="btn" id="svOut" type="button" aria-label="Zoom out">−</button><button class="btn" id="svFit" type="button">Fit</button><button class="btn" id="svIn" type="button" aria-label="Zoom in">+</button>
       <button class="btn primary" id="svClose" type="button">Close</button></div>
     <div class="sv-stage" id="svStage"><div class="sv-page" id="svPage"></div></div>
@@ -149,6 +162,7 @@
   <script src="js/ui.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/project-data.js"></script>
+  <script src="js/project-parts-art.js"></script>
   <script src="js/project.js"></script>
   <script type="module" src="js/project-3d.js"></script>
 </body>
