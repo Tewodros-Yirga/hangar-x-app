@@ -1016,3 +1016,61 @@ body.no-scroll { overflow: hidden; }
   .pl-side { grid-column: 3; }
   .proj-figure .proj-diagram svg { min-width: 520px; }
 }
+
+/* ---------- Bench (USB / Web Serial) ---------- */
+.bench-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-top: 10px; }
+.btn-row.wrap { flex-wrap: wrap; }
+.bench-out { background: #050608; border: 1px solid var(--line); border-radius: 6px; height: 320px; overflow: auto; margin: 6px 0;
+  padding: 8px; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #cfe3d4; white-space: pre-wrap; }
+.bench-in { display: flex; gap: 8px; }
+.bench-in input { flex: 1; min-width: 0; background: #0b0d10; border: 1px solid var(--line); border-radius: 6px; color: var(--fg, #e8e8e8); padding: 8px; font: 13px ui-monospace, Menlo, monospace; }
+.param-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.param-table td { padding: 4px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.param-table input { width: 84px; background: #0b0d10; border: 1px solid var(--line); border-radius: 4px; color: inherit; padding: 4px 6px; font: 13px ui-monospace, Menlo, monospace; }
+.param-table .help { color: var(--mute); font-size: 11px; }
+
+.chip.ev { border-color: #ff5a5a; color: #ffb3b3; }
+
+/* Schematic wiring check + net highlight */
+.wire-net { filter: drop-shadow(0 0 3px rgba(241,171,21,0.95)); }
+.erc { display: flex; flex-direction: column; gap: 6px; }
+.erc-item { text-align: left; background: #14161a; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; color: inherit; font-size: 12px; cursor: pointer; }
+.erc-item.error { border-color: #ff5a5a; color: #ffc2c2; }
+.erc-item.warn { border-color: var(--y); color: #ffe3a3; }
+.erc-ok { color: #8fd694; font-size: 12px; margin: 0; }
+
+.follow.keep { left: auto; right: 8px; bottom: 26px; }
+
+/* Replay: compare two flights */
+.compare { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 12px; color: var(--mute); }
+.compare select { flex: 1; min-width: 0; background: #0b0d10; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 5px; }
+.cmp-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.cmp-table th, .cmp-table td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.cmp-table td.up { color: #8fd694; } .cmp-table td.down { color: #ffb3b3; }
+
+/* Daylight mode (Settings -> Display -> Screen): flips the interface to light
+   while keeping its colours' hues; instruments, maps, pictures and 3D views are
+   flipped back so they look exactly as normal. */
+html.daylight { filter: invert(1) hue-rotate(180deg); background: #fff; }
+html.daylight canvas, html.daylight img, html.daylight video, html.daylight .leaflet-container,
+html.daylight .sheet-viewer img, html.daylight .dz-stage canvas { filter: invert(1) hue-rotate(180deg); }
+html.daylight .leaflet-container canvas, html.daylight .leaflet-container img { filter: none; }
+html.daylight body { font-weight: 500; }
+
+.replay3d { width: 100%; height: 360px; border-radius: 6px; overflow: hidden; }
+.replay3d canvas { display: block; width: 100% !important; height: 100% !important; }
+.pb-3d h3 .hint { font-size: 10px; letter-spacing: 0; text-transform: none; color: var(--mute); }
+
+.live3d { height: 240px; }
+#c3d h3 .hint { font-size: 10px; letter-spacing: 0; text-transform: none; color: var(--mute); }
+
+.bench3d { height: 220px; }
+
+#chart2 { width: 100%; height: 150px; display: block; margin-top: 8px; border-radius: 6px; }
+.motor-legend { margin-top: 10px; }
+
+/* 3D tab: exploded-view slider in the bottom toolbar */
+.explode { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: rgba(10,11,14,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border: 1px solid #30323b; border-radius: 8px; font: 600 14px/1 var(--display); letter-spacing: 1px; text-transform: uppercase; color: #ccc; }
+.explode input { width: 96px; accent-color: var(--y); }

@@ -86,6 +86,10 @@
         <button class="set-row" id="notesBtn" type="button"><span class="set-label">Notes</span><span class="set-value" id="notesVal"></span><span class="set-chev">›</span></button>
         <div class="stats" id="bom"></div>
       </div>
+      <div class="dz-card">
+        <div class="dz-card-head"><h3>Wiring check</h3><button class="btn" id="ercBtn" type="button">Check wiring</button></div>
+        <div id="erc" class="erc"><p class="hint">Looks for classic mistakes before soldering: 5 V on 3.3 V, supplies shorted to ground, 5 V on an ESP32 pin, TX to TX, SDA to SCL, grounds not all joined. Tap a wire to see its whole connection.</p></div>
+      </div>
     </aside>
   </main>
   <input type="file" id="importFile" accept="application/json,.json,.hxs" hidden>

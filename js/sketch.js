@@ -8,7 +8,7 @@
   const uid = p => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const r1 = v => Math.round(v * 10) / 10;
 
-  const PAGES = { A4: [297, 210], A3: [420, 297], Letter: [279.4, 215.9] };
+  const PAGES = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], Letter: [279.4, 215.9] };
   const COLORS = [['ink', 'Ink (black on paper)'], ['#f1ab15', 'Yellow'], ['#e53935', 'Red'], ['#2f6fd0', 'Blue'], ['#2fa05a', 'Green'], ['#38b6d8', 'Cyan'], ['#8e6bd6', 'Purple'], ['#8d8f98', 'Grey']];
   const WIDTHS = [0.25, 0.5, 0.8, 1.2, 2];
   const DASHES = { solid: null, dashed: '4 2', dotted: '0.4 1.6', centre: '8 2 2 2' };
@@ -31,9 +31,15 @@
   if (!state || !Array.isArray(state.list) || !state.list.length) { const f = makeSketch('My first sketch'); state = { list: [f], currentId: f.id }; }
   let sk = state.list.find(s => s.id === state.currentId) || state.list[0];
   let saveTimer = 0;
-  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0;
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { UI.toast('Storage is full: remove a picture or download and delete old sketches', 5000); } }, 300); };
+  // Leaving the page (another tab, closing, the phone switching apps) right after
+  // an edit: save now instead of losing the last change to the short save delay.
+  const flushSave = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full: the toast already said so */ } } };
+  addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+  
 
   const history = [], future = [];
   const remember = () => { history.push(JSON.stringify(sk.objs)); if (history.length > 120) history.shift(); future.length = 0; };
@@ -150,7 +156,9 @@
           t.textContent = line;
           if (o.stroke === 'ink') t.setAttribute('class', 'ink-fill'); else t.setAttribute('fill', o.stroke);
         });
-        const bb = g.getBBox(); svg('rect', { x: bb.x, y: bb.y, width: bb.width, height: bb.height, fill: 'transparent', style: 'cursor:move' }, g);
+        // getBBox() fails while the sheet is hidden (Firefox): then estimate the box
+        let bb; try { bb = g.getBBox(); } catch { bb = { x: o.x, y: o.y - (o.size || 6), width: Math.max(...lines.map(l => l.length)) * (o.size || 6) * 0.6, height: lines.length * (o.size || 6) * 1.25 }; }
+        svg('rect', { x: bb.x, y: bb.y, width: bb.width, height: bb.height, fill: 'transparent', style: 'cursor:move' }, g);
         break;
       }
       case 'image': svg('image', { href: o.href, x: o.x, y: o.y, width: o.w, height: o.h, preserveAspectRatio: 'none', opacity: o.opacity ?? 0.6 }, g);
@@ -170,7 +178,7 @@
     switch (o.type) {
       case 'path': case 'poly': { const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
       case 'line': case 'arrow': case 'dim': return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.abs(o.x2 - o.x1), h: Math.abs(o.y2 - o.y1) };
-      case 'text': { const g = L.objs.querySelector(`[data-id="${o.id}"]`); const b = g ? g.getBBox() : { x: o.x, y: o.y - (o.size || 6), width: 10, height: o.size || 6 }; return { x: b.x, y: b.y, w: b.width, h: b.height }; }
+      case 'text': { const g = L.objs.querySelector(`[data-id="${o.id}"]`); let b; try { b = g ? g.getBBox() : null; } catch { b = null; } b = b || { x: o.x, y: o.y - (o.size || 6), width: 10, height: o.size || 6 }; return { x: b.x, y: b.y, w: b.width, h: b.height }; }
       default: return { x: Math.min(o.x, o.x + o.w), y: Math.min(o.y, o.y + o.h), w: Math.abs(o.w), h: Math.abs(o.h) };
     }
   }
@@ -184,7 +192,13 @@
     const X = x => r1(ax + (x - ax) * sx), Y = y => r1(ay + (y - ay) * sy);
     if (orig.pts) o.pts = orig.pts.map(([x, y]) => [X(x), Y(y)]);
     else if (o.type === 'text') { o.x = X(orig.x); o.y = Y(orig.y); o.size = Math.max(1, r1(orig.size * Math.abs(sy))); }
-    else { o.x = X(orig.x); o.y = Y(orig.y); o.w = r1(orig.w * sx); o.h = r1(orig.h * sy); }
+    else {
+      o.x = X(orig.x); o.y = Y(orig.y); o.w = r1(orig.w * sx); o.h = r1(orig.h * sy);
+      // Dragged past the opposite corner: keep width/height positive (SVG draws
+      // nothing for a negative rect/image width, so the shape used to vanish).
+      if (o.w < 0) { o.x = r1(o.x + o.w); o.w = -o.w; }
+      if (o.h < 0) { o.y = r1(o.y + o.h); o.h = -o.h; }
+    }
   }
 
   // =====================================================================
@@ -473,6 +487,59 @@
     setTool('select');
   }
 
+  // Mounting-hole templates: print at 100 %, tape to the plate, drill through.
+  // Hole sizes are clearance holes (screw + 0.2 mm). Motor patterns vary by
+  // brand: the label says to check against the motor before drilling.
+  const MOUNTS = {
+    fc305: { label: 'Flight controller 30.5 × 30.5 (M3)', kind: 'square', s: 30.5, hole: 3.2 },
+    fc20:  { label: 'Flight controller 20 × 20 (M2)', kind: 'square', s: 20, hole: 2.2 },
+    m2212: { label: 'Motor 2212 cross 16 / 19 (M3)', kind: 'cross', a: 19, b: 16, hole: 3.2, centre: 8 },
+    m22xx: { label: 'Motor 22xx square 16 × 16 (M3)', kind: 'square', s: 16, hole: 3.2, centre: 8 },
+    m1806: { label: 'Motor 18xx / 14xx 12 × 12 (M2)', kind: 'square', s: 12, hole: 2.2, centre: 6 },
+  };
+  function mountTemplate(key, cx, cy, custom) {
+    const m = custom || MOUNTS[key];
+    const base = { stroke: 'ink', width: 0.35, dash: 'solid', fill: 'none' };
+    const holes = m.kind === 'cross'
+      ? [[-m.a / 2, 0], [m.a / 2, 0], [0, -m.b / 2], [0, m.b / 2]]
+      : [[-m.s / 2, -m.s / 2], [m.s / 2, -m.s / 2], [-m.s / 2, m.s / 2], [m.s / 2, m.s / 2]];
+    const R = m.kind === 'cross' ? Math.max(m.a, m.b) / 2 + 8 : m.s / 2 + 8;
+    const out = [];
+    const circ = (x, y, d, extra = {}) => out.push({ id: uid('o'), type: 'ellipse', x: r1(cx + x - d / 2), y: r1(cy + y - d / 2), w: d, h: d, ...base, ...extra });
+    for (const [x, y] of holes) {
+      circ(x, y, m.hole, { width: 0.3 });
+      out.push({ id: uid('o'), type: 'line', x1: r1(cx + x - 3), y1: r1(cy + y), x2: r1(cx + x + 3), y2: r1(cy + y), ...base, width: 0.18 });   // drill-point cross
+      out.push({ id: uid('o'), type: 'line', x1: r1(cx + x), y1: r1(cy + y - 3), x2: r1(cx + x), y2: r1(cy + y + 3), ...base, width: 0.18 });
+    }
+    if (m.centre) circ(0, 0, m.centre, { dash: 'dashed', width: 0.25 });
+    out.push({ id: uid('o'), type: 'line', x1: r1(cx - R), y1: cy, x2: r1(cx + R), y2: cy, ...base, width: 0.18, dash: 'centre' });
+    out.push({ id: uid('o'), type: 'line', x1: cx, y1: r1(cy - R), x2: cx, y2: r1(cy + R), ...base, width: 0.18, dash: 'centre' });
+    if (m.kind === 'cross') {
+      out.push({ id: uid('o'), type: 'dim', x1: r1(cx - m.a / 2), y1: cy, x2: r1(cx + m.a / 2), y2: cy, off: -(R + 2), ...base, size: 3 });
+      out.push({ id: uid('o'), type: 'dim', x1: cx, y1: r1(cy - m.b / 2), x2: cx, y2: r1(cy + m.b / 2), off: R + 2, ...base, size: 3 });
+    } else {
+      out.push({ id: uid('o'), type: 'dim', x1: r1(cx - m.s / 2), y1: r1(cy - m.s / 2), x2: r1(cx + m.s / 2), y2: r1(cy - m.s / 2), off: -(8), ...base, size: 3 });
+      out.push({ id: uid('o'), type: 'dim', x1: r1(cx + m.s / 2), y1: r1(cy - m.s / 2), x2: r1(cx + m.s / 2), y2: r1(cy + m.s / 2), off: -(8), ...base, size: 3 });
+    }
+    const note = `${m.label}\nHoles Ø${m.hole} mm${m.centre ? ` · centre Ø${m.centre} (dashed)` : ''}` +
+      `\nPrint at 100 %, check with a ruler,\ntape on, centre-punch the crosses.${key && key.startsWith('m') ? '\nCheck against your motor first.' : ''}`;
+    out.push({ id: uid('o'), type: 'text', x: r1(cx - R), y: r1(cy + R + 14), text: note, size: 3, ...base });
+    return out;
+  }
+  async function insertMount() {
+    const v = await UI.prompt({ title: 'Mounting holes (drill template)', message: 'Clearance holes at true size. Pick a pattern, or choose Custom for your own square pattern.', fields: [
+      { key: 'k', label: 'Pattern', type: 'segmented', value: 'fc305', options: [...Object.entries(MOUNTS).map(([k, m]) => ({ value: k, label: m.label })), { value: 'custom', label: 'Custom square' }] },
+      { key: 's', label: 'Custom: hole spacing', type: 'number', value: 25, unit: 'mm', min: 4, max: 200, step: 0.1 },
+      { key: 'd', label: 'Custom: hole size', type: 'number', value: 3.2, unit: 'mm', min: 1, max: 12, step: 0.1 } ],
+      submitText: 'Insert' });
+    if (!v) return;
+    remember();
+    const [pw, ph] = pageSize(), cx = r1(pw / 2), cy = r1(ph / 2 - 10);
+    const objs = v.k === 'custom' ? mountTemplate(null, cx, cy, { label: `Custom ${v.s} × ${v.s}`, kind: 'square', s: v.s, hole: v.d }) : mountTemplate(v.k, cx, cy);
+    sk.objs.push(...objs); sel.clear(); objs.forEach(o => sel.add(o.id)); changed();
+    setTool('select'); UI.toast('Template added · move it where you want it, Download → PDF at 100 %', 4500);
+  }
+
   // Picture to trace over (shrunk to keep storage small)
   $('insertImg').onclick = () => $('imgFile').click();
   $('imgFile').onchange = async e => {
@@ -501,6 +568,7 @@
       b.setAttribute('aria-pressed', String(t === tool)); b.onclick = () => setTool(t); box.appendChild(b);
     }
     const af = el('button', 'tool-btn wide'); af.type = 'button'; af.append(el('b', null, 'Airfoil rib…'), el('small', null, 'NACA')); af.onclick = insertAirfoil; box.appendChild(af);
+    const mt = el('button', 'tool-btn wide'); mt.type = 'button'; mt.append(el('b', null, 'Mounting holes…'), el('small', null, 'FC / motor')); mt.onclick = insertMount; box.appendChild(mt);
   }
   function seg(container, label, options, current, onPick, swatch = false) {
     const wrap = el('div', 'prop-row'); if (label) wrap.appendChild(el('span', 'prop-label', label));
@@ -664,9 +732,9 @@
       case 'path': case 'poly': return okPts(o.pts) ? { ...base, type: o.type, pts: o.pts, closed: !!o.closed } : null;
       case 'line': case 'arrow': case 'dim': return [o.x1, o.y1, o.x2, o.y2].every(num) ? { ...base, type: o.type, x1: o.x1, y1: o.y1, x2: o.x2, y2: o.y2, arrowStart: !!o.arrowStart,
         ...(o.type === 'dim' ? { off: num(o.off) ? o.off : 8, size: num(o.size) ? o.size : 3.5, label: String(o.label || '').slice(0, 40) } : {}) } : null;
-      case 'rect': case 'ellipse': return [o.x, o.y, o.w, o.h].every(num) ? { ...base, type: o.type, x: o.x, y: o.y, w: o.w, h: o.h, r: num(o.r) ? o.r : 0 } : null;
+      case 'rect': case 'ellipse': return [o.x, o.y, o.w, o.h].every(num) ? { ...base, type: o.type, x: Math.min(o.x, o.x + o.w), y: Math.min(o.y, o.y + o.h), w: Math.abs(o.w), h: Math.abs(o.h), r: num(o.r) ? o.r : 0 } : null;
       case 'text': return [o.x, o.y].every(num) ? { ...base, type: 'text', x: o.x, y: o.y, text: String(o.text || '').slice(0, 500), size: num(o.size) ? o.size : 6, bold: !!o.bold } : null;
-      case 'image': return [o.x, o.y, o.w, o.h].every(num) && typeof o.href === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(o.href) ? { ...base, type: 'image', x: o.x, y: o.y, w: o.w, h: o.h, href: o.href } : null;
+      case 'image': return [o.x, o.y, o.w, o.h].every(num) && typeof o.href === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(o.href) ? { ...base, type: 'image', x: Math.min(o.x, o.x + o.w), y: Math.min(o.y, o.y + o.h), w: Math.abs(o.w), h: Math.abs(o.h), href: o.href } : null;
       default: return null;
     }
   }
@@ -707,20 +775,82 @@
     });
   }
   function printPDF(grid) {
-    const [pw, ph] = pageSize(), f = document.createElement('iframe');
-    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
-    const d = f.contentDocument; d.open();
-    d.write(`<!DOCTYPE html><html><head><title>${safeName()}</title><style>@page{size:${pw}mm ${ph}mm;margin:0}html,body{margin:0}svg{display:block}</style></head><body>${pageSVG(grid)}</body></html>`);
-    d.close(); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+    const [pw, ph] = pageSize();
+    UI.printHTML(`<!DOCTYPE html><html><head><title>${safeName()}</title><style>@page{size:${pw}mm ${ph}mm;margin:0}html,body{margin:0}svg{display:block}</style></head><body>${pageSVG(grid)}</body></html>`);
   }
+  // Big page on small paper: tiles of the drawing at true scale. Each sheet shows
+  // a little of its neighbours in its margin; cut along the dashed line on one
+  // sheet, lay it over the next and line up the round cross marks, then tape.
+  const SHEETS = { A4: [210, 297], Letter: [215.9, 279.4] };
+  function tilePlan(sheet) {
+    const [pw, ph] = pageSize(), m = 10, [a, b] = SHEETS[sheet] || SHEETS.A4;
+    const opt = [[a, b], [b, a]].map(([sw, sh]) => { const uw = sw - 2 * m, uh = sh - 2 * m, cols = Math.ceil(pw / uw - 1e-6), rows = Math.ceil(ph / uh - 1e-6); return { sw, sh, uw, uh, cols, rows, n: cols * rows, m }; });
+    return opt[0].n <= opt[1].n ? opt[0] : opt[1];
+  }
+  function tiledHTML(grid, sheet) {
+    const [pw, ph] = pageSize(), t = tilePlan(sheet), inner = new DOMParser().parseFromString(pageSVG(grid), 'image/svg+xml').documentElement;
+    inner.setAttribute('x', 0); inner.setAttribute('y', 0); inner.setAttribute('width', pw); inner.setAttribute('height', ph);
+    const art = new XMLSerializer().serializeToString(inner);
+    const cross = (x, y) => `<circle cx="${x}" cy="${y}" r="2.5" fill="none" stroke="#000" stroke-width="0.2"/><path d="M${x - 5} ${y}H${x + 5}M${x} ${y - 5}V${y + 5}" stroke="#000" stroke-width="0.2"/>`;
+    let pages = '';
+    for (let r = 0; r < t.rows; r++) for (let c = 0; c < t.cols; c++) {
+      const x0 = c * t.uw, y0 = r * t.uh, x1 = Math.min(pw, x0 + t.uw), y1 = Math.min(ph, y0 + t.uh), fs = 3.2;
+      const marks = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => cross(x, y)).join('');
+      const name = `Sheet ${r + 1}.${c + 1}`;
+      pages += `<svg xmlns="http://www.w3.org/2000/svg" width="${t.sw}mm" height="${t.sh}mm" viewBox="${x0 - t.m} ${y0 - t.m} ${t.sw} ${t.sh}">${art}` +
+        `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="none" stroke="#000" stroke-width="0.2" stroke-dasharray="2 1.5"/>${marks}` +
+        `<text x="${x0}" y="${y0 - 3}" font-size="${fs}" font-family="sans-serif">${name} · row ${r + 1}/${t.rows}, column ${c + 1}/${t.cols} · ${sk.name.replace(/[<&>]/g, '')}</text>` +
+        `<path d="M${x0} ${y1 + 5}h50" stroke="#000" stroke-width="0.3"/><path d="M${x0} ${y1 + 3.5}v3M${x0 + 50} ${y1 + 3.5}v3" stroke="#000" stroke-width="0.3"/>` +
+        `<text x="${x0 + 53}" y="${y1 + 6}" font-size="${fs}" font-family="sans-serif">50 mm: measure this to check the scale</text></svg>`;
+    }
+    return { html: `<!DOCTYPE html><html><head><title>${safeName()}-tiled</title><style>@page{size:${t.sw}mm ${t.sh}mm;margin:0}html,body{margin:0}svg{display:block;break-after:page;page-break-after:always}svg svg{break-after:auto}</style></head><body>${pages}</body></html>`, t };
+  }
+
+  // DXF (R12, mm) for laser cutters / CNC / CAD: outlines only. Text, sizes
+  // (dimensions) and pictures are left out; the page's top-left becomes (0, height).
+  function toDXF() {
+    const [, ph] = pageSize(), L = [], f = v => (+v).toFixed(3), Y = y => ph - y;
+    const ent = (type, pairs) => { L.push('0', type, '8', '0'); for (const [c, v] of pairs) L.push(String(c), String(v)); };
+    const poly = (pts, closed) => { if (pts.length < 2) return; ent('POLYLINE', [[66, 1], [70, closed ? 1 : 0], [10, f(0)], [20, f(0)], [30, f(0)]]);
+      for (const [x, y] of pts) ent('VERTEX', [[10, f(x)], [20, f(Y(y))], [30, f(0)]]); L.push('0', 'SEQEND', '8', '0'); };
+    let n = 0, skipped = 0;
+    for (const o of sk.objs) {
+      switch (o.type) {
+        case 'line': case 'arrow': ent('LINE', [[10, f(o.x1)], [20, f(Y(o.y1))], [30, f(0)], [11, f(o.x2)], [21, f(Y(o.y2))], [31, f(0)]]); n++; break;
+        case 'path': poly(o.pts, false); n++; break;
+        case 'poly': poly(o.pts, !!o.closed); n++; break;
+        case 'rect': {
+          const r = Math.min(o.r || 0, o.w / 2, o.h / 2), pts = [];
+          if (r > 0.05) { const cs = [[o.x + o.w - r, o.y + r, -90], [o.x + o.w - r, o.y + o.h - r, 0], [o.x + r, o.y + o.h - r, 90], [o.x + r, o.y + r, 180]];
+            for (const [cx, cy, a0] of cs) for (let i = 0; i <= 6; i++) { const a = (a0 + i * 15) * Math.PI / 180; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+          else pts.push([o.x, o.y], [o.x + o.w, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]);
+          poly(pts, true); n++; break;
+        }
+        case 'ellipse': {
+          const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = Math.abs(o.w / 2), ry = Math.abs(o.h / 2);
+          if (Math.abs(rx - ry) < 1e-3) ent('CIRCLE', [[10, f(cx)], [20, f(Y(cy))], [30, f(0)], [40, f(rx)]]);
+          else { const pts = []; for (let i = 0; i < 72; i++) { const a = i / 72 * 2 * Math.PI; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } poly(pts, true); }
+          n++; break;
+        }
+        default: skipped++;
+      }
+    }
+    const head = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+    return { text: [...head, ...L, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n', n, skipped };
+  }
+
   $('download').onclick = async () => {
     const [pw, ph] = pageSize();
     const v = await UI.prompt({ title: 'Download', message: `“${sk.name}” · ${sk.page.size} ${sk.page.orient}, ${pw}×${ph} mm, true scale`, fields: [
-      { key: 'f', label: 'Format', type: 'segmented', value: 'pdf', options: [{ value: 'pdf', label: 'PDF (print, true size)' }, { value: 'png', label: 'Picture (PNG)' }, { value: 'svg', label: 'Vector (SVG)' }, { value: 'hxk', label: 'Sketch file' }] },
+      { key: 'f', label: 'Format', type: 'segmented', value: 'pdf', options: [{ value: 'pdf', label: 'PDF (print, true size)' }, { value: 'tile', label: 'PDF on A4 sheets (tiled)' }, { value: 'tileL', label: 'PDF on Letter sheets (tiled)' }, { value: 'dxf', label: 'DXF (laser / CNC)' }, { value: 'png', label: 'Picture (PNG)' }, { value: 'svg', label: 'Vector (SVG)' }, { value: 'hxk', label: 'Sketch file' }] },
       { key: 'g', label: 'Grid', type: 'segmented', value: false, options: [{ value: false, label: 'No grid' }, { value: true, label: 'With grid' }] } ], submitText: 'Download' });
     if (!v) return;
     try {
       if (v.f === 'pdf') { printPDF(v.g); UI.toast('Choose “Save as PDF”, and print at 100% / Actual size so sizes stay true', 5500); }
+      else if (v.f === 'tile' || v.f === 'tileL') { const { html, t } = tiledHTML(v.g, v.f === 'tile' ? 'A4' : 'Letter'); UI.printHTML(html);
+        UI.toast(`${t.n} sheet${t.n > 1 ? 's' : ''} (${t.rows} × ${t.cols}). Print at 100 %, cut on the dashed line, line up the round marks, tape`, 7000); }
+      else if (v.f === 'dxf') { const d = toDXF(); if (!d.n) return UI.toast('Nothing to cut: DXF keeps lines and shapes only', 4000);
+        saveBlob(new Blob([d.text], { type: 'application/dxf' }), `${safeName()}.dxf`); UI.toast(`DXF downloaded: ${d.n} outline${d.n > 1 ? 's' : ''} in mm${d.skipped ? ` (${d.skipped} text/size/picture left out)` : ''}`, 5000); }
       else if (v.f === 'png') { saveBlob(await toPNG(200, v.g), `${safeName()}.png`); UI.toast('Picture downloaded (200 dpi)'); }
       else if (v.f === 'svg') { saveBlob(new Blob([pageSVG(v.g)], { type: 'image/svg+xml' }), `${safeName()}.svg`); UI.toast('SVG downloaded (true size in mm)'); }
       else { saveBlob(new Blob([JSON.stringify({ app: 'hangar-x', kind: 'sketch', version: 1, exported: new Date().toISOString(), sketch: sk })], { type: 'application/json' }), `${safeName()}.hxk`); UI.toast('Sketch file downloaded'); }
@@ -731,5 +861,5 @@
   // Start
   // =====================================================================
   renderTools(); setTool('select'); changed(); applyVB();
-  window.__sk = { get sk() { return sk; }, setTool, pageSVG, toPNG, render: changed, nacaPoints };   // for testing
+  window.__sk = { get sk() { return sk; }, setTool, pageSVG, toPNG, render: changed, nacaPoints, mountTemplate, tilePlan, tiledHTML, toDXF };   // for testing
 })();

@@ -13,9 +13,24 @@ class QuadSource {
   // fc_flags bits (rc_link.h RC_TLM_*)
   static F = { ARMED: 1, AUTO: 2, BARO: 4, GPS_FIX: 8, COMPASS: 16, HOME: 32, BATT_LOW: 64, BATT_CRIT: 128 };
   static PHASES = ['Flying', 'Auto-landing · link lost', 'Landing · battery critical', 'Return home · climbing',
-                   'Return home · flying home', 'Return home · settling over home', 'Return home · landing', 'IMU FAILED · motors stopped'];
+                   'Return home · flying home', 'Return home · settling over home', 'Return home · landing', 'IMU FAILED · motors stopped',
+                   'Landing · Land now (AUX)', 'Altitude hold', 'Position hold'];
   // Short versions for the top bar (the long ones go in the alert banner)
-  static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED'];
+  // Why (RcEvent in rc_link.h, same order). Shown with the alert.
+  static EVENTS = ['', 'Link lost', 'No signal from the receiver · check its wire / power', 'Battery critical',
+                   'IMU failed', 'GPS lost on the way home · landing here', 'Compass or barometer failed · landing here',
+                   'Not getting closer to home (headwind?) · landing here', 'Couldn\'t climb · landing here',
+                   'Return home not possible · landing here', 'Barometer lost · altitude hold off, take the throttle',
+                   'GPS lost · position hold off', 'The chosen mode needs a sensor that isn\'t working', 'Tipped over · motors stopped',
+                   'No touchdown seen in time · motors stopped', 'Landed', 'Moved during gyro calibration · restart it still',
+                   'Compass lost', 'Arm switch off in flight · landing (throttle down + switch off = stop)',
+                   'Going the wrong way home (compass?) · landing here',
+                   'Won\'t arm · throttle not at the bottom', 'Won\'t arm · AUX not in the middle',
+                   'Won\'t arm · not upright, or IMU mounting not measured (setup o)', 'Won\'t arm · battery critical',
+                   'Won\'t arm · IMU failed', 'Won\'t arm · arm switch was already on: off, then on'];
+  // Events that are warnings while flying (others only explain an automatic phase).
+  static WARN_EVENTS = new Set([10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25]);   // + gyro moved and the won't-arm reasons
+  static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED', 'Land now', 'Alt hold', 'Pos hold'];
 
   static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
@@ -78,7 +93,8 @@ class QuadSource {
       st.p1 = { lat: dv.getInt32(1, true) / 1e7, lon: dv.getInt32(5, true) / 1e7, sats: dv.getUint8(9),
                 hdop: dv.getUint8(10) === 255 ? null : dv.getUint8(10) / 10, gs: dv.getUint16(11, true) / 100,
                 home: dv.getUint16(13, true) === 65535 ? null : dv.getUint16(13, true),
-                ageS: dv.getUint8(15) === 255 ? null : dv.getUint8(15) / 10 };
+                ageS: dv.getUint8(15) === 255 ? null : dv.getUint8(15) / 10,
+                event: dv.byteLength >= 17 ? dv.getUint8(16) : 0 };
       return null;
     }
     if (page !== 0 || dv.byteLength < 20) return null;
@@ -113,10 +129,14 @@ class QuadSource {
       fcFlags: fc,
       fresh,
       phase: phaseText,
+      event: fresh ? (QuadSource.EVENTS[g.event] ?? '') : '',
+      phaseCode: fresh ? phase : null, eventCode: fresh ? (g.event || 0) : null,   // raw codes, for the recording
       alert: !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
            : phase === 7 ? 'IMU failed · motors stopped'
-           : phase > 0 ? QuadSource.PHASES[phase]
+           : phase > 0 && phase < 9 ? QuadSource.PHASES[phase] + (g.event && QuadSource.EVENTS[g.event] && QuadSource.EVENTS[g.event] !== QuadSource.PHASES[phase] ? ' · ' + QuadSource.EVENTS[g.event] : '')
            : (fc & F.BATT_CRIT) ? 'Battery critical · landing soon'
+           : QuadSource.WARN_EVENTS.has(g.event) ? QuadSource.EVENTS[g.event]
+           : (!(fc & F.ARMED) && g.event) ? 'Last: ' + QuadSource.EVENTS[g.event]
            : null,
       rxFailsafe: !!(ackFlags & 1),
     };

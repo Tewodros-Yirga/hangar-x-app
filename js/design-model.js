@@ -93,7 +93,7 @@ export function fuseSample(shape, t) {
 // ---------- Build one part (local geometry, before position/rotation) ----------
 function partObject(part, wire) {
   const p = part.p, mat = material(part.color, wire), g = new THREE.Group();
-  const add = (geo, m = mat) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = m !== DISC; g.add(mesh); return mesh; };
+  const add = (geo, m = mat) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = m !== DISC; if (m === DISC) mesh.userData.noPick = true; g.add(mesh); return mesh; };
   switch (part.type) {
     case 'fuselage': {
       const pr = FUSE_PROFILES[p.shape] || FUSE_PROFILES.cabin, n = 24, e = p.shape === 'boom' ? 2 : 2.6;
@@ -137,7 +137,7 @@ function partObject(part, wire) {
         const arm = new THREE.Group(); b.position.y = r * 0.5; b.rotation.y = 0.35; arm.add(b);
         arm.rotation.z = 2 * Math.PI * i / n; spin.add(arm);
       }
-      spin.add(new THREE.Mesh(new THREE.CircleGeometry(r, 48), DISC));
+      { const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 48), DISC); disc.userData.noPick = true; spin.add(disc); }   // see-through: not clickable
       g.add(spin); g.userData.spin = spin; g.userData.dir = p.spin === 'ccw' ? 1 : -1;
       break;
     }
@@ -188,6 +188,13 @@ export function buildDesign(design, { wire = false } = {}) {
 // Each part's weight acts at the centre of its shape (and its mirror copy's).
 // Planes: CG as % of the main wing's mean aerodynamic chord (MAC).
 // Multirotors: CG offset from the centre of the propellers.
+// Main wing: the one marked 'main', else (imported / custom designs) the largest
+// wing that isn't the stabilizer. Used by both stats() and balance().
+function mainWing(design) {
+  return design.parts.find(p => p.role === 'main' && p.type === 'wing')
+    || design.parts.filter(p => p.type === 'wing' && p.role !== 'stab').sort((a, b) => b.p.span * b.p.rootChord - a.p.span * a.p.rootChord)[0];
+}
+
 export function balance(design, objects) {
   let M = 0, thrust = 0; const c = new THREE.Vector3(), tmp = new THREE.Vector3(), box = new THREE.Box3();
   for (const part of design.parts) {
@@ -198,7 +205,7 @@ export function balance(design, objects) {
     }
   }
   const out = { mass: M, thrust, cg: M ? c.divideScalar(M) : null };
-  const wing = design.parts.find(p => p.role === 'main' && p.type === 'wing');
+  const wing = mainWing(design);
   if (wing && out.cg) {
     const w = wing.p, lam = w.taper, half = w.span / 2;
     const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
@@ -241,7 +248,7 @@ function stats(design, root, bal = {}) {
     { label: 'Width', value: `${size.x.toFixed(0)} cm` }, { label: 'Length', value: `${size.z.toFixed(0)} cm` },
     { label: 'Height', value: `${size.y.toFixed(0)} cm` }, { label: 'Parts', value: String(design.parts.reduce((n, p) => n + (p.mirror ? 2 : 1), 0)) },
   ];
-  const wing = design.parts.find(p => p.role === 'main' && p.type === 'wing') || design.parts.find(p => p.type === 'wing');
+  const wing = mainWing(design);
   if (wing) {
     const w = wing.p, lam = w.taper, area = w.span * w.rootChord * (1 + lam) / 2;
     const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
@@ -266,6 +273,13 @@ function stats(design, root, bal = {}) {
     out.push({ label: 'Closest prop gap', value: `${gap.toFixed(1)} cm`, warn: gap < 1,
                hint: gap < 0 ? 'Propellers overlap: smaller props or move motors apart' : gap < 1 ? 'Very tight: props may touch' : '' });
   }
+  // Propeller clearance to everything else (frame, mast, battery, antenna…).
+  // Each propeller is a thin disc; the distance from every point of the other
+  // parts' shapes (corners, and where their edges cross the disc's plane) to that
+  // disc is measured. Motors, spinners and other propellers are left out.
+  const pc = propClearance(design, root);
+  if (pc) out.push({ label: 'Prop clearance', value: pc.gap <= 0 ? 'touching' : `${pc.gap.toFixed(1)} cm`, warn: pc.gap < 1,
+    hint: pc.gap <= 0 ? `${pc.prop} hits ${pc.part}: move one of them.` : pc.gap < 1 ? `${pc.prop} is very close to ${pc.part}: blades flex, keep 1 cm or more.` : `Closest: ${pc.prop} to ${pc.part}.` });
   out.push({ section: 'Weight & balance' });
   if (!bal.mass) { out.push({ label: 'Total weight', value: '—', hint: 'Select a part and enter its weight (g) to see the balance.' }); return out; }
   out.push({ label: 'Total weight', value: bal.mass >= 1000 ? `${(bal.mass / 1000).toFixed(2)} kg` : `${Math.round(bal.mass)} g` });
@@ -281,10 +295,79 @@ function stats(design, root, bal = {}) {
   }
   if (bal.multi) out.push({ label: 'CG off centre', value: `${bal.multi.offset.toFixed(1)} cm`, warn: bal.multi.offset > 1,
     hint: bal.multi.offset > 1 ? 'Shift the battery or electronics toward the middle of the motors.' : 'Well centred between the motors.' });
+  if (bal.multi) {
+    // Wheelbase: the longest motor-to-motor distance (the size frames are sold by: F450 = 450 mm)
+    const motors = []; root.updateMatrixWorld(true);
+    for (const o of root.children) { const p = design.parts.find(q => q.id === o.userData.partId); if (p && p.type === 'motor') motors.push(o.getWorldPosition(new THREE.Vector3())); }
+    let wb = 0; for (let i = 0; i < motors.length; i++) for (let j = i + 1; j < motors.length; j++) wb = Math.max(wb, motors[i].distanceTo(motors[j]));
+    if (wb) out.push({ label: 'Wheelbase', value: `${Math.round(wb * 10)} mm`, hint: 'Motor to motor across the frame (how frames are sized).' });
+  }
+  if (bal.multi && bal.thrust) {
+    const pct = bal.mass / bal.thrust * 100;
+    out.push({ label: 'Hover needs', value: `~${Math.round(pct)} % of full thrust`, warn: pct > 60,
+      hint: pct > 60 ? 'Little left for control and wind: lighter build or stronger motors.' : 'Leaves room for control and wind. Throttle position is not linear with thrust.' });
+  }
   if (bal.thrust) out.push({ label: 'Thrust / weight', value: (bal.thrust / bal.mass).toFixed(2), warn: bal.thrust / bal.mass < (bal.multi ? 2 : 0.6),
     hint: bal.multi ? 'Multirotors want about 2 or more.' : 'Trainers fly fine from about 0.6–0.8; aerobatics want 1+.' });
+  // Rough hover endurance for a multirotor. No motor data here, so a typical
+  // efficiency: about 7 g of thrust per watt at hover for 2212-size motors with
+  // 10" props (check your motor's datasheet table), and 80 % of the pack used.
+  if (bal.multi && bal.mass > 0) {
+    const bat = design.parts.find(p => /batter|lipo/i.test(p.name));
+    const mAh = (bat && +(bat.name.match(/(\d{3,5})\s*mAh/i) || [])[1]) || (typeof Settings !== 'undefined' ? +Settings.get().capacityMah : 0);
+    const cells = (bat && +(bat.name.match(/(\d)\s*S\b/) || [])[1]) || (typeof Settings !== 'undefined' ? +Settings.get().cells : 3);
+    const watts = bal.mass / 7, amps = watts / (cells * 3.7);
+    if (mAh) {
+      const min = 0.8 * mAh / 1000 / amps * 60;
+      out.push({ label: 'Hover estimate', value: `~${Math.round(min)} min`, warn: min < 6,
+        hint: `Rough: ~${Math.round(watts)} W, ~${amps.toFixed(1)} A from ${cells}S ${mAh} mAh (typical 7 g/W, 80 % of the pack). Real flying uses more than hovering.` });
+    }
+  }
   if (design.parts.some(p => p.estimate)) out.push({ note: 'Weights marked “typical” are rough estimates: weigh your parts and type the real values.' });
   return out;
+}
+
+function propClearance(design, root) {
+  root.updateMatrixWorld(true);
+  const byId = new Map(design.parts.map(p => [p.id, p])), props = [], others = [], spinners = [];
+  for (const o of root.children) {
+    const p = byId.get(o.userData.partId); if (!p) continue;
+    if (p.type === 'propeller') props.push({ o, r: p.p.diameter * 2.54 / 2, name: p.name });
+    else if (p.type === 'spinner') spinners.push({ c: o.getWorldPosition(new THREE.Vector3()), r: p.p.diameter / 2 });
+    else if (p.type !== 'motor') others.push({ o, name: p.name });
+  }
+  if (!props.length || !others.length) return null;
+  let best = null;
+  const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4();
+  for (const pr of props) {
+    const inv = pr.o.matrixWorld.clone().invert(), r = pr.r, at = pr.o.getWorldPosition(new THREE.Vector3());
+    // The hub (or the spinner covering it) sits on the shaft: only the blades,
+    // from the hub's edge out to the tip, need room.
+    const sp = spinners.find(q => q.c.distanceTo(at) < 4), rh = Math.min(r * 0.5, sp ? sp.r : 1.2);
+    // distance from a point (in the propeller's own frame: disc in x/y, axis z) to the blades' ring
+    const dist = q => { const d = Math.hypot(q.x, q.y); return d < rh ? Math.hypot(rh - d, q.z) : d <= r ? Math.abs(q.z) : Math.hypot(d - r, q.z); };
+    for (const ot of others) {
+      let g = Infinity;
+      ot.o.traverse(mesh => {
+        if (!mesh.isMesh || mesh.userData.noPick || !mesh.geometry) return;
+        const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index; if (!pos) return;
+        m.multiplyMatrices(inv, mesh.matrixWorld);
+        const pts = new Array(pos.count);
+        for (let i = 0; i < pos.count; i++) { pts[i] = v.fromBufferAttribute(pos, i).applyMatrix4(m).clone(); g = Math.min(g, dist(pts[i])); }
+        const tri = idx ? idx.count : pos.count;
+        for (let t = 0; t < tri; t += 3) {
+          const ids = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
+          for (let e = 0; e < 3; e++) {
+            const p1 = pts[ids[e]], p2 = pts[ids[(e + 1) % 3]];
+            if ((p1.z > 0) !== (p2.z > 0)) { const k = p1.z / (p1.z - p2.z); c.copy(p1).lerp(p2, k); g = Math.min(g, dist(c)); }   // edge crosses the disc's plane
+          }
+        }
+      });
+      if (g < Infinity && (!best || g < best.gap)) best = { gap: g, prop: pr.name, part: ot.name };
+    }
+  }
+  if (best) best.gap = Math.max(0, best.gap - 0.15);    // blades have some thickness
+  return best;
 }
 
 // ---------- Templates ----------
@@ -334,8 +417,8 @@ function planeTemplate(kind) {
   parts.push(part('wing', 'Horizontal stabilizer', 'white', stabPos, [0, 0, 0], WING(isC ? 34 : 30, hChord, 0.75, 0, { thickness: 8, camber: 0 }), { role: 'stab' }));
   // Nose
   const n = S(0);
-  parts.push(part('spinner', 'Spinner', 'yellow', [0, n.y * H, L / 2 + W * 0.2], [0, 0, 0], { diameter: W * n.w * 0.64, length: W * 0.45 }));
-  parts.push(part('propeller', 'Propeller', 'black', [0, n.y * H, L / 2 + W * 0.08], [0, 0, 0], { diameter: 9, blades: 2, spin: 'cw' }));
+  parts.push(part('spinner', 'Spinner', 'yellow', [0, n.y * H, L / 2 + W * 0.2 + 1], [0, 0, 0], { diameter: W * n.w * 0.64, length: W * 0.45 }));
+  parts.push(part('propeller', 'Propeller', 'black', [0, n.y * H, L / 2 + W * 0.08 + 1], [0, 0, 0], { diameter: 9, blades: 2, spin: 'cw' }));
   // Landing gear
   const bottom = t => { const s = S(t); return s.y * H - s.h * H / 2; }, wr = Math.max(1.2, H * 0.2), ww = wr * 0.7, gy = bottom(0.38) - H * 0.55;
   const foot = [Math.max(W * 0.95, span * 0.11), gy + wr, zAt(0.42)];
@@ -401,8 +484,8 @@ function flyingWingTemplate() {
     part('ellipsoid', 'Centre pod', 'white', [0, 3.5, 2], [0, 0, 0], { width: 9, height: 6, depth: 34 }),
     part('canopy', 'Camera dome', 'glass', [0, 5.6, 10], [0, 0, 0], { width: 5, height: 2.5, length: 9 }),
     part('fin', 'Winglet', 'yellow', [55, 9.5, -17], [0, 0, 0], { rootChord: 10, tipChord: 6, height: 10, sweep: 4, thick: 0.4 }, { mirror: true }),
-    part('motor', 'Motor', 'black', [0, 3.5, -16], [90, 0, 0], { diameter: 28, length: 26 }),
-    part('propeller', 'Pusher prop', 'black', [0, 3.5, -18.5], [0, 0, 0], { diameter: 8, blades: 2, spin: 'ccw' }),
+    part('motor', 'Motor', 'black', [0, 3.5, -24], [90, 0, 0], { diameter: 28, length: 26 }),   // on a short mount behind the root trailing edge, so the prop clears the swept wing
+    part('propeller', 'Pusher prop', 'black', [0, 3.5, -26.5], [0, 0, 0], { diameter: 8, blades: 2, spin: 'ccw' }),
     part('box', 'Battery 3S 1300', 'yellow', [0, 3.8, -2], [0, 0, 0], { width: 3.4, height: 2.2, depth: 7.5 }),
     part('box', 'ESC 20A', 'blue', [0, 3.6, -9], [0, 0, 0], { width: 2.2, height: 0.9, depth: 4 }),
     part('box', 'Receiver', 'green', [0, 3.8, -2], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }),
@@ -418,9 +501,9 @@ function gliderTemplate() {
     part('wing', 'Main wing', 'white', [0, 10.5, 8], [0, 0, 0], WING(200, 16, 0.55, 4, { thickness: 10, camber: 3 }), { role: 'main' }),
     part('wing', 'Horizontal stabilizer', 'white', [0, 7.4, -58], [0, 0, 0], WING(40, 8, 0.7, 0, { thickness: 8, camber: 0 }), { role: 'stab' }),
     part('fin', 'Fin', 'yellow', [0, 7.4, -52], [0, 0, 0], { rootChord: 10, tipChord: 6, height: 14, sweep: 5, thick: 0.5 }),
-    part('spinner', 'Spinner', 'yellow', [0, 6, 33], [0, 0, 0], { diameter: 3.5, length: 3 }),
-    part('propeller', 'Folding prop', 'black', [0, 6, 32], [0, 0, 0], { diameter: 10, blades: 2, spin: 'cw' }),
-    part('motor', 'Motor', 'black', [0, 6, 29], [90, 0, 0], { diameter: 28, length: 26 }),
+    part('spinner', 'Spinner', 'yellow', [0, 6, 34.5], [0, 0, 0], { diameter: 3.5, length: 3 }),
+    part('propeller', 'Folding prop', 'black', [0, 6, 33.5], [0, 0, 0], { diameter: 10, blades: 2, spin: 'cw' }),
+    part('motor', 'Motor', 'black', [0, 6, 30.5], [90, 0, 0], { diameter: 28, length: 26 }),
     part('box', 'Battery 3S 1300', 'yellow', [0, 6, 18], [0, 0, 0], { width: 3, height: 2.2, depth: 7.5 }),
     part('box', 'ESC 20A', 'blue', [0, 5, 24], [0, 0, 0], { width: 2.2, height: 0.9, depth: 4 }),
     part('box', 'Receiver', 'green', [0, 6, 8], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }),
@@ -479,7 +562,8 @@ function hxTxTemplate() {
     part('strut', 'Stick', 'metal', [4.5, y + 2, 0.8], [0, 0, 0], { length: 3.4, diameter: 0.5 }, { mirror: true }),
     part('ellipsoid', 'Stick knob', 'yellow', [4.5, y + 3.8, 0.8], [0, 0, 0], { width: 1.2, height: 0.9, depth: 1.2 }, { mirror: true }),
     part('strut', 'Arm switch', 'red', [-6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
-    part('strut', 'Mode switch', 'white', [6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
+    part('strut', 'Mode switch (3-pos)', 'white', [6.8, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
+    part('strut', 'Aux switch (3-pos)', 'yellow', [5.2, y + 0.7, -4], [0, 0, 0], { length: 1.4, diameter: 0.35 }),
     g(part('strut', 'nRF24 antenna (PA+LNA)', 'black', [7.5, y + 5, -5], [0, 0, 0], { length: 10, diameter: 0.9 }), 8),
     g(part('box', 'ESP32 + nRF24 (inside)', 'blue', [0, 1.4, -2.5], [0, 0, 0], { width: 5.5, height: 0.8, depth: 2.8 }), 20),
     g(part('box', 'LiPo 1S 1200 mAh (inside)', 'yellow', [0, 0.9, 2.4], [0, 0, 0], { width: 3.5, height: 0.6, depth: 5 }), 25),

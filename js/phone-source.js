@@ -26,7 +26,7 @@ class PhoneSource {
 
   // Ask for permissions and start listening. Must be called from a tap.
   async start(onFrame) {
-    if (!window.isSecureContext) throw new Error('Needs a secure page (HTTPS or the Chrome flag). See RUN_ON_PHONE.md.');
+    if (!window.isSecureContext) throw new Error('Needs a secure page: open the app over https (the published address), or see INSTALL.md.');
     if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
       if (await DeviceMotionEvent.requestPermission() !== 'granted') throw new Error('Motion permission denied.');
     }
@@ -48,6 +48,7 @@ class PhoneSource {
         const b = await navigator.getBattery();
         const upd = () => { this.battery = b.level * 100; };
         upd(); b.addEventListener('levelchange', upd);
+        this.battListener = () => b.removeEventListener('levelchange', upd);
       } catch { /* not shared */ }
     }
 
@@ -61,6 +62,7 @@ class PhoneSource {
     removeEventListener('devicemotion', this.motionH);
     removeEventListener('deviceorientationabsolute', this.orientH);
     if (this.watch != null) navigator.geolocation.clearWatch(this.watch);
+    if (this.battListener) { this.battListener(); this.battListener = null; }
   }
 
   // Hold the phone level and call this to set "level"

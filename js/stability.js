@@ -16,6 +16,7 @@ const Stability = (() => {
     pitch: { out: 3, back: 1.0, maneuverRate: 1.5 },
   };
   const WINDOW_S = 2;               // smoothing window for the trend
+  const MIN_HOLD_S = 10;            // less steady flight than this: no score (it would be a fake 100)
 
   function movingAverage(values, half) {
     const out = new Array(values.length);
@@ -31,12 +32,13 @@ const Stability = (() => {
 
   // strictness: 'lenient' widens limits, 'strict' tightens them
   const STRICT = { lenient: 1.5, normal: 1, strict: 0.7 };
-  function analyze(rows, { strictness = 'normal' } = {}) {
+  // quad: a multicopter (hovers: "airborne" = off the ground, no airspeed needed)
+  function analyze(rows, { strictness = 'normal', quad = false } = {}) {
     const k = STRICT[strictness] || 1;
     if (rows.length < 20) return null;
     const dtS = (rows[rows.length - 1].t - rows[0].t) / 1000 / (rows.length - 1) || 0.1;
     const half = Math.max(1, Math.round(WINDOW_S / dtS / 2));
-    const airborne = rows.map(r => r.altitude > 10 && r.airspeed > 15);
+    const airborne = rows.map(r => quad ? r.altitude > 5 : (r.altitude > 10 && r.airspeed > 15));   // ft, kt
 
     const result = { axes: {}, deviations: [], airborneS: airborne.filter(Boolean).length * dtS };
     for (const axis of ['pitch', 'roll']) {
@@ -85,6 +87,10 @@ const Stability = (() => {
     result.bankScore = bankScore;
     result.score = Math.round(clamp((pitchScore + bankScore) / 2 - recoveryPenalty));
     result.grade = result.score >= 85 ? 'Smooth' : result.score >= 70 ? 'Steady' : result.score >= 50 ? 'Rough' : 'Unstable';
+    // Nothing (or almost nothing) to judge: a bench recording, or a flight that never
+    // held steady. Without this the empty RMS of 0 gave a perfect "100 Smooth".
+    result.holdS = Math.min(result.axes.pitch.holdS, result.axes.roll.holdS);
+    if (result.holdS < MIN_HOLD_S) { result.score = null; result.grade = 'Not enough steady flight to score'; }
     return result;
   }
 

@@ -30,8 +30,11 @@ const Settings = (() => {
     mapFollow: true,
     // Scoring
     strictness: 'normal',    // 'lenient' | 'normal' | 'strict'
+    // Alerts
+    voice: true,             // speak warnings (battery, link, landing...) on the Live screen
     // Display
     units: 'aviation',       // 'aviation' (kt, ft, ft/min) or 'metric' (km/h, m, m/s)
+    daylight: false,         // light, high-contrast screens for bright sun (instruments and maps stay as they are)
     // Simulator
     field: { lat: 9.0, lon: 38.75 },   // arbitrary until set
   };
@@ -42,7 +45,49 @@ const Settings = (() => {
       return { ...DEFAULTS, ...saved, field: { ...DEFAULTS.field, ...(saved.field || {}) } };
     } catch { return { ...DEFAULTS, field: { ...DEFAULTS.field } }; }
   }
-  function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); apply(s); }
+  function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); apply(s); syncProfile(s); }
+
+  // ---------- Aircraft profiles ----------
+  // Each aircraft keeps its own airframe, battery, speeds and limits; switching
+  // profile swaps just those (units, map, scoring stay as they are).
+  const PKEY = 'hangarx.profiles';
+  const AIRCRAFT_KEYS = ['aircraftName', 'aircraftType', 'customType', 'wingspanCm', 'weightG', 'motor', 'prop', 'notes',
+                         'cells', 'capacityMah', 'lowBattery', 'lowCellV', 'vs', 'vcruise', 'vne', 'maxAltFt', 'maxDistM'];
+  const pick = s => Object.fromEntries(AIRCRAFT_KEYS.map(k => [k, s[k]]));
+  function readProfiles() {
+    try { const p = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (p && Array.isArray(p.list) && p.list.length) return p; } catch { }
+    // First time: the current aircraft, plus the Hangar-X quad from the build manual
+    const cur = get();
+    const p = { current: 'a1', list: [
+      { id: 'a1', values: pick(cur) },
+      { id: 'hxquad', values: { ...pick(cur), aircraftName: 'Hangar-X quad', aircraftType: 'Quadcopter', customType: '', wingspanCm: 45, weightG: 1020,
+        motor: '2212 1000KV', prop: '10x4.5', notes: 'F450 + ESP32 flight controller (build manual)', cells: 3, capacityMah: 3300, lowCellV: 3.5 } },
+    ] };
+    localStorage.setItem(PKEY, JSON.stringify(p));
+    return p;
+  }
+  function syncProfile(s) {                        // edits go into the profile in use
+    const p = readProfiles(), cur = p.list.find(x => x.id === p.current);
+    if (cur) { cur.values = pick(s); localStorage.setItem(PKEY, JSON.stringify(p)); }
+  }
+  const profiles = () => { const p = readProfiles(); return { current: p.current, list: p.list.map(x => ({ id: x.id, name: x.values.aircraftName || 'Aircraft', type: x.values.aircraftType })) }; };
+  function switchProfile(id) {
+    const p = readProfiles(), to = p.list.find(x => x.id === id); if (!to) return;
+    syncProfile(get());                             // keep the one we leave
+    p.current = id; localStorage.setItem(PKEY, JSON.stringify({ ...readProfiles(), current: id }));
+    const s = { ...get(), ...to.values }; localStorage.setItem(KEY, JSON.stringify(s)); apply(s);
+  }
+  function newProfile(name) {
+    const p = readProfiles(), id = `a${Date.now().toString(36)}`;
+    p.list.push({ id, values: { ...pick(get()), aircraftName: name } }); localStorage.setItem(PKEY, JSON.stringify(p));
+    switchProfile(id);
+  }
+  function deleteProfile(id) {
+    const p = readProfiles(); if (p.list.length < 2) return false;
+    p.list = p.list.filter(x => x.id !== id); const next = p.list[0].id;
+    p.current = p.current === id ? next : p.current; localStorage.setItem(PKEY, JSON.stringify(p));
+    switchProfile(p.current); return true;
+  }
 
   const typeLabel = s => s.aircraftType === 'Other' ? (s.customType || 'Other') : s.aircraftType;
 
@@ -80,8 +125,9 @@ const Settings = (() => {
   // Push settings into other modules
   function apply(s = get()) {
     if (typeof SimSource !== 'undefined') { SimSource.FIELD = { ...s.field }; SimSource.CELLS = s.cells; }
+    if (typeof document !== 'undefined' && document.documentElement.classList) document.documentElement.classList.toggle('daylight', !!s.daylight);
   }
   apply();
 
-  return { get, save, units, speedBands, typeLabel, DEFAULTS };
+  return { get, save, units, speedBands, typeLabel, DEFAULTS, profiles, switchProfile, newProfile, deleteProfile };
 })();

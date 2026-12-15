@@ -2,7 +2,9 @@
 // A session stores frames as compact arrays; `fields` names each column.
 // Storage calls are async (await them); rows/summary/hasFix work on data in hand.
 const Sessions = (() => {
-  const FIELDS = ['t', 'pitch', 'roll', 'heading', 'airspeed', 'altitude', 'vs', 'battery', 'sats', 'rssi', 'lat', 'lon', 'acc'];
+  // phase / event: the quad's RC_PH_* and RC_EV_* codes (null for other sources). Old
+  // recordings have only the first 13 columns: rows() reads by name, so they still load.
+  const FIELDS = ['t', 'pitch', 'roll', 'heading', 'airspeed', 'altitude', 'vs', 'battery', 'sats', 'rssi', 'lat', 'lon', 'acc', 'phase', 'event'];
   // Good GPS fix? Phones report accuracy (m); the sim/ESP32 report satellites.
   // (A position of exactly 0,0 means "none": the quad sends that when its fix isn't good.)
   const hasFix = r => r.acc != null ? r.acc <= 30 : r.sats >= 6 && !!(r.lat || r.lon);
@@ -46,7 +48,7 @@ const Sessions = (() => {
       const f = sim.frame();
       frames.push([Math.round(i * 1000 / hz), +f.pitch.toFixed(1), +f.roll.toFixed(1), Math.round(f.heading),
         +f.airspeed.toFixed(1), Math.round(f.altitude), Math.round(f.vs), +f.battery.toFixed(1),
-        f.sats, f.rssi, +f.lat.toFixed(6), +f.lon.toFixed(6), null]);
+        f.sats, f.rssi, +f.lat.toFixed(6), +f.lon.toFixed(6), null, null, null]);
     }
     const name = typeof Settings !== 'undefined' ? Settings.get().aircraftName : 'Cessna build';
     const session = { id: start, start, end: start + seconds * 1000, aircraft: name, source: 'sample', fields: FIELDS, frames };

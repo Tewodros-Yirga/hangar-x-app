@@ -99,6 +99,12 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 **Back up regularly:** use **Settings → Flight data → Export** to download a `.json` file. Use **Import** on another device to load it. Flights already there are skipped.
 
+**Back up everything** (flights, settings, 3D designs, schematics, sketches, budgets, build-manual ticks): **Settings → Full backup → Back up everything** gives one `.hangarx` file; **Restore…** on another device loads it (it replaces that device's designs etc. and adds the flights).
+
+## 5b. Bench: the boards over USB
+
+**Settings → Bench (USB)** talks to the flight controller or the transmitter through their USB cable (Chrome or Edge on a computer, Chrome on Android with a USB-OTG cable): one-tap setup commands, the quad's tunable settings as a table (read, change, save), and the **blackbox**: download the last flight as CSV, or open it in the flight log for the replay and stability score. The boards answer only while disarmed.
+
 > Exported files contain your real GPS positions. Keep them private and don't commit them to git.
 
 ## 6. Updating the app (for development)

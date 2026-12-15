@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v10';
+const VERSION = 'hx-v39';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -13,8 +13,8 @@ const ASSETS = [
   './', 'index.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'project.html', 'manifest.webmanifest',
   'css/app.css',
   'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js',
-  'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/settings.js',
-  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-3d.js', 'project/schematic-flight-controller.svg', 'project/schematic-transmitter.svg', 'project/schematic-receiver.svg',
+  'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/settings.js',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'project/schematic-flight-controller.svg', 'project/schematic-transmitter.svg', 'project/schematic-receiver.svg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
@@ -63,7 +63,10 @@ async function trimTiles(cache) {
   } finally { trimming = false; }
 }
 
+const FIELD = 'hangarx-field-v1';         // tiles kept on purpose ("Keep this area offline"): never trimmed
 async function tile(req) {
+  const kept = await (await caches.open(FIELD)).match(req);
+  if (kept) return kept;
   const cache = await caches.open(TILES);
   const hit = await cache.match(req);
   if (hit) return hit;

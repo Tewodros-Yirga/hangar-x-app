@@ -1,6 +1,6 @@
 // Schematic editor: place parts with named pins, wire them, annotate, export.
 // The sheet is SVG (A4 landscape), so downloads are sharp at any size.
-import { LIBRARY, shapeOf, pinWorld, WIRE_TYPES, SCHEMATIC_TEMPLATES, newId } from './schematic-parts.js';
+import { LIBRARY, shapeOf, pinWorld, WIRE_TYPES, SCHEMATIC_TEMPLATES, newId, wiringNets, checkWiring } from './schematic-parts.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -39,7 +39,13 @@ let sch = state.list.find(s => s.id === state.currentId) || state.list[0];
   }
 }
 let saveTimer = 0;
-const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 250); };
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 250); };
+// Leaving the page (another tab, closing, the phone switching apps) right after
+// an edit: save now instead of losing the last change to the short save delay.
+const flushSave = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full: the toast already said so */ } } };
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+
 
 const history = [], future = [];
 const snap = () => JSON.stringify({ parts: sch.parts, wires: sch.wires, texts: sch.texts, shapes: sch.shapes });
@@ -75,7 +81,8 @@ let vb = { x: -40, y: -40, w: SHEET.w * G + 80, h: SHEET.h * G + 80 };
 const applyVB = () => root.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 function fit() {
   const r = root.getBoundingClientRect(), pad = 30, sw = SHEET.w * G, sh = SHEET.h * G;
-  const scale = Math.max(sw / Math.max(1, r.width - pad * 2), sh / Math.max(1, r.height - 160));
+  // (160 px for the tool bars; on a very short screen keep at least half the height)
+  const scale = Math.max(sw / Math.max(1, r.width - pad * 2), sh / Math.max(r.height * 0.5, r.height - 160, 1));
   vb = { w: r.width * scale, h: r.height * scale }; vb.x = sw / 2 - vb.w / 2; vb.y = sh / 2 - vb.h / 2 + 10 * scale;
   applyVB();
 }
@@ -279,7 +286,11 @@ function astar(start, goal, blocked, used) {
 const routeCache = new Map();
 function smartRoutes() {
   const blocked = blockedGrid(), used = new Uint8Array(GW * GH), out = new Map();
-  const key0 = sch.parts.map(p => `${p.id}${p.x},${p.y},${p.rot}`).join('|') + (sch.notes || []).length;
+  // Re-route when anything that changes the picture changes: a part's place,
+  // turn or properties (labels and pins resize its block), the set of wires (they
+  // keep their distance from each other), or the number of notes (reserved area).
+  const key0 = sch.parts.map(p => `${p.id}${p.x},${p.y},${p.rot},${JSON.stringify(p.props)}`).join('|')
+    + '/' + sch.wires.map(w => w.id).join(',') + '/' + (sch.notes || []).length;
   for (const w of sch.wires) {
     const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
     const key = `${key0}#${w.id}`;
@@ -311,13 +322,20 @@ function drawWires() {
   L.wires.textContent = '';
   const use = new Map();                                   // pin -> how many wires (for junction dots)
   const routes = fastRoutes ? null : smartRoutes();
+  // A selected wire: light up every wire of the same connection (net)
+  let netWires = null;
+  if (sel && sel.kind === 'wire') {
+    const sw = sch.wires.find(w => w.id === sel.id);
+    const net = sw && wiringNets(sch).find(n => n.some(e => e.part === sw.a.part && e.pin === sw.a.pin));
+    if (net) { const inNet = new Set(net.map(e => `${e.part}|${e.pin}`)); netWires = new Set(sch.wires.filter(w => inNet.has(`${w.a.part}|${w.a.pin}`)).map(w => w.id)); }
+  }
   for (const w of sch.wires) {
     const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
     const pts = routes ? routes.get(w.id) : simpleRoute(a, b);
     const t = WIRE_TYPES[w.type] || WIRE_TYPES.signal;
     const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x * G} ${y * G}`).join(' ');
     svg('path', { class: 'hit', d, 'stroke-width': 10, 'data-wire': w.id, fill: 'none' }, L.wires);
-    const path = svg('path', { class: `wire w-${w.type}` + (sel && sel.kind === 'wire' && sel.id === w.id ? ' wire-sel' : ''), d, stroke: t.color, 'stroke-width': w.current === 'high' ? 3.6 : 1.6, 'data-wire': w.id }, L.wires);
+    const path = svg('path', { class: `wire w-${w.type}` + (sel && sel.kind === 'wire' && sel.id === w.id ? ' wire-sel' : netWires && netWires.has(w.id) ? ' wire-net' : ''), d, stroke: t.color, 'stroke-width': w.current === 'high' ? 3.6 : 1.6, 'data-wire': w.id }, L.wires);
     path.style.pointerEvents = 'none';
     for (const [e, pt] of [[w.a, pts[1]], [w.b, pts[pts.length - 2]]]) {
       const k = `${e.part}:${e.pin}`, u = use.get(k) || { n: 0, at: pt };
@@ -401,7 +419,7 @@ root.addEventListener('pointerdown', e => {
   }
   if (tool === 'line' || tool === 'rect') { drag = { kind: 'draw', x1: snapG(pt.x), y1: snapG(pt.y), x2: snapG(pt.x), y2: snapG(pt.y) }; return; }
   // Select tool
-  if (partEl && !pinEl || partEl && pinEl) {
+  if (partEl) {
     const p = partById(partEl.dataset.part); sel = { kind: 'part', id: p.id };
     drag = { kind: 'part', p, ox: pt.x - p.x * G, oy: pt.y - p.y * G, moved: false };
   } else if (wireEl) { sel = { kind: 'wire', id: wireEl.dataset.wire }; drag = null; }
@@ -621,14 +639,26 @@ function deleteSel() {
 // =====================================================================
 // Sheet info: title block, notes, bill of materials
 // =====================================================================
+// Wiring check: list the issues; tap one to select its first part.
+$('ercBtn').onclick = () => {
+  const issues = checkWiring(sch), box = $('erc');
+  box.textContent = '';
+  if (!issues.length) { const p = document.createElement('p'); p.className = 'erc-ok'; p.textContent = 'No classic mistakes found. (Still check every pin against your real boards.)'; box.appendChild(p); return; }
+  for (const it of issues) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = `erc-item ${it.level}`;
+    b.textContent = (it.level === 'error' ? '✖ ' : '⚠ ') + it.text;
+    b.onclick = () => { const id = (it.parts || [])[0]; if (id) { sel = { kind: 'part', id }; render(); } };
+    box.appendChild(b);
+  }
+};
+
 function bom() {
   const rows = new Map();
   for (const p of sch.parts) {
     const def = LIBRARY[p.kind], name = def.custom ? (p.props.label || 'Custom block') : def.label;
-    const spec = [def.custom ? '' : p.props.label !== def.defaults.label ? '' : '', p.props.value].filter(Boolean).join(' ');
     const k = `${name}|${p.props.value || ''}`;
     const r = rows.get(k) || { name, value: p.props.value || '', qty: 0, refs: [] };
-    r.qty++; r.refs.push(p.props.label || ''); rows.set(k, r); void spec;
+    r.qty++; r.refs.push(p.props.label || ''); rows.set(k, r);
   }
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -740,14 +770,7 @@ function toPNG(scale = 2) {
   });
 }
 function printPDF() {
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write(`<!DOCTYPE html><html><head><title>${safeName()}</title><style>@page{size:A4 landscape;margin:8mm}html,body{margin:0}svg{width:100%;height:auto;display:block}</style></head><body>${sheetSVG()}</body></html>`);
-  doc.close();
-  setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.remove(), 60000); }, 300);
+  UI.printHTML(`<!DOCTYPE html><html><head><title>${safeName()}</title><style>@page{size:A4 landscape;margin:8mm}html,body{margin:0}svg{width:100%;height:auto;display:block}</style></head><body>${sheetSVG()}</body></html>`);
 }
 $('download').onclick = async () => {
   const v = await UI.prompt({ title: 'Download', message: `“${sch.name}” on an A4 landscape sheet`, fields: [

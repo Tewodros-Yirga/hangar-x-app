@@ -122,8 +122,8 @@
   };
   const ICON_FOR = { frame: 'frame', motors: 'motor', escs: 'esc', props: 'propeller', lipo3s: 'battery', lipo1s: 'battery', xt60: 'wire', pm: 'board',
     charger: 'charger', lipobag: 'box', 'fc-esp': 'board', mpu: 'sensor', 'r-ppm': 'wire', perf: 'board', foam: 'foam', baro: 'sensor', 'baro-foam': 'foam',
-    gps: 'sensor', 'r-batt': 'wire', 'fc-buzz': 'box', nano: 'board', 'rx-nrf': 'receiver', 'rx-adp': 'board', 'rx-cap': 'box', 'rx-alarm': 'box',
-    shifter: 'board', 'tx-esp': 'board', 'tx-nrf': 'receiver', 'tx-adp': 'board', sticks: 'transmitter', switches: 'box', 'pwr-sw': 'box', 'tx-buzz': 'box',
+    gps: 'sensor', 'r-batt': 'wire', 'fc-buzz': 'box', 'fc-led': 'box', 'rx-led': 'box', 'tx-led': 'box', 'fc-oled': 'board', 'tx-oled': 'board', nano: 'board', 'rx-nrf': 'receiver', 'rx-adp': 'board', 'rx-cap': 'box', 'rx-alarm': 'box',
+    shifter: 'board', 'tx-esp': 'board', 'tx-nrf': 'receiver', 'tx-adp': 'board', sticks: 'transmitter', switches: 'box', switches3: 'box', 'pwr-sw': 'box', 'tx-buzz': 'box',
     tp4056: 'charger', ldo: 'board', 'r-tx': 'wire', case: 'transmitter', iron: 'glue', meter: 'display', shrink: 'glue', usb: 'wire', pc: 'display' };
   const icon = id => `<span class="pl-icon item-pic"><svg viewBox="0 0 120 80" aria-hidden="true">${ART[ICON_FOR[id] || 'box']}</svg></span>`;
   // Pins, supplies and resistor values as small chips, so they stand out in the text

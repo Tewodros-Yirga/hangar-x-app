@@ -165,7 +165,7 @@ const Instruments = (() => {
 
   // Moving map, north up, centered on home. Works offline: draws its own picture.
   // opts: { track: [[east_m, north_m], ...], pos: [e, n] | null, heading, stale }
-  function map(ctx, w, h, { track, pos, heading: hdg, stale }) {
+  function map(ctx, w, h, { track, pos, heading: hdg, stale, quad = false }) {
     if (w < 40 || h < 40) return;                     // hidden or not laid out yet
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0, 0, w, h);
@@ -193,9 +193,11 @@ const Instruments = (() => {
     ctx.fillText('N', w - 14, 6);
     ctx.beginPath(); ctx.moveTo(w - 14, 22); ctx.lineTo(w - 18, 30); ctx.lineTo(w - 10, 30); ctx.closePath(); ctx.fill();
 
-    // Runway at home (north-south strip, 40 m x 6 m) and home marker
+    // At home: a runway strip (north-south, 40 m x 6 m) for a plane, a round
+    // landing pad (4 m) for a quad; then the home marker
     ctx.fillStyle = '#3a3a3a';
-    ctx.fillRect(X(-3), Y(40), Math.max(3, 6 * ppm), Math.max(6, 40 * ppm));
+    if (quad) { ctx.beginPath(); ctx.arc(cx, cy, Math.max(9, 2 * ppm), 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(X(-3), Y(40), Math.max(3, 6 * ppm), Math.max(6, 40 * ppm));
     ctx.strokeStyle = WHITE; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = WHITE; ctx.font = `700 9px ${MONO}`; ctx.textBaseline = 'middle';

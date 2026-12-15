@@ -89,7 +89,7 @@
         { key: 'lat', label: 'Latitude', type: 'number', value: s.field.lat, min: -90, max: 90, step: 0.000001 },
         { key: 'lon', label: 'Longitude', type: 'number', value: s.field.lon, min: -180, max: 180, step: 0.000001 },
       ], actions: [{ label: 'Use my current location', onClick: ({ set, status }) => {
-        if (!('geolocation' in navigator) || !window.isSecureContext) { status('Location needs a secure page (see RUN_ON_PHONE.md)'); return; }
+        if (!('geolocation' in navigator) || !window.isSecureContext) { status('Location needs a secure page: open the app over https (the published address)'); return; }
         status('Getting location…');
         navigator.geolocation.getCurrentPosition(p => {
           set('lat', p.coords.latitude.toFixed(6)); set('lon', p.coords.longitude.toFixed(6));
@@ -108,14 +108,15 @@
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     a.download = `hangarx-flights-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click(); URL.revokeObjectURL(a.href);
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);   // revoking at once can cancel the download
     UI.toast(`Exported ${sessions.length} flight(s)`);
   }
   const validSession = s => s && typeof s === 'object'
     && (typeof s.id === 'number' || typeof s.id === 'string')
     && Number.isFinite(s.start) && Number.isFinite(s.end)
     && Array.isArray(s.fields) && s.fields.every(f => typeof f === 'string')
-    && Array.isArray(s.frames) && s.frames.every(r => Array.isArray(r) && r.every(v => v === null || typeof v === 'number'));
+    && Array.isArray(s.frames) && s.frames.length >= 2   // a replay needs at least two moments
+    && s.frames.every(r => Array.isArray(r) && r.every(v => v === null || typeof v === 'number'));
   $('importFile').onchange = async e => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
@@ -136,6 +137,42 @@
       render(); UI.toast(`Imported ${fresh.length} flight(s)`);
     } catch (err) { UI.toast(`Import failed: ${err.message}`, 4000); }
   };
+  // ---------- Full backup: everything Hangar-X keeps in this browser ----------
+  // Flights (IndexedDB) + every hangarx.* store: settings, 3D designs, schematics,
+  // sketches, budgets, build-manual ticks. One file, for a new phone or laptop.
+  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project'];
+  async function backupAll() {
+    const stores = {};
+    for (const k of STORES) { const v = localStorage.getItem(k); if (v != null) stores[k] = v; }
+    const sessions = await Sessions.all();
+    const data = { app: 'hangar-x', kind: 'full-backup', version: 1, exported: new Date().toISOString(), stores, sessions };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = `hangarx-backup-${new Date().toISOString().slice(0, 10)}.hangarx`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    UI.toast(`Backup: ${sessions.length} flight(s) + ${Object.keys(stores).length} stores`);
+  }
+  $('restoreFile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.app !== 'hangar-x' || data.kind !== 'full-backup' || typeof data.stores !== 'object') throw new Error('not a Hangar-X full backup');
+      const keys = Object.keys(data.stores).filter(k => STORES.includes(k) && typeof data.stores[k] === 'string');
+      for (const k of keys) JSON.parse(data.stores[k]);            // each must be valid JSON before anything is replaced
+      const have = new Set((await Sessions.all()).map(s => String(s.id)));
+      const flights = (Array.isArray(data.sessions) ? data.sessions : []).filter(validSession).filter(s => !have.has(String(s.id)));
+      const ok = await UI.confirm({ title: 'Restore this backup?',
+        message: `Replaces your settings, designs, schematics, sketches, budgets and build ticks with the backup's (${keys.length} stores), and adds ${flights.length} flight(s). Make a backup of this device first if unsure.`,
+        confirmText: 'Restore', danger: true });
+      if (!ok) return;
+      for (const k of keys) localStorage.setItem(k, data.stores[k]);
+      for (const s of flights) await Sessions.add({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
+        aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20) });
+      UI.toast('Restored. Reloading…'); setTimeout(() => location.reload(), 900);
+    } catch (err) { UI.toast(`Restore failed: ${err.message}`, 4500); }
+  };
+
   async function wipe() {
     const n = await Sessions.count();
     if (!n) { UI.toast('No flights to delete'); return; }
@@ -185,6 +222,19 @@
     const root = $('sections'); root.textContent = '';
 
     let c = card('Aircraft');
+    const pr = Settings.profiles();
+    segmented(c, 'Profile', pr.current, pr.list.map(x => ({ value: x.id, label: x.name })), id => { Settings.switchProfile(id); render(); UI.toast('Aircraft switched'); });
+    const pb = el('div', 'btn-row');
+    const nb = el('button', 'btn', '+ New aircraft'); nb.type = 'button';
+    nb.onclick = async () => {
+      const v = await UI.prompt({ title: 'New aircraft', message: 'Starts as a copy of the one in use; then change what differs.', fields: [{ key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40 }], validate: v => !v.name && 'Enter a name' });
+      if (v) { Settings.newProfile(v.name); render(); UI.toast(`${v.name} added`); }
+    };
+    const db = el('button', 'btn danger', 'Delete this one'); db.type = 'button'; db.hidden = pr.list.length < 2;
+    db.onclick = async () => {
+      if (await UI.confirm({ title: `Delete “${s.aircraftName}”?`, message: 'Only this aircraft profile; flights stay.', confirmText: 'Delete', danger: true })) { Settings.deleteProfile(pr.current); render(); }
+    };
+    pb.append(nb, db); c.appendChild(pb);
     row(c, 'Name', s.aircraftName, edit.name);
     row(c, 'Type', Settings.typeLabel(s), edit.type);
     row(c, 'Airframe', `${s.wingspanCm} cm span · ${s.weightG} g`, edit.airframe);
@@ -218,10 +268,17 @@
     c = card('Display');
     segmented(c, 'Units', s.units, [{ value: 'aviation', label: 'Aviation · kt, ft' }, { value: 'metric', label: 'Metric · km/h, m' }],
       v => save({ units: v }, 'Units changed'));
+    segmented(c, 'Screen', !!s.daylight, [{ value: false, label: 'Dark' }, { value: true, label: 'Daylight (sun)' }],
+      v => save({ daylight: v }));
     segmented(c, 'Map view', s.mapLayer, [{ value: 'Satellite', label: 'Satellite' }, { value: 'Street', label: 'Street' }],
       v => save({ mapLayer: v }));
     segmented(c, 'Follow aircraft', s.mapFollow, [{ value: true, label: 'On' }, { value: false, label: 'Off' }],
       v => save({ mapFollow: v }));
+    root.appendChild(c);
+
+    c = card('Spoken alerts');
+    segmented(c, null, s.voice, [{ value: true, label: 'On' }, { value: false, label: 'Off' }], v => save({ voice: v }));
+    hint(c, 'The Live screen says warnings out loud (low battery, link lost, returning home, landing, won\'t arm...), so you can keep your eyes on the aircraft. Uses the phone\'s own voice.');
     root.appendChild(c);
 
     c = card('Stability scoring');
@@ -243,6 +300,15 @@
     mk('Import', () => $('importFile').click());
     mk('Delete all', wipe, 'danger');
     c.appendChild(btns);
+    root.appendChild(c);
+
+    c = card('Full backup');
+    c.appendChild(el('p', 'hint', 'Everything Hangar-X keeps on this device in one file: flights, settings, 3D designs, schematics, sketches, budgets and build-manual ticks. Use it to move to a new phone or laptop, or before clearing the browser.'));
+    const bb = el('div', 'btn-row');
+    const mk2 = (label, fn, cls = '') => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; bb.appendChild(b); };
+    mk2('Back up everything', backupAll, 'primary');
+    mk2('Restore…', () => $('restoreFile').click());
+    c.appendChild(bb);
     root.appendChild(c);
 
     c = card('App');
@@ -276,19 +342,19 @@
   }
 
   // ---------- Setup | Flight log switcher (#log in the address opens the log) ----------
-  const views = { setup: $('view-setup'), log: $('view-log') };
+  const views = { setup: $('view-setup'), log: $('view-log'), bench: $('view-bench') };
   function show(name) {
     if (!views[name]) name = 'setup';
     for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
     document.querySelectorAll('.subnav [data-view]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === name)));
-    if (name === 'log') FlightLog.render(); else render();
+    if (name === 'log') FlightLog.render(); else if (name === 'setup') render();
   }
   document.querySelectorAll('.subnav [data-view]').forEach(b => b.onclick = () => {
-    history.replaceState(null, '', b.dataset.view === 'log' ? '#log' : location.pathname);
+    history.replaceState(null, '', b.dataset.view === 'setup' ? location.pathname : '#' + b.dataset.view);
     show(b.dataset.view);
   });
-  addEventListener('hashchange', () => show(location.hash === '#log' ? 'log' : 'setup'));
+  addEventListener('hashchange', () => show(location.hash.slice(1) || 'setup'));
   FlightLog.mount({ list: $('list'), empty: $('empty'), count: $('count'), sample: $('sample'),
     changed: n => { $('logCount').textContent = n || ''; } });
-  show(location.hash === '#log' ? 'log' : 'setup');
+  show(location.hash.slice(1) || 'setup');
 })();

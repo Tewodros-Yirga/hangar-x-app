@@ -10,6 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Hangar-X · Settings</title>
 <link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header class="topbar">
@@ -26,12 +27,41 @@
     <div class="subnav" role="tablist" aria-label="Settings sections">
       <button type="button" role="tab" data-view="setup">Setup</button>
       <button type="button" role="tab" data-view="log">Flight log <span class="pill" id="logCount"></span></button>
+      <button type="button" role="tab" data-view="bench">Bench (USB)</button>
     </div>
 
     <section id="view-setup" role="tabpanel">
       <p class="count">Tap a row to change it. Changes save straight away.</p>
       <div id="sections" class="set-grid"></div>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <input type="file" id="restoreFile" accept="application/json,.json,.hangarx" hidden>
+    </section>
+
+    <section id="view-bench" role="tabpanel" hidden>
+      <div class="bench-head">
+        <button class="btn primary" type="button" id="bConnect">Connect a board…</button>
+        <span class="count" id="bState">Not connected</span>
+      </div>
+      <p class="hint" id="bHint">Plug the flight controller (or the transmitter) into this computer with its USB cable, then Connect. Chrome or Edge on a computer, or Chrome on Android with a USB-OTG cable. Disarmed only: the boards ignore the setup menu while armed.</p>
+      <div class="bench-grid">
+        <div class="card">
+          <h3>Flight controller</h3>
+          <div class="btn-row wrap" id="bFc"></div>
+          <h3 style="margin-top:12px">IMU check in 3D <span class="hint">press "IMU live", then tilt the quad</span></h3>
+          <div class="replay3d twin3d bench3d" data-event="bench-attitude"></div>
+          <h3 style="margin-top:12px">Tunable settings</h3>
+          <div id="bParams" class="hint">Press "Settings" to read them from the quad.</div>
+          <h3 style="margin-top:12px">Blackbox (last flight)</h3>
+          <div class="btn-row wrap"><button class="btn" type="button" id="bBbCsv">Download CSV</button><button class="btn primary" type="button" id="bBbLog">Open in flight log</button></div>
+        </div>
+        <div class="card">
+          <h3>Transmitter</h3>
+          <div class="btn-row wrap" id="bTx"></div>
+          <h3 style="margin-top:12px">Terminal</h3>
+          <pre id="bOut" class="bench-out" aria-live="polite"></pre>
+          <form id="bForm" class="bench-in"><input id="bLine" autocomplete="off" placeholder="type a command (h = help)"><button class="btn" type="submit">Send</button></form>
+        </div>
+      </div>
     </section>
 
     <section id="view-log" role="tabpanel" hidden>
@@ -57,5 +87,7 @@
   <script src="js/sessions.js"></script>
   <script src="js/flight-log.js"></script>
   <script src="js/settings-page.js"></script>
+  <script src="js/bench.js"></script>
+  <script type="module" src="js/twin-3d.js"></script>
 </body>
 </html>

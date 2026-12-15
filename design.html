@@ -62,6 +62,7 @@
           <button class="seg-btn" data-tool="translate" aria-pressed="false" title="Move (G)">Move</button>
           <button class="seg-btn" data-tool="rotate" aria-pressed="false" title="Rotate (R)">Rotate</button>
         </div>
+        <label class="explode" title="Pull the parts apart to see what sits where"><span>Explode</span><input type="range" id="explode" min="0" max="1" step="0.02" value="0" aria-label="Exploded view"></label>
         <div class="seg" role="group" aria-label="View">
           <button class="seg-btn" data-view="iso">3D</button>
           <button class="seg-btn" data-view="top">Top</button>
@@ -76,6 +77,7 @@
           <button class="seg-btn" id="tWire" aria-pressed="false" title="Wireframe">Wireframe</button>
           <button class="seg-btn" id="tGrid" aria-pressed="true" title="10 cm grid">Grid</button>
           <button class="seg-btn" id="tCG" aria-pressed="true" title="Centre of gravity and the recommended range">CG</button>
+          <button class="seg-btn" id="tXray" aria-pressed="false" title="See through the frame, shell and props to the parts inside">X-ray</button>
         </div>
         <button class="btn primary" id="download" type="button">⤓ Download</button>
       </div>

@@ -4,14 +4,17 @@
   const $ = id => document.getElementById(id);
   const id = new URLSearchParams(location.search).get('id');
   const session = id && await Sessions.get(id).catch(() => null);
-  if (!session) { $('missing').hidden = false; return; }
+  // (a flight with fewer than two moments can't be replayed: treat it as missing)
+  if (!session || !Array.isArray(session.frames) || session.frames.length < 2) { $('missing').hidden = false; return; }
   $('pb').hidden = false;
 
   const U = Settings.units();
   const rows = Sessions.rows(session);
-  const T = rows[rows.length - 1].t;                 // duration in ms (t starts at 0)
+  const T = Math.max(1, rows[rows.length - 1].t);    // duration in ms (t starts at 0; never 0, it divides)
   const SET = Settings.get();
-  const A = Stability.analyze(rows, { strictness: SET.strictness });
+  const quad = session.source === 'quad' || (session.source !== 'phone' && SET.aircraftType === 'Quadcopter');
+  $('card3d').hidden = !quad;                        // the 3D replay is the Hangar-X quad
+  const A = Stability.analyze(rows, { strictness: SET.strictness, quad });
   const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   // ---------- Header ----------
@@ -20,7 +23,11 @@
   $('meta').textContent = `${session.aircraft || 'Aircraft'} · ${session.source || ''} · ${fmt(T)}`;
 
   // ---------- Score ----------
-  if (A) {
+  if (A && A.score == null) {
+    $('score').textContent = '—';
+    $('grade').textContent = A.grade;
+    $('mDev').textContent = `${A.deviations.length}`;
+  } else if (A) {
     $('score').textContent = A.score;
     $('grade').textContent = A.grade;
     $('scoreCard').dataset.grade = A.grade.toLowerCase();
@@ -42,10 +49,14 @@
   $('devs').onclick = e => { const i = e.target.dataset.i; if (i != null) seek(Math.max(0, devs[i].t0 - 1500)); };
 
   // ---------- Interpolated state at time t ----------
-  const step = T / (rows.length - 1);
+  // By each row's own time stamp (the phone and real telemetry don't send at a
+  // perfectly even rate), so the instruments match the charts below exactly.
   function at(t) {
-    const x = Math.max(0, Math.min(rows.length - 1, t / step));
-    const i = Math.floor(x), j = Math.min(rows.length - 1, i + 1), k = x - i;
+    let lo = 0, hi = rows.length - 1;
+    if (t <= rows[0].t) hi = 0;
+    else if (t >= rows[hi].t) lo = hi;
+    else while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rows[mid].t <= t) lo = mid; else hi = mid; }
+    const i = lo, j = Math.max(lo, hi), span = rows[j].t - rows[i].t, k = span > 0 ? (t - rows[i].t) / span : 0;
     const a = rows[i], b = rows[j], lerp = key => a[key] + (b[key] - a[key]) * k;
     let dh = ((b.heading - a.heading + 540) % 360) - 180;
     return {
@@ -81,6 +92,56 @@
     fn(ctx, w, h);
   }
 
+  // ---------- Events (the quad's reason codes: link lost, landing, battery...) ----------
+  const EVENT_NAMES = typeof QuadSource !== 'undefined' ? QuadSource.EVENTS : [];
+  const events = [];
+  rows.forEach((r, i) => {
+    const prev = i ? rows[i - 1].event : 0;
+    if (r.event != null && r.event !== 0 && r.event !== prev) events.push({ t: r.t, code: r.event, name: EVENT_NAMES[r.event] || `Event ${r.event}` });
+  });
+  $('events').innerHTML = events.length ? events.map((ev, i) => `<button class="chip ev" data-e="${i}">${fmt(ev.t)} · ${ev.name.replace(/</g, '&lt;')}</button>`).join('') : '';
+  $('events').querySelectorAll('[data-e]').forEach(b => b.onclick = () => { t = events[+b.dataset.e].t; });
+
+  // ---------- GPX track (Google Earth, any map app) ----------
+  $('gpx').hidden = !rows.some(Sessions.hasFix);
+  $('gpx').onclick = () => {
+    const pts = rows.filter(Sessions.hasFix).map(r => `<trkpt lat="${r.lat}" lon="${r.lon}"><ele>${(r.altitude / 3.28084).toFixed(1)}</ele><time>${new Date(session.start + r.t).toISOString()}</time></trkpt>`).join('\n');
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Hangar-X" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${new Date(session.start).toISOString()}</name><trkseg>\n${pts}\n</trkseg></trk>\n</gpx>\n`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
+    a.download = `hangarx-flight-${new Date(session.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.gpx`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  // (altitude: the recording's own height above take-off, not sea level)
+
+  // ---------- Compare with another flight (before/after a PID change) ----------
+  let cmp = null;
+  (async () => {
+    const all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && Array.isArray(x.frames) && x.frames.length >= 2)
+      .sort((a, b) => b.start - a.start);
+    const sel = $('cmp');
+    for (const x of all) { const o = document.createElement('option'); o.value = x.id; o.textContent = `${new Date(x.start).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${x.aircraft || ''}`; sel.appendChild(o); }
+    sel.closest('.compare').hidden = !all.length;
+    sel.onchange = () => {
+      const other = all.find(x => String(x.id) === sel.value), out = $('cmpOut');
+      if (!other) { cmp = null; out.hidden = true; return; }
+      const r2 = Sessions.rows(other);
+      const q2 = other.source === 'quad' || (other.source !== 'phone' && SET.aircraftType === 'Quadcopter');
+      const B = Stability.analyze(r2, { strictness: SET.strictness, quad: q2 });
+      cmp = { rows: r2 };
+      const f1 = v => v == null ? '—' : v;
+      const row = (label, a, b, better) => `<tr><td>${label}</td><td>${a}</td><td>${b}</td><td class="${better == null ? '' : better ? 'up' : 'down'}">${better == null ? '' : better ? '▲ this one' : '▼ other'}</td></tr>`;
+      const sA = A && A.score, sB = B && B.score;
+      const better = (a, b) => (+a.toFixed(1) === +b.toFixed(1) ? null : a < b);   // only when the shown numbers differ
+      out.innerHTML = `<table class="cmp-table"><tr><th></th><th>This</th><th>Other (dashed)</th><th></th></tr>`
+        + row('Score', f1(sA), f1(sB), sA != null && sB != null && sA !== sB ? sA > sB : null)
+        + (A && B ? row('Pitch hold', `±${A.axes.pitch.rms.toFixed(1)}°`, `±${B.axes.pitch.rms.toFixed(1)}°`, better(A.axes.pitch.rms, B.axes.pitch.rms))
+                  + row('Bank hold', `±${A.axes.roll.rms.toFixed(1)}°`, `±${B.axes.roll.rms.toFixed(1)}°`, better(A.axes.roll.rms, B.axes.roll.rms))
+                  + row('Deviations', A.deviations.length, B.deviations.length, A.deviations.length !== B.deviations.length ? A.deviations.length < B.deviations.length : null) : '')
+        + `</table>`;
+      out.hidden = false;
+    };
+  })();
+
   // ---------- Timeline chart ----------
   const chart = $('chart');
   function drawChart(t) {
@@ -110,9 +171,51 @@
       };
       line('pitch', '#fff', 1.2);
       line('roll', '#f1ab15', 1.6);
+      // The other flight (compare), dashed, on the same time axis from its start
+      if (cmp) {
+        c.setLineDash([5, 4]);
+        for (const [key, color] of [['pitch', 'rgba(255,255,255,0.55)'], ['roll', 'rgba(110,200,255,0.9)']]) {
+          c.strokeStyle = color; c.lineWidth = 1.3; c.beginPath();
+          cmp.rows.forEach((r, i) => { if (r.t > T) return; const y = mid - Math.max(-30, Math.min(30, r[key])) * k; i ? c.lineTo(X(r.t), y) : c.moveTo(X(r.t), y); });
+          c.stroke();
+        }
+        c.setLineDash([]);
+      }
+      // Events from the quad (reason codes): a thin red line where each starts
+      c.strokeStyle = 'rgba(255,90,90,0.85)'; c.lineWidth = 1.5;
+      for (const ev of events) { c.beginPath(); c.moveTo(X(ev.t), 0); c.lineTo(X(ev.t), h); c.stroke(); }
       // Playhead
       c.strokeStyle = '#fff'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
+    });
+  }
+
+  // ---------- Motors chart (blackbox flights): throttle, M1-M4, battery ----------
+  const hasMotors = rows.length > 1 && rows[0].m1 != null;
+  $('motorBox').hidden = !hasMotors;
+  function drawMotors(t) {
+    drawScaled($('chart2'), (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
+      const X = tt => (tt / T) * w, Y = us => h - (Math.max(1000, Math.min(2000, us)) - 1000) / 1000 * (h - 8) - 4;
+      c.strokeStyle = '#2a2a2a'; c.lineWidth = 1;
+      for (const us of [1250, 1500, 1750]) { c.beginPath(); c.moveTo(0, Y(us)); c.lineTo(w, Y(us)); c.stroke(); }
+      c.fillStyle = '#666'; c.font = '10px ui-monospace,Menlo,monospace'; c.fillText('2000 us', 4, 12); c.fillText('1000', 4, h - 4);
+      const series = [['thr', '#9a9a9a', 1.2], ['m1', '#ff6b6b', 1.3], ['m2', '#ffd166', 1.3], ['m3', '#6ee7b7', 1.3], ['m4', '#7cc4ff', 1.3]];
+      for (const [key, color, width] of series) {
+        c.strokeStyle = color; c.lineWidth = width; c.beginPath();
+        rows.forEach((r, i) => { const y = Y(r[key]); i ? c.lineTo(X(r.t), y) : c.moveTo(X(r.t), y); });
+        c.stroke();
+      }
+      // Battery on its own scale (9-13 V), purple
+      const vs = rows.map(r => r.volts).filter(v => v > 0);
+      if (vs.length) {
+        const lo = Math.min(...vs) - 0.2, hi = Math.max(...vs) + 0.2, YV = v => h - (v - lo) / (hi - lo) * (h - 8) - 4;
+        c.strokeStyle = '#c792ea'; c.lineWidth = 1.5; c.beginPath(); let first = true;
+        rows.forEach(r => { if (!(r.volts > 0)) return; const y = YV(r.volts); first ? c.moveTo(X(r.t), y) : c.lineTo(X(r.t), y); first = false; });
+        c.stroke();
+        c.fillStyle = '#c792ea'; c.fillText(`${hi.toFixed(1)} V`, w - 44, 12); c.fillText(`${lo.toFixed(1)} V`, w - 44, h - 4);
+      }
+      c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
     });
   }
 
@@ -146,19 +249,21 @@
     drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(s.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: session.source === 'phone' ? 'GS ' + U.speedShort : U.speedUnit, bands: session.source === 'phone' ? [] : Settings.speedBands(SET) }));
     drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(s.altitude), { ...U.altTape, min: session.source === 'phone' ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, s.heading));
+    if (quad) dispatchEvent(new CustomEvent('replay-attitude', { detail: { pitch: s.pitch, roll: s.roll, heading: s.heading } }));   // 3D replay
     drawChart(t);
+    if (hasMotors) drawMotors(t);
     $('clock').textContent = `${fmt(t)} / ${fmt(T)}`;
     if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(t / T * 1000);
 
     const holdingNow = A && (A.axes.roll.holding[s.i] && A.axes.pitch.holding[s.i]);
     const inDev = devs.some(d => t >= d.t0 && t <= d.t1);
-    $('pbPhase').textContent = !A ? '' : inDev ? 'DEVIATION' : rows[s.i].altitude <= 10 ? 'ON GROUND' : holdingNow ? 'HOLDING' : 'MANEUVERING';
+    $('pbPhase').textContent = !A ? '' : inDev ? 'DEVIATION' : rows[s.i].altitude <= (quad ? 5 : 10) ? 'ON GROUND' : holdingNow ? 'HOLDING' : 'MANEUVERING';
 
     if (homeRow) {
       // Before the first GPS fix (e.g. the first seconds on the ground), show the plane at home
       const p = Sessions.hasFix(rows[s.i]) ? s : homeRow;
       if (realMap) MapView.update({ homeLL: [homeRow.lat, homeRow.lon], posLL: [p.lat, p.lon], heading: s.heading, trackLL });
-      else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: trackM, pos: toM(p), heading: s.heading }));
+      else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: trackM, pos: toM(p), heading: s.heading, quad }));
     }
   }
   requestAnimationFrame(frame);

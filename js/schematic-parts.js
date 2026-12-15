@@ -113,6 +113,7 @@ export const LIBRARY = {
   pot: threePin('Input', 'Potentiometer', ['1','W','3'], { label: 'RV1', value: '10k' }),
   button: part('Input', 'Push button', twoPin(), { label: 'SW', value: '' }),
   switch: part('Input', 'Switch', twoPin(), { label: 'SW1', value: '' }),
+  switch3: threePin('Input', '3-position switch (ON-OFF-ON)', ['A','COM','B'], { label: 'SW1', value: '' }),
 
   // ================= Power & batteries =================
   lipo1s: B('Power', 'LiPo 1S 3.7 V', { right: ['+','-'], minH: 5, w: 18 }, { label: 'LiPo 1S 3.7V', note: '1200 mAh' }),
@@ -200,7 +201,7 @@ export function rotatePoint(x, y, w, h, rot) {
   }
 }
 const DIRS = ['u', 'r', 'd', 'l'];
-export function rotateDir(dir, rot) { return DIRS[(DIRS.indexOf(dir) + Math.round(rot / 90)) % 4]; }
+export function rotateDir(dir, rot) { return DIRS[((DIRS.indexOf(dir) + Math.round(rot / 90)) % 4 + 4) % 4]; }   // negative rotations too
 
 // World position (grid units) and direction of a pin
 export function pinWorld(part, pinId) {
@@ -322,8 +323,12 @@ function hxFc() {
   const names = [['ESC 1', 'front-right CCW', 'ccw'], ['ESC 2', 'rear-right CW', 'cw'], ['ESC 3', 'rear-left CCW', 'ccw'], ['ESC 4', 'front-left CW', 'cw']];
   const escs = names.map(([l, note], i) => P('esc', 82, 24 + i * 14, { label: l, note }));
   const mots = names.map(([, , spin], i) => P('motor', 110, 25 + i * 14, { label: `M${i + 1}`, spin }));
-  const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, buz, bat, conn, pm, pdb, ...escs, ...mots];
+  const sl = P('rgbled', 42, 42, { label: 'Status light' }), slr = P('resistor', 34, 42, { label: 'R5', value: '330' }), slg = P('resistor', 34, 46, { label: 'R6', value: '330' });
+  const oled = P('oled', 58, 86, { label: 'OLED (optional)' });
+  const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, buz, sl, slr, slg, oled, bat, conn, pm, pdb, ...escs, ...mots];
   const wires = [
+    W(oled, 'SDA', esp, '18', 'sda'), W(oled, 'SCL', esp, '19', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
+    W(esp, '32', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '33', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
     W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
     W(conn, 'out+', pm, 'BAT+', 'power', 'high'), W(conn, 'out-', pm, 'BAT-', 'ground', 'high'),
     W(pm, 'OUT+', pdb, 'BAT+', 'power', 'high'), W(pm, 'OUT-', pdb, 'BAT-', 'ground', 'high'),
@@ -331,14 +336,14 @@ function hxFc() {
     W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
     W(baro, 'VCC', esp, '3V3', 'power'), W(baro, 'GND', esp, 'GND_2', 'ground'), W(baro, 'SDA', esp, '21', 'sda'), W(baro, 'SCL', esp, '22', 'scl'),
     W(gps, 'VCC', pm, '5V', 'power'), W(gps, 'GND', esp, 'GND_2', 'ground'), W(gps, 'TX', esp, '16', 'data'), W(gps, 'RX', esp, '17', 'data'),
-    W(gps, 'SDA', esp, '21', 'sda'), W(gps, 'SCL', esp, '22', 'scl'),
+    W(gps, 'SDA', esp, '18', 'sda'), W(gps, 'SCL', esp, '19', 'scl'),   // compass on its own I2C bus
     W(rx, 'PPM', rp1, '1'), W(rp1, '2', esp, '34'), W(rp2, '1', esp, '34'), W(rp2, '2', rx, 'GND', 'ground'),
     W(rx, '5V', pm, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'),
     W(pdb, '1+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', pdb, '1-', 'ground'),
     W(buz, '+', esp, '13'), W(buz, '-', esp, 'GND_2', 'ground'),
     W(esp, '4', rx, 'TLM', 'data'),
   ];
-  const sig = ['25', '26', '27', '14'];
+  const sig = ['25', '26', '27', '23'];   // ESC 4 on GPIO 23 (GPIO 14 pulses at boot)
   escs.forEach((e, i) => {
     wires.push(W(esp, sig[i], e, 'SIG'), W(e, 'GND', esp, 'GND', 'ground'),
       W(pdb, `${i + 1}+`, e, '+', 'power', 'high'), W(pdb, `${i + 1}-`, e, '-', 'ground', 'high'),
@@ -349,6 +354,7 @@ function hxFc() {
             'Required: MPU-6050 + receiver. Optional: barometer, GPS+compass, battery divider, buzzer (it flies without them).',
             'R1/R2 drop the receiver PPM from 5 V to 3.3 V. R3/R4 = battery monitor (3S: 12.6 V -> 2.9 V on GPIO35). GPIO4 = telemetry to the receiver (RX0).',
             'ESC 5V/BEC wires NOT connected (the power module feeds 5 V). GPS VCC on 5 V: most modules have a 3.3 V regulator; check yours.',
+            'Compass (on the GPS mast) on its own I2C bus, GPIO18/19: a fault on the mast cable cannot stop the IMU (GPIO21/22).',
             'Check every pin against your exact boards before soldering.'] };
 }
 
@@ -358,30 +364,37 @@ function hxTx() {
   const nrf = P('nrf24', 102, 34, { label: 'nRF24L01 (PA+LNA)' });
   const cap = P('capacitor', 92, 26, { label: 'C1', value: '100uF' });
   const jl = P('joystick', 40, 18, { label: 'Left stick: throttle / yaw' }, 180), jr = P('joystick', 40, 36, { label: 'Right stick: roll / pitch' }, 180);
-  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch', 54, 60, { label: 'SW2', value: 'mode' });
+  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 90, 52, { label: 'SW3 aux', value: '' });
   const buz = P('buzzer', 44, 64, { label: 'Buzzer' }, 180);
   const bat = P('lipo1s', 2, 72, { label: 'LiPo 1S 3.7V', note: '1200 mAh' }), chg = P('tp4056', 28, 72, { label: 'TP4056 charger', note: 'with protection' });
-  const reg = P('bec', 50, 74, { label: 'LDO 3.3 V' });
+  const reg = P('bec', 50, 74, { label: 'LDO 3.3 V' }), psw = P('switch', 30, 64, { label: 'SW4', value: 'power' });
   const ra = P('resistor', 82, 74, { label: 'R1', value: '100k' }), rb = P('resistor', 92, 78, { label: 'R2', value: '100k' }, 90);
-  const parts = [esp, nrf, cap, jl, jr, arm, mode, buz, bat, chg, reg, ra, rb];
+  const sl = P('rgbled', 120, 60, { label: 'Status light' }), slr = P('resistor', 110, 60, { label: 'R3', value: '330' }), slg = P('resistor', 110, 64, { label: 'R4', value: '330' });
+  const oled = P('oled', 100, 70, { label: 'OLED (optional)' });
+  const parts = [esp, nrf, cap, jl, jr, arm, mode, aux, sl, slr, slg, psw, oled, buz, bat, chg, reg, ra, rb];
   const wires = [
     W(bat, '+', chg, 'B+', 'power'), W(bat, '-', chg, 'B-', 'ground'),
-    W(chg, 'OUT+', reg, 'IN+', 'power'), W(chg, 'OUT-', reg, 'IN-', 'ground'),
+    W(chg, 'OUT+', psw, '1', 'power'), W(psw, '2', reg, 'IN+', 'power'), W(chg, 'OUT-', reg, 'IN-', 'ground'),
     W(reg, 'OUT+', esp, '3V3', 'power'), W(reg, 'OUT-', esp, 'GND', 'ground'),
     W(nrf, 'VCC', esp, '3V3', 'power'), W(nrf, 'GND', esp, 'GND_2', 'ground'),
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
     W(nrf, 'CE', esp, '4'), W(nrf, 'CSN', esp, '5'), W(nrf, 'SCK', esp, '18', 'data'), W(nrf, 'MOSI', esp, '23', 'data'), W(nrf, 'MISO', esp, '19', 'data'),
     W(jl, 'VRy', esp, '33', 'sense'), W(jl, 'VRx', esp, '32', 'sense'), W(jl, '+5V', esp, '3V3', 'power'), W(jl, 'GND', esp, 'GND', 'ground'),
     W(jr, 'VRx', esp, 'VP/36', 'sense'), W(jr, 'VRy', esp, 'VN/39', 'sense'), W(jr, '+5V', esp, '3V3', 'power'), W(jr, 'GND', esp, 'GND', 'ground'),
-    W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, '1', esp, '26'), W(mode, '2', esp, 'GND', 'ground'),
+    W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, 'A', esp, '26'), W(mode, 'B', esp, '13'), W(mode, 'COM', esp, 'GND', 'ground'),
+    W(aux, 'A', esp, '16'), W(aux, 'B', esp, '17'), W(aux, 'COM', esp, 'GND_2', 'ground'),
+    W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
+    W(esp, '21', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '22', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND_2', 'ground'),
     W(buz, '+', esp, '27'), W(buz, '-', esp, 'GND', 'ground'),
-    W(chg, 'OUT+', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
+    W(psw, '2', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Transmitter', author: 'Tewodros', page: 'Page 2 of 3' },
     notes: ['Firmware: rc-link-new, build target tx. Pins match rc-link-new/WIRING.md.',
             'Stick pots on 3.3 V (not 5 V), ADC1 pins only. BOOT button (GPIO0) = stick calibration (hold 2 s).',
-            'nRF24: capacitor C1 at the module, or the adapter board. 1S LiPo needs the low-dropout regulator.',
-            'Switches close to GND (internal pull-ups). R1/R2 halve the battery voltage for GPIO35.'] };
+            'nRF24: capacitor C1 at the module, or the adapter board. LDO: 3.3 V, 500 mA+, dropout under 0.3 V (or a 5 V boost into VIN).',
+            'Switches close to GND (internal pull-ups). R1/R2 halve the battery voltage for GPIO35.',
+            'SW2 mode (3-pos): 26 = Position hold, middle = Altitude hold, 13 = Stabilise.',
+            'SW3 aux (3-pos): 16 = Return home, middle = off, 17 = Land now.'] };
 }
 
 // RC link receiver (firmware rc-link-new, target rx_ppm for the quad / rx for a plane)
@@ -393,8 +406,8 @@ function hxRx() {
   const fc = P('custom', 118, 66, { label: 'Flight controller (PPM=GPIO34, TLM=GPIO4)', left: 'PPM, 5V, GND, TLM', right: '' });
   const rp1 = P('resistor', 92, 70, { label: 'R1', value: '1k' }), rp2 = P('resistor', 104, 74, { label: 'R2', value: '2k' }, 90);
   const buz = P('buzzer', 30, 38, { label: 'Alarm buzzer (optional)' }, 180);
-  const rl = P('resistor', 40, 50, { label: 'R3', value: '220' }), led = P('led', 30, 50, { label: 'Alarm LED' }, 180);
-  const parts = [nano, nrf, adp, cap, fc, rp1, rp2, buz, rl, led];
+  const rl = P('resistor', 40, 50, { label: 'R3', value: '330' }), rr = P('resistor', 40, 54, { label: 'R4', value: '330' }), led = P('rgbled', 26, 50, { label: 'Status light' });
+  const parts = [nano, nrf, adp, cap, fc, rp1, rp2, buz, rl, rr, led];
   const wires = [
     W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
     W(adp, 'VIN', nano, '5V', 'power'), W(adp, 'GND', nano, 'GND_2', 'ground'), W(adp, 'VOUT', nrf, 'VCC', 'power'), W(nrf, 'GND', nano, 'GND_2', 'ground'),
@@ -402,7 +415,7 @@ function hxRx() {
     W(nano, 'D2', rp1, '1'), W(rp1, '2', fc, 'PPM'), W(rp2, '1', fc, 'PPM'), W(rp2, '2', fc, 'GND', 'ground'),
     W(fc, '5V', nano, '5V', 'power'), W(fc, 'GND', nano, 'GND_2', 'ground'), W(fc, 'TLM', nano, 'RX0', 'data'),
     W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
-    W(nano, 'A3', rl, '2'), W(rl, '1', led, 'A'), W(led, 'K', nano, 'GND', 'ground'),
+    W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
     notes: ['Firmware: rc-link-new. rx_ppm: PPM on D2 to the flight controller (shown). rx: 8 PWM outputs for a plane:',
@@ -421,3 +434,72 @@ export const SCHEMATIC_TEMPLATES = {
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;
+
+// =====================================================================
+// Wiring check (ERC): classic mistakes to catch before soldering.
+// Works on the nets (groups of pins joined by wires; a resistor or any
+// other part separates nets). Conservative on purpose: it names likely
+// mistakes, it doesn't prove a circuit right.
+// =====================================================================
+export function wiringNets(sch) {
+  const parent = new Map(), key = e => `${e.part}|${e.pin}`;
+  const find = k => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
+  const add = k => { if (!parent.has(k)) parent.set(k, k); };
+  for (const w of sch.wires) { const a = key(w.a), b = key(w.b); add(a); add(b); parent.set(find(a), find(b)); }
+  const nets = new Map();
+  for (const k of parent.keys()) { const r = find(k); if (!nets.has(r)) nets.set(r, []); nets.get(r).push(k); }
+  return [...nets.values()].map(keys => keys.map(k => { const [part, pin] = k.split('|'); return { part, pin }; }));
+}
+
+export function checkWiring(sch) {
+  const partBy = new Map(sch.parts.map(p => [p.id, p]));
+  const name = e => (e.pin || '').replace(/_\d+$/, '').toUpperCase();
+  const label = e => { const p = partBy.get(e.part); return `${p ? (p.props.label || p.kind) : '?'} ${e.pin}`; };
+  const kind = e => (partBy.get(e.part) || {}).kind;
+  const isGnd = e => { const n = name(e); return n === 'GND' || /-$/.test(n); };
+  const is5V = e => ['5V', 'VIN'].includes(name(e)) && kind(e) !== 'custom';      // a 5 V rail (not a module's "+5V" input label)
+  const is3V3 = e => ['3V3', '3.3V'].includes(name(e));
+  const isSupply = e => is5V(e) || is3V3(e) || /^(B\+|BAT\+|OUT\+|IN\+|\+)$/.test(name(e));
+  const isEspGpio = e => kind(e) === 'esp32' && /^(\d+|VP\/36|VN\/39|TX0|RX0)$/.test(e.pin);
+  const isNanoIo = e => ['arduino_nano', 'arduino_uno', 'arduino_mega', 'arduino_promini'].includes(kind(e)) && /^(D\d+|A\d|TX\d?|RX\d?)$/.test(name(e));
+  const isTx = e => /^(TX|TXD|TX\d)$/.test(name(e)), isRx = e => /^(RX|RXD|RX\d)$/.test(name(e));
+  const issues = [];
+  // Inside a part: pins with the same name (GND, GND_2) are one connection, and so
+  // are its ground pins (a charger's B- and OUT-, a regulator's IN- and OUT-).
+  const extra = [];
+  for (const p of sch.parts) {
+    const used = [...new Set(sch.wires.flatMap(w => [w.a, w.b]).filter(e => e.part === p.id).map(e => e.pin))];
+    const groups = new Map();
+    for (const pin of used) {
+      const e = { part: p.id, pin }, k = isGnd(e) ? 'GND' : name(e);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(pin);
+    }
+    for (const pins of groups.values()) for (let i = 1; i < pins.length; i++) extra.push({ a: { part: p.id, pin: pins[0] }, b: { part: p.id, pin: pins[i] } });
+  }
+  const nets = wiringNets({ wires: [...sch.wires, ...extra] });
+  for (const net of nets) {
+    const parts = [...new Set(net.map(e => e.part))];
+    const f = fn => net.filter(fn);
+    const g = f(isGnd), s5 = f(is5V), s3 = f(is3V3), sup = f(isSupply), io = f(isEspGpio);
+    if (s5.length && s3.length)
+      issues.push({ level: 'error', text: `5 V joined to 3.3 V: ${label(s5[0])} ↔ ${label(s3[0])}`, parts });
+    if (g.length && sup.length)
+      issues.push({ level: 'error', text: `Supply shorted to ground: ${label(sup[0])} ↔ ${label(g[0])}`, parts });
+    if (io.length && s5.length)
+      issues.push({ level: 'error', text: `5 V straight onto an ESP32 pin (3.3 V max): ${label(io[0])} ↔ ${label(s5[0])}. Use a divider.`, parts });
+    const nano = f(isNanoIo);
+    if (io.length && nano.length)
+      issues.push({ level: 'warn', text: `ESP32 ${io[0].pin} wired straight to ${label(nano[0])} (5 V logic): fine if the ESP32 sends, needs a divider if the 5 V board sends.`, parts });
+    const tx = f(isTx), rx = f(isRx);
+    if (tx.length > 1 && !rx.length) issues.push({ level: 'warn', text: `TX wired to TX: ${tx.map(label).join(' ↔ ')} (TX goes to RX)`, parts });
+    if (rx.length > 1 && !tx.length) issues.push({ level: 'warn', text: `RX wired to RX: ${rx.map(label).join(' ↔ ')} (RX goes to TX)`, parts });
+    const sda = f(e => name(e) === 'SDA'), scl = f(e => name(e) === 'SCL');
+    if (sda.length && scl.length) issues.push({ level: 'error', text: `SDA joined to SCL: ${label(sda[0])} ↔ ${label(scl[0])}`, parts });
+  }
+  const gndNets = nets.filter(net => net.some(isGnd));
+  if (gndNets.length > 1)
+    issues.push({ level: 'warn', text: `Grounds in ${gndNets.length} separate groups: every ground must be connected together.`,
+      parts: [...new Set(gndNets.slice(1).flat().map(e => e.part))] });
+  return issues;
+}

@@ -41,8 +41,15 @@ function save() {
   saveTimer = setTimeout(() => {
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); }
+    saveTimer = 0;
   }, 250);
 }
+// Leaving the page (another tab, closing, the phone switching apps) right after
+// an edit: save now instead of losing the last change to the short save delay.
+const flushSave = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full: the toast already said so */ } } };
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+
 
 // Undo / redo (per session)
 const history = [], future = [];
@@ -87,7 +94,7 @@ gizmo.setTranslationSnap(0.5); gizmo.setRotationSnap(THREE.MathUtils.degToRad(5)
 scene.add(gizmo.getHelper());
 const selBox = new THREE.BoxHelper(undefined, 0xf1ab15); selBox.visible = false; scene.add(selBox);
 
-let model = null, objects = new Map(), selectedId = null, tool = 'select', wire = false, spinProps = true, showCG = true, bal = null;
+let model = null, objects = new Map(), selectedId = null, tool = 'select', wire = false, spinProps = true, showCG = true, bal = null, xray = false, explodeF = 0;
 
 // CG marker (the classic black/yellow quartered ball) and the recommended CG band on the wing
 const cgGroup = new THREE.Group(); scene.add(cgGroup);
@@ -124,10 +131,16 @@ new ResizeObserver(resize).observe(view);
 // Build / refresh
 // =====================================================================
 function rebuild() {
-  if (model) scene.remove(model);
+  if (model) {
+    scene.remove(model);
+    // Free the old shapes on the graphics card (every edit rebuilds the model; the
+    // materials are shared and cached, so only geometries are disposed).
+    model.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  }
   const built = buildDesign(design, { wire });
   model = built.root; objects = built.objects; scene.add(model);
   bal = built.balance; drawCG();
+  applyXray(); applyExplode();
   renderStats(built.stats);
   attachSelection();
   $('emptyHint').hidden = design.parts.length > 0;
@@ -149,7 +162,7 @@ function attachSelection() {
   const objs = selectedId && objects.get(selectedId);
   if (objs && objs.length) {
     selBox.setFromObject(objs.length > 1 ? groupBounds(objs) : objs[0]); selBox.visible = true;
-    if (tool !== 'select') { gizmo.attach(objs[0]); gizmo.setMode(tool); } else gizmo.detach();
+    if (tool !== 'select' && !explodeF) { gizmo.attach(objs[0]); gizmo.setMode(tool); } else gizmo.detach();
   } else { selBox.visible = false; gizmo.detach(); }
   renderReadout();
 }
@@ -176,7 +189,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObject(model, true).find(h => h.object.material && h.object.material.opacity !== 0.07);
+  const hit = ray.intersectObject(model, true).find(h => h.object.material && !h.object.userData.noPick && !(xray && h.object.material.opacity < 0.2));   // X-ray: pick what's inside   // skips propeller discs
   let o = hit && hit.object;
   while (o && !o.userData.partId) o = o.parent;
   select(o ? o.userData.partId : null);
@@ -237,7 +250,55 @@ toggle('tSpin', on => { spinProps = on; });
 toggle('tAuto', on => { orbit.autoRotate = on; });
 toggle('tWire', on => { wire = on; rebuild(); });
 toggle('tGrid', on => { grid.visible = on; });
-toggle('tCG', on => { showCG = on; cgGroup.visible = on; });
+toggle('tCG', on => { showCG = on; cgGroup.visible = on && !explodeF; });
+toggle('tXray', on => { xray = on; rebuild(); });
+
+// X-ray: the shell (frame plates, arms, fuselage, wings, case, canopy) and the
+// propellers turn see-through so the electronics inside show. Materials are
+// shared between parts, so see-through copies are made per rebuild.
+const SHELL_TYPES = new Set(['fuselage', 'wing', 'fin', 'canopy', 'propeller']);
+const SHELL_NAME = /plate|frame|arm|case|cover|shell|canopy|fuselage|landing|gear|leg|body/i;
+function applyXray() {
+  if (!xray || !model) return;
+  const copies = new Map();
+  for (const o of model.children) {
+    const p = part(o.userData.partId); if (!p || !(SHELL_TYPES.has(p.type) || SHELL_NAME.test(p.name))) continue;
+    o.traverse(m => {
+      if (!m.isMesh || !m.material || m.userData.noPick) return;
+      let c = copies.get(m.material);
+      if (!c) { c = m.material.clone(); c.transparent = true; c.opacity = 0.14; c.depthWrite = false; copies.set(m.material, c); }
+      m.material = c; m.castShadow = false;
+    });
+  }
+}
+// Exploded view: parts move out from the middle, and each height level is lifted
+// a little more than the one below, so stacked boards come apart. Only the view
+// changes: weights, balance and sizes use the real positions.
+function applyExplode() {
+  if (!model) return;
+  const kids = model.children;
+  kids.forEach(o => { if (!o.userData.base) o.userData.base = o.position.clone(); o.position.copy(o.userData.base); });
+  cgGroup.visible = showCG && !explodeF;
+  if (!explodeF) { model.updateMatrixWorld(true); return; }
+  model.updateMatrixWorld(true);
+  const all = new THREE.Box3().setFromObject(model), mid = all.getCenter(new THREE.Vector3()), tall = Math.max(4, all.getSize(new THREE.Vector3()).length());
+  const centres = kids.map(o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+  const levels = [...new Set(centres.map(c => Math.round(c.y * 2) / 2))].sort((a, b) => a - b);
+  const step = tall * 0.05;
+  kids.forEach((o, i) => {
+    const c = centres[i], lvl = levels.indexOf(Math.round(c.y * 2) / 2);
+    o.position.x += (c.x - mid.x) * 0.7 * explodeF;
+    o.position.z += (c.z - mid.z) * 0.7 * explodeF;
+    o.position.y += (lvl - (levels.length - 1) / 2) * step * explodeF;
+  });
+  model.updateMatrixWorld(true);
+}
+$('explode').oninput = e => {
+  const was = explodeF; explodeF = +e.target.value;
+  applyExplode();
+  if (!!was !== !!explodeF) { attachSelection(); if (explodeF && tool !== 'select') UI.toast('Moving parts is paused while the view is exploded'); }
+  else { const objs = selectedId && objects.get(selectedId); if (objs && objs.length) selBox.setFromObject(objs.length > 1 ? groupBounds(objs) : objs[0]); }
+};
 
 // =====================================================================
 // Left panel: parts list
@@ -359,6 +420,15 @@ function renderStats(stats) {
     box.appendChild(row);
     if (s.hint) box.appendChild(el('div', 'stat-hint' + (s.warn ? ' warn' : ''), s.hint));
   }
+  // Use this design's weight for the aircraft profile in use (Settings -> Aircraft),
+  // so the Live screen and the flight log work with the same numbers.
+  if (bal && bal.mass > 0 && typeof Settings !== 'undefined') {
+    const cur = Settings.get(), g = Math.round(bal.mass);
+    const b = el('button', 'btn', cur.weightG === g ? `Profile “${cur.aircraftName}” uses this weight` : `Use ${g} g for “${cur.aircraftName}”`); b.type = 'button';
+    b.disabled = cur.weightG === g;
+    b.onclick = () => { Settings.save({ ...Settings.get(), weightG: g }); UI.toast(`“${cur.aircraftName}” is now ${g} g (Settings → Aircraft)`); renderStats(stats); };
+    box.appendChild(b);
+  }
 }
 
 function renderReadout(obj) {
@@ -457,7 +527,12 @@ $('importFile').onchange = async e => {
     const data = JSON.parse(await f.text()), d = data && data.design ? data.design : data;
     if (!validDesign(d)) throw new Error('not a Hangar-X design file');
     const copy = { id: `d${Date.now().toString(36)}`, name: String(d.name).slice(0, 40), template: TEMPLATES[d.template] ? d.template : 'blank', created: Date.now(),
-      parts: d.parts.map(p => ({ id: uidPart(), type: p.type, name: p.name.slice(0, 40), color: p.color, pos: p.pos, rot: p.rot, mirror: !!p.mirror, p: { ...p.p }, ...(p.role ? { role: String(p.role) } : {}) })) };
+      parts: d.parts.map(p => ({ id: uidPart(), type: p.type, name: p.name.slice(0, 40), color: p.color, pos: p.pos, rot: p.rot, mirror: !!p.mirror, p: { ...p.p },
+        ...(p.role ? { role: String(p.role) } : {}),
+        // weight & balance data travels with the file too (it was dropped before)
+        ...(Number.isFinite(+p.mass) && +p.mass >= 0 && p.mass !== undefined ? { mass: +p.mass } : {}),
+        ...(p.estimate ? { estimate: true } : {}),
+        ...(Number.isFinite(+p.thrust) && +p.thrust > 0 ? { thrust: +p.thrust } : {}) })) };
     state.designs.unshift(copy); switchTo(copy); UI.toast(`Imported “${copy.name}”`);
   } catch (err) { UI.toast(`Import failed: ${err.message}`, 4000); }
 };
@@ -471,13 +546,17 @@ function saveBlob(blob, name) {
 }
 const safeName = () => design.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'design';
 // A copy of the model without propeller discs and helpers, for exporting
-function exportable(scaleToMm = false) {
+// onlyPart: just that part (for printing one piece; mirrored copies included).
+function exportable(scaleToMm = false, onlyPart = null) {
   const g = new THREE.Group();
   model.updateMatrixWorld(true);
   model.traverse(o => {
     if (!o.isMesh || (o.material.transparent && o.material.opacity < 0.2)) return;
+    let q = o; while (q && !q.userData.partId) q = q.parent;
+    const pid = q ? q.userData.partId : null;
+    if (onlyPart && pid !== onlyPart) return;
     const m = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material);
-    m.name = (() => { let q = o; while (q && !q.userData.partId) q = q.parent; return q ? part(q.userData.partId)?.name || 'part' : 'part'; })();
+    m.name = pid ? part(pid)?.name || 'part' : 'part';
     g.add(m);
   });
   if (scaleToMm) g.scale.setScalar(10);
@@ -488,6 +567,7 @@ $('download').onclick = async () => {
   const v = await UI.prompt({ title: 'Download', message: `“${design.name}”`, fields: [
     { key: 'f', label: 'Format', type: 'segmented', value: 'png', options: [
       { value: 'png', label: 'Picture (PNG)' }, { value: 'stl', label: '3D print (STL)' },
+      ...(selectedId ? [{ value: 'stlpart', label: `Only “${(part(selectedId) || {}).name || 'part'}” (STL)` }] : []),
       { value: 'glb', label: '3D model (GLB)' }, { value: 'hxd', label: 'Design file' } ] },
   ], submitText: 'Download' });
   if (!v) return;
@@ -500,7 +580,11 @@ $('download').onclick = async () => {
     } else if (v.f === 'stl') {
       const data = new STLExporter().parse(exportable(true), { binary: true });
       saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}.stl`);
-      UI.toast('STL downloaded (units: millimetres, true size)', 3500);
+      UI.toast('STL of the whole model (millimetres). To 3D-print one piece, select it first and choose "Only …".', 5000);
+    } else if (v.f === 'stlpart') {
+      const p = part(selectedId), data = new STLExporter().parse(exportable(true, selectedId), { binary: true });
+      saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}-${(p.name || 'part').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-')}.stl`);
+      UI.toast(`STL of “${p.name}” (millimetres, true size)`, 3500);
     } else if (v.f === 'glb') {
       const buf = await new GLTFExporter().parseAsync(exportable(false), { binary: true });
       saveBlob(new Blob([buf], { type: 'model/gltf-binary' }), `${safeName()}.glb`);

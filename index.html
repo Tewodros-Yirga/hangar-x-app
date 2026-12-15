@@ -11,6 +11,7 @@
 <title>Hangar-X · Flight</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header class="topbar">
@@ -48,6 +49,7 @@
         <div class="big"><span id="batt">--</span><small>%</small></div>
         <div class="sub" id="volt">-- V · 3S</div>
         <div class="bar"><i id="battBar"></i></div>
+        <div class="sub" id="txBatt" hidden></div>
       </div>
       <div class="card" id="cGps">
         <h3>GPS <span id="gpsFix"></span></h3>
@@ -55,6 +57,7 @@
           <div id="lmap"></div>
           <canvas id="map"></canvas>
           <button id="follow" class="follow">Following</button>
+          <button id="keepArea" class="follow keep" type="button" title="Keep the map tiles you've already seen here, for flying without signal">Keep offline</button>
           <span class="mapnote" id="mapNote"></span>
         </div>
         <div class="maprow">
@@ -88,6 +91,10 @@
         </div>
         <p class="srcnote" id="srcNote"></p>
       </div>
+      <div class="card" id="c3d" hidden>
+        <h3>3D twin <span class="hint">the quad, live</span></h3>
+        <div class="replay3d twin3d live3d" data-event="live-attitude"></div>
+      </div>
     </aside>
   </main>
 
@@ -103,5 +110,6 @@
   <script src="js/pwa.js"></script>
   <script src="js/sessions.js"></script>
   <script src="js/app.js"></script>
+  <script type="module" src="js/twin-3d.js"></script>
 </body>
 </html>

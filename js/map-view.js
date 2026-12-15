@@ -3,7 +3,7 @@
 // ("tiles"). If Leaflet or the tiles can't load, it reports offline and the
 // app falls back to the self-drawn map (Instruments.map).
 const MapView = (() => {
-  let map, plane, home, path, followBtn;
+  let map, plane, home, path, followBtn, homeLine, ring, layers = [];
   let follow = true, online = null, loads = 0, lastPan = 0, lastPath = 0;
   let onStatus = () => {};
 
@@ -29,6 +29,8 @@ const MapView = (() => {
     setTimeout(() => { if (!loads) setOnline(false); }, 6000);
 
     path = L.polyline([], { color: '#f1ab15', weight: 3, opacity: 0.9 }).addTo(map);
+    homeLine = L.polyline([], { color: '#ffffff', weight: 1.5, opacity: 0.7, dashArray: '4 6', interactive: false }).addTo(map);
+    layers = [satellite, street];
     plane = L.marker([9.0, 38.75], {
       icon: L.divIcon({ className: 'plane-icon', html: `<div class="plane">${PLANE_SVG}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }),
       interactive: false, keyboard: false,
@@ -49,15 +51,18 @@ const MapView = (() => {
   }
 
   // Called every frame; throttles map work so it stays smooth on phones
-  function update({ homeLL, posLL, heading, trackLL }) {
+  function update({ homeLL, posLL, heading, trackLL, maxDistM }) {
     if (!map || !posLL) return;
     if (homeLL && !home) {
       home = L.marker(homeLL, {
         icon: L.divIcon({ className: 'home-icon', html: '<div class="home">H</div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
         interactive: false, keyboard: false,
       }).addTo(map);
+      // The distance limit from Settings, as a ring around home
+      if (maxDistM) ring = L.circle(homeLL, { radius: maxDistM, color: '#f1ab15', weight: 1.5, opacity: 0.6, fill: false, dashArray: '6 6', interactive: false }).addTo(map);
       map.setView(homeLL, 17);
     }
+    homeLine.setLatLngs(homeLL ? [posLL, homeLL] : []);   // straight line back home
     if (!map.hasLayer(plane)) plane.addTo(map);
     plane.setLatLng(posLL);
     const el = plane.getElement();
@@ -70,10 +75,33 @@ const MapView = (() => {
 
   function reset() {
     if (path) path.setLatLngs([]);
+    if (homeLine) homeLine.setLatLngs([]);
+    if (ring) { map.removeLayer(ring); ring = null; }
     if (home) { map.removeLayer(home); home = null; }
     if (plane && map.hasLayer(plane)) map.removeLayer(plane);
   }
   function invalidate() { if (map) map.invalidateSize(); }
 
-  return { init, update, reset, invalidate, get online() { return online; } };
+  // Keep the map of this area offline for good: copies the tiles already seen
+  // here (both map styles, zoom 13-19) from the normal map cache, which drops the
+  // oldest tiles after 1500, into a kept cache the offline app checks first.
+  // Nothing new is downloaded (tile servers don't allow bulk downloads): pan and
+  // zoom around the field once while online, then press this.
+  async function keepArea() {
+    if (!map || !('caches' in window)) return { kept: 0, missing: 0 };
+    const from = await caches.open('hangarx-tiles-v1'), to = await caches.open('hangarx-field-v1');
+    const b = map.getBounds(); let kept = 0, missing = 0;
+    for (let z = 13; z <= 19; z++) {
+      const p1 = map.project(b.getNorthWest(), z).divideBy(256).floor(), p2 = map.project(b.getSouthEast(), z).divideBy(256).floor();
+      if ((p2.x - p1.x + 1) * (p2.y - p1.y + 1) > 400) continue;           // too zoomed out for this level
+      for (let x = p1.x; x <= p2.x; x++) for (let y = p1.y; y <= p2.y; y++) for (const layer of layers) {
+        const url = L.Util.template(layer._url, { x, y, z, s: 'a', r: '' });
+        const hit = await from.match(url);
+        if (hit) { await to.put(url, hit); kept++; } else missing++;
+      }
+    }
+    return { kept, missing };
+  }
+
+  return { init, update, reset, invalidate, keepArea, get online() { return online; } };
 })();

@@ -155,5 +155,27 @@ const UI = (() => {
     clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
   }
 
-  return { confirm, prompt, toast };
+  // Print a page (PDF via the browser's print dialog). Desktop: a hidden frame.
+  // Phones and the installed app: a hidden frame often prints a blank page or
+  // nothing, so open a visible print page in a new tab instead ("Save as PDF"
+  // or share from there).
+  function printHTML(html, title = 'Hangar-X') {
+    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia('(display-mode: standalone)').matches;
+    if (mobile) {
+      const page = html.replace('</body>', '<script>addEventListener("load",()=>setTimeout(()=>print(),400))<\/script></body>');
+      const url = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
+      const w = window.open(url, '_blank');
+      if (!w) toast('Allow pop-ups to print, or download the picture (PNG) instead', 4500);
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      return;
+    }
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    const d = f.contentDocument; d.open(); d.write(html); d.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+    void title;
+  }
+
+  return { confirm, prompt, toast, printHTML };
 })();

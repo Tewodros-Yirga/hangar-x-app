@@ -41,6 +41,21 @@
   }
 
   // ---------- Recording ----------
+  // ---------- Spoken alerts (Settings: Spoken alerts) ----------
+  // Says a warning when it first appears (the part before " · "), and again every
+  // 30 s while it lasts, so eyes can stay on the aircraft.
+  const voice = { last: '', at: 0 };
+  function speak(msg) {
+    if (!SET.voice || !('speechSynthesis' in window)) return;
+    const text = msg.split(' · ')[0];
+    if (!text) { voice.last = ''; return; }
+    const now = Date.now();
+    if (text === voice.last && now - voice.at < 30000) return;
+    voice.last = text; voice.at = now;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u);
+  }
+
   // Sessions are saved in the browser via Sessions (js/sessions.js)
   const rec = { on: false, start: 0, frames: [], lastKept: 0 };
   const r1 = (x, d = 1) => x == null ? null : +x.toFixed(d);
@@ -49,7 +64,8 @@
     rec.lastKept = f.t;
     rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Math.round(f.heading),
       r1(f.airspeed), Math.round(f.altitude), Math.round(f.vs), r1(f.battery),
-      f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc)]);
+      f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
+      f.phaseCode ?? null, f.eventCode ?? null]);
   }
   function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0 }); }
   function stopRec() {
@@ -127,6 +143,11 @@
 
   // ---------- Real map (falls back to the drawn map when offline) ----------
   let realMap = false;
+  $('keepArea').onclick = async () => {
+    const r = await MapView.keepArea();
+    UI.toast(r.kept ? `Kept ${r.kept} map tiles of this area for offline use${r.missing ? ` (${r.missing} not seen yet: zoom around here while online, then press again)` : ''}`
+                    : 'Nothing to keep yet: look around this area (zoom in and out) while online first', 5000);
+  };
   MapView.init($('lmap'), $('follow'), online => {
     realMap = online;
     document.querySelector('.mapbox').classList.toggle('offline', !online);
@@ -175,11 +196,13 @@
     fit(ai);
     const size = Math.min(ai.width, ai.height);
     Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
+    $('c3d').hidden = !isQuad;                       // the 3D twin is the Hangar-X quad
+    if (isQuad) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
     drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS }));
     drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: ground ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
-    if (realMap) MapView.update({ homeLL: gps.home && [gps.home.lat, gps.home.lon], posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL });
-    else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale }));
+    if (realMap) MapView.update({ homeLL: gps.home && [gps.home.lat, gps.home.lon], posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
+    else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad || SET.aircraftType === 'Quadcopter' }));
     $('vs').textContent = U.vsText(f.vs);
     $('vsUnit').textContent = U.vsUnit;
     $('pfd').classList.toggle('is-stale', !!stale);
@@ -202,8 +225,12 @@
       $('volt').textContent = f.voltage != null ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
         : isQuad ? 'Not measured on the quad' : 'Phone battery';
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
-      $('battState').textContent = low ? 'LOW' : '';
-      $('cBatt').classList.toggle('warn', low);
+      // Quad over the radio: the transmitter's own 1S battery too (both matter at the field)
+      const txV = isQuad ? f.txVolts : null, txLow = txV != null && txV < 3.5;
+      $('txBatt').hidden = txV == null;
+      if (txV != null) $('txBatt').textContent = `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, charge it' : ''}`;
+      $('battState').textContent = low ? 'LOW' : txLow ? 'TX LOW' : '';
+      $('cBatt').classList.toggle('warn', low || txLow);
 
       // GPS: satellites (sim/ESP32) or accuracy (phone)
       const fixOk = Sessions.hasFix(f);
@@ -264,6 +291,7 @@
       else if (low) msg = isPhone ? `Phone battery ${Math.round(f.battery)}%` : `Low battery ${Math.round(f.battery)}%` + (cellV != null ? ` · ${cellV.toFixed(2)} V/cell` : '') + ' · land now';
       else if (now < flashUntil) msg = flashMsg;
       alert.textContent = msg;
+      speak(msg && msg !== flashMsg ? msg : '');
       alert.classList.toggle('show', !!msg);
       alert.classList.toggle('info', !!msg && msg === flashMsg);
     }

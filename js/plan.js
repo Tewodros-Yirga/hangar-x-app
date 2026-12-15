@@ -64,6 +64,8 @@
       I('BMP280 barometer (optional)', 'Electronics', 1, 0, 2, { note: 'Optional: controlled descent when landing · price unknown', mass: 2 }),
       I('GPS NEO-M8N with compass (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: home point + return-to-home · price unknown', mass: 22 }),
       I('Buzzer (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: lost-model alarm · price unknown', mass: 2 }),
+      I('RGB LED common cathode + 330 Ω resistors (optional)', 'Electronics', 3, 0, 3, { note: 'Status light on transmitter, receiver and flight controller · price unknown', mass: 1 }),
+      I('OLED 0.96" SSD1306 I²C screen (optional)', 'Electronics', 2, 0, 3, { note: 'Status screens on the transmitter and the quad · price unknown', mass: 3 }),
       // DIY radio (rc-link-new/PARTS.md)
       I('ESP32 DevKit (transmitter)', 'Radio', 1, 0, 1),
       I('nRF24L01 PA+LNA (transmitter)', 'Radio', 1, 0, 1),
@@ -72,6 +74,7 @@
       I('Joystick modules', 'Radio', 2, 0, 2, { note: 'Or the stick assembly from the old toy transmitter · price unknown' }),
       I('LiPo 1S 3.7 V 1200 mAh (transmitter)', 'Radio', 1, 1200, 1),
       I('TP4056 charger + 3.3 V low-dropout regulator', 'Radio', 1, 0, 1),
+      I('Toggle switches, 3-position ON-OFF-ON', 'Radio', 2, 0, 1, { note: 'MODE and AUX switches (flight modes, Return home / Land now) · price unknown' }),
       I('Old toy transmitter (case, switches, buzzer)', 'Radio', 1, 0, 3, { status: 'own', note: 'Parts bin for the DIY transmitter' }),
     ] },
     blank: { label: 'Blank list', items: () => [] },
@@ -96,7 +99,13 @@
     }
   }
   let saveT = 0;
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 200); };
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { saveT = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { UI.toast(`Couldn't save: ${e.message}`, 4000); } }, 200); };
+  // Leaving the page (another tab, closing, the phone switching apps) right after
+  // an edit: save now instead of losing the last change to the short save delay.
+  const flushSave = () => { if (saveT) { clearTimeout(saveT); saveT = 0; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full: the toast already said so */ } } };
+  addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+  
   let filter = 'all';
 
   // ---------- Numbers ----------
@@ -193,6 +202,12 @@
     const warn = tile(t.unknown ? 'warn click' : 'ok', 'Prices', t.unknown ? `${t.unknown} missing` : 'All set',
       el('span', 'kpi-note', t.unknown ? 'Not in totals yet · tap to see them' : 'Every item has a price'), t.unknown ? () => { filter = 'noprice'; render(); } : null);
     warn.querySelector('.kpi-label').prepend(icon(t.unknown ? ICON.warn : ICON.check));
+    // Planned weight: everything with a weight entered (bought, owned or still to buy),
+    // the same number the 3D tab's balance works with.
+    const weighed = plan.items.filter(i => +i.mass > 0 && i.status !== 'maybe');
+    const grams = weighed.reduce((a, i) => a + (+i.mass) * (+i.qty || 1), 0);
+    tile('', 'Planned weight', grams ? (grams >= 1000 ? `${(grams / 1000).toFixed(2)} kg` : `${Math.round(grams)} g`) : '—',
+      el('span', 'kpi-note', grams ? `${weighed.length} of ${plan.items.length} items have a weight` : 'Enter weights on items to see the total'));
   }
 
   // Cost by category: one series, one hue, sorted biggest first, values labelled
@@ -457,13 +472,18 @@
       const r = rows.get(k) || { name, qty: 0, cat: def ? ({ Power: 'Power', Motors: 'Motors & ESC', 'RC & flight': 'Radio', Connectors: 'Power' }[def.cat] || 'Electronics') : 'Electronics' };
       r.qty++; rows.set(k, r);
     }
-    let added = 0;
+    // Items already on the list: if they came from this schematic, follow its new
+    // count (you added or removed parts there); items you typed yourself are left alone.
+    let added = 0, updated = 0;
+    const from = `From schematic “${s.name}”`;
     for (const r of rows.values()) {
       const same = plan.items.find(i => i.name === r.name);
-      if (same) continue;
-      plan.items.push({ id: uid('i'), name: r.name, cat: r.cat, qty: r.qty, price: 0, status: 'buy', prio: 2, note: `From schematic “${s.name}”` }); added++;
+      if (same) { if (same.note === from && +same.qty !== r.qty) { same.qty = r.qty; updated++; } continue; }
+      plan.items.push({ id: uid('i'), name: r.name, cat: r.cat, qty: r.qty, price: 0, status: 'buy', prio: 2, note: from }); added++;
     }
-    save(); render(); UI.toast(`Added ${added} item${added === 1 ? '' : 's'}${rows.size - added ? ` · ${rows.size - added} already on the list` : ''}`);
+    save(); render();
+    const kept = rows.size - added - updated;
+    UI.toast([`Added ${added} item${added === 1 ? '' : 's'}`, updated && `${updated} count${updated === 1 ? '' : 's'} updated`, kept && `${kept} already on the list`].filter(Boolean).join(' · '));
   };
 
   $('exportCsv').onclick = () => {
