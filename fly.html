@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Flight sim</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="fly-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html" class="active" aria-current="page">Sim</a>
+      <a href="design.html">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+    <div class="aircraft">Real flight code · simulated quad</div>
+    <div class="spacer"></div>
+    <div class="phase" id="phase">Starting…</div>
+    <div class="badge" id="badge">Link</div>
+    <div class="timer" id="timer">00:00</div>
+    <button class="rec" id="rec" type="button">REC</button>
+  </header>
+
+  <div class="alert" id="alert"></div>
+
+  <main class="fly">
+    <section class="fly-view" id="view">
+      <div id="scene" class="fly-scene"></div>
+      <div class="fly-marker" id="marker" hidden></div>
+
+      <div class="fly-hud">
+        <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
+        <div class="fly-read">
+          <div><small>ALT</small><b id="rAlt">--</b><i>m</i></div>
+          <div><small>VS</small><b id="rVs">--</b><i>m/s</i></div>
+          <div><small>GS</small><b id="rGs">--</b><i>m/s</i></div>
+          <div><small>HOME</small><b id="rHome">--</b><i>m</i></div>
+          <div><small>BATT</small><b id="rBatt">--</b><i>V</i></div>
+          <div><small>MODE</small><b id="rMode">--</b></div>
+        </div>
+        <div class="fly-motors" aria-label="Motor outputs">
+          <div><i id="m4"></i><span>4</span></div><div><i id="m1"></i><span>1</span></div>
+          <div><i id="m3"></i><span>3</span></div><div><i id="m2"></i><span>2</span></div>
+        </div>
+      </div>
+
+      <div class="fly-status">
+        <span class="fly-led" id="led" title="The flight controller's status light"></span><span id="ledText">FC light</span>
+        <span class="fly-buzz" id="buzz" title="Buzzer">♪</span>
+      </div>
+
+      <div class="fly-cam btns" role="group" aria-label="Camera">
+        <button type="button" data-cam="pilot" class="on" title="Standing behind the take-off spot, like flying for real">Pilot</button>
+        <button type="button" data-cam="chase" title="Following behind the quad">Chase</button>
+        <button type="button" data-cam="top" title="From above, north up">Top</button>
+      </div>
+
+      <div class="fly-crash" id="crash" hidden>
+        <b>CRASHED</b><span id="crashWhy"></span>
+        <button type="button" id="crashReset">Back to the pad</button>
+      </div>
+
+      <div class="fly-sticks" aria-label="Transmitter sticks (touch or drag)">
+        <div class="fly-pad" id="padL" title="Left stick: throttle (stays where you leave it) and yaw"><i></i><small>THR · YAW</small></div>
+        <div class="fly-pad" id="padR" title="Right stick: pitch and roll (springs back)"><i></i><small>PITCH · ROLL</small></div>
+      </div>
+    </section>
+
+    <aside class="fly-side">
+      <div class="card">
+        <h3>Transmitter <span class="hint" id="inputHint">touch · keys · gamepad</span></h3>
+        <div class="btns"><button type="button" id="arm" class="wide fly-arm">ARM switch: OFF</button></div>
+        <div class="fly-seg" role="group" aria-label="MODE switch">
+          <small>MODE</small>
+          <button type="button" data-mode="1000" class="on">Stabilise</button><button type="button" data-mode="1500">Alt hold</button><button type="button" data-mode="2000">Pos hold</button>
+        </div>
+        <div class="fly-seg" role="group" aria-label="AUX switch">
+          <small>AUX</small>
+          <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
+        </div>
+        <p class="sub fly-keys">Keys: <b>W/S</b> throttle · <b>A/D</b> yaw · <b>arrows</b> pitch/roll · <b>Space</b> arm.
+          Arm with the throttle at the bottom. In Alt hold the middle of the throttle holds the height (on the ground too): push above the middle to climb, back to the middle to hold.</p>
+      </div>
+
+      <div class="card">
+        <h3>Make something go wrong</h3>
+        <div class="btns fly-faults">
+          <button type="button" data-link="1" title="The radio link drops: the receiver hands over and the FC flies home or lands">Radio link lost</button>
+          <button type="button" data-link="2" title="The PPM wire to the FC comes off">Receiver wire off</button>
+          <button type="button" data-fault="4" title="GPS loses its fix">GPS lost</button>
+          <button type="button" data-fault="2" title="The barometer stops answering">Barometer fails</button>
+          <button type="button" data-fault="3" title="The compass stops answering">Compass fails</button>
+          <button type="button" data-fault="1" title="The IMU stops answering: nothing can save it">IMU fails</button>
+          <button type="button" data-motor="weak" title="Motor 3 (rear-left) or its prop gives 20 % less thrust">Weak motor 3</button>
+          <button type="button" data-motor="dead" title="Motor 1 stops in flight">Motor 1 stops</button>
+          <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
+        </div>
+        <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
+          <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
+          <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
+        </label>
+        <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
+          <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Power-up <span class="hint">changes need a power cycle</span></h3>
+        <div class="fly-checks">
+          <label><input type="checkbox" id="hwBaro" checked> Barometer</label>
+          <label><input type="checkbox" id="hwGps" checked> GPS</label>
+          <label><input type="checkbox" id="hwMag" checked> Compass</label>
+          <label><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
+          <label><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+        </div>
+        <div class="btns">
+          <button type="button" id="power" class="wide">Power cycle</button>
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="speed" title="Simulation speed">1×</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Map <span class="hint" id="mapHint">metres from home</span></h3>
+        <canvas id="map" class="fly-map"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>Flight controller (USB serial)</h3>
+        <pre class="fly-console" id="console"></pre>
+        <form id="cmdForm" class="fly-cmd">
+          <input id="cmd" autocomplete="off" spellcheck="false" placeholder="s · params · set pid_p_roll 1.6 · b" aria-label="Setup-menu command">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+
+      <p class="sub fly-note">The flight controller here is the real code that goes on the ESP32, unchanged. The quad,
+        its sensors, the air and the ground around it are a simulation: plausible, not measured. Good for learning what
+        the flight controller does and for testing it; real gains still need a careful real flight.</p>
+    </aside>
+  </main>
+
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/sessions.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/instruments.js"></script>
+  <script src="js/quad-source.js"></script>
+  <script src="js/fc-sim.js"></script>
+  <script type="module" src="js/fly.js"></script>
+</body>
+</html>

@@ -1213,3 +1213,79 @@ html.daylight body { font-weight: 500; }
 .proj-h4.is-alt::after { content: ' · alternative'; color: #9fb0c8; font-weight: 500; }
 .proj-alt-head { margin: 18px 0 8px; color: #7dd3fc; font-size: 14px; letter-spacing: .02em; }
 .proj-alt-head small { color: #9fb0c8; font-weight: 400; margin-left: 6px; }
+
+/* ---------- Sim: the real flight code in a simulated world (fly.html) ---------- */
+.fly { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; padding: 12px; min-height: 0; }
+.fly-view { position: relative; min-height: 420px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #1b2231; touch-action: none; }
+.fly-scene, .fly-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fly-hud { position: absolute; top: 10px; left: 10px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; }
+.fly-hud canvas { width: 150px; height: 150px; }
+.fly-read { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 12px; background: rgba(0,0,0,.62); border: 1px solid #333; border-radius: 6px; padding: 8px 10px; font-family: var(--mono); }
+.fly-read div { display: flex; align-items: baseline; gap: 5px; }
+.fly-read small { color: var(--mute); font-size: 10px; width: 34px; }
+.fly-read b { font-size: 16px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.fly-read i { color: var(--mute); font-style: normal; font-size: 10px; }
+.fly-read .warn b { color: var(--y); }
+.fly-read div:last-child b { font-size: 12px; min-width: 0; text-align: left; color: var(--y); }
+.fly-motors { display: grid; grid-template-columns: repeat(2, 18px); gap: 4px; background: rgba(0,0,0,.62); border: 1px solid #333; border-radius: 6px; padding: 6px; }
+.fly-motors div { position: relative; height: 44px; background: #1c1c1c; border-radius: 3px; overflow: hidden; }
+.fly-motors i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--y); }
+.fly-motors span { position: absolute; top: 1px; left: 0; right: 0; text-align: center; font: 700 9px var(--mono); color: #fff; mix-blend-mode: difference; }
+.fly-status { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.62); border: 1px solid #333; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.fly-led { width: 12px; height: 12px; border-radius: 50%; background: #333; box-shadow: inset 0 0 0 1px #555; }
+.fly-led.green { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+.fly-led.red { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
+.fly-led.yellow { background: var(--y); box-shadow: 0 0 8px var(--y); }
+.fly-buzz { color: #444; font-weight: 700; }
+.fly-buzz.on { color: var(--y); }
+.fly-cam { position: absolute; top: 46px; right: 10px; display: flex; gap: 4px; }
+.fly-cam button, .fly-side button, .fly-cmd button { background: #000; color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 7px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.fly-cam button:hover, .fly-side button:hover { border-color: var(--y); }
+.fly-cam button.on, .fly-side button.on { background: var(--y); color: #000; border-color: var(--y); }
+.fly-side .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.fly-side .btns .wide { grid-column: span 2; }
+.fly-side .fly-arm { font-weight: 700; letter-spacing: 1px; }
+.fly-side .fly-arm.on { background: #000; color: var(--y); border: 2px solid var(--y); }
+.fly-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.fly-side .card h3 .hint { font-size: 10px; letter-spacing: 0; text-transform: none; color: var(--mute); font-family: system-ui, sans-serif; }
+.fly-seg { display: grid; grid-template-columns: 40px repeat(3, 1fr); gap: 4px; align-items: center; margin-top: 6px; }
+.fly-seg small { color: var(--mute); font-size: 10px; letter-spacing: 1px; }
+.fly-seg button { padding: 6px 2px; font-size: 11px; }
+.fly-keys { margin-top: 8px; line-height: 1.5; font-family: system-ui, sans-serif; }
+.fly-keys b { color: var(--fg); }
+.fly-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; margin-top: 10px; font-size: 12px; color: var(--mute); }
+.fly-slider b { color: var(--fg); }
+.fly-slider input[type=range] { grid-column: span 2; accent-color: var(--y); }
+.fly-slider select { background: #000; color: var(--fg); border: 1px solid #444; border-radius: 4px; padding: 2px 4px; }
+.fly-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 12px; }
+.fly-checks input { accent-color: var(--y); }
+.fly-map { width: 100%; aspect-ratio: 1; display: block; border-radius: 4px; }
+.fly-console { margin: 0; height: 180px; overflow: auto; background: #000; border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: 11px/1.35 var(--mono); color: #cfd3da; white-space: pre-wrap; }
+.fly-cmd { display: flex; gap: 6px; margin-top: 6px; }
+.fly-cmd input { flex: 1; min-width: 0; background: #000; color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 7px 8px; font: 12px var(--mono); }
+.fly-note { line-height: 1.5; font-family: system-ui, sans-serif; margin: 0 2px 8px; }
+.fly-sticks { position: absolute; left: 0; right: 0; bottom: 24px; display: flex; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+.fly-pad { position: relative; width: 140px; height: 140px; border-radius: 50%; background: rgba(0,0,0,.45); border: 2px solid rgba(241,171,21,.55); pointer-events: auto; touch-action: none; cursor: grab; }
+.fly-pad::before, .fly-pad::after { content: ""; position: absolute; background: rgba(255,255,255,.15); }
+.fly-pad::before { left: 50%; top: 10px; bottom: 10px; width: 1px; }
+.fly-pad::after { top: 50%; left: 10px; right: 10px; height: 1px; }
+.fly-pad i { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); width: 28px; height: 28px; border-radius: 50%; background: var(--y); box-shadow: 0 0 0 3px rgba(0,0,0,.6); z-index: 1; }
+.fly-pad small { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font: 600 9px var(--mono); color: var(--mute); letter-spacing: 1px; }
+.fly-marker { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid var(--y); border-radius: 50%; pointer-events: none; }
+.fly-marker[hidden] { display: none; }
+.fly-crash { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; background: rgba(0,0,0,.8); border: 2px solid var(--y); border-radius: 8px; padding: 14px 22px; }
+.fly-crash[hidden] { display: none; }
+.fly-crash b { color: var(--y); font-size: 22px; letter-spacing: 3px; }
+.fly-crash span { color: var(--fg); font-size: 13px; }
+.fly-crash button { background: var(--y); color: #000; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+@media (max-width: 900px) {
+  .fly { grid-template-columns: 1fr; }
+  .fly-view { min-height: 62vh; }
+  .fly-hud canvas { width: 104px; height: 104px; }
+  .fly-read { grid-template-columns: 1fr; padding: 6px 8px; }
+  .fly-read b { font-size: 13px; }
+  .fly-motors { display: none; }
+  .fly-pad { width: 118px; height: 118px; }
+  .fly-status { top: auto; bottom: 176px; right: 10px; }
+  .fly-cam { top: auto; bottom: 172px; right: auto; left: 10px; }
+}
