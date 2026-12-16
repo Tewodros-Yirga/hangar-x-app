@@ -26,6 +26,7 @@
         ['done', '3-position MODE and AUX switches (Position / Altitude / Stabilise; Return home / off / Land now)'],
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
         ['done', 'Stick expo, broken-wire fault detection (Land now), band scanner (serial s), radio self-recovery'],
+        ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated with drift, losses, jamming, restarts)'],
         ['done', 'Link warnings: weak = beep every 2 s, lost = fast beeping'],
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps)'],
         ['sim',  'Telemetry bridge to this app over Bluetooth (HangarX-TX)'],
