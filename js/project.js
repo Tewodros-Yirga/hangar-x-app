@@ -27,6 +27,7 @@
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
         ['done', 'Stick expo, broken-wire fault detection (Land now), band scanner (serial s), radio self-recovery'],
         ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated with drift, losses, jamming, restarts)'],
+        ['done', 'Optional LoRa radio (Ra-01/Ra-02, SX1278): found automatically in the nRF24\'s place, 50 packets/s (simulated, not yet on hardware)'],
         ['done', 'Link warnings: weak = beep every 2 s, lost = fast beeping'],
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps)'],
         ['sim',  'Telemetry bridge to this app over Bluetooth (HangarX-TX)'],
