@@ -17,7 +17,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 3;
+const EXAMPLE_VER = 4;   // 4: transmitter layout fix (SW4 / buzzer)
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
@@ -846,7 +846,7 @@ if (staleExample) (async () => {
   if (!s) return;
   const ok = await UI.confirm({
     title: 'Newer Hangar-X schematic available',
-    message: 'This saved example sheet is from an earlier version (before the OLED screens, status lights, or 100 nF filter capacitors). Update it to the latest template?',
+    message: 'This saved example sheet is from an earlier version of the Hangar-X templates. Update it to the latest template? (Your own changes to it would be replaced.)',
     confirmText: 'Update sheet',
   });
   if (!ok) { s.templateVer = EXAMPLE_VER; s.dirty = true; save(); return; }

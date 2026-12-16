@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v49';
+const VERSION = 'hx-v50';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -14,7 +14,7 @@ const ASSETS = [
   'css/app.css',
   'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js',
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/settings.js',
-  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'project/schematic-flight-controller.svg', 'project/schematic-transmitter.svg', 'project/schematic-receiver.svg',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'project/schematic-flight-controller.svg', 'project/schematic-transmitter.svg', 'project/schematic-receiver.svg', 'project/schematic-transmitter-lora.svg', 'project/schematic-receiver-lora.svg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',

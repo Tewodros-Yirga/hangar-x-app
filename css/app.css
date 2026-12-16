@@ -1204,3 +1204,12 @@ html.daylight body { font-weight: 500; }
 .buy-items li.done .buy-note { color: #55575e; }
 .buy-items li.done .buy-links a { color: #6b6d75; border-bottom-color: transparent; }
 @media print { .buy-name, .buy-price, .buy-sum b, .buy-head h4 { color: #000 !important; } #buyHide, #buyClear { display: none !important; } }
+
+/* ---------- Build manual: alternatives (e.g. the LoRa radio), shown but not counted ---------- */
+.need-alt { color: #7dd3fc; border-color: #2f6f8f; border-style: dashed; }
+.proj-phase.is-alt > summary { border-left: 3px dashed #2f6f8f; }
+.proj-phase.is-alt > summary .need-alt { margin-left: 8px; font-size: 11px; }
+.proj-h4.is-alt { color: #7dd3fc; }
+.proj-h4.is-alt::after { content: ' · alternative'; color: #9fb0c8; font-weight: 500; }
+.proj-alt-head { margin: 18px 0 8px; color: #7dd3fc; font-size: 14px; letter-spacing: .02em; }
+.proj-alt-head small { color: #9fb0c8; font-weight: 400; margin-left: 6px; }

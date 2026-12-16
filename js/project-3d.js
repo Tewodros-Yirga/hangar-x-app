@@ -32,7 +32,7 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.ShadowM
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(100, 20, 0xb88b26, 0x39455c); grid.material.transparent = true; grid.material.opacity = 0.65; scene.add(grid);
 
-let controls = null, model = null, current = 'hxquad', helpers = true;
+let controls = null, model = null, current = 'hxquad', helpers = true, radio = 'nrf24';
 if (renderer) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -62,7 +62,7 @@ function frameModel(dir = new THREE.Vector3(...VIEWS.iso)) {
 function show(key) {
   current = key;
   if (model) { scene.remove(model.root); model.root.traverse(o => { if (o.isMesh || o.isSprite) { o.geometry && o.geometry.dispose(); o.material.map && o.material.map.dispose(); o.material.dispose(); } }); }
-  model = key === 'hxtx' ? buildTransmitter() : buildQuad();
+  model = key === 'hxtx' ? buildTransmitter({ radio }) : buildQuad({ radio });
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
   scene.add(model.root);
   if (renderer) { resize(); frameModel(new THREE.Vector3(...(key === 'hxtx' ? [0.35, 1.05, 1.2] : VIEWS.iso))); }
@@ -71,6 +71,13 @@ function show(key) {
 }
 
 document.querySelectorAll('[data-model]').forEach(b => b.onclick = () => b.dataset.model !== current && show(b.dataset.model));
+// Radio: the nRF24 build or the LoRa Ra-01 alternative (receiver on the quad + transmitter antenna).
+document.querySelectorAll('[data-radio]').forEach(b => b.onclick = () => {
+  if (b.dataset.radio === radio) return;
+  radio = b.dataset.radio;
+  document.querySelectorAll('[data-radio]').forEach(x => x.classList.toggle('on', x.dataset.radio === radio));
+  show(current);
+});
 // Default: from behind, above and to the right: the way the pilot sees the quad. Top: nose up.
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => model && frameModel(new THREE.Vector3(...VIEWS[b.dataset.view])));
 const helpersBtn = $('helpersBtn');
@@ -87,4 +94,4 @@ if (renderer) {
   loop();
 }
 show('hxquad');
-window.__p3d = { show, camera, frameModel, THREE, get model() { return model; } };   // for testing
+window.__p3d = { show, camera, frameModel, THREE, get model() { return model; }, get radio() { return radio; } };   // for testing

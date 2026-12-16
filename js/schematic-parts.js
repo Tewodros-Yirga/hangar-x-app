@@ -371,7 +371,7 @@ function hxTx() {
   const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 90, 56, { label: 'SW3 aux', value: '' });
   const buz = P('buzzer', 44, 64, { label: 'Buzzer' }, 180);
   const bat = P('aapack', 14, 72, { label: '4×AA battery pack', note: '4.8–6.0 V (alkaline / NiMH)' });
-  const psw = P('switch', 42, 72, { label: 'SW4', value: 'power' });
+  const psw = P('switch', 42, 75, { label: 'SW4', value: 'power' });
   const ra = P('resistor', 82, 74, { label: 'R1', value: '220k' }), rb = P('resistor', 92, 78, { label: 'R2', value: '100k' }, 90);
   const cbat = P('capacitor', 82, 82, { label: 'C2', value: '100nF' });
   const sl = P('rgbled', 120, 60, { label: 'Status light' }), slr = P('resistor', 110, 60, { label: 'R3', value: '330' }), slg = P('resistor', 110, 64, { label: 'R4', value: '330' });
@@ -430,6 +430,57 @@ function hxRx() {
             'Status light (A3 green, A4 red, 330 Ω) and buzzer (A2) are optional. Uploaded from Windows (Mac cannot run AVR compiler).'] };
 }
 
+// Alternative radio: a LoRa module (Ra-01/Ra-02, SX1278) in the nRF24's place.
+// Same sheets, radio swapped: NSS on the old CSN pin, RESET on the old CE pin,
+// 3.3 V from the same adapter. The 5 V Nano needs a divider on each line it drives.
+function swapToLora(sch, x, y) {
+  const nrf = sch.parts.find(p => p.kind === 'nrf24');
+  Object.assign(nrf, { kind: 'lora', x, y, rot: 0, props: { ...LIBRARY.lora.defaults, label: 'LoRa Ra-01 (SX1278)' } });
+  const ren = { CE: 'RST', CSN: 'NSS', VCC: '3.3V' };
+  for (const w of sch.wires) for (const e of [w.a, w.b]) if (e.part === nrf.id && ren[e.pin]) e.pin = ren[e.pin];
+  return nrf;
+}
+function hxTxLora() {
+  const sch = hxTx();
+  swapToLora(sch, 106, 36);
+  sch.meta = { ...sch.meta, title: 'Transmitter (LoRa)', page: 'Alt 2b' };
+  sch.notes = ['Alternative to page 2: LoRa Ra-01/Ra-02 (SX1278) instead of the nRF24. Same firmware: found at power-up.',
+               'NSS = GPIO5 (old CSN), RST = GPIO4 (old CE), SPI 18/23/19. ESP32 is 3.3 V: no dividers. DIO0-5 not connected.',
+               'Power from the adapter VOUT (3.3 V) + C1 100uF. 433 MHz antenna on BEFORE power.',
+               'Check 433.92 MHz / 10 dBm is allowed where you fly (rc_lora.h). Both sides must be LoRa.',
+               ...sch.notes.slice(1, 4)];
+  return sch;
+}
+function hxRxLora() {
+  const sch = hxRx();
+  const lora = swapToLora(sch, 122, 20);
+  const nano = sch.parts.find(p => p.kind === 'arduino_nano');
+  const cap = sch.parts.find(p => p.kind === 'capacitor' && p.props.label === 'C1');
+  Object.assign(cap, { x: 130, y: 50 });
+  // 5 V → 3.3 V on the four lines the Nano drives: 1k in series (a column, in the
+  // LoRa's pin order), 2k (2 × 1k) to GND (standing in a row, one shared ground).
+  const lines = [['D8', 'NSS'], ['D13', 'SCK'], ['D11', 'MOSI'], ['D7', 'RST']];
+  let prevGnd = null;
+  lines.forEach(([dpin, lpin], i) => {
+    const ix = sch.wires.findIndex(w => (w.a.part === lora.id && w.a.pin === lpin) || (w.b.part === lora.id && w.b.pin === lpin));
+    const type = sch.wires[ix].type;
+    sch.wires.splice(ix, 1);
+    const rs = P('resistor', 92, 22 + i * 4, { label: `R${5 + i}`, value: '1k' });
+    const rg = P('resistor', 98 + i * 7, 44, { label: `R${9 + i}`, value: '2k' }, 90);
+    sch.parts.push(rs, rg);
+    sch.wires.push(W(nano, dpin, rs, '1', type), W(rs, '2', lora, lpin, type), W(rg, '1', rs, '2', type));
+    sch.wires.push(prevGnd ? W(rg, '2', prevGnd, '2', 'ground') : W(rg, '2', nano, 'GND_2', 'ground'));
+    prevGnd = rg;
+  });
+  sch.meta = { ...sch.meta, title: 'Receiver (LoRa)', page: 'Alt 3b' };
+  sch.notes = ['Alternative to page 3: LoRa Ra-01/Ra-02 (SX1278) instead of the nRF24. Same firmware: found at power-up.',
+               'The SX1278 is 3.3 V only: R5-R8 1k in series + R9-R12 2k (2 x 1k) to GND on NSS (D8), RST (D7), SCK (D13), MOSI (D11).',
+               'MISO to D12 direct. 3.3 V from the adapter VOUT (not the Nano 3V3 pin) + C1 100uF. DIO0-5 not connected.',
+               '433 MHz antenna on BEFORE power. Both sides must be LoRa. Check the band is allowed (rc_lora.h).',
+               ...sch.notes.slice(0, 2)];
+  return sch;
+}
+
 export const SCHEMATIC_TEMPLATES = {
   ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
@@ -437,6 +488,8 @@ export const SCHEMATIC_TEMPLATES = {
   hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: hxFc },
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: hxTx },
   hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24)', build: hxRx },
+  hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: hxTxLora },
+  hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: hxRxLora },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

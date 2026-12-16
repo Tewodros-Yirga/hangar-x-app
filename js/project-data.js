@@ -63,6 +63,11 @@ const HX_PROJECT = (() => {
       ['r-tx', 'Resistors 220 kΩ + 100 kΩ + capacitor 100 nF', 1, 0, 'req', 'Transmitter 4×AA monitor on GPIO 35 (220k/100k divides 6.4 V to 2.0 V; 100 nF steadies ADC)'],
       ['case', 'Case', 1, 0, 'own', 'The old toy transmitter case'],
     ] },
+    { group: 'Alternative radio: LoRa (optional experiment, instead of BOTH nRF24s)', alt: true, items: [
+      ['lora-mod', 'LoRa module AI-Thinker Ra-01 (SX1278, 433 MHz, spring antenna), one per side', 2, 1950, 'alt', `${V4}. Or Ra-02 (Br 2,250, needs a 433 MHz IPEX antenna). NOT the E32 (UART, too slow). Both boards find it by themselves`],
+      ['lora-res', 'Resistors 1 kΩ (receiver: 5 V → 3.3 V dividers on 4 lines)', 12, 0, 'alt', 'Per line: 1 kΩ in series + 2 × 1 kΩ to GND (2 kΩ isn\'t stocked). The transmitter needs none'],
+      ['lora-ant', 'Antenna for 433 MHz (comes with the Ra-01)', 2, 0, 'alt', 'Always on before power: transmitting without one can damage the chip'],
+    ] },
     { group: 'Tools', items: [
       ['iron', 'Soldering iron, solder, flux', 1, 0, 'tool', 'Thick wire for battery and ESC power'],
       ['meter', 'Multimeter', 1, 0, 'tool', 'Check every supply and every short before plugging in'],
@@ -93,6 +98,15 @@ const HX_PROJECT = (() => {
       ['s2-2', 'Alarm (optional)', ['Buzzer + → A2, − → GND.', 'Status light (RGB, common cathode): green leg → 330 Ω → A3, red leg → 330 Ω → A4, common leg → GND.'], ''],
       ['s2-3', 'Upload from Windows', ['rc-link-new, build target rx_ppm (the quad version).', 'If the telemetry wire is already on D0, unplug it for the upload.', 'Upload fails on an older Nano clone? Change board to nanoatmega328.'], ''],
       ['s2-4', 'First link test (props off, quad not needed)', ['Power the receiver from USB, the transmitter on its battery.'], 'Transmitter status: link 9x %, rx quality 9x %. Switch the transmitter off: the receiver alarm beeps and flashes.'],
+    ] },
+    { phase: '2b · Alternative: LoRa radio (instead of the nRF24s)', alt: true, steps: [
+      ['sL-1', 'Check before buying', ['433.92 MHz at 10 mW: check it is allowed where you fly (Ethiopia: the Ethiopian Communication Authority). Both values are in rc_lora.h.', 'Buy two Ra-01 (or Ra-02 with antennas): one for each side. An nRF24 and a LoRa module can\'t talk to each other.'], ''],
+      ['sL-2', 'Antenna and wires first', ['Solder the spring antenna to the ANT pad (Ra-01). Never power the module without it.', 'The pads are not breadboard pitch: solder thin wires to 3.3V, GND, NSS, RESET, SCK, MOSI, MISO. DIO0-DIO5 stay free.'], ''],
+      ['sL-3', 'Transmitter wiring', ['Unplug the nRF24. NSS → GPIO 5, RESET → GPIO 4, SCK → GPIO 18, MOSI → GPIO 23, MISO → GPIO 19.', '3.3V → nRF adapter VOUT (or ESP32 3V3), GND → GND, 100 µF across 3.3V/GND at the module.'], ''],
+      ['sL-4', 'Receiver wiring (with dividers)', ['Unplug the nRF24. Nano D8 → 1 kΩ → NSS, D7 → 1 kΩ → RESET, D13 → 1 kΩ → SCK, D11 → 1 kΩ → MOSI; from each of those 4 module pins 2 × 1 kΩ to GND.', 'MISO → D12 directly. 3.3V → nRF adapter VOUT (NOT the Nano 3V3 pin), 100 µF across it.'], 'Multimeter: about 3.3 V on NSS and RESET with the Nano powered.'],
+      ['sL-5', 'Power-up check', ['Same firmware, nothing to change: both boards find the radio at start-up.'], 'Transmitter serial monitor: "Radio: LoRa SX127x, 433.92 MHz, 50 packets/s".'],
+      ['sL-6', 'First LoRa link test (props off)', ['As step 2-4. The link runs at 50 packets/s; the status line ends with "LoRa -xx dBm" (signal strength of the replies).'], 'link 9x %, rx quality 9x %. Transmitter off: receiver alarm.'],
+      ['sL-7', 'Range walk', ['Walk away with the transmitter (receiver on the ground, props off) and watch link % and dBm.', 'Compare with the nRF24 at the same place, if you have both.'], 'You know your usable range.'],
     ] },
     { phase: '3 · Frame and power', steps: [
       ['s3-1', 'Assemble the F450', ['Arms onto the bottom plate (the PDB). Use the coloured arms for the FRONT.'], ''],
@@ -188,6 +202,26 @@ const HX_PROJECT = (() => {
     ] },
   ];
 
+  WIRING.push(
+    { device: 'Alternative: transmitter with LoRa (Ra-01 / Ra-02)', alt: true, rows: [
+      ['LoRa NSS', 'GPIO 5', 'where nRF24 CSN was'],
+      ['LoRa RESET', 'GPIO 4', 'where nRF24 CE was'],
+      ['LoRa SCK / MOSI / MISO', 'GPIO 18 / GPIO 23 / GPIO 19', 'same as the nRF24 (ESP32 is 3.3 V: no dividers)'],
+      ['LoRa 3.3V', 'nRF24 adapter VOUT (or ESP32 3V3)', '100 µF across 3.3V/GND'],
+      ['LoRa DIO0–DIO5', 'not connected', 'status is read over SPI'],
+      ['Antenna', '433 MHz on ANT', 'always on before power'],
+    ] },
+    { device: 'Alternative: receiver with LoRa (Ra-01 / Ra-02)', alt: true, rows: [
+      ['LoRa NSS', 'D8 → 1 kΩ', 'plus 2 × 1 kΩ from the module pin to GND'],
+      ['LoRa RESET', 'D7 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
+      ['LoRa SCK', 'D13 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
+      ['LoRa MOSI', 'D11 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
+      ['LoRa MISO', 'D12', 'direct (3.3 V out of the chip)'],
+      ['LoRa 3.3V', 'nRF24 adapter VOUT', 'NOT the Nano 3V3 pin (too weak); 100 µF across'],
+      ['Antenna', '433 MHz on ANT', 'always on before power'],
+    ] },
+  );
+
   // ------------------------------------------------------------ Settings ----
   // [where, setting, default, what to do]
   const SETTINGS = [
@@ -212,13 +246,16 @@ const HX_PROJECT = (() => {
 
   // ------------------------------------------------------ Troubleshooting ---
   const TROUBLE = [
-    ['Transmitter prints "nRF24 not found"', 'Wiring or power of the radio', 'Check CE/CSN/SPI pins; add the 100 µF capacitor or adapter board.'],
+    ['Transmitter prints "No radio found (nRF24 or LoRa SX127x)"', 'Wiring or power of the radio', 'Check CE/CSN/SPI pins (LoRa: RESET/NSS); add the 100 µF capacitor or adapter board.'],
+    ['LoRa fitted but the transmitter says "Radio: nRF24…" or nothing', 'The LoRa chip didn\'t answer at start-up', 'Check NSS → GPIO 5, RESET → GPIO 4, 3.3 V; receiver: the 4 dividers (about 3.3 V on each line) and its 3.3 V from the adapter.'],
+    ['LoRa on both sides, link 0 %', 'Different radios or settings on the two sides', 'Both sides LoRa (not one nRF24)? Same LORA_FREQ_HZ and LORA_SYNC_WORD, same firmware (protocol 5)? Antennas on?'],
+    ['LoRa link works but weak (low dBm, link % drops)', 'Antenna, power level, or the dividers', 'Antennas straight and away from wires/ESCs; it uses 2 dBm until the first arming, then 10 dBm.'],
     ['Link % low on the bench', 'Power level, power supply, channel', 'Capacitor at the radio; try another channel (0–83); LOW power is normal at 1 m.'],
-    ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 4)?'],
+    ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 5)?'],
     ['Quad won\'t arm', 'It says why: transmitter beeps 3 times every 2 s', 'Read WHY on the transmitter status line or the app alert (throttle, AUX, upright, battery, IMU, switch cycle).'],
     ['Short chirp every 2 s while flying', 'The MODE you picked needs a sensor that isn\'t working', 'Position hold needs GPS fix + compass + barometer; Altitude hold needs the barometer. It flies the next mode down meanwhile.'],
     ['FC LED blinks fast at power-up (status light red)', 'IMU not found', 'Check SDA/SCL/VCC/GND (address 0x68/0x69 and MPU-6050/6500 are found automatically).'],
-    ['Transmitter or receiver status light solid red at power-up', 'nRF24 not found', 'Check CE/CSN/SPI wires and the radio\'s power (adapter board / capacitor).'],
+    ['Transmitter or receiver status light solid red at power-up', 'No radio found (nRF24 or LoRa)', 'Check CE/CSN/SPI wires and the radio\'s power (adapter board / capacitor).'],
     ['Won\'t arm, setup s says GYRO CALIBRATION MOVED', 'The quad moved during the start-up gyro calibration (about 4 s)', 'Power-cycle and don\'t touch it until the yellow light turns green.'],
     ['Switched arm off in the air but the motors kept running', 'By design: switch off with throttle up = it lands itself (a brushed switch or a rebooted transmitter shouldn\'t drop it)', 'To stop the motors at once: throttle stick DOWN + arm switch OFF.'],
     ['Transmitter long-beeps, status says STICK FAULT', 'A stick pot reads the very end of its range: GND or 3.3 V wire broken', 'The quad is asked to Land now. Fix the wire (strain relief); clears when disarmed.'],
@@ -230,7 +267,7 @@ const HX_PROJECT = (() => {
     ['A motor spins the wrong way', 'Two motor wires', 'Swap any two of its three wires.'],
     ['The wrong motor spins in the motor test', 'ESC signal order', 'Move the ESC signal wires to match 25/26/27/23.'],
     ['Drifts in a hover with sticks centred', 'Level not calibrated, or mounting not measured', 'Setup command o, then level calibration (BOOT 2–5 s); check i.'],
-    ['App shows "No telemetry"', 'FC → Nano wire, protocol version, or 3.3 V too low for Nano RX0', 'Check GPIO 4 → D0; ensure TX, RX and FC all use protocol 4; add a 3.3 V → 5 V level shifter if needed.'],
+    ['App shows "No telemetry"', 'FC → Nano wire, protocol version, or 3.3 V too low for Nano RX0', 'Check GPIO 4 → D0; ensure TX, RX and FC all use protocol 5; add a 3.3 V → 5 V level shifter if needed.'],
     ['App can\'t find HangarX-TX', 'Browser or another phone connected', 'Chrome (not Safari/Firefox); disconnect other phones; transmitter on.'],
     ['Nano upload fails', 'D0 in use, or bootloader', 'Unplug the telemetry wire; try board nanoatmega328.'],
     ['GPS never gets a fix', 'Sky view, time', 'Outdoors, clear sky, wait several minutes (first fix can take 5+). The baud rate is found automatically.'],

@@ -196,6 +196,19 @@ const HX_PART_ART = (() => {
       <rect x="68" y="38" width="11" height="10" fill="#eab308" stroke="#713f12" stroke-width="0.8"/>
       <rect x="79" y="14" width="8" height="40" rx="3" fill="#18181b" stroke="#94a3b8" stroke-width="1"/>`,
 
+    // Ra-01: small blue board, metal shield, castellated pads, spring antenna
+    'lora-mod': () => `<rect x="22" y="20" width="46" height="46" rx="2" fill="#123a6b" stroke="#60a5fa" stroke-width="1.3"/>
+      <rect x="28" y="26" width="34" height="34" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
+      <text x="45" y="41" text-anchor="middle" fill="#334155" font-size="7" font-weight="700" font-family="Rajdhani,sans-serif">Ra-01</text>
+      <text x="45" y="50" text-anchor="middle" fill="#475569" font-size="5.5" font-family="ui-monospace,monospace">SX1278</text>
+      ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="19.5" y="${24 + i * 5.2}" width="4" height="2.4" fill="#e2b94e"/><rect x="66.5" y="${24 + i * 5.2}" width="4" height="2.4" fill="#e2b94e"/>`).join('')}
+      <line x1="68" y1="26" x2="78" y2="26" stroke="#e2b94e" stroke-width="1.2"/>
+      <path d="M78 26 ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `q4 -3 8 0 q-4 3 -8 ${4.6}`).join(' ')}" fill="none" stroke="#cbd5e1" stroke-width="1.4" transform="translate(0 -1)"/>`,
+    'lora-res': () => `${axialResReal(15, 8, '#78350f', '#111', '#dc2626', '1 kΩ in series')}${axialResReal(15, 43, '#78350f', '#111', '#dc2626', '2 × 1 kΩ to GND')}`,
+    'lora-ant': () => `<line x1="30" y1="70" x2="44" y2="70" stroke="#e2b94e" stroke-width="2"/>
+      <path d="M44 70 ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(() => 'q6 -3 12 0 q-6 3 -12 -5').join(' ')}" fill="none" stroke="#cbd5e1" stroke-width="1.8" transform="rotate(-90 44 70) translate(0 0)"/>
+      <text x="84" y="44" text-anchor="middle" fill="#9fb0c8" font-size="8" font-family="ui-monospace,monospace">433 MHz</text>`,
+
     'rx-adp': () => `<rect x="24" y="18" width="72" height="48" rx="3" fill="#181a20" stroke="#94a3b8" stroke-width="1.3"/>
       <rect x="30" y="26" width="18" height="32" rx="1.5" fill="#090a0d" stroke="#e2b94e" stroke-width="0.8"/>
       <rect x="56" y="26" width="16" height="14" rx="1" fill="#111" stroke="#64748b"/><text x="64" y="49" text-anchor="middle" fill="#cbd5e1" font-size="6">AMS1117</text>
@@ -368,6 +381,9 @@ const HX_PART_ART = (() => {
     'rx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'nRF24L01', ['3.3V ADP', 'GND'], ['CE D7', 'CSN D8', 'SPI D11-13']),
     'tx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'PA+LNA', ['3.3V + CAP', 'GND'], ['CE 4', 'CSN 5', 'SPI 18/19/23']),
     'rx-adp': () => schBox('#2b1714', '#f87171', '#fca5a5', 'nRF ADAPTER', ['VIN 5V', 'GND'], ['VOUT 3.3V'], 'ONBOARD AMS1117'),
+    'lora-mod': () => schBox('#0f2238', '#60a5fa', '#93c5fd', 'LoRa SX1278', ['3.3V ADP', 'GND', 'ANT'], ['NSS 5 / D8', 'RST 4 / D7', 'SPI'], 'TX direct · RX via dividers'),
+    'lora-res': () => schRes('1k + 2×1k', 'Nano pin → 1k → LoRa ← 2k → GND'),
+    'lora-ant': () => schBox('#1b1d24', '#94a3b8', '#cbd5e1', 'ANTENNA', ['ANT'], [], '433 MHz · ON BEFORE POWER'),
     'tx-adp': () => schBox('#2b1714', '#f87171', '#fca5a5', 'nRF ADP 3.3V', ['VIN 4.8-6V', 'GND'], ['VOUT 3.3V', 'nRF VCC']),
     'tx-cap': () => schCap('100 µF', true, 'ACROSS nRF VCC/GND'),
     'rx-cap': () => schCap('100 µF', true, 'ACROSS nRF VCC/GND'),

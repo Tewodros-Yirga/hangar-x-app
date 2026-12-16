@@ -33,6 +33,19 @@ function roundedRect(w, d, r) {                     // a rounded rectangle Shape
   s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
   return s;
 }
+// A coil spring (the Ra-01's 433 MHz spring antenna): n turns of radius r, height h, standing up from (0,0,0).
+function springGeo(r, h, turns, wire = 0.05) {
+  class Helix extends THREE.Curve {
+    getPoint(t, target = new THREE.Vector3()) { const a = t * turns * Math.PI * 2; return target.set(r * Math.cos(a), h * t, r * Math.sin(a)); }
+  }
+  return new THREE.TubeGeometry(new Helix(), Math.max(64, turns * 24), wire, 8, false);
+}
+// The LoRa Ra-01 module: blue board, metal shield, gold pads; antenna drawn separately.
+function loraModule(g, x, y, z) {
+  add(g, new THREE.BoxGeometry(1.7, 0.1, 1.6), mat(0x1f4f8f, { r: 0.45 }), x, y, z);
+  add(g, new THREE.BoxGeometry(1.4, 0.22, 1.3), mat(COL.metal, { r: 0.25, m: 0.9 }), x, y + 0.16, z);
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.08, 0.06, 1.5), mat(COL.gold, { r: 0.3, m: 0.8 }), x + sx * 0.82, y + 0.03, z);
+}
 function circlePath(cx, cy, r) { const p = new THREE.Path(); p.absarc(cx, cy, r, 0, Math.PI * 2, true); return p; }
 // Extrude a shape drawn in plan view (x, z) upwards by h; bottom at y = 0.
 function slab(shape, h, bevel = 0) {
@@ -61,7 +74,8 @@ function decal(text, w, h, { fg = '#f1ab15', bg = null, font = 'bold 64px Rajdha
 }
 
 // ------------------------------------------------------------- F450 quad ---
-function buildQuad() {
+// opts.radio: 'nrf24' (default) or 'lora' (the LoRa Ra-01 alternative).
+function buildQuad(opts = {}) {
   const M = newModel(), R = 22.5;                      // centre to motor: F450 = 450 mm diagonal
   const yBot = 9.5, armH = 2.4, yTop = yBot + armH;    // bottom plate top, arms between the plates
 
@@ -207,12 +221,21 @@ function buildQuad() {
   const qscr = decal('READY 12.4V', 2.1, 1.0, { fg: '#7ee6ff', bg: '#091420', font: 'bold 72px ui-monospace, monospace' });
   qscr.position.set(0, yT + 0.35, 4.3); oled.add(qscr);
 
-  // Receiver: Arduino Nano + nRF24 with antenna, on the top plate
-  const rx = M.part('Receiver: Arduino Nano + nRF24', 12);
-  add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
-  add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0);
-  const ant = add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35);
-  void ant;
+  // Receiver: Arduino Nano + radio with antenna, on the top plate
+  if (opts.radio === 'lora') {
+    // LoRa alternative: Ra-01 on a small board with the 4 dividers (1k + 2k), spring antenna standing up
+    const rx = M.part('Receiver: Arduino Nano + LoRa Ra-01 + dividers', 14);
+    add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
+    add(rx, new THREE.BoxGeometry(2.2, 0.12, 3.0), mat(0x3a2f1e, { r: 0.6 }), -3.8, yT + 0.1, 3.1);        // perfboard
+    loraModule(rx, -3.8, yT + 0.22, 3.6);
+    for (let i = 0; i < 4; i++) add(rx, new THREE.CylinderGeometry(0.09, 0.09, 0.6, 10), mat(0xd9b77e, { r: 0.5 }), -4.5 + i * 0.45, yT + 0.25, 2.3, 0, 0, Math.PI / 2);
+    add(rx, springGeo(0.28, 3.2, 14), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), -3.0, yT + 0.4, 4.2);
+  } else {
+    const rx = M.part('Receiver: Arduino Nano + nRF24', 12);
+    add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
+    add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0);
+    add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35);
+  }
 
   // GPS + compass on a folding mast at the back
   const gps = M.part('GPS M8N + compass on mast', 30);
@@ -228,7 +251,7 @@ function buildQuad() {
 
 // --------------------------------------------------------- Transmitter ---
 // Lying on a table, face up; the near side (+z) is where your hands are.
-function buildTransmitter() {
+function buildTransmitter(opts = {}) {
   const M = newModel(), H = 3.4;
   const shell = (() => {                                  // plan view: body with two grips towards you
     const s = new THREE.Shape();
@@ -265,12 +288,21 @@ function buildTransmitter() {
     add(s, new THREE.SphereGeometry(0.25, 14, 10), mat(cap, { r: 0.4 }), x, H + 2.2, -4.72);
   }
 
-  // Antenna on a hinge at the back right
-  const ant = M.part('nRF24 PA+LNA antenna', 8);
-  add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.45 }), -8.4, H + 0.9, -4.6);
-  const stick = new THREE.Group(); stick.position.set(-8.4, H + 1.3, -4.6); stick.rotation.set(-0.35, 0, 0.18); ant.add(stick);
-  add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x2f3644, { r: 0.38 }), 0, 4.8, 0);
-  add(stick, new THREE.CylinderGeometry(0.36, 0.36, 0.3, 16), mat(COL.yellow, { r: 0.4 }), 0, 9.4, 0);
+  // Antenna at the back right
+  if (opts.radio === 'lora') {
+    // LoRa alternative: the Ra-01's 433 MHz spring antenna, out through the case in a clear sleeve
+    const ant = M.part('LoRa 433 MHz spring antenna', 2);
+    add(ant, new THREE.CylinderGeometry(0.55, 0.6, 0.5, 20), mat(COL.char, { r: 0.45 }), -8.4, H + 0.85, -4.6);
+    add(ant, springGeo(0.3, 4.2, 18, 0.06), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), -8.4, H + 1.1, -4.6);
+    add(ant, new THREE.CylinderGeometry(0.48, 0.48, 4.4, 20, 1, true), mat(0xbfd6ea, { r: 0.1, extra: { transparent: true, opacity: 0.28, side: THREE.DoubleSide } }), -8.4, H + 3.2, -4.6);
+    const tag = decal('433', 1.0, 0.45, { fg: '#7dd3fc', font: 'bold 90px Rajdhani, sans-serif' }); tag.position.set(-8.4, H + 1.12, -4.6); ant.add(tag);
+  } else {
+    const ant = M.part('nRF24 PA+LNA antenna', 8);
+    add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.45 }), -8.4, H + 0.9, -4.6);
+    const stick = new THREE.Group(); stick.position.set(-8.4, H + 1.3, -4.6); stick.rotation.set(-0.35, 0, 0.18); ant.add(stick);
+    add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x2f3644, { r: 0.38 }), 0, 4.8, 0);
+    add(stick, new THREE.CylinderGeometry(0.36, 0.36, 0.3, 16), mat(COL.yellow, { r: 0.4 }), 0, 9.4, 0);
+  }
 
   // Power slider, status LED, speaker grille (buzzer), optional OLED screen
   const pw = M.part('Power switch', 2);
@@ -286,7 +318,7 @@ function buildTransmitter() {
   tscr.position.set(0, yF + 0.24, 0.2); txOled.add(tscr);
 
   // Inside (not visible): electronics and battery
-  M.part('ESP32 + nRF24 + adapter (inside)', 24);
+  M.part(opts.radio === 'lora' ? 'ESP32 + LoRa Ra-01 + adapter (inside)' : 'ESP32 + nRF24 + adapter (inside)', 24);
   M.part('4×AA batteries (inside, 4.8–6 V)', 95);
   return M;
 }

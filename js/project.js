@@ -17,7 +17,7 @@
 
   // ---------- Content ----------
   const DEVICES = [
-    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx']],
+    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
@@ -33,7 +33,7 @@
         ['sim',  'Telemetry bridge to this app over Bluetooth (HangarX-TX)'],
         ['hw',   'First bench test'],
       ] },
-    { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx']],
+    { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxlora']],
       features: [
         ['done', 'Accepts only valid packets (link ID, protocol 4 CRC, range)'],
         ['sim',  'Two-stage failsafe: hold 250 ms, then failsafe'],
@@ -81,24 +81,26 @@
   try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}').done || {}; } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
   const D = HX_PROJECT;
+  // Alternatives (e.g. the LoRa radio) are shown but never counted in progress or totals.
   const allParts = D.PARTS.flatMap(g => g.items), allSteps = D.STEPS.flatMap(p => p.steps);
-  const NEED = { req: ['Required', 'need-req'], opt: ['Optional', 'need-opt'], own: ['Have it', 'need-own'], tool: ['Tool', 'need-tool'] };
+  const mainParts = allParts.filter(p => p[4] !== 'alt'), mainSteps = D.STEPS.filter(p => !p.alt).flatMap(p => p.steps);
+  const NEED = { req: ['Required', 'need-req'], opt: ['Optional', 'need-opt'], own: ['Have it', 'need-own'], tool: ['Tool', 'need-tool'], alt: ['Alternative', 'need-alt'] };
   const fmtBr = n => `Br ${Math.round(n).toLocaleString('en-US')}`;
 
   function renderSummary() {
-    const partsDone = allParts.filter(p => ticks['p:' + p[0]]).length, stepsDone = allSteps.filter(s => ticks['s:' + s[0]]).length;
+    const partsDone = mainParts.filter(p => ticks['p:' + p[0]]).length, stepsDone = mainSteps.filter(s => ticks['s:' + s[0]]).length;
     const featureCount = st => DEVICES.flatMap(d => d.features).filter(f => f[0] === st).length;
     $('kpis').innerHTML = [
-      ['Parts ticked', `${partsDone} / ${allParts.length}`, 'saved on this device'],
-      ['Build steps done', `${stepsDone} / ${allSteps.length}`, 'from software to first flights'],
+      ['Parts ticked', `${partsDone} / ${mainParts.length}`, 'saved on this device'],
+      ['Build steps done', `${stepsDone} / ${mainSteps.length}`, 'from software to first flights'],
       ['Firmware', '3 / 3', `${featureCount('sim')} features tested on the laptop`],
       ['Hardware', partsDone ? 'started' : 'not yet', 'nothing flown yet'],
     ].map(([l, v, sub]) => `<div class="kpi"><span class="kpi-label">${l}</span><span class="kpi-value">${v}</span><span class="kpi-sub">${sub}</span></div>`).join('');
     const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
-    $('progress').innerHTML = [['Parts', pct(partsDone, allParts.length)], ['Build', pct(stepsDone, allSteps.length)]]
+    $('progress').innerHTML = [['Parts', pct(partsDone, mainParts.length)], ['Build', pct(stepsDone, mainSteps.length)]]
       .map(([l, v]) => `<div class="proj-bar"><span>${l}</span><div class="kpi-meter" role="progressbar" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100" aria-label="${l} ${v} %"><i style="width:${v}%"></i></div><b>${v} %</b></div>`).join('');
-    $('partsCount').textContent = `${partsDone} / ${allParts.length}`;
-    $('stepsCount').textContent = `${stepsDone} / ${allSteps.length}`;
+    $('partsCount').textContent = `${partsDone} / ${mainParts.length}`;
+    $('stepsCount').textContent = `${stepsDone} / ${mainSteps.length}`;
     D.PARTS.forEach((g, i) => {
       const done = g.items.filter(p => ticks['p:' + p[0]]).length, el = document.getElementById(`pgroup-${i}`);
       if (el) el.textContent = `${done} / ${g.items.length}`;
@@ -121,6 +123,7 @@
   const matchFilter = p => partFilter === 'all' ? true
     : partFilter === 'req' ? p[4] === 'req'
     : partFilter === 'opt' ? p[4] === 'opt'
+    : partFilter === 'alt' ? p[4] === 'alt'
     : partFilter === 'need' ? (!ticks['p:' + p[0]] && (p[4] === 'req' || p[4] === 'opt'))
     : (p[4] === 'own' || p[4] === 'tool');
 
@@ -144,7 +147,7 @@
 
   function renderPartsBar() {
     const bar = $('partsBar'); if (!bar) return;
-    const opts = [['all', `All (${allParts.length})`], ['req', 'Required'], ['opt', 'Optional'], ['need', 'Still needed'], ['have', 'Have / Tools']];
+    const opts = [['all', `All (${allParts.length})`], ['req', 'Required'], ['opt', 'Optional'], ['alt', 'Alternatives'], ['need', 'Still needed'], ['have', 'Have / Tools']];
     bar.innerHTML = `<div class="seg" role="group" aria-label="Filter parts">${opts.map(([k, l]) =>
       `<button class="seg-btn" type="button" data-pfilter="${k}" aria-pressed="${partFilter === k}">${esc(l)}</button>`).join('')}</div>
       <span class="spacer"></span>
@@ -162,7 +165,7 @@
       const sub = g.items.reduce((t, p) => t + p[2] * p[3], 0);
       const isOpen = openState.has(String(gi)) ? openState.get(String(gi)) : false;
       return `
-      <details class="proj-phase parts-group" data-gidx="${gi}"${isOpen ? ' open' : ''}>
+      <details class="proj-phase parts-group${g.alt ? ' is-alt' : ''}" data-gidx="${gi}"${isOpen ? ' open' : ''}>
         <summary><span class="ph-num">${gi + 1}</span><span class="ph-name">${esc(g.group)}</span>${sub ? `<span class="file-chip">${fmtBr(sub)}</span>` : ''}<span class="pill" id="pgroup-${gi}"></span></summary>
         <div class="parts-grid">${items.map(([id, name, qty, price, need, note]) => `
           <label class="part-card">
@@ -194,8 +197,8 @@
   $('stepsList').innerHTML = D.STEPS.map((ph, i) => {
     const [num, ...rest] = ph.phase.split(' · ');
     return `
-    <details class="proj-phase step-phase">
-      <summary><span class="ph-num">${esc(num)}</span><span class="ph-name">${esc(rest.join(' · '))}</span><span class="pill" id="phase-${i}"></span></summary>
+    <details class="proj-phase step-phase${ph.alt ? ' is-alt' : ''}">
+      <summary><span class="ph-num">${esc(num)}</span><span class="ph-name">${esc(rest.join(' · '))}</span>${ph.alt ? '<span class="need need-alt">Alternative · not counted</span>' : ''}<span class="pill" id="phase-${i}"></span></summary>
       <ol class="proj-steps">${ph.steps.map(([id, title, lines, check], k) => `
         <li><label><input type="checkbox" data-tick="s:${id}"${ticks['s:' + id] ? ' checked' : ''}>
           <span class="st-body"><span class="st-head"><span class="st-num">${num}.${k + 1}</span><b>${esc(title)}</b></span>${lines.map(l => `<span class="st-line">${chips(l)}</span>`).join('')}${check ? `<span class="st-check"><span aria-hidden="true">✓</span> Done when: ${chips(check)}</span>` : ''}</span>
@@ -227,7 +230,7 @@
   };
   const dot = k => `<span class="wdot" style="background:${WIRE[k][0]}" title="${WIRE[k][1]}"></span>`;
   $('wiringTables').innerHTML = D.WIRING.map(w => `
-    <h4 class="proj-h4">${esc(w.device)}</h4>
+    <h4 class="proj-h4${w.alt ? ' is-alt' : ''}">${esc(w.device)}</h4>
     <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
       <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('');
   $('wireKey').innerHTML = Object.values(WIRE).map(([c, l]) => `<span class="wk"><span class="wdot" style="background:${c}"></span>${l}</span>`).join('');
@@ -342,7 +345,7 @@
   const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
   const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');
   const es  = node(svg, 895, 142, 100, 134, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
-  arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · ch 80', '100 packets/s']);
+  arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · hopping · 100/s', 'or LoRa 433 MHz · 50/s']);
   arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
   arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
   arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
