@@ -1,6 +1,6 @@
 // fc-sim.js — the Hangar-X flight controller running in the browser.
 // sim/hangarx-fc.wasm is the REAL flight-controller code (quadcopter-new/src/fc,
-// unchanged) compiled together with a simulated quadcopter and its sensors
+// unchanged) and the REAL receiver firmware (rc-link-new/src/rx) compiled together with a simulated quadcopter and its sensors
 // (sim/world.h in the Hangar-x repo; `make -C sim wasm` rebuilds it). This file
 // only loads it and passes numbers in and out. One instance = one power-up.
 class FcSim {
@@ -17,8 +17,9 @@ class FcSim {
     buzzer: 40, ledRed: 41, ledGreen: 42, hoverThr: 43, imuFailed: 44, linkLost: 45, rxOk: 46,
     soc: 47, amps: 48, mah: 49, thrNow: 50, rcThr: 51, homeLat: 52, homeLon: 53, lat0: 54, lon0: 55,
     tlmFlags: 56, tlmFrames: 57, windN: 58, windE: 59, gyroMoved: 60, baroFitted: 61, magFitted: 62, gpsFitted: 63,
+    rxQuality: 64, rxFailsafe: 65, rxLedRed: 66, rxLedGreen: 67, rxBuzzer: 68, txAckPct: 69, rxChannel: 70, radioLoss: 71,
   };
-  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, BATTERY: 20 };
+  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, BATTERY: 20, RADIO_LOSS: 30 };
   static LINK = { OK: 0, LOST: 1, NO_PPM: 2 };
 
   static async load() {
@@ -67,7 +68,7 @@ class FcSim {
   landResult() { return this.cstr(this.x.hx_land_result()); }
 
   state() {
-    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 64), o = {};
+    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 72), o = {};
     for (const [k, i] of Object.entries(FcSim.S)) o[k] = a[i];
     return o;
   }

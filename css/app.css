@@ -1239,6 +1239,7 @@ html.daylight body { font-weight: 500; }
 .fly-led.red { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
 .fly-led.yellow { background: var(--y); box-shadow: 0 0 8px var(--y); }
 .fly-buzz { color: #444; font-weight: 700; }
+.fly-sep { width: 1px; height: 14px; background: #444; margin: 0 2px; }
 .fly-buzz.on { color: var(--y); }
 .fly-cam { position: absolute; top: 46px; right: 10px; display: flex; gap: 4px; }
 .fly-cam button, .fly-side button, .fly-cmd button { background: #000; color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 7px 8px; font: inherit; font-size: 12px; cursor: pointer; }

@@ -130,6 +130,7 @@ async function powerUp() {
   Object.assign(fault, { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false });
   for (const b of document.querySelectorAll('.fly-faults button')) b.classList.remove('on');
   applyWind();
+  sim.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100);
   setArm(false); pads.thrY = -1;
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   if (satFor !== `${f.lat},${f.lon},${$('hwSat').checked}`) { satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); }
@@ -164,6 +165,7 @@ function applyWind() {
   sim?.wind(-v * Math.cos(from), -v * Math.sin(from), g);   // blowing FROM that direction
 }
 for (const id of ['wind', 'windDir', 'gust']) $(id).addEventListener('input', applyWind);
+$('loss').addEventListener('input', () => { $('lossV').textContent = $('loss').value; sim?.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100); });
 
 // Setup menu over "USB": only the commands that answer at once (the live views
 // wait for a key forever, which would freeze the page).
@@ -547,7 +549,7 @@ function updateUi() {
   if (st.phase === 0) phase = st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed';
   $('phase').textContent = st.crashed ? 'Crashed' : phase;
   const b = $('badge');
-  b.textContent = !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : 'Link OK';
+  b.textContent = !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`;
   b.className = `badge ${!st.rxOk || st.linkLost ? 'lost' : 'live'}`;
   $('timer').textContent = fmtTime(st.t);
 
@@ -571,6 +573,10 @@ function updateUi() {
   $('led').className = `fly-led ${red && green ? 'yellow' : red ? 'red' : green ? 'green' : ''}`;
   $('ledText').textContent = red && green ? 'FC light: yellow' : red ? 'FC light: red' : green ? 'FC light: green' : 'FC light: off';
   $('buzz').classList.toggle('on', st.buzzer > 0);
+  // the receiver's own light and link quality (its real firmware decides them)
+  const rr = st.rxLedRed > 0, rg = st.rxLedGreen > 0;
+  $('rxLed').className = `fly-led ${rr && rg ? 'yellow' : rr ? 'red' : rg ? 'green' : ''}`;
+  $('rxText').textContent = st.rxFailsafe ? 'RX: failsafe' : `RX ${Math.round(st.rxQuality)} %`;
 
   // crash
   const crashed = st.crashed > 0;

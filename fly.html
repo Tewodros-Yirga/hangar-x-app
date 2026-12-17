@@ -55,6 +55,8 @@
       <div class="fly-status">
         <span class="fly-led" id="led" title="The flight controller's status light"></span><span id="ledText">FC light</span>
         <span class="fly-buzz" id="buzz" title="Buzzer">♪</span>
+        <span class="fly-sep"></span>
+        <span class="fly-led" id="rxLed" title="The receiver's status light (its real firmware)"></span><span id="rxText">RX</span>
       </div>
 
       <div class="fly-cam btns" role="group" aria-label="Camera">
@@ -111,6 +113,9 @@
         <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
           <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
           <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
+        </label>
+        <label class="fly-slider"><span title="Share of radio tries lost (distance, noise). Each packet gets up to 3 tries on hopping channels; the RX % shows what still arrives.">Radio interference <b id="lossV">0</b> %</span>
+          <input type="range" id="loss" min="0" max="90" step="10" value="0">
         </label>
         <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
           <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
