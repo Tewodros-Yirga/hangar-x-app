@@ -36,8 +36,10 @@ function handBack() { if (gamepadActive) { gamepadActive = false; gpRest = null;
 
 function updateSticks(dtS) {
   // Keyboard: throttle moves while W/S are held; the others spring back.
-  if (keys.has('KeyW')) pads.thrY = Math.min(1, pads.thrY + dtS * 0.8);
-  if (keys.has('KeyS')) pads.thrY = Math.max(-1, pads.thrY - dtS * 0.8);
+  // W/S move the throttle stick gently (bottom to hover ~2.5 s); Shift = fast
+  const thrRate = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.9 : 0.3;
+  if (keys.has('KeyW')) pads.thrY = Math.min(1, pads.thrY + dtS * thrRate);
+  if (keys.has('KeyS')) pads.thrY = Math.max(-1, pads.thrY - dtS * thrRate);
   const k = (a, b) => (keys.has(a) ? -1 : 0) + (keys.has(b) ? 1 : 0);
   let yaw = pads.yawX, roll = pads.rollX, pitch = pads.pitchY, thrY = pads.thrY;
   if (keys.size) {
@@ -79,6 +81,7 @@ addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
   if (e.code === 'Space') { if (!e.repeat) setArm(tx.arm < 1500); e.preventDefault(); return; }
+  if (/^Shift/.test(e.code)) { keys.add(e.code); return; }
   if (/^(Key[WASD]|Arrow)/.test(e.code)) { keys.add(e.code); handBack(); e.preventDefault(); if (e.target.blur && e.target !== document.body) e.target.blur(); return; }
   if (e.repeat) return;
   if (e.code === 'Digit1') click('[data-mode="1000"]');
@@ -267,7 +270,7 @@ padFill.rotation.x = -Math.PI / 2; padFill.position.y = 0.015; padFill.receiveSh
 }
 // Satellite ground: Esri World Imagery around the field (same source as the Live
 // map; the service worker keeps the tiles for offline use). Sharp near home (zoom
-// 18, ~1 km), coarser further out (zoom 15, ~5 km). Without a connection: the plain field.
+// 19 / 18 near home), coarser further out (zoom 15, ~5 km). Without a connection: the plain field.
 const trees = new THREE.Group();
 const SAT_URL = (z, y, x) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const lon2x = (lon, z) => (lon + 180) / 360 * 2 ** z;
@@ -275,16 +278,27 @@ const lat2y = (lat, z) => { const r = lat * Math.PI / 180; return (1 - Math.log(
 const x2lon = (x, z) => x / 2 ** z * 360 - 180;
 const y2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return Math.atan(Math.sinh(n)) * 180 / Math.PI; };
 const satLayers = [];
-async function satLayer(lat0, lon0, z, n, yLift) {
+// "Map data not yet available" tiles (where the sharpest zoom has no photo) are one
+// flat grey: a photo never is. Those are left see-through (the coarser layer shows).
+const probe = document.createElement('canvas'); probe.width = probe.height = 16;
+function isNoData(img) {
+  const c = probe.getContext('2d', { willReadFrequently: true });
+  c.drawImage(img, 0, 0, 16, 16);
+  const d = c.getImageData(0, 0, 16, 16).data;
+  let sum = 0, sq = 0;
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; }
+  const m = sum / 256; return Math.sqrt(sq / 256 - m * m) < 4;
+}
+async function satLayer(lat0, lon0, z, n, yLift, holes = false) {
   const cx = Math.floor(lon2x(lon0, z)), cy = Math.floor(lat2y(lat0, z)), h = Math.floor(n / 2);
   const cv = document.createElement('canvas'); cv.width = cv.height = 256 * n;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#3d5230'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!holes) { ctx.fillStyle = '#3d5230'; ctx.fillRect(0, 0, cv.width, cv.height); }
   let ok = 0;
   await Promise.all([...Array(n * n)].map((_, i) => new Promise(res => {
     const tx_ = i % n, ty = Math.floor(i / n), img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => { ctx.drawImage(img, tx_ * 256, ty * 256); ok++; res(); };
+    img.onload = () => { if (!(holes && isNoData(img))) { ctx.drawImage(img, tx_ * 256, ty * 256); ok++; } res(); };
     img.onerror = () => res();
     img.src = SAT_URL(z, cy - h + ty, cx - h + tx_);
   })));
@@ -295,7 +309,7 @@ async function satLayer(lat0, lon0, z, n, yLift) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   if (renderer) tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(eE - eW, nN - nS), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(eE - eW, nN - nS), new THREE.MeshStandardMaterial({ map: tex, roughness: 1, alphaTest: holes ? 0.5 : 0, transparent: false }));
   plane.rotation.x = -Math.PI / 2; plane.receiveShadow = true;
   const g = new THREE.Group(); g.rotation.y = Math.PI;           // image right = east (world -x), top = north (+z)
   g.add(plane); g.position.set(-(eW + eE) / 2, yLift, (nN + nS) / 2);
@@ -307,9 +321,11 @@ async function loadSatellite(lat, lon) {
   const on = $('hwSat').checked;
   trees.visible = true; grid.visible = true; $('satCredit').hidden = true;
   if (!on) return;
-  // (zoom 19 isn't sharper in many places and some areas return a "no data" picture there: 18 is the best)
-  const far = await satLayer(lat, lon, 15, 5, -0.03), near = await satLayer(lat, lon, 18, 7, 0.0);
-  if (far || near) { trees.visible = false; grid.visible = false; $('satCredit').hidden = false; }
+  // zoom 15 (~5 km), 18 (~1 km), and 19 (~0.7 km, ~0.3 m per pixel) around the pad
+  // where there are photos that sharp (elsewhere 18 shows through)
+  const far = await satLayer(lat, lon, 15, 5, -0.04), near = await satLayer(lat, lon, 18, 7, -0.02);
+  const sharp = await satLayer(lat, lon, 19, 9, 0.0, true);
+  if (far || near || sharp) { trees.visible = false; grid.visible = false; $('satCredit').hidden = false; }
   else UI.toast('Satellite ground needs an internet connection the first time: showing the plain field.', 4000);
 }
 
@@ -443,7 +459,7 @@ function draw3d(dtS) {
     const f = Math.max(0, (st[`esc${i + 1}`] - 1040) / 960);
     if (!hubs[i]) continue;
     const blur = f > 0.12;
-    if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 120 * dtS; hubs[i].rotation.y = propAngle[i]; }
+    if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 60 * dtS; hubs[i].rotation.y = propAngle[i]; }   // idle: a calm turn
     hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !blur; });   // the two blades
     discs[i].visible = blur;
     discs[i].material.opacity = 0.08 + 0.3 * Math.min(1, f);
@@ -470,7 +486,7 @@ function draw3d(dtS) {
     else camera.position.lerp(want, 1 - Math.exp(-dtS * 6 * speed));
     setFov(55);
   } else {
-    camera.position.set(x, y + 14 / zoom, z - 0.01);
+    camera.position.set(x, y + 35 / zoom, z - 0.01);   // high enough that the satellite photo (~0.3 m/pixel) looks sharp
     setFov(50);
   }
   camera.up.set(0, 1, 0);
@@ -605,4 +621,4 @@ function frame(now) {
 }
 
 powerUp().then(() => requestAnimationFrame(frame));
-window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y, satLayers };   // for testing
