@@ -108,12 +108,12 @@
           <button type="button" data-motor="dead" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
         </div>
-        <label class="fly-slider"><span>Wind <b id="windV">2</b> m/s from</span>
+        <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
           <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
-          <input type="range" id="wind" min="0" max="8" step="0.5" value="2">
+          <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
         </label>
-        <label class="fly-slider"><span>Gusts <b id="gustV">0.5</b></span>
-          <input type="range" id="gust" min="0" max="3" step="0.25" value="0.5">
+        <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
+          <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
         </label>
       </div>
 

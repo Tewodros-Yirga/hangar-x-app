@@ -107,6 +107,7 @@ function seg(what, b) {
 
 // ---------------------------------------------------------- the simulator ---
 let satFor = '';
+let prevSt = null;
 let sim = null, st = null, paused = false, speed = 1, acc = 0, booting = false;
 const fault = { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false };
 const track = [];
@@ -127,7 +128,7 @@ async function powerUp() {
   for (const b of document.querySelectorAll('.fly-faults button')) b.classList.remove('on');
   applyWind();
   setArm(false); pads.thrY = -1;
-  track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0;
+  track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   if (satFor !== `${f.lat},${f.lon},${$('hwSat').checked}`) { satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); }
   st = sim.state();
   booting = false;
@@ -427,16 +428,25 @@ if (renderer) {
 }
 function setFov(f) { f = Math.max(2, Math.min(70, f)); if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } }
 
+const propAngle = [0, 0, 0, 0], SPIN_DIR = [1, -1, 1, -1];   // 1 and 3 CCW, 2 and 4 CW (seen from above)
 function draw3d(dtS) {
   if (!renderer || !st) return;
-  const x = -st.east, z = st.north, y = Math.max(0, st.height);
+  // between the previous and the latest step (see the loop): smooth motion
+  const p = prevSt || st, a = paused ? 1 : Math.min(1, acc / STEP_MS), L = (u, v) => u + (v - u) * a;
+  const yawP = p.yaw + ((((st.yaw - p.yaw) % 360) + 540) % 360 - 180) * a;
+  const x = -L(p.east, st.east), z = L(p.north, st.north), y = Math.max(0, L(p.height, st.height));
   quad.position.set(x, y, z);
-  quad.rotation.set(-st.pitch * Math.PI / 180, -st.yaw * Math.PI / 180, st.roll * Math.PI / 180);
+  quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
   for (let i = 0; i < 4; i++) {
-    const turning = st[`esc${i + 1}`] > 1040;
+    // Idle (armed, throttle down, ~1100 us) = slowly turning blades; faster = a blur
+    // disc that gets denser with throttle (drawing fast blades would strobe).
+    const f = Math.max(0, (st[`esc${i + 1}`] - 1040) / 960);
     if (!hubs[i]) continue;
-    hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !turning; });   // the two blades
-    discs[i].visible = turning;
+    const blur = f > 0.12;
+    if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 120 * dtS; hubs[i].rotation.y = propAngle[i]; }
+    hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !blur; });   // the two blades
+    discs[i].visible = blur;
+    discs[i].material.opacity = 0.08 + 0.3 * Math.min(1, f);
   }
   shadow.position.set(x, 0.02, z);
   sun.target.position.set(x, y, z); sun.position.set(x, y, z).addScaledVector(SUN_DIR, 60);   // the shadow box follows the quad
@@ -580,7 +590,13 @@ function frame(now) {
     acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
-    while (acc >= STEP_MS && steps++ < 200) { sim.run(STEP_MS); acc -= STEP_MS; }
+    // Fixed 4 ms steps; the screen is drawn BETWEEN the last two steps at exactly
+    // its own time (a frame got 16 or 20 ms of flight before: a visible stutter).
+    while (acc >= STEP_MS && steps < 200) {
+      steps++;
+      if (acc < 2 * STEP_MS) prevSt = sim.state();       // the state just before the last step
+      sim.run(STEP_MS); acc -= STEP_MS;
+    }
     if (steps >= 200) acc = 0;                         // too slow a device: don't pile up
     if (steps) { st = sim.state(); record(); afterLanding(); }
   }
@@ -589,4 +605,4 @@ function frame(now) {
 }
 
 powerUp().then(() => requestAnimationFrame(frame));
-window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y };   // for testing
