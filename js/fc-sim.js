@@ -23,7 +23,7 @@ class FcSim {
 
   static async load() {
     if (!FcSim.module) {
-      const res = await fetch(FcSim.URL);
+      const res = await fetch(FcSim.URL, { cache: 'no-cache' });   // always check for a newer build (offline: the saved copy)
       if (!res.ok) throw new Error(`could not load the simulator (${res.status})`);
       FcSim.module = await WebAssembly.compile(await res.arrayBuffer());
     }
