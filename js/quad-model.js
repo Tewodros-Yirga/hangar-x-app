@@ -324,4 +324,141 @@ function buildTransmitter(opts = {}) {
 }
 
 
-export { buildQuad, buildTransmitter, COL };
+// ----------------------------------------------- Cessna 172 & DA-40 planes ---
+// Foam-board fixed-wing builds for Project-C (rc-link-new, target rx = 8 PWM ch).
+// Axes: nose = +z, up = +y, wing right = -x. Airframe shells are tagged
+// userData.shell = true so X-ray lets you inspect the battery, ESC, Nano, radio & servos inside.
+function buildPlane(kind, opts = {}) {
+  const M = newModel(), isC = kind === 'cessna', shell = !!opts.xray;
+  const shellM = (color, r = 0.52, m = 0.08) => mat(color, { r, m, ...(shell ? { extra: { transparent: true, opacity: 0.24, depthWrite: false } } : {}) });
+  const tagShell = o => { o.userData.shell = true; return o; };
+  const wingG = (span, root, taper, dihedralDeg, thick = 0.11) => {
+    const half = span / 2, tip = root * taper, yD = half * Math.tan(dihedralDeg * D2R);
+    const pts = [];
+    const sec = (x, y, c, zOff) => [
+      [x, y + c * thick * 0.45, zOff + c * 0.3], [x, y + c * thick * 0.55, zOff - c * 0.05],
+      [x, y + c * thick * 0.2,  zOff - c * 0.7], [x, y - c * thick * 0.3, zOff + c * 0.3],
+    ];
+    for (const side of [-1, 1]) {
+      const a = sec(0, 0, root, 0), b = sec(side * half, yD, tip, -root * (1 - taper) * 0.25);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        const p0 = a[i], p1 = a[j], p2 = b[j], p3 = b[i];
+        pts.push(...(side > 0 ? [...p0, ...p1, ...p2, ...p0, ...p2, ...p3] : [...p0, ...p2, ...p1, ...p0, ...p3, ...p2]));
+      }
+      pts.push(...(side > 0 ? [...b[0], ...b[2], ...b[1], ...b[0], ...b[3], ...b[2]] : [...b[0], ...b[1], ...b[2], ...b[0], ...b[2], ...b[3]]));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+
+  // Fuselage, cabin windows / canopy, main wing, struts (Cessna), tail surfaces & pushrods
+  const L = isC ? 78 : 76, yG = 9.5, zWing = 6, span = 104, chord = 17, dih = isC ? 2.5 : 5, taper = isC ? 0.86 : 0.62;
+  const wingY = isC ? yG + 10.6 : yG + 1.8;
+  const fuse = M.part(isC ? 'Fuselage (foam board cabin + tail)' : 'Fuselage (DA-40 teardrop foam)', 125);
+  tagShell(add(fuse, new THREE.BoxGeometry(8.8, 10.2, 26), shellM(COL.white), 0, yG + 5.2, 6));                    // cabin / cockpit bay
+  tagShell(add(fuse, new THREE.BoxGeometry(7.2, 7.6, 13), shellM(COL.white), 0, yG + 4.8, 25));                    // engine nose bay
+  tagShell(add(fuse, new THREE.CylinderGeometry(1.8, 4.4, 34, 8), shellM(COL.white), 0, yG + 5.0, -24, Math.PI / 2 - 0.04, 0, 0)); // tapered tail cone
+  const dark = mat(0x232d3f, { r: 0.25, m: 0.2, ...(shell ? { extra: { transparent: true, opacity: 0.35 } } : {}) });
+  if (isC) {
+    tagShell(add(fuse, new THREE.BoxGeometry(7.6, 3.6, 0.4), dark, 0, yG + 9.2, 18.2, -0.68, 0, 0));               // angled windshield
+    for (const sx of [-1, 1]) tagShell(add(fuse, new THREE.BoxGeometry(0.25, 3.3, 14), dark, sx * 4.45, yG + 8.0, 5.5));
+  } else {
+    tagShell(add(fuse, new THREE.SphereGeometry(4.2, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, yG + 7.2, 9));
+    fuse.children[fuse.children.length - 1].scale.set(0.95, 0.85, 2.5);
+  }
+  for (const sx of [-1, 1]) add(fuse, new THREE.BoxGeometry(0.2, 1.1, 44), mat(COL.yellow), sx * 4.45, yG + 4.4, -2); // trim stripe
+
+  const wing = M.part(isC ? 'Main wing (104 cm, high-wing + ailerons)' : 'Main wing (104 cm, low-wing + winglets)', 165);
+  tagShell(add(wing, wingG(span, chord, taper, dih), shellM(COL.white), 0, wingY, zWing));
+  for (const sx of [-1, 1]) {
+    const tipY = wingY + (span / 2) * Math.tan(dih * D2R);
+    add(wing, new THREE.BoxGeometry(0.8, isC ? 1.4 : 6.0, chord * taper * 0.9), mat(COL.yellow), sx * (span / 2 + 0.3), tipY + (isC ? 0 : 2.6), zWing - chord * (1 - taper) * 0.25);
+    add(wing, new THREE.BoxGeometry(span * 0.28, 0.45, 3.4), mat(COL.yellow), sx * (span * 0.31), wingY + span * 0.31 * Math.tan(dih * D2R) - 0.1, zWing - chord * 0.72); // aileron
+    if (isC) {
+      const a = new THREE.Vector3(sx * 4.3, yG + 2.2, zWing - 1.5), b = new THREE.Vector3(sx * 29, wingY + 1.0, zWing - 1.5);
+      const st = add(wing, new THREE.CylinderGeometry(0.28, 0.28, a.distanceTo(b), 10), mat(COL.metal, { r: 0.3, m: 0.85 }));
+      st.position.copy(a).add(b).multiplyScalar(0.5);
+      st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    }
+  }
+
+  const tail = M.part(isC ? 'Tail surfaces (fin, rudder, elevator)' : 'T-tail surfaces (fin, high elevator, rudder)', 42);
+  const tailZ = -L / 2 + 2;
+  const finS = new THREE.Shape();
+  finS.moveTo(0, 0); finS.lineTo(13, 0); finS.lineTo(9, 13.5); finS.lineTo(3, 13.5); finS.closePath();
+  const finG = new THREE.ExtrudeGeometry(finS, { depth: 0.55, bevelEnabled: false });
+  finG.rotateY(Math.PI / 2); finG.translate(-0.27, 0, -13);
+  tagShell(add(tail, finG, shellM(COL.yellow), 0, yG + 5.6, tailZ + 13));
+  const hStabY = isC ? yG + 6.4 : yG + 18.8, hStabZ = isC ? tailZ + 3 : tailZ + 0.5;
+  tagShell(add(tail, wingG(34, 9.5, 0.75, 0, 0.08), shellM(COL.white), 0, hStabY, hStabZ));
+  add(tail, new THREE.BoxGeometry(30, 0.4, 2.8), mat(COL.yellow), 0, hStabY, hStabZ - 6.8);                      // elevator
+  add(tail, new THREE.BoxGeometry(0.55, 11.5, 3.0), mat(COL.yellow), 0, yG + 12.2, tailZ - 1.2);                   // rudder
+
+  // Tricycle landing gear + wheels (+ wheel fairings on DA-40)
+  const gear = M.part(isC ? 'Landing gear (tricycle, steerable nose)' : 'Landing gear (tricycle + wheel pants)', 36);
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Vector3(sx * 3.5, yG + 0.5, 3), b = new THREE.Vector3(sx * 11, 2.2, 2);
+    const l = add(gear, new THREE.CylinderGeometry(0.28, 0.28, a.distanceTo(b), 10), mat(COL.metal, { m: 0.85 }));
+    l.position.copy(a).add(b).multiplyScalar(0.5);
+    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    add(gear, new THREE.CylinderGeometry(2.2, 2.2, 1.3, 24), mat(COL.black, { r: 0.7 }), b.x, 2.2, b.z, 0, 0, Math.PI / 2);
+    add(gear, new THREE.CylinderGeometry(0.9, 0.9, 1.36, 16), mat(COL.metal, { m: 0.8 }), b.x, 2.2, b.z, 0, 0, Math.PI / 2);
+    if (!isC) add(gear, new THREE.SphereGeometry(2.4, 16, 12), mat(COL.white), b.x, 2.4, b.z).scale.set(0.65, 1.0, 2.0);
+  }
+  add(gear, new THREE.CylinderGeometry(0.24, 0.24, 8.2, 10), mat(COL.metal, { m: 0.85 }), 0, 5.6, 26, -0.15, 0, 0);
+  add(gear, new THREE.CylinderGeometry(1.75, 1.75, 1.0, 22), mat(COL.black, { r: 0.7 }), 0, 1.8, 26.6, 0, 0, Math.PI / 2);
+
+  // Motor 2814 + prop + spinner
+  const mot = M.part('Motor 2814 (~1400 KV) + mount', 70);
+  add(mot, new THREE.CylinderGeometry(1.75, 1.75, 3.0, 28), mat(COL.black, { r: 0.35, m: 0.5 }), 0, yG + 5.0, 32.2, Math.PI / 2, 0, 0);
+  add(mot, new THREE.CylinderGeometry(1.55, 1.55, 1.0, 24), mat(0x9b622c, { r: 0.45, m: 0.6 }), 0, yG + 5.0, 32.0, Math.PI / 2, 0, 0);
+  const prop = M.part('Propeller 9×6 + spinner', 16);
+  add(prop, new THREE.ConeGeometry(2.2, 3.2, 24), mat(COL.yellow, { r: 0.35 }), 0, yG + 5.0, 36.2, Math.PI / 2, 0, 0);
+  const pHub = new THREE.Group(); pHub.position.set(0, yG + 5.0, 34.4); pHub.rotation.z = 0.55; prop.add(pHub);
+  for (const k of [0, 1]) add(pHub, new THREE.BoxGeometry(1.8, 11.4, 0.25), mat(COL.char), 0, (k ? 1 : -1) * 5.7, 0, 0, k ? 0.18 : -0.18, 0);
+
+  // Internal power, ESC BEC, battery at CG, servos, receiver + radio (revealed clearly in X-ray)
+  const esc = M.part('ESC 30A (with 5 V BEC -> Nano & servos)', 28);
+  add(esc, new THREE.BoxGeometry(2.6, 1.0, 5.0), mat(0x2b5fc0, { r: 0.35 }), 0, yG + 1.8, 22);
+  add(esc, new THREE.CylinderGeometry(0.18, 0.18, 6, 8), mat(COL.red), 0.7, yG + 2.0, 17, Math.PI / 2, 0, 0);
+  const bat = M.part('Battery 3S 2200 mAh (placed at ~29% MAC CG)', 185);
+  add(bat, new THREE.BoxGeometry(3.5, 2.5, 10.6), mat(COL.yellow, { r: 0.45 }), 0, yG + 2.5, 11.5);
+  const bLbl = decal('3S 2200', 3.2, 2.2, { fg: '#16171b', font: 'bold 110px Rajdhani, sans-serif' }); bLbl.position.set(0, yG + 3.8, 11.5); bat.add(bLbl);
+  const srv = M.part('4 × Micro servos 9 g (2× aileron, elevator, rudder)', 36);
+  for (const sx of [-1, 1]) add(srv, new THREE.BoxGeometry(2.3, 1.2, 2.2), mat(0x2563eb), sx * 24, wingY - 0.5, zWing - 3.6);
+  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb), -1.8, yG + 4.4, -7.5);
+  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb),  1.8, yG + 4.4, -7.5);
+  // Pushrods from rear servos to elevator + rudder
+  add(srv, new THREE.CylinderGeometry(0.08, 0.08, 24, 6), mat(COL.steel, { m: 0.9 }), -1.5, hStabY - 0.5, -20, Math.PI / 2, 0, 0);
+  add(srv, new THREE.CylinderGeometry(0.08, 0.08, 25, 6), mat(COL.steel, { m: 0.9 }),  1.5, yG + 7.2, -20, Math.PI / 2, 0, 0);
+
+  if (opts.radio === 'lora') {
+    const rx = M.part('Receiver: Arduino Nano (rx PWM) + LoRa Ra-01 + dividers', 14);
+    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yG + 2.8, 0.5);
+    loraModule(rx, 0, yG + 3.1, -3.5);
+    add(rx, springGeo(0.28, 3.8, 16), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), 0.6, yG + 3.3, -4.1);
+  } else {
+    const rx = M.part('Receiver: Arduino Nano (rx PWM) + nRF24 + adapter', 12);
+    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yG + 2.8, 0.5);
+    add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yG + 3.1, -3.2);
+    add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yG + 6.2, -4.4, -0.3, 0, 0);
+  }
+
+  // Labels (control surfaces & CG)
+  for (const [txt, x, y, z, col] of [
+    ['AIL (D2)', -33, wingY + 3.5, zWing - 8, '#f1ab15'], ['AIL (D2)', 33, wingY + 3.5, zWing - 8, '#f1ab15'],
+    ['ELE (D3)', 0, hStabY + 3.2, hStabZ - 8, '#7dd3fc'], ['RUD (D5)', 0, yG + 19.5, tailZ - 1, '#c4b5fd'],
+    ['THR (D4)', 0, yG + 10.5, 35, '#6ee7b7'], ['CG ~29% MAC', 0, wingY + 4.5, zWing + 0.5, '#f1ab15'],
+  ]) {
+    const sp = textSprite(txt, { fg: col, w: 320, font: 'bold 42px Rajdhani, sans-serif' });
+    sp.position.set(x, y, z); sp.scale.set(7.5, 2.3, 1); sp.userData.helper = true; M.root.add(sp);
+  }
+  return M;
+}
+const buildCessna = (opts = {}) => buildPlane('cessna', opts);
+const buildDa40 = (opts = {}) => buildPlane('da40', opts);
+
+export { buildQuad, buildTransmitter, buildCessna, buildDa40, COL };

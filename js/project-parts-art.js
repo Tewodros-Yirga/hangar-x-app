@@ -295,6 +295,45 @@ const HX_PART_ART = (() => {
       <text x="60" y="34" text-anchor="middle" fill="#38bdf8" font-size="7.5" font-family="ui-monospace,monospace">pio run -e rx_ppm</text>
       <text x="60" y="46" text-anchor="middle" fill="#4ade80" font-size="7">[SUCCESS]</text>
       <polygon points="14,62 106,62 112,70 8,70" fill="#64748b"/>`,
+    'pc-rx': () => `<rect x="22" y="16" width="76" height="44" rx="3" fill="#0f172a" stroke="#60a5fa" stroke-width="1.3"/>
+      <text x="60" y="34" text-anchor="middle" fill="#38bdf8" font-size="7.5" font-family="ui-monospace,monospace">pio run -e rx</text>
+      <text x="60" y="46" text-anchor="middle" fill="#4ade80" font-size="7">[SUCCESS] PWM</text>
+      <polygon points="14,62 106,62 112,70 8,70" fill="#64748b"/>`,
+    foamboard: () => `<path d="M16 42 L60 22 L104 42 L60 54 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
+      <rect x="44" y="40" width="32" height="24" rx="2" fill="#cbd5e1" stroke="#475569"/>
+      <line x1="28" y1="38" x2="45" y2="54" stroke="#64748b" stroke-width="2"/><line x1="92" y1="38" x2="75" y2="54" stroke="#64748b" stroke-width="2"/>
+      <line x1="18" y1="42" x2="102" y2="42" stroke="#f1ab15" stroke-width="2.2"/>`,
+    motor2814: () => `<rect x="34" y="24" width="42" height="36" rx="4" fill="#1e2430" stroke="#94a3b8" stroke-width="1.2"/>
+      <rect x="44" y="24" width="14" height="36" fill="#b45309"/><path d="M44 30h14M44 36h14M44 42h14M44 48h14" stroke="#f59e0b" stroke-width="1.6"/>
+      <rect x="76" y="37" width="18" height="10" rx="2" fill="#d1d5db"/><polygon points="26,22 34,26 34,58 26,62" fill="#64748b"/>
+      <path d="M30 56 C22 66 16 70 12 72" stroke="#f1ab15" stroke-width="2.2" fill="none"/><path d="M30 60 C22 72 16 74 12 76" stroke="#ef4444" stroke-width="2.2" fill="none"/>`,
+    'esc-bec': () => `<line x1="6" y1="32" x2="28" y2="32" stroke="#ef4444" stroke-width="3.5"/><line x1="6" y1="50" x2="28" y2="50" stroke="#94a3b8" stroke-width="3.5"/>
+      <rect x="28" y="20" width="60" height="42" rx="4" fill="#1e40af" stroke="#60a5fa" stroke-width="1.4"/>
+      <text x="58" y="38" text-anchor="middle" fill="#fde047" font-size="11" font-weight="700" font-family="Rajdhani,sans-serif">30A + BEC</text>
+      <text x="58" y="51" text-anchor="middle" fill="#86efac" font-size="7.5" font-weight="700">5V OUT ON</text>
+      <path d="M88 28 H110 M88 38 H110 M88 48 H110" stroke="#f1ab15" stroke-width="2.5"/>
+      <path d="M88 57 H108" stroke="#ef4444" stroke-width="2"/><path d="M88 60 H108" stroke="#f1ab15" stroke-width="1.5"/>`,
+    'prop-plane': () => `<polygon points="56,14 78,36 78,48 56,70" fill="#eab308" stroke="#fef08a" stroke-width="1"/>
+      <path d="M52 10 C42 26 42 58 52 74 C60 58 60 26 52 10 Z" fill="#334155" stroke="#cbd5e1" stroke-width="1"/>
+      <circle cx="52" cy="42" r="5" fill="#d1d5db"/><text x="26" y="45" fill="#fde047" font-size="8" font-weight="700">9×6</text>`,
+    servos: () => `<rect x="34" y="22" width="44" height="38" rx="3" fill="#2563eb" stroke="#93c5fd" stroke-width="1.3"/>
+      <rect x="26" y="34" width="60" height="6" rx="1" fill="#1d4ed8"/>
+      <rect x="58" y="12" width="14" height="10" rx="2" fill="#e2e8f0"/><rect x="64" y="6" width="6" height="14" rx="2" fill="#f8fafc" stroke="#94a3b8"/>
+      <path d="M36 60 V76 M44 60 V76 M52 60 V76" stroke="#f59e0b" stroke-width="2.2"/><text x="64" y="75" fill="#fde047" font-size="8" font-weight="700">×4 9g</text>`,
+    'aileron-y': () => `<path d="M16 42 H54 L86 24 M54 42 L86 60" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+      <rect x="10" y="36" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="18" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="54" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/>
+      <text x="54" y="74" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">Y-LEAD CH1</text>`,
+    pushrods: () => `<polygon points="18,62 42,62 34,34 26,34" fill="#f8fafc" stroke="#64748b"/>
+      <circle cx="30" cy="40" r="2" fill="#0f172a"/><line x1="30" y1="40" x2="104" y2="28" stroke="#cbd5e1" stroke-width="2.2"/>
+      <path d="M98 20 L106 28 L98 36" fill="none" stroke="#f1ab15" stroke-width="2"/>`,
+    'gear-tri': () => `<path d="M22 36 H54 L76 62 M54 36 L34 62" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="34" cy="64" r="10" fill="#18181b" stroke="#94a3b8" stroke-width="2"/><circle cx="78" cy="64" r="10" fill="#18181b" stroke="#94a3b8" stroke-width="2"/>
+      <path d="M88 30 V58" stroke="#cbd5e1" stroke-width="2.5"/><circle cx="88" cy="63" r="8" fill="#18181b" stroke="#f1ab15" stroke-width="1.8"/>`,
+    lipo2200: () => `<rect x="16" y="18" width="66" height="48" rx="5" fill="#eab308" stroke="#fef08a" stroke-width="1.2"/>
+      <rect x="16" y="34" width="66" height="16" fill="#18181b"/>
+      <text x="49" y="45" text-anchor="middle" fill="#fde047" font-size="8.5" font-weight="700">3S 2200</text>
+      <path d="M82 28 H102" stroke="#ef4444" stroke-width="3"/><path d="M82 52 H102" stroke="#1e293b" stroke-width="3"/>
+      <rect x="100" y="23" width="9" height="34" rx="2" fill="#f59e0b"/>`,
   };
 
   // ---------------- Schematic symbol + pinout helpers ----------------
@@ -420,6 +459,16 @@ const HX_PART_ART = (() => {
     shrink: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'INSULATION', ['ESC BEC'], ['JOINTS'], 'TAPE / SHRINK'),
     usb: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'USB DATA', ['115200'], ['SERIAL'], 'NOT CHARGE-ONLY'),
     pc: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'WINDOWS PC', ['PIO'], ['RX0 UNPLUG'], 'AVR UPLOAD'),
+    'pc-rx': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'WINDOWS PC', ['PIO -e rx'], ['NO TX WIRE'], 'PLANE PWM'),
+    foamboard: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'CESSNA BODY', ['HIGH WING'], ['TRICYCLE GEAR'], 'CG ~29% MAC'),
+    motor2814: () => schBox('#261f10', '#f1ab15', '#ffd27a', 'MOTOR 2814', ['A', 'B', 'C'], ['PROP', 'FIREWALL'], '1400 KV'),
+    'esc-bec': () => schBox('#2b1714', '#f87171', '#fca5a5', 'ESC 30A BEC', ['D4 SIG', '5V -> NANO', 'GND'], ['BAT+/−', 'A B C'], 'KEEP RED +5V'),
+    'prop-plane': () => schBox('#261f10', '#f1ab15', '#ffd27a', '9×6 PROP', ['CW/CCW CHECK'], ['SPINNER'], 'BALANCE FIRST'),
+    servos: () => schBox('#12223a', '#4da3ff', '#84c5ff', '4 × 9g SERVO', ['CH1 D2 AIL', 'CH2 D3 ELE', 'CH4 D5 RUD'], ['+ 5V BEC', '− GND']),
+    'aileron-y': () => schBox('#13252a', '#60a5fa', '#93c5fd', 'Y-HARNESS', ['D2 CH1'], ['AIL L', 'AIL R']),
+    pushrods: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'LINKAGES', ['SERVO ARM'], ['CTRL HORN'], 'ZERO PLAY'),
+    'gear-tri': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'LANDING GEAR', ['MAIN LEGS'], ['NOSE STEER'], 'WITH D5 RUD'),
+    lipo2200: () => schBox('#2b1714', '#f87171', '#fca5a5', '3S 2200 mAh', ['XT60 +'], ['XT60 −'], 'AT 29% MAC'),
   };
 
   function svgWrap(inner) {

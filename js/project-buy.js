@@ -77,6 +77,29 @@
     ]},
   ];
 
+  const LIST_C = { id: 'plane', title: 'Cessna 172 airframe & avionics (servo + motor)', n: 2, groups: [
+    { title: 'Required', required: true, items: [
+      ['c-foam', '4 × foam board sheets (5 mm)', 0, 'Stationery / craft shop (plus hot glue, bamboo/carbon spar, tape)'],
+      ['c-link', 'Control horns, pushrods, plywood firewall & tricycle gear wire + wheels', 0, 'Buy locally or reuse wire/plastic'],
+      ['c-motor', 'Brushless motor 2814 (~1400 KV) + prop adapter', 3000, 'Verify shaft & mount holes match your firewall'],
+      ['c-esc', 'ESC 30 A (with 5 V BEC -> powers Nano + servos)', 3000, 'HW30A · keep the red +5 V BEC wire connected'],
+      ['c-props', 'Propellers 9×6 or 10×4.5 + spinner (buy spares)', 2000, 'Ask whether price is 1 pc or 1 pair'],
+      ['c-servos', '4 × micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 3000, '4 × 750 seen on Vector 4'],
+      ['c-ylead', 'Servo Y-harness (or split header for D2 ailerons)', 0, 'Links left & right aileron servos to CH1 (D2)'],
+      ['c-lipo', '3S LiPo 2200–3300 mAh, 25C+, XT60', 15500, '3300 mAh price (out of stock online; 2200 mAh is lighter if stocked locally)'],
+      ['c-xt60', 'XT60 connectors', 300, ''],
+      ['c-charger', 'LiPo balance charger (IMAX B3 or B6)', 2000, 'B3 price; B6 is Br 11,500. Both out of stock online'],
+    ]},
+    { title: 'Optional', required: false, items: [
+      ['c-bag', 'LiPo safety bag', 0, 'Not on Vector 4, buy locally. Strongly recommended'],
+    ]},
+  ]};
+
+  const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
+  const ACTIVE_LIST = PID === 'c'
+    ? [{ ...LIST[0], title: 'Radio link: transmitter + receiver (target rx PWM)' }, LIST_C]
+    : LIST;
+
   // Vector 4 product pages (slug after /product/), from transmitter.md, receiver.md
   // and flight-controller.md. Extra entries = alternatives mentioned in the note.
   const V4 = 'https://vector4engineering.com/product/';
@@ -96,9 +119,12 @@
     'fc-baro': ['gy-bme280'], 'fc-m8n': ['gps-module-neo-m8n'], 'fc-hmc': ['hmc5883l'], 'fc-batt': ['resistor', ['100 nF capacitor', 'ceramic-capacitor']],
     'fc-pulldown': ['resistor'], 'fc-buzzer': ['buzzer-3-24v-2'], 'fc-led': ['rgb-led-diode', ['330 Ω resistor', 'resistor']],
     'fc-oled': ['0-96-inch-oled-module'], 'fc-exp': ['esp32-expansion-board-30pin'],
+    'c-motor': ['brushless-dc-motor'], 'c-esc': ['esc-30a'], 'c-props': ['propeller'],
+    'c-lipo': ['lipo-battery-11-1v-3300mah', ['4000 mAh', 'lipo-battery-11-1v-4000mah']],
+    'c-xt60': ['xt-60-connector'], 'c-charger': ['imax-b3-lipo-battery-charger', ['IMAX B6', 'imax-b6-v2-battery-charger']],
   };
 
-  const KEY = 'hangarx.buying';
+  const KEY = PID === 'c' ? 'hangarx.buying.c' : 'hangarx.buying';
   let ticks = {};
   try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { ticks = {}; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ticks)); } catch { /* storage full */ } };
@@ -110,7 +136,7 @@
     const box = document.getElementById('buyList'); if (!box) return;
     box.textContent = '';
     let allN = 0, allHave = 0;
-    for (const sec of LIST) {
+    for (const sec of ACTIVE_LIST) {
       const s = el('div', 'buy-sec');
       const head = el('div', 'buy-head');
       const h = el('h4'); h.append(el('span', 'buy-n', sec.n + '.'), sec.title);

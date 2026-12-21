@@ -15,8 +15,44 @@
   };
   const chip = s => `<span class="st ${STATUS[s].cls}"><span aria-hidden="true">${STATUS[s].icon}</span> ${STATUS[s].label}</span>`;
 
+  const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
+  const isC = PID === 'c';
+
   // ---------- Content ----------
-  const DEVICES = [
+  const DEVICES = isC ? [
+    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx (same TX as Project-Q)', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
+      features: [
+        ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
+        ['done', 'Sends 100 times a second, checks every acknowledgement'],
+        ['sim',  'Stick calibration: hold BOOT 2 s, saved in flash'],
+        ['sim',  'Arm switch with power-on and throttle-low check'],
+        ['done', 'Stick expo, broken-wire fault detection, band scanner (serial s), radio self-recovery'],
+        ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated)'],
+        ['done', 'Optional LoRa radio (Ra-01/Ra-02, SX1278): found at power-up, 50 packets/s'],
+        ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
+        ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps) + BLE bridge (HangarX-TX)'],
+        ['hw',   'First bench test'],
+      ] },
+    { name: 'Receiver (PWM)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx', links: [['Schematic', 'schematic.html?example=hxrxplane'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxplanelora']],
+      features: [
+        ['done', 'Accepts only valid packets (link ID, protocol 5 CRC, range)'],
+        ['sim',  'Two-stage failsafe: hold 250 ms, then cuts throttle to 1000 us & centres controls'],
+        ['done', '8 direct Servo/ESC PWM outputs on Timer1 (D2 aileron, D3 elev, D4 ESC, D5 rud)'],
+        ['done', 'Throttle forced low while disarmed (written before Servo.attach)'],
+        ['done', 'Lost-model alarm: buzzer (A2) + RGB status light (A3/A4) + radio self-recovery'],
+        ['done', 'Link quality sent back to the transmitter in every ACK'],
+        ['hw',   'Upload env rx from Windows & servo throw check'],
+      ] },
+    { name: 'Cessna 172 airframe', sub: 'Foam board · 2814 motor · 30A ESC BEC · 4 × 9 g servos', links: [['3D model (Cessna)', 'design.html?example=hxc172'], ['3D model (DA-40)', 'design.html?example=hxda40'], ['Schematic', 'schematic.html?example=hxplane']],
+      features: [
+        ['done', 'High cambered wing (2.5° dihedral) + struts for self-stabilizing trainer flight'],
+        ['done', 'Tricycle landing gear with steerable nose wheel linked to rudder (D5)'],
+        ['done', 'ESC 30A red +5 V BEC powers the Arduino Nano and all 4 micro servos directly'],
+        ['done', 'No flight controller required: pure mechanical stability + direct stick feel'],
+        ['done', '3S 2200 mAh battery slide-bay sets CG cleanly at ~28–30% wing chord'],
+        ['hw',   'Cut airframe, balance CG & first maiden glide/flight'],
+      ] },
+  ] : [
     { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
@@ -63,7 +99,14 @@
       ] },
   ];
 
-  const ROAD = [
+  const ROAD = isC ? [
+    ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, 8 PWM outputs (target rx)'],
+    ['done', '16 Dec', 'Frequency hopping & optional LoRa', '16-channel hop + automatic Ra-01/Ra-02 SX1278 support in the same firmware'],
+    ['done', '21 Dec', 'Project-C Cessna manual, schematics & 3D', 'Foam-board Cessna 172 & DA-40 3D, ESC-BEC + servo schematics, checklist'],
+    ['hw',   'When parts arrive', 'Buy in priority order', 'Transmitter + Nano rx first, then motor, ESC, 4× servos & 3S LiPo'],
+    ['hw',   '', 'Bench & control check (PROPS OFF)', 'Calibration, D2–D5 servo directions, throttle lock while disarmed, failsafe'],
+    ['hw',   '', 'Maiden glide & first flight', 'Verify 29% MAC CG balance; launch into wind over open grass'],
+  ] : [
     ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, warnings'],
     ['sim',  '11 Dec', 'Flight controller moved to the ESP32', 'Auto-land, barometer, GPS, battery, compass, return-to-home'],
     ['sim',  '11 Dec', 'Setup menu, ESC calibration, docs', 'CHECKLIST, PARTS and WIRING for both projects'],
@@ -76,11 +119,11 @@
   ];
 
   // ---------- Ticks (saved on this device) ----------
-  const KEY = 'hangarx.project';
+  const KEY = isC ? 'hangarx.project.c' : 'hangarx.project';
   let ticks = {};
   try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}').done || {}; } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
-  const D = HX_PROJECT;
+  const D = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]) || HX_PROJECT;
   // Alternatives (e.g. the LoRa radio) are shown but never counted in progress or totals.
   const allParts = D.PARTS.flatMap(g => g.items), allSteps = D.STEPS.flatMap(p => p.steps);
   const mainParts = allParts.filter(p => p[4] !== 'alt'), mainSteps = D.STEPS.filter(p => !p.alt).flatMap(p => p.steps);
@@ -234,17 +277,20 @@
     <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
       <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('');
   $('wireKey').innerHTML = Object.values(WIRE).map(([c, l]) => `<span class="wk"><span class="wdot" style="background:${c}"></span>${l}</span>`).join('');
-  const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : 'fc';
+  const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link|rc_hop|rc_lora|platformio/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : /Airframe/i.test(f) ? 'menu' : 'fc';
   let settingFilter = 'all';
   const matchSetting = r => settingFilter === 'all' ? true
     : settingFilter === 'fc' ? /^(FC config|FC \(flash\))/.test(r[0])
     : settingFilter === 'menu' ? /setup menu/i.test(r[0])
-    : /^(rc_link|TX)/.test(r[0]);
+    : settingFilter === 'air' ? /^(Airframe|platformio)/.test(r[0])
+    : /^(rc_|TX|platformio)/.test(r[0]);
   function renderSettings() {
     const rows = D.SETTINGS.filter(matchSetting);
     if ($('settingsCount')) $('settingsCount').textContent = `${rows.length} / ${D.SETTINGS.length} settings`;
     if ($('settingsBar')) {
-      const sopts = [['all', `All (${D.SETTINGS.length})`], ['fc', 'FC firmware'], ['menu', 'FC setup CLI'], ['link', 'RC link & TX']];
+      const sopts = isC
+        ? [['all', `All (${D.SETTINGS.length})`], ['link', 'RC link & TX'], ['air', 'Airframe & PWM']]
+        : [['all', `All (${D.SETTINGS.length})`], ['fc', 'FC firmware'], ['menu', 'FC setup CLI'], ['link', 'RC link & TX']];
       $('settingsBar').innerHTML = `<div class="seg" role="group" aria-label="Filter settings">${sopts.map(([k, l]) =>
         `<button class="seg-btn" type="button" data-sfilter="${k}" aria-pressed="${settingFilter === k}">${esc(l)}</button>`).join('')}</div>`;
       $('settingsBar').querySelectorAll('[data-sfilter]').forEach(b => b.onclick = () => { settingFilter = b.dataset.sfilter; renderSettings(); });
@@ -256,10 +302,10 @@
 
   const troubleCat = ([p, c, f]) => {
     const t = `${p} ${c} ${f}`.toLowerCase();
-    if (/nrf24|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
+    if (/nrf24|lora|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
     if (/arm|stick fault|gyro calibration|motors kept running/.test(t)) return ['arm', 'Arming & safety'];
-    if (/motor|drift|wobbled|esc signal/.test(t)) return ['flight', 'Motors & flight'];
-    if (/imu|battery|status light|gps|compass|barometer|mode/.test(t)) return ['sensor', 'Sensors & power'];
+    if (/motor|servo|aileron|elevator|rudder|prop|cg|tail-heavy|drift|wobbled|esc signal/.test(t)) return ['flight', isC ? 'Servos & flight' : 'Motors & flight'];
+    if (/imu|battery|status light|gps|compass|barometer|mode|bec/.test(t)) return ['sensor', isC ? 'Power & BEC' : 'Sensors & power'];
     return ['app', 'App & USB'];
   };
   let troubleFilter = 'all', troubleQuery = '';
@@ -274,7 +320,7 @@
       : `<tbody><tr><td colspan="3" class="hint">No troubleshooting entry matches "${esc(troubleQuery)}".</td></tr></tbody>`;
   }
   if ($('troubleBar')) {
-    const topts = [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', 'Motors & flight'], ['sensor', 'Sensors & power'], ['app', 'App & USB']];
+    const topts = [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', isC ? 'Servos & flight' : 'Motors & flight'], ['sensor', isC ? 'Power & BEC' : 'Sensors & power'], ['app', 'App & USB']];
     $('troubleBar').innerHTML = `<div class="seg" role="group" aria-label="Filter troubleshooting">${topts.map(([k, l]) =>
       `<button class="seg-btn" type="button" data-tfilter="${k}" aria-pressed="${troubleFilter === k}">${esc(l)}</button>`).join('')}</div>
       <div class="search-wrap trouble-search"><input type="search" id="troubleSearch" placeholder="Search symptom, pin, error…" aria-label="Filter troubleshooting"></div>`;
@@ -340,45 +386,81 @@
   const mk = el(defs, 'marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
   el(mk, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead' });
 
-  const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Quad (Bluetooth)' });
-  const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
-  const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
-  const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');
-  const es  = node(svg, 895, 142, 100, 134, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
-  arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · hopping · 100/s', 'or LoRa 433 MHz · 50/s']);
-  arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
-  arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
-  arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
-  arrow(svg, fc.x + fc.w, fc.cy, es.x, es.cy, 'PWM', { dy: -75 });          // narrow gap: label above the boxes
-  arrow(svg, tx.cx, tx.y, app.x, app.cy, 'Bluetooth', { dx: -30, dy: -6 });
+  if (isC) {
+    const app = node(svg, 380, 14, 215, 84, 'Companion app', ['Live link %, TX battery, 3D/CG'], 'sim', { tag: 'TX (Bluetooth)' });
+    const tx  = node(svg, 10, 142, 205, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA', 'Sticks, arm, failsafe glide', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
+    const rx  = node(svg, 380, 142, 215, 134, 'Receiver (PWM)', ['Arduino Nano (target rx)', 'Failsafe: motor cut, glide', 'Alarm (A2) + RGB LED (A3/A4)'], 'done');
+    const pw  = node(svg, 705, 142, 285, 134, 'Cessna airframe', ['ESC 30A (5V BEC -> Nano + servos)', '2814 Motor (D4) · 4× Servos (D2/D3/D5)', '3S 2200 mAh LiPo at ~29% MAC CG'], 'hw', { tag: 'To build' });
+    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', 'or LoRa 50/s']);
+    arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality %'], { dy: 30 });
+    arrow(svg, rx.x + rx.w, rx.cy - 18, pw.x, pw.cy - 18, 'PWM · D2–D5', { dy: -12 });
+    arrow(svg, pw.x, pw.cy + 20, rx.x + rx.w, pw.cy + 20, '5 V BEC power', { dy: 24 });
+    arrow(svg, tx.cx, tx.y, app.x, app.cy, 'Bluetooth', { dx: -30, dy: -6 });
+    const C_CH = [['CH1 · D2', 'Left + right ailerons', 'done'], ['CH2 · D3', 'Elevator (pitch)', 'done'],
+                  ['CH3 · D4', 'ESC throttle + 5V BEC', 'done'], ['CH4 · D5', 'Rudder + nose steer', 'done'],
+                  ['CH5–CH7', 'D6 arm · D9 mode · A0 aux', 'done']];
+    C_CH.forEach(([t, l, st], i) => {
+      const n = node(svg, 110 + i * 165, 330, 152, 84, t, [l], st, { tag: 'PWM 50 Hz' });
+      el(svg, 'line', { x1: n.cx, y1: n.y, x2: rx.x + 24 + i * 42, y2: rx.y + rx.h, class: 'dg-edge thin' });
+    });
+  } else {
+    const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Quad (Bluetooth)' });
+    const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
+    const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
+    const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');
+    const es  = node(svg, 895, 142, 100, 134, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
+    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', 'or LoRa 50/s']);
+    arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
+    arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
+    arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
+    arrow(svg, fc.x + fc.w, fc.cy, es.x, es.cy, 'PWM', { dy: -75 });
+    arrow(svg, tx.cx, tx.y, app.x, app.cy, 'Bluetooth', { dx: -30, dy: -6 });
+    const S = [['IMU', 'MPU-6050', 'required', 'sim'], ['Barometer', 'BMP280', 'optional', 'sim'], ['GPS + compass', 'M8N', 'optional', 'sim'],
+               ['Battery sense', '33k / 10k + 100nF', 'optional', 'sim'], ['Status light', 'RGB LED (32/33)', 'optional', 'done'], ['OLED + buzzer', '18/19 · GPIO 13', 'optional', 'done']];
+    S.forEach(([t, l, req, st], i) => {
+      const n = node(svg, 224 + i * 129, 330, 123, 84, t, [l], st, { optional: req === 'optional', tag: req === 'required' ? 'Required' : 'Optional' });
+      el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 25 + i * 31, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
+    });
+    el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Optional parts are detected at start-up:');
+    el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'missing = warning, it still flies.');
+  }
 
-  const S = [['IMU', 'MPU-6050', 'required', 'sim'], ['Barometer', 'BMP280', 'optional', 'sim'], ['GPS + compass', 'M8N', 'optional', 'sim'],
-             ['Battery sense', '33k / 10k + 100nF', 'optional', 'sim'], ['Status light', 'RGB LED (32/33)', 'optional', 'done'], ['OLED + buzzer', '18/19 · GPIO 13', 'optional', 'done']];
-  S.forEach(([t, l, req, st], i) => {
-    const n = node(svg, 224 + i * 129, 330, 123, 84, t, [l], st, { optional: req === 'optional', tag: req === 'required' ? 'Required' : 'Optional' });
-    el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 25 + i * 31, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
-  });
-  el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Optional parts are detected at start-up:');
-  el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'missing = warning, it still flies.');
-
-  // ---------- Motor map (YMFC numbering) ----------
+  // ---------- Motor / control map ----------
   const mm = $('motorMap');
   const mdefs = el(mm, 'defs', {});
   const m2 = el(mdefs, 'marker', { id: 'arrowM', viewBox: '0 0 10 10', refX: 6, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
   el(m2, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead yellow' });
-  const C = [160, 160], M = [[1, 240, 80, 'ccw'], [2, 240, 240, 'cw'], [3, 80, 240, 'ccw'], [4, 80, 80, 'cw']];
-  for (const [, x, y] of M) el(mm, 'line', { x1: C[0], y1: C[1], x2: x, y2: y, class: 'mm-arm' });
-  el(mm, 'rect', { x: 132, y: 128, width: 56, height: 64, rx: 6, class: 'mm-body' });
-  el(mm, 'path', { d: 'M160,22 L174,48 L146,48 z', class: 'mm-nose' });
-  el(mm, 'text', { x: 160, y: 16, class: 'mm-label', 'text-anchor': 'middle' }, 'FRONT');
-  for (const [n, x, y, dir] of M) {
-    el(mm, 'circle', { cx: x, cy: y, r: 34, class: 'mm-prop' });
-    el(mm, 'text', { x, y: y + 9, class: 'mm-num', 'text-anchor': 'middle' }, String(n));
-    // Rotation arrow: an arc around the motor, arrowhead at the end.
-    const r = 44, a0 = dir === 'cw' ? -150 : -30, a1 = dir === 'cw' ? -30 : -150, rad = d => d * Math.PI / 180;
-    const p0 = [x + r * Math.cos(rad(a0)), y + r * Math.sin(rad(a0))], p1 = [x + r * Math.cos(rad(a1)), y + r * Math.sin(rad(a1))];
-    el(mm, 'path', { d: `M${p0[0].toFixed(1)},${p0[1].toFixed(1)} A${r},${r} 0 0 ${dir === 'cw' ? 1 : 0} ${p1[0].toFixed(1)},${p1[1].toFixed(1)}`, class: 'mm-spin', 'marker-end': 'url(#arrowM)' });
-    el(mm, 'text', { x, y: y + (y < 160 ? 58 : -48) + (y < 160 ? 0 : 0), class: 'mm-dir', 'text-anchor': 'middle' }, dir === 'cw' ? 'CW' : 'CCW');
+  if (isC) {
+    // Top view of Cessna: wing, fuselage, prop, tail, CG mark and PWM channels
+    el(mm, 'text', { x: 160, y: 18, class: 'mm-label', 'text-anchor': 'middle' }, 'NOSE / PROP (D4)');
+    el(mm, 'line', { x1: 120, y1: 32, x2: 200, y2: 32, stroke: '#f1ab15', 'stroke-width': 4, 'stroke-linecap': 'round' });
+    el(mm, 'path', { d: 'M148,46 L172,46 L167,252 L153,252 Z', class: 'mm-body' });
+    el(mm, 'rect', { x: 24, y: 88, width: 272, height: 52, rx: 6, class: 'mm-body' }); // main wing
+    el(mm, 'rect', { x: 34, y: 128, width: 72, height: 12, rx: 3, fill: '#f1ab15' });   // left aileron
+    el(mm, 'rect', { x: 214, y: 128, width: 72, height: 12, rx: 3, fill: '#f1ab15' }); // right aileron
+    el(mm, 'rect', { x: 102, y: 236, width: 116, height: 24, rx: 4, class: 'mm-body' }); // h-stab
+    el(mm, 'rect', { x: 106, y: 252, width: 108, height: 9, rx: 2, fill: '#38bdf8' });  // elevator
+    el(mm, 'rect', { x: 157, y: 224, width: 6, height: 42, rx: 2, fill: '#c4b5fd' });   // rudder
+    el(mm, 'line', { x1: 24, y1: 103, x2: 296, y2: 103, stroke: '#34d399', 'stroke-width': 2, 'stroke-dasharray': '5 4' });
+    el(mm, 'circle', { cx: 160, cy: 103, r: 6, fill: '#34d399' });
+    el(mm, 'text', { x: 160, y: 80, class: 'mm-dir', 'text-anchor': 'middle' }, 'CG ~29% CHORD');
+    el(mm, 'text', { x: 70, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'L AIL (D2)');
+    el(mm, 'text', { x: 250, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'R AIL (D2)');
+    el(mm, 'text', { x: 160, y: 280, class: 'mm-dir', 'text-anchor': 'middle' }, 'ELE (D3) · RUD (D5)');
+  } else {
+    const C = [160, 160], M = [[1, 240, 80, 'ccw'], [2, 240, 240, 'cw'], [3, 80, 240, 'ccw'], [4, 80, 80, 'cw']];
+    for (const [, x, y] of M) el(mm, 'line', { x1: C[0], y1: C[1], x2: x, y2: y, class: 'mm-arm' });
+    el(mm, 'rect', { x: 132, y: 128, width: 56, height: 64, rx: 6, class: 'mm-body' });
+    el(mm, 'path', { d: 'M160,22 L174,48 L146,48 z', class: 'mm-nose' });
+    el(mm, 'text', { x: 160, y: 16, class: 'mm-label', 'text-anchor': 'middle' }, 'FRONT');
+    for (const [n, x, y, dir] of M) {
+      el(mm, 'circle', { cx: x, cy: y, r: 34, class: 'mm-prop' });
+      el(mm, 'text', { x, y: y + 9, class: 'mm-num', 'text-anchor': 'middle' }, String(n));
+      const r = 44, a0 = dir === 'cw' ? -150 : -30, a1 = dir === 'cw' ? -30 : -150, rad = d => d * Math.PI / 180;
+      const p0 = [x + r * Math.cos(rad(a0)), y + r * Math.sin(rad(a0))], p1 = [x + r * Math.cos(rad(a1)), y + r * Math.sin(rad(a1))];
+      el(mm, 'path', { d: `M${p0[0].toFixed(1)},${p0[1].toFixed(1)} A${r},${r} 0 0 ${dir === 'cw' ? 1 : 0} ${p1[0].toFixed(1)},${p1[1].toFixed(1)}`, class: 'mm-spin', 'marker-end': 'url(#arrowM)' });
+      el(mm, 'text', { x, y: y + (y < 160 ? 58 : -48), class: 'mm-dir', 'text-anchor': 'middle' }, dir === 'cw' ? 'CW' : 'CCW');
+    }
   }
 
   // ---------- Power layout drawing ----------
@@ -392,11 +474,27 @@
     };
     const wire = (pts, cls) => el(pv, 'polyline', { points: pts.map(p => p.join(',')).join(' '), class: `pw-wire ${cls}` });
     const tag = (x, y, t, cls = '') => el(pv, 'text', { x, y, class: `pw-tag ${cls}` }, t);
+    if (isC) {
+      wire([[140, 72], [178, 72]], 'hi'); wire([[246, 72], [290, 72]], 'hi');
+      wire([[460, 56], [560, 56]], 'motor'); wire([[460, 72], [560, 72]], 'motor'); wire([[460, 88], [560, 88]], 'motor');
+      box(20, 40, 120, 64, 'LiPo 3S', ['11.1 V · 2200+'], 'bat');
+      box(178, 52, 68, 40, 'XT60', null);
+      box(290, 32, 170, 84, 'ESC 30A + BEC', ['KEEP +5 V BEC wire', 'feeds Nano & servos'], 'pdb');
+      el(pv, 'circle', { cx: 590, cy: 72, r: 28, class: 'pw-motor' });
+      el(pv, 'text', { x: 590, y: 76, class: 'pw-mnum', 'text-anchor': 'middle' }, '2814');
+      wire([[375, 116], [375, 198], [150, 198], [150, 240]], 'v5');
+      wire([[375, 198], [530, 198], [530, 240]], 'v5');
+      el(pv, 'circle', { cx: 375, cy: 198, r: 4, class: 'pw-node v5' });
+      tag(386, 188, '5 V BEC', 'v5');
+      box(50, 240, 210, 72, 'Nano receiver (rx)', ['5 V in · nRF adapter + 100uF', 'D2–D5 PWM signals out'], 'fc');
+      box(430, 240, 260, 72, '4 × Micro servos (9g)', ['L/R Ail (D2) · Ele (D3) · Rud (D5)', '+5 V & GND from BEC'], 'sens');
+      tag(50, 355, 'Keep ESC red +5 V wire connected! All grounds joined together.', 'note');
+      return;
+    }
     const res = (x, y, label) => {                          // vertical resistor zig-zag from y to y+34
       el(pv, 'polyline', { points: `${x},${y} ${x},${y + 5} ${x - 6},${y + 8} ${x + 6},${y + 13} ${x - 6},${y + 18} ${x + 6},${y + 23} ${x - 6},${y + 28} ${x},${y + 30} ${x},${y + 34}`, class: 'pw-wire sense' });
       tag(x + 12, y + 21, label, 'res');
     };
-    // high-current path (thick)
     wire([[140, 70], [170, 70]], 'hi'); wire([[230, 70], [262, 70]], 'hi'); wire([[402, 70], [440, 70]], 'hi');
     for (let i = 0; i < 4; i++) {
       const y = 42 + i * 50;
@@ -412,13 +510,11 @@
       el(pv, 'circle', { cx: 728, cy: 42 + i * 50, r: 16, class: 'pw-motor' });
       el(pv, 'text', { x: 728, y: 47 + i * 50, class: 'pw-mnum', 'text-anchor': 'middle' }, `M${i + 1}`);
     }
-    // 5 V to the ESP32 and the Nano
     wire([[332, 114], [332, 250]], 'v5'); wire([[332, 196], [120, 196], [120, 250]], 'v5');
     el(pv, 'circle', { cx: 332, cy: 196, r: 4, class: 'pw-node v5' });
     tag(340, 186, '5 V', 'v5');
     box(262, 250, 160, 64, 'ESP32 flight ctrl', ['VIN 5 V · 3V3 out'], 'fc');
     box(40, 250, 160, 64, 'Receiver (Nano)', ['5 V'], 'rx');
-    // battery sense from the PDB + (with 100 nF decoupling cap on GPIO 35)
     wire([[500, 220], [500, 236]], 'sense'); res(500, 236, '33k');
     wire([[500, 270], [500, 284]], 'sense'); el(pv, 'circle', { cx: 500, cy: 277, r: 4, class: 'pw-node sense' });
     wire([[500, 277], [422, 277]], 'sense'); tag(430, 270, 'GPIO 35', 'sense');
@@ -428,10 +524,8 @@
     res(500, 284, '10k'); wire([[500, 318], [500, 330]], 'sense');
     wire([[458, 330], [500, 330]], 'sense');
     el(pv, 'path', { d: 'M476 330 h36 M484 335 h20 M490 340 h8', class: 'pw-gnd' });
-    // 3.3 V to the sensors
     wire([[342, 314], [342, 370], [540, 370]], 'v33'); tag(350, 362, '3.3 V', 'v33');
     box(540, 340, 200, 60, 'MPU-6050 · baro · mag · OLED', ['3.3 V from the ESP32'], 'sens');
-    // the ESCs' own 5 V wires stay unconnected
     el(pv, 'path', { d: 'M645 222 v14', class: 'pw-wire v5 dashed' });
     el(pv, 'path', { d: 'M638 238 l14 14 M652 238 l-14 14', class: 'pw-x' });
     tag(600, 268, 'ESC red 5 V wires:', 'warn'); tag(600, 284, 'not connected', 'warn');

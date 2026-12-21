@@ -451,34 +451,102 @@ function hxTxLora() {
                ...sch.notes.slice(1, 4)];
   return sch;
 }
-function hxRxLora() {
-  const sch = hxRx();
-  const lora = swapToLora(sch, 122, 20);
+// Replace the nRF24 on a Nano receiver with LoRa Ra-01 + 4x (1k + 2k) 5V -> 3.3V dividers
+function addNanoLoraDividers(sch, x, y, title, page, extraNotes) {
+  const lora = swapToLora(sch, x, y);
   const nano = sch.parts.find(p => p.kind === 'arduino_nano');
   const cap = sch.parts.find(p => p.kind === 'capacitor' && p.props.label === 'C1');
-  Object.assign(cap, { x: 130, y: 50 });
-  // 5 V → 3.3 V on the four lines the Nano drives: 1k in series (a column, in the
-  // LoRa's pin order), 2k (2 × 1k) to GND (standing in a row, one shared ground).
+  if (cap) Object.assign(cap, { x: x + 8, y: y + 30 });
   const lines = [['D8', 'NSS'], ['D13', 'SCK'], ['D11', 'MOSI'], ['D7', 'RST']];
   let prevGnd = null;
   lines.forEach(([dpin, lpin], i) => {
     const ix = sch.wires.findIndex(w => (w.a.part === lora.id && w.a.pin === lpin) || (w.b.part === lora.id && w.b.pin === lpin));
     const type = sch.wires[ix].type;
     sch.wires.splice(ix, 1);
-    const rs = P('resistor', 92, 22 + i * 4, { label: `R${5 + i}`, value: '1k' });
-    const rg = P('resistor', 98 + i * 7, 44, { label: `R${9 + i}`, value: '2k' }, 90);
+    const rs = P('resistor', 92, y + 2 + i * 4, { label: `R${5 + i}`, value: '1k' });
+    const rg = P('resistor', 98 + i * 7, y + 24, { label: `R${9 + i}`, value: '2k' }, 90);
     sch.parts.push(rs, rg);
     sch.wires.push(W(nano, dpin, rs, '1', type), W(rs, '2', lora, lpin, type), W(rg, '1', rs, '2', type));
     sch.wires.push(prevGnd ? W(rg, '2', prevGnd, '2', 'ground') : W(rg, '2', nano, 'GND_2', 'ground'));
     prevGnd = rg;
   });
-  sch.meta = { ...sch.meta, title: 'Receiver (LoRa)', page: 'Alt 3b' };
+  sch.meta = { ...sch.meta, title, page };
   sch.notes = ['Alternative to page 3: LoRa Ra-01/Ra-02 (SX1278) instead of the nRF24. Same firmware: found at power-up.',
                'The SX1278 is 3.3 V only: R5-R8 1k in series + R9-R12 2k (2 x 1k) to GND on NSS (D8), RST (D7), SCK (D13), MOSI (D11).',
                'MISO to D12 direct. 3.3 V from the adapter VOUT (not the Nano 3V3 pin) + C1 100uF. DIO0-5 not connected.',
                '433 MHz antenna on BEFORE power. Both sides must be LoRa. Check the band is allowed (rc_lora.h).',
-               ...sch.notes.slice(0, 2)];
+               ...extraNotes];
   return sch;
+}
+function hxRxLora() {
+  const sch = hxRx();
+  return addNanoLoraDividers(sch, 122, 20, 'Receiver (LoRa)', 'Alt 3b', sch.notes.slice(0, 2));
+}
+
+// Cessna 172 (Project-C): 2814 motor, 30A ESC with 5 V BEC, Arduino Nano (target rx), 4x 9g servos
+function hxPlane() {
+  const bat = P('lipo', 42, 10, { label: 'LiPo 3S 11.1V', note: '2200 mAh, 25C+' });
+  const conn = P('xt60', 74, 11);
+  const esc = P('esc', 92, 8, { label: 'ESC 30A', note: '5V BEC powers Nano & servos' });
+  const mot = P('motor', 124, 10, { label: 'Motor 2814', spin: 'cw' });
+  const nano = P('arduino_nano', 46, 36, { label: 'Arduino Nano (rx PWM)' });
+  const ailL = P('servo', 98, 32, { label: 'Left aileron (9g)' });
+  const ailR = P('servo', 98, 44, { label: 'Right aileron (9g)' });
+  const ele = P('servo', 98, 56, { label: 'Elevator servo (9g)' });
+  const rud = P('servo', 98, 68, { label: 'Rudder + nose (9g)' });
+  const buz = P('buzzer', 10, 36, { label: 'Alarm buzzer (opt)' }, 180);
+  const led = P('rgbled', 10, 52, { label: 'Status light' }), slg = P('resistor', 26, 52, { label: 'R3', value: '330' }), slr = P('resistor', 26, 56, { label: 'R4', value: '330' });
+  const rad = P('custom', 10, 72, { label: 'nRF24 / LoRa', left: '', right: 'D7, D8, SPI, 5V, GND' });
+  const parts = [bat, conn, esc, mot, nano, ailL, ailR, ele, rud, buz, led, slg, slr, rad];
+  const wires = [
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', esc, '+', 'power', 'high'), W(conn, 'out-', esc, '-', 'ground', 'high'),
+    W(esc, 'A', mot, 'A', 'motor', 'high'), W(esc, 'B', mot, 'B', 'motor', 'high'), W(esc, 'C', mot, 'C', 'motor', 'high'),
+    W(nano, 'D4', esc, 'SIG'), W(esc, '5V', nano, '5V', 'power'), W(esc, 'GND', nano, 'GND', 'ground'),
+    W(nano, 'D2', ailL, 'SIG'), W(nano, 'D2', ailR, 'SIG'),
+    W(nano, 'D3', ele, 'SIG'), W(nano, 'D5', rud, 'SIG'),
+    ...[ailL, ailR, ele, rud].flatMap(s => [W(nano, '5V', s, '+', 'power'), W(s, '-', nano, 'GND_2', 'ground')]),
+    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    W(nano, 'A3', slg, '1'), W(slg, '2', led, 'G'), W(nano, 'A4', slr, '1'), W(slr, '2', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
+    W(rad, '5V', nano, '5V', 'power'), W(rad, 'GND', nano, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Motor, ESC BEC & Servos', author: 'Tewodros', page: 'Page 1 of 3' },
+    notes: ['Firmware: rc-link-new, target rx (8 PWM servo/ESC outputs; no flight controller). Failsafe cuts throttle, centres controls for glide.',
+            'Unlike the quadcopter, KEEP the ESC red +5V BEC wire connected: it powers the Nano (5V pin) and all four 9 g servos.',
+            'CH1 (D2) drives both aileron servos via a Y-harness; CH2 (D3) elevator; CH3 (D4) throttle ESC; CH4 (D5) rudder + nose wheel.',
+            'Radio module + 3.3 V adapter + 100 uF capacitor (and 1k/2k SPI dividers if using LoRa) are shown in full on Page 3 / Alt 3b.',
+            'Swap any two of the 3 motor wires (A/B/C) if the prop spins backwards. Check CG at ~29% wing chord with battery inside.'] };
+}
+
+// Plane receiver sheet (target rx: direct PWM headers instead of FC PPM divider)
+function hxRxPlane() {
+  const nano = P('arduino_nano', 60, 28, { label: 'Arduino Nano (rx PWM)' });
+  const nrf = P('nrf24', 98, 28, { label: 'nRF24L01' });
+  const adp = P('ams1117', 98, 54, { label: 'nRF adapter 3.3V' });
+  const cap = P('capacitor', 112, 24, { label: 'C1', value: '100uF' });
+  const hdr = P('custom', 100, 66, { label: 'Servos & ESC (5V BEC)', left: 'D2 AIL, D3 ELE, D4 ESC, D5 RUD, 5V, GND', right: '' });
+  const buz = P('buzzer', 30, 36, { label: 'Alarm buzzer (optional)' }, 180);
+  const rl = P('resistor', 40, 48, { label: 'R3', value: '330' }), rr = P('resistor', 40, 52, { label: 'R4', value: '330' }), led = P('rgbled', 26, 48, { label: 'Status light' });
+  const parts = [nano, nrf, adp, cap, hdr, buz, rl, rr, led];
+  const wires = [
+    W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
+    W(adp, 'VIN', nano, '5V', 'power'), W(adp, 'GND', nano, 'GND_2', 'ground'), W(adp, 'VOUT', nrf, 'VCC', 'power'), W(nrf, 'GND', nano, 'GND_2', 'ground'),
+    W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
+    W(nano, 'D2', hdr, 'D2 AIL'), W(nano, 'D3', hdr, 'D3 ELE'), W(nano, 'D4', hdr, 'D4 ESC'), W(nano, 'D5', hdr, 'D5 RUD'),
+    W(hdr, '5V', nano, '5V', 'power'), W(hdr, 'GND', nano, 'GND_2', 'ground'),
+    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Receiver (PWM outputs)', author: 'Tewodros', page: 'Page 3 of 3' },
+    notes: ['Firmware: rc-link-new, target rx (8 PWM servo outputs; no PPM divider needed). Extra channels: D6 ARM, D9 MODE, A0 AUX1.',
+            'ESC BEC +5V feeds both the servo power rail and Nano 5V. nRF24 is powered from 5V via the 3.3V adapter + C1 100uF.',
+            'Failsafe (after 250 ms lost link): cuts throttle to 1000 us, disarms, centres surfaces to glide (tune RC_FAILSAFE_US for circling).',
+            'Status light (A3 green, A4 red, 330 ohm) and lost-model alarm buzzer (A2) are optional. Uploaded from Windows PC.'] };
+}
+function hxRxPlaneLora() {
+  const sch = hxRxPlane();
+  sch.parts.find(p => p.kind === 'custom').y = 74;
+  return addNanoLoraDividers(sch, 122, 18, 'Receiver (LoRa PWM)', 'Alt 3b', sch.notes.slice(0, 2));
 }
 
 export const SCHEMATIC_TEMPLATES = {
@@ -486,10 +554,13 @@ export const SCHEMATIC_TEMPLATES = {
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
   rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
   hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: hxFc },
+  hxplane: { label: 'Hangar-X Cessna: Motor, ESC BEC & Servos', build: hxPlane },
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: hxTx },
   hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24)', build: hxRx },
+  hxrxplane: { label: 'Hangar-X RC receiver, plane PWM (Nano + nRF24)', build: hxRxPlane },
   hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: hxTxLora },
   hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: hxRxLora },
+  hxrxplanelora: { label: 'Hangar-X RC receiver, plane PWM + LoRa (Nano + Ra-01)', build: hxRxPlaneLora },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

@@ -91,6 +91,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyL') click(tx.aux === 2000 ? '[data-aux="1000"]' : '[data-aux="2000"]');
   else if (e.code === 'KeyO') click('[data-aux="1000"]');
   else if (e.code === 'KeyC') click(`[data-cam="${cam === 'pilot' ? 'chase' : cam === 'chase' ? 'top' : 'pilot'}"]`);
+  else if (e.code === 'KeyV') resetCamView();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -239,13 +240,14 @@ try { renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuff
 catch { host.textContent = 'This device can\'t show 3D (no WebGL). The instruments and map still work.'; }
 const scene = new THREE.Scene();
 // Sky: a big sphere, light blue at the horizon, deeper above
-{
+const skyMesh = (() => {
   const g = new THREE.SphereGeometry(900, 32, 16), col = [], top = new THREE.Color(0x3b6ea8), hor = new THREE.Color(0xa9c4dd);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = Math.max(0, p.getY(i) / 900); const c = hor.clone().lerp(top, Math.pow(k, 0.6)); col.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
-}
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
+  scene.add(m); return m;
+})();
 scene.fog = new THREE.Fog(0xa9c4dd, 120, 700);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
 scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x3a4a2a, 1.6));
@@ -416,19 +418,88 @@ const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.Mesh
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
 quad.traverse(o => { if (o.isMesh) o.castShadow = true; });
 let cam = 'pilot', zoom = 1;                                 // zoom: 1 = automatic size, more = closer
+let dragMode = 'orbit', draggingCam = false;                 // Top defaults to Google-Maps pan; Pilot/Chase default to 3D orbit
+const camOff = { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 };
+let liveAz = Math.PI, liveDist = 6;
+const hasCamOffset = () => Math.abs(camOff.az) > 1e-4 || Math.abs(camOff.el) > 1e-4 || Math.hypot(camOff.panX, camOff.panY, camOff.panZ) > 0.02;
+function syncCamButtons() {
+  const b = $('camDrag');
+  if (b) { b.textContent = dragMode === 'pan' ? 'Pan' : 'Orbit'; b.classList.toggle('on', dragMode === 'pan'); }
+  const r = $('camReset'); if (r) r.hidden = !hasCamOffset();
+}
+function resetCamView() {
+  Object.assign(camOff, { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 });
+  syncCamButtons();
+}
 for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
-  cam = b.dataset.cam;
+  const next = b.dataset.cam;
+  if (next === cam) { resetCamView(); return; }
+  cam = next;
+  dragMode = cam === 'top' ? 'pan' : 'orbit';
+  resetCamView();
   for (const o of document.querySelectorAll('[data-cam]')) o.classList.toggle('on', o === b);
 };
+if ($('camDrag')) $('camDrag').onclick = () => { dragMode = dragMode === 'pan' ? 'orbit' : 'pan'; syncCamButtons(); };
+if ($('camReset')) $('camReset').onclick = resetCamView;
+syncCamButtons();
 const setZoom = z => { zoom = Math.max(0.4, Math.min(4, z)); $('zoomV').textContent = `${zoom.toFixed(1)}×`; };
 $('zoomIn').onclick = () => setZoom(zoom * 1.25);
 $('zoomOut').onclick = () => setZoom(zoom / 1.25);
 host.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
-{ // two-finger pinch on the view (not on the sticks)
-  const pts = new Map(); let d0 = 0, z0 = 1;
-  host.addEventListener('pointerdown', e => { pts.set(e.pointerId, e); if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); z0 = zoom; } });
-  host.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e); if (pts.size === 2 && d0) { const [a, b] = [...pts.values()]; setZoom(z0 * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / d0); } });
-  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) d0 = 0; };
+host.addEventListener('contextmenu', e => e.preventDefault());
+host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); });
+{ // drag on the 3D scene: orbit (up/down + around), pan like Google Maps, and two-finger pinch/pan
+  const pts = new Map(); let prevMid = null, d0 = 0, z0 = 1;
+  const panBy = (dx, dy) => {
+    const h = Math.max(1, host.clientHeight);
+    const mPerPx = 2 * Math.max(2, liveDist) * Math.tan(camera.fov * Math.PI / 360) / h;
+    // Screen right & forward along ground from camera azimuth (x = west, z = north)
+    const rx = Math.cos(liveAz), rz = -Math.sin(liveAz);
+    const fx = -Math.sin(liveAz), fz = -Math.cos(liveAz);
+    camOff.panX += (-dx * rx + dy * fx) * mPerPx;
+    camOff.panZ += (-dx * rz + dy * fz) * mPerPx;
+  };
+  const orbitBy = (dx, dy) => {
+    camOff.az -= dx * 0.006;
+    const baseEl = cam === 'top' ? Math.PI / 2 - 0.003 : cam === 'chase' ? Math.atan2(0.9, 2.4) : 0.25;
+    const minEl = cam === 'top' ? 0.22 - baseEl : -0.22 - baseEl;
+    const maxEl = cam === 'top' ? 0 : 1.48 - baseEl;
+    camOff.el = Math.max(minEl, Math.min(maxEl, camOff.el + dy * 0.006));
+  };
+  host.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    host.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button });
+    if (pts.size === 1) { draggingCam = true; host.classList.add('dragging'); }
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      d0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = zoom;
+      prevMid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    }
+  });
+  host.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 1) {
+      if (e.altKey) camOff.panY = Math.max(-5, Math.min(80, camOff.panY + dy * 0.08));
+      else {
+        const wantPan = (dragMode === 'pan') !== (e.shiftKey || p.btn === 2);
+        if (wantPan) panBy(dx, dy); else orbitBy(dx, dy);
+      }
+      syncCamButtons();
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()], mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      if (d0) setZoom(z0 * Math.hypot(a.x - b.x, a.y - b.y) / d0);
+      if (prevMid) { panBy(mid[0] - prevMid[0], mid[1] - prevMid[1]); syncCamButtons(); }
+      prevMid = mid;
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) { d0 = 0; prevMid = null; }
+    if (pts.size === 0) { draggingCam = false; host.classList.remove('dragging'); }
+  };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up);
 }
 const resize = () => {
@@ -474,31 +545,42 @@ function draw3d(dtS) {
   // windsock: towards where the wind blows (world x = west)
   const wn = st.windN, we = st.windE, ws = Math.hypot(wn, we), arm = sock.userData.arm;
   arm.rotation.set(0, Math.atan2(-wn, -we), -Math.max(0, 1 - ws / 6) * 1.2);   // local +x -> (east, north) of the wind (world x = west)
-  const target = new THREE.Vector3(x, y + 0.1, z);
+  const quadTarget = new THREE.Vector3(x, y + 0.1, z);
+  const target = new THREE.Vector3(x + camOff.panX, Math.max(0.1, y + 0.1 + camOff.panY), z + camOff.panZ);
   if (cam === 'pilot') {
-    camera.position.set(0, 1.7, -6);                          // standing 6 m behind (south of) the pad
-    // keep the quad a readable size: about a tenth of the view's height, times your zoom
+    const dx = -x, dy = 1.6 - y, dz = -6 - z;               // standing 6 m behind (south of) the pad
+    const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
+    const az0 = Math.atan2(dx, dz), el0 = Math.asin(Math.max(-0.98, Math.min(0.98, dy / r0)));
+    const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.48, el0 + camOff.el));
+    liveAz = az; liveDist = r0;
+    camera.position.set(target.x + r0 * Math.sin(az) * Math.cos(el), Math.max(0.25, target.y + r0 * Math.sin(el)), target.z + r0 * Math.cos(az) * Math.cos(el));
     const dist = camera.position.distanceTo(target);
-    const want = Math.max(6, 2 * Math.atan(0.45 * 5 / zoom / dist) * 180 / Math.PI);
-    setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 2)));   // zoom eases (no "breathing" scenery)
+    const want = Math.max(6, 2 * Math.atan(0.45 * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
+    setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
   } else if (cam === 'chase') {
-    const h = st.yaw * Math.PI / 180, back = 2.4 / zoom;
-    const want = new THREE.Vector3(x + Math.sin(h) * back, y + 0.9 / zoom, z - Math.cos(h) * back);
-    if (camera.position.distanceTo(want) > 8) camera.position.copy(want);           // fell behind (fast, or 4x): jump
+    const h = st.yaw * Math.PI / 180, back = 2.4 / zoom, up = 0.9 / zoom;
+    const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
+    const az = az0 + camOff.az, el = Math.max(-0.2, Math.min(1.48, el0 + camOff.el));
+    liveAz = az; liveDist = r;
+    const want = new THREE.Vector3(target.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, target.y - 0.1 + r * Math.sin(el)), target.z + r * Math.cos(az) * Math.cos(el));
+    if (draggingCam || camera.position.distanceTo(want) > 8) camera.position.copy(want);
     else camera.position.lerp(want, 1 - Math.exp(-dtS * 6 * speed));
     setFov(55);
   } else {
-    camera.position.set(x, y + 35 / zoom, z - 0.01);   // high enough that the satellite photo (~0.3 m/pixel) looks sharp
+    const r = 35 / zoom, az = Math.PI + camOff.az, el = Math.max(0.22, Math.min(Math.PI / 2 - 0.003, Math.PI / 2 - 0.003 + camOff.el));
+    liveAz = az; liveDist = r;
+    camera.position.set(target.x + r * Math.sin(az) * Math.cos(el), Math.max(0.4, target.y + r * Math.sin(el)), target.z + r * Math.cos(az) * Math.cos(el));
     setFov(50);
   }
   camera.up.set(0, 1, 0);
-  if (cam === 'top') camera.up.set(0, 0, 1);
   camera.lookAt(target);
+  skyMesh.position.set(camera.position.x, 0, camera.position.z);
+  ground.position.set(camera.position.x, -0.05, camera.position.z);
   renderer.render(scene, camera);
-  // When it is very far (lost against the sky), a ring shows where it is.
-  const m = $('marker'), dist = camera.position.distanceTo(target);
-  const v = target.clone().project(camera);
-  const show = cam !== 'pilot' && dist > 25 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+  // When the quad is far or you panned away, a ring marks where the quad is.
+  const m = $('marker'), dist = camera.position.distanceTo(quadTarget);
+  const v = quadTarget.clone().project(camera);
+  const show = (cam !== 'pilot' || hasCamOffset()) && dist > 25 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
   m.hidden = !show;
   if (show) m.style.transform = `translate(${(v.x + 1) / 2 * host.clientWidth}px, ${(1 - v.y) / 2 * host.clientHeight}px)`;
 }
@@ -627,4 +709,4 @@ function frame(now) {
 }
 
 powerUp().then(() => requestAnimationFrame(frame));
-window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y, satLayers };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; } };   // for testing

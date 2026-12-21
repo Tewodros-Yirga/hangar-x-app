@@ -6,10 +6,11 @@
 // 3 rear-left CCW, 4 front-left CW. Weights are typical: weigh your own parts.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { buildQuad, buildTransmitter } from './quad-model.js';
+import { buildQuad, buildTransmitter, buildCessna, buildDa40 } from './quad-model.js';
 
 const $ = id => document.getElementById(id);
 const host = $('view3d');
+const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
 
 // ------------------------------------------------------------ The viewer ---
 const VIEWS = { iso: [-0.75, 0.95, -1.25], top: [0.001, 1, -0.02], front: [0, 0.3, 1], behind: [0, 0.5, -1] };
@@ -32,7 +33,7 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.ShadowM
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(100, 20, 0xb88b26, 0x39455c); grid.material.transparent = true; grid.material.opacity = 0.65; scene.add(grid);
 
-let controls = null, model = null, current = 'hxquad', helpers = true, radio = 'nrf24';
+let controls = null, model = null, current = PID === 'c' ? 'hxc172' : 'hxquad', helpers = true, radio = 'nrf24', xray = false;
 if (renderer) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -62,12 +63,16 @@ function frameModel(dir = new THREE.Vector3(...VIEWS.iso)) {
 function show(key) {
   current = key;
   if (model) { scene.remove(model.root); model.root.traverse(o => { if (o.isMesh || o.isSprite) { o.geometry && o.geometry.dispose(); o.material.map && o.material.map.dispose(); o.material.dispose(); } }); }
-  model = key === 'hxtx' ? buildTransmitter({ radio }) : buildQuad({ radio });
+  model = key === 'hxtx' ? buildTransmitter({ radio })
+        : key === 'hxc172' ? buildCessna({ radio, xray })
+        : key === 'hxda40' ? buildDa40({ radio, xray })
+        : buildQuad({ radio });
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
   scene.add(model.root);
-  if (renderer) { resize(); frameModel(new THREE.Vector3(...(key === 'hxtx' ? [0.35, 1.05, 1.2] : VIEWS.iso))); }
+  if (renderer) { resize(); frameModel(new THREE.Vector3(...(key === 'hxtx' ? [0.35, 1.05, 1.2] : (key === 'hxc172' || key === 'hxda40') ? [0.85, 0.55, 0.95] : VIEWS.iso))); }
   document.querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', b.dataset.model === key));
-  const hb = $('helpersBtn'); if (hb) hb.hidden = key !== 'hxquad';
+  const hb = $('helpersBtn'); if (hb) hb.hidden = key === 'hxtx';
+  const xb = $('xrayBtn'); if (xb) xb.hidden = (key !== 'hxc172' && key !== 'hxda40');
 }
 
 document.querySelectorAll('[data-model]').forEach(b => b.onclick = () => b.dataset.model !== current && show(b.dataset.model));
@@ -86,6 +91,9 @@ if (helpersBtn) helpersBtn.onclick = () => {
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
 };
 
+const xrayBtn = $('xrayBtn');
+if (xrayBtn) xrayBtn.onclick = () => { xray = !xray; xrayBtn.classList.toggle('on', xray); show(current); };
+
 if (renderer) {
   new ResizeObserver(resize).observe(host);
   let visible = true;
@@ -93,5 +101,5 @@ if (renderer) {
   const loop = () => { requestAnimationFrame(loop); if (!visible) return; controls.update(); renderer.render(scene, camera); };
   loop();
 }
-show('hxquad');
-window.__p3d = { show, camera, frameModel, THREE, get model() { return model; }, get radio() { return radio; } };   // for testing
+show(current);
+window.__p3d = { show, camera, frameModel, THREE, get model() { return model; }, get radio() { return radio; }, get xray() { return xray; } };   // for testing

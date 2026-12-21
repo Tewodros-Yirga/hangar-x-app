@@ -576,6 +576,15 @@ function hxTxTemplate() {
   ];
 }
 
+// Hangar-X Cessna 172 (see Project-C): foam-board trainer with 2814 motor, 30A ESC BEC, Nano rx, 4x 9g servos.
+function hxCessnaTemplate(kind = 'cessna') {
+  const parts = planeTemplate(kind);
+  const mot = parts.find(p => /^Motor/.test(p.name)); if (mot) mot.thrust = 900;
+  const rx = parts.find(p => p.name === 'Receiver'); if (rx) { rx.name = 'Receiver (Nano rx + nRF24)'; g(rx, 12); }
+  const esc = parts.find(p => /^ESC/.test(p.name)); if (esc) { esc.name = 'ESC 30A (5V BEC -> Nano & servos)'; g(esc, 28); }
+  return parts;
+}
+
 export const TEMPLATES = {
   cessna: { label: 'Cessna 172 style', build: () => planeTemplate('cessna') },
   da40:   { label: 'DA-40 style', build: () => planeTemplate('da40') },
@@ -584,6 +593,8 @@ export const TEMPLATES = {
   flyingwing: { label: 'Flying wing', build: () => flyingWingTemplate() },
   glider: { label: 'Glider', build: () => gliderTemplate() },
   hxquad: { label: 'Hangar-X quad (ESP32 FC, GPS, baro)', build: () => hxQuadTemplate() },
+  hxc172: { label: 'Hangar-X Cessna 172 (Nano rx, 2814 motor, 4 servos)', build: () => hxCessnaTemplate('cessna') },
+  hxda40: { label: 'Hangar-X DA-40 (low-wing, Nano rx, 4 servos)', build: () => hxCessnaTemplate('da40') },
   hxtx:   { label: 'Hangar-X RC transmitter', build: () => hxTxTemplate() },
   blank:  { label: 'Blank', build: () => [] },
 };

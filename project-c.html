@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Project-C (Cessna)</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="design-page project-page" data-project="c">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <span class="dz-name">Hangar-X Cessna build manual (Project-C)</span>
+      <span class="dz-sub">Cessna 172 · ESC BEC · 4 servos · Nano rx · transmitter: everything in one place</span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="proj" id="projMain">
+    <div class="subnav dz-modes six proj-modes" role="tablist" aria-label="Design workspace">
+      <a role="tab" href="design.html">3D</a>
+      <a role="tab" href="schematic.html">Schematic</a>
+      <a role="tab" href="sketch.html">Sketch</a>
+      <a role="tab" href="plan.html">Budget</a>
+      <a role="tab" href="project-q.html">Project-Q</a>
+      <a role="tab" href="project-c.html" aria-selected="true">Project-C</a>
+    </div>
+
+    <nav class="proj-toc" aria-label="Manual sections" id="toc">
+      <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
+      <span class="spacer"></span>
+      <a class="btn" href="plan.html?example=hxcessna">Budget plan</a>
+      <button class="btn" id="printBtn" type="button">Print</button>
+    </nav>
+
+    <!-- Overview -->
+    <section class="proj-hero" id="overview">
+      <div>
+        <h1>Hangar-X Cessna 172 <span>+ DIY radio</span></h1>
+        <p>A foam-board high-wing Cessna 172 trainer (or low-wing DA-40 variant) powered by a 2814 motor and 30 A ESC whose 5 V BEC feeds the Nano receiver (<code>rc-link-new</code>, target <code>rx</code>) and all four 9 g servos directly — flown with the same ESP32 + nRF24 (or LoRa) transmitter. Tick things off as you go: the ticks are saved on this device.</p>
+        <div class="proj-progress" id="progress"></div>
+      </div>
+      <div class="kpis proj-kpis" id="kpis"></div>
+    </section>
+
+    <section class="dz-card proj-card">
+      <div class="dz-card-head"><h3>How it fits together</h3><div class="proj-legend" id="legend"></div></div>
+      <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">How the transmitter, PWM receiver, ESC BEC, motor and servos connect</title></svg></div>
+    </section>
+
+    <!-- Parts -->
+    <section class="dz-card proj-card" id="parts">
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span></div>
+      <p class="hint">Organized by subsystem. Every part shows its <b>real hardware look</b> beside its <b>schematic symbol and pins</b>. The transmitter is identical to Project-Q; the receiver runs build target <code>rx</code> for direct servos &amp; ESC.</p>
+      <div class="proj-parts-bar" id="partsBar"></div>
+      <div id="partsList"></div>
+      <p class="proj-total" id="partsTotal"></p>
+    </section>
+
+    <!-- Buying -->
+    <section class="dz-card proj-card" id="buy">
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span></div>
+      <p class="hint">Tap a part when you have it: it's ticked and struck through. Radio link first, then airframe, servos, motor &amp; ESC. Prices: Vector 4, checked 2026-12-15. Check them at the counter.</p>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyHide" aria-pressed="false">Hide what I have</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <div id="buyList"></div>
+    </section>
+
+    <section class="dz-card proj-card" id="steps">
+      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span></div>
+      <p class="hint">In order. <b>Propeller off</b> until phase 7. Each step lists exact pins and CG balance checks.</p>
+      <div class="proj-parts-bar" id="stepsBar"></div>
+      <div id="stepsList"></div>
+    </section>
+
+    <!-- Wiring -->
+    <section class="dz-card proj-card" id="wiring">
+      <div class="dz-card-head"><h3>Wiring</h3></div>
+      <p class="hint">All grounds connected together. Unlike the quadcopter, <b>keep the ESC's red +5 V BEC wire connected</b>: it powers the Nano and all four servos.</p>
+      <div class="proj-two">
+        <div class="proj-figure">
+          <h4 class="proj-h4">Power &amp; BEC on the Cessna</h4>
+          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: LiPo 3S, XT60, 30A ESC with 5 V BEC feeding the Arduino Nano and four 9 g servos, plus 3-phase motor wires</title></svg></div>
+        </div>
+        <div class="proj-figure">
+          <h4 class="proj-h4">Control channels &amp; CG (~29% chord)</h4>
+          <svg id="motorMap" viewBox="0 0 320 300" role="img" aria-labelledby="motTitle"><title id="motTitle">Top view of the Cessna: propeller CH3 D4, left and right ailerons CH1 D2, CG at 29% chord, elevator CH2 D3, rudder CH4 D5</title></svg>
+        </div>
+      </div>
+      <div id="wiringTables"></div>
+    </section>
+
+    <!-- Schematics -->
+    <section class="dz-card proj-card" id="schematics">
+      <div class="dz-card-head"><h3>Schematics</h3></div>
+      <p class="hint">Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below.</p>
+      <div class="proj-wirekey" id="wireKey"></div>
+      <div class="proj-sheets">
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-c/schematic-plane-avionics.svg" data-title="1 · Cessna motor, ESC BEC &amp; servos"><img src="project-c/schematic-plane-avionics.svg" alt="Cessna avionics schematic"><span>1 · Cessna motor, ESC BEC &amp; servos</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-plane-avionics.svg" data-dl-fmt="svg" data-dl-name="hangarx-cessna-avionics">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-plane-avionics.svg" data-dl-fmt="png" data-dl-name="hangarx-cessna-avionics">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-plane-avionics.svg" data-dl-fmt="pdf" data-dl-name="hangarx-cessna-avionics">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-c/schematic-transmitter.svg" data-title="2 · Transmitter"><img src="project-c/schematic-transmitter.svg" alt="Transmitter schematic"><span>2 · Transmitter</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-transmitter">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-c/schematic-receiver.svg" data-title="3 · Receiver (PWM outputs for Cessna)"><img src="project-c/schematic-receiver.svg" alt="Plane receiver schematic"><span>3 · Receiver (PWM outputs for Cessna)</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-cessna-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-cessna-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-cessna-receiver">PDF</button></div>
+        </div>
+      </div>
+      <h4 class="proj-alt-head">Alternative: LoRa radio (Ra-01 / Ra-02, 433 MHz) <small>instead of BOTH nRF24s · same firmware, found at power-up</small></h4>
+      <div class="proj-sheets">
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-c/schematic-transmitter-lora.svg" data-title="2b · Transmitter with LoRa"><img src="project-c/schematic-transmitter-lora.svg" alt="Transmitter schematic, LoRa alternative"><span>2b · Transmitter with LoRa</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter-lora.svg" data-dl-fmt="svg" data-dl-name="hangarx-transmitter-lora">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter-lora.svg" data-dl-fmt="png" data-dl-name="hangarx-transmitter-lora">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-transmitter-lora.svg" data-dl-fmt="pdf" data-dl-name="hangarx-transmitter-lora">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-c/schematic-receiver-lora.svg" data-title="3b · Receiver (PWM) with LoRa (dividers)"><img src="project-c/schematic-receiver-lora.svg" alt="Plane receiver schematic, LoRa alternative with resistor dividers"><span>3b · Receiver (PWM) with LoRa (dividers)</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver-lora.svg" data-dl-fmt="svg" data-dl-name="hangarx-cessna-receiver-lora">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver-lora.svg" data-dl-fmt="png" data-dl-name="hangarx-cessna-receiver-lora">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver-lora.svg" data-dl-fmt="pdf" data-dl-name="hangarx-cessna-receiver-lora">PDF</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D -->
+    <section class="dz-card proj-card" id="model">
+      <div class="dz-card-head"><h3>3D</h3>
+        <div class="seg" role="group" aria-label="Model">
+          <button class="seg-btn on" data-model="hxc172" type="button">Cessna 172</button>
+          <button class="seg-btn" data-model="hxda40" type="button">DA-40</button>
+          <button class="seg-btn" data-model="hxtx" type="button">Transmitter</button>
+        </div>
+      </div>
+      <div class="proj-3d-tools">
+        <div class="seg" role="group" aria-label="View"><button class="seg-btn" data-view="iso" type="button">3D</button><button class="seg-btn" data-view="top" type="button">Top</button><button class="seg-btn" data-view="front" type="button">Front</button><button class="seg-btn" data-view="behind" type="button">Behind</button></div>
+        <button class="seg-btn on" id="helpersBtn" type="button" title="Control channels and CG mark">Labels</button>
+        <button class="seg-btn" id="xrayBtn" type="button" title="See through the foam fuselage and wing to the battery, ESC, Nano and servos inside">X-ray</button>
+        <div class="seg" role="group" aria-label="Radio"><button class="seg-btn on" data-radio="nrf24" type="button" title="The main build">nRF24</button><button class="seg-btn" data-radio="lora" type="button" title="Alternative: LoRa Ra-01 (433 MHz)">LoRa</button></div>
+      </div>
+      <div class="proj-3d">
+        <div class="proj-3d-view" id="view3d"><p class="hint" id="view3dNote">Loading the 3D view…</p></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="dz-card proj-card proj-settings-card" id="settings">
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span></div>
+      <p class="hint">Values in the firmware that depend on your airframe and radio. Change, rebuild, upload both transmitter (<code>tx</code>) and receiver (<code>rx</code>).</p>
+      <div class="proj-parts-bar" id="settingsBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
+    </section>
+
+    <!-- Trouble -->
+    <section class="dz-card proj-card proj-trouble-card" id="trouble">
+      <div class="dz-card-head"><h3>Troubleshooting</h3><span class="pill accent-rose" id="troubleCount"></span></div>
+      <div class="proj-parts-bar" id="troubleBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table trouble-table" id="troubleTable"></table></div>
+    </section>
+
+    <!-- Status -->
+    <section class="proj-devices" id="status"></section>
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Roadmap</h3><span class="pill accent-emerald" id="roadCount"></span></div>
+      <ol class="proj-road" id="road"></ol>
+    </section>
+  </main>
+
+  <div class="sheet-viewer" id="sheetViewer" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
+    <div class="sv-bar"><b id="svTitle"></b><span class="spacer"></span>
+      <button class="btn" id="svDlSvg" type="button">SVG</button><button class="btn" id="svDlPng" type="button">PNG</button><button class="btn" id="svPrint" type="button">PDF</button>
+      <button class="btn" id="svOut" type="button" aria-label="Zoom out">−</button><button class="btn" id="svFit" type="button">Fit</button><button class="btn" id="svIn" type="button" aria-label="Zoom in">+</button>
+      <button class="btn primary" id="svClose" type="button">Close</button></div>
+    <div class="sv-stage" id="svStage"><div class="sv-page" id="svPage"></div></div>
+  </div>
+
+  <script src="js/settings.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/project-data.js"></script>
+  <script src="js/project-parts-art.js"></script>
+  <script src="js/project.js"></script>
+  <script src="js/project-buy.js"></script>
+  <script type="module" src="js/project-3d.js"></script>
+</body>
+</html>
