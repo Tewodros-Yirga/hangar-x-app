@@ -682,8 +682,11 @@
     window.addEventListener('resize', () => { if (!viewer.hidden) fit(); });
   })();
 
-  // ---------- Futuristic Left Slide-In Drawers (Parts, Buying, Steps, Wiring, Settings, Trouble) ----------
+  // ---------- Futuristic Directional Drawers/Modals (Parts, Buying, Steps, Wiring, Settings, Trouble, Status, Roadmap) ----------
   (() => {
+    const totalFeats = DEVICES.reduce((a, d) => a + d.features.length, 0);
+    const readyFeats = DEVICES.reduce((a, d) => a + d.features.filter(f => f[0] === 'done' || f[0] === 'sim').length, 0);
+    const roadDone = ROAD.filter(r => r[0] === 'done' || r[0] === 'sim').length;
     const DRAWERS = [
       { id: 'parts',    title: 'Parts & Visual Guide', sub: 'Real looks + schematics', icon: '◈', pill: () => $('partsCount')?.textContent || '' },
       { id: 'buy',      title: 'Buying Checklist',     sub: 'Tick off as you shop',    icon: '◎', pill: () => $('buyCount')?.textContent || '' },
@@ -691,9 +694,22 @@
       { id: 'wiring',   title: 'Wiring Tables',        sub: 'Pin-to-pin connections',  icon: '⇄', pill: () => `${D.WIRING.length} boards` },
       { id: 'settings', title: 'Settings to Check',    sub: 'Firmware & airframe',     icon: '⚙', pill: () => `${D.SETTINGS.length} items` },
       { id: 'trouble',  title: 'Troubleshooting',      sub: 'Symptoms & quick fixes',  icon: '⚡', pill: () => `${D.TROUBLE.length} checks` },
+      { id: 'status',   title: 'What\'s Done',         sub: 'TX, RX & airframe status', icon: '◉', pill: () => `${readyFeats} / ${totalFeats}` },
+      { id: 'roadmap',  title: 'Roadmap',              sub: 'Milestones & flight plan', icon: '◇', pill: () => `${roadDone} / ${ROAD.length}` },
     ];
     const main = $('projMain'), hero = $('overview');
     if (!main || !hero) return;
+
+    const sideFor = triggerEl => {
+      if (typeof UI !== 'undefined' && UI.sideFor && triggerEl) return UI.sideFor(triggerEl);
+      if (!triggerEl || !triggerEl.getBoundingClientRect) return 'left';
+      const r = triggerEl.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const vw = window.innerWidth || 1200;
+      if (cx < vw * 0.36) return 'left';
+      if (cx > vw * 0.64) return 'right';
+      return 'center';
+    };
 
     // Build Command Hub grid right below the hero
     const hub = document.createElement('section');
@@ -707,14 +723,14 @@
       </button>`).join('');
     hero.insertAdjacentElement('afterend', hub);
 
-    // Build sleek frosted-glass Left Slide-In Drawer shell
+    // Build sleek frosted-glass Directional Drawer / Popup Modal shell
     const back = document.createElement('div');
-    back.className = 'proj-drawer-back';
+    back.className = 'proj-drawer-back dir-left';
     back.hidden = true;
     back.innerHTML = `
       <aside class="proj-drawer" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
         <div class="pd-head">
-          <b id="pdTitle"></b>
+          <div class="pd-title-wrap"><span class="pd-led" aria-hidden="true"></span><b id="pdTitle"></b></div>
           <button type="button" class="btn sm" id="pdClose">Close ✕</button>
         </div>
         <div class="pd-body" id="pdBody"></div>
@@ -742,16 +758,20 @@
         if (el) el.textContent = d.pill();
       }
     };
-    const openDrawer = id => {
+    const openDrawer = (id, triggerEl) => {
       const meta = DRAWERS.find(d => d.id === id);
       const sec = sections.get(id);
       if (!meta || !sec) return;
       if (openId && sections.has(openId)) stash.appendChild(sections.get(openId));
       openId = id;
+      const dir = sideFor(triggerEl);
+      back.classList.remove('dir-left', 'dir-right', 'dir-center', 'open');
+      back.classList.add(`dir-${dir}`);
       titleEl.textContent = meta.title;
       body.appendChild(sec);
       body.scrollTop = 0;
       back.hidden = false;
+      void back.offsetWidth;
       requestAnimationFrame(() => back.classList.add('open'));
       document.body.classList.add('modal-open');
       syncHubPills();
@@ -759,32 +779,36 @@
     const closeDrawer = () => {
       if (!openId) return;
       back.classList.remove('open');
-      document.body.classList.remove('modal-open');
       const prev = openId; openId = null;
       setTimeout(() => {
         if (!openId) {
           back.hidden = true;
           if (sections.has(prev)) stash.appendChild(sections.get(prev));
+          if (!document.querySelector('.modal-backdrop, .p3d-modal:not([hidden])')) {
+            document.body.classList.remove('modal-open');
+          }
         }
-      }, 220);
+      }, 240);
       syncHubPills();
     };
 
     hub.addEventListener('click', e => {
       const b = e.target.closest('[data-open-drawer]');
-      if (b) openDrawer(b.dataset.openDrawer);
+      if (b) openDrawer(b.dataset.openDrawer, b);
     });
-    // Intercept TOC links pointing to drawer sections so they slide open cleanly from the left
+    // Intercept TOC links pointing to drawer sections so they slide open cleanly from their side
     const toc = $('toc');
     if (toc) toc.addEventListener('click', e => {
       const a = e.target.closest('a[href^="#"]');
       if (!a) return;
       const id = a.getAttribute('href').slice(1);
-      if (sections.has(id)) { e.preventDefault(); openDrawer(id); }
+      if (sections.has(id)) { e.preventDefault(); openDrawer(id, a); }
     });
     closeBtn.onclick = closeDrawer;
     back.addEventListener('pointerdown', e => { if (e.target === back) closeDrawer(); });
-    document.addEventListener('keydown', e => { if (!back.hidden && e.key === 'Escape') closeDrawer(); });
+    document.addEventListener('keydown', e => {
+      if (!back.hidden && e.key === 'Escape' && !document.querySelector('.modal-backdrop')) closeDrawer();
+    });
     // Keep pills updated whenever a checkbox ticks
     document.addEventListener('change', () => setTimeout(syncHubPills, 20));
     window.__projDrawer = { open: openDrawer, close: closeDrawer };

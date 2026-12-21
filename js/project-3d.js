@@ -76,7 +76,10 @@ key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = key.shadow.camera.b
 key.shadow.bias = -0.0006; scene.add(key);
 const rim = new THREE.DirectionalLight(0xffdf9a, 0.9); rim.position.set(-50, 35, -60); scene.add(rim);
 const fill = new THREE.DirectionalLight(0xbcd3ff, 0.95); fill.position.set(-45, 28, 55); scene.add(fill);
-const studioPad = new THREE.Mesh(new THREE.CircleGeometry(56, 64), new THREE.MeshStandardMaterial({ color: 0x20293a, roughness: 0.92, metalness: 0.05 }));
+const studioPad = new THREE.Mesh(
+  new THREE.CircleGeometry(56, 64),
+  new THREE.MeshStandardMaterial({ color: 0x20293a, roughness: 0.92, metalness: 0.05, transparent: true, opacity: 1 })
+);
 studioPad.rotation.x = -Math.PI / 2; studioPad.position.y = -0.03; studioPad.receiveShadow = true; scene.add(studioPad);
 const grid = new THREE.GridHelper(100, 20, 0xb88b26, 0x344056); grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
 
@@ -133,12 +136,29 @@ function frameModel(dir, w = 640, h = 480) {
 }
 
 function applyExplode(amt) {
-  if (!baseParts.length) return;
-  const center = new THREE.Vector3(0, 10, 0);
+  if (!baseParts.length || !model) return;
   baseParts.forEach(({ obj, pos, dir }) => {
-    obj.position.copy(pos).addScaledVector(dir, amt * 28);
+    obj.position.copy(pos).addScaledVector(dir, amt * 26);
   });
-  void center;
+  // Keep every exploded part strictly above the ground disc (no clipping underneath!)
+  model.root.position.y = 0;
+  model.root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  model.root.traverse(o => {
+    if (o.isMesh && !o.userData.helper && !(o.parent && o.parent.userData.helper)) {
+      box.expandByObject(o);
+    }
+  });
+  const minClear = amt > 0.01 ? 1.5 : 0;
+  if (Number.isFinite(box.min.y) && box.min.y < minClear) {
+    model.root.position.y = minClear - box.min.y;
+  }
+  studioPad.material.opacity = Math.max(0.28, 1 - amt * 0.65);
+  grid.material.opacity = Math.max(0.22, 0.55 - amt * 0.25);
+  if (controls) {
+    controls.maxPolarAngle = amt > 0.05 ? Math.PI * 0.82 : Math.PI * 0.49;
+    controls.update();
+  }
   if (renderer && !modal.hidden) renderer.render(scene, camera);
 }
 
@@ -192,6 +212,9 @@ function openInspector(k) {
   $('p3dXray').classList.toggle('on', xray);
   $('p3dLabels').hidden = (k === 'hxtx');
   $('p3dExplode').value = '0';
+  studioPad.material.opacity = 1;
+  grid.material.opacity = 0.55;
+  if (controls) controls.maxPolarAngle = Math.PI * 0.49;
   loadIntoScene(k, { radio, xray });
   const w = Math.max(300, stage.clientWidth), h = Math.max(240, stage.clientHeight);
   const dir = k === 'hxtx' ? new THREE.Vector3(0.35, 1.05, 1.2)
@@ -204,7 +227,12 @@ function openInspector(k) {
 
 function closeInspector() {
   modal.hidden = true;
-  document.body.classList.remove('modal-open');
+  if (!document.querySelector('.modal-backdrop, .proj-drawer-back.open')) {
+    document.body.classList.remove('modal-open');
+  }
+  studioPad.material.opacity = 1;
+  grid.material.opacity = 0.55;
+  if (controls) controls.maxPolarAngle = Math.PI * 0.49;
   stopLoop();
   clearSelection();
   refreshThumbs();

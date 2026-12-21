@@ -7,11 +7,25 @@
 const UI = (() => {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  function modal({ title, message, build, buttons, onEnter }) {
+  // Determine slide direction ('left' | 'right' | 'center') from a trigger element's screen X.
+  function sideFor(origin) {
+    const node = origin && origin.nodeType === 1 ? origin : document.activeElement;
+    if (!node || !node.getBoundingClientRect) return 'center';
+    const r = node.getBoundingClientRect();
+    if (!r.width && !r.height) return 'center';
+    const cx = r.left + r.width / 2;
+    const vw = window.innerWidth || 1200;
+    if (cx < vw * 0.36) return 'left';
+    if (cx > vw * 0.64) return 'right';
+    return 'center';
+  }
+
+  function modal({ title, message, build, buttons, onEnter, origin, side }) {
     return new Promise(resolve => {
       const prevFocus = document.activeElement;
-      const backdrop = el('div', 'modal-backdrop');
-      const box = el('div', 'modal');
+      const dir = side || sideFor(origin);
+      const backdrop = el('div', `modal-backdrop modal-dir-${dir}`);
+      const box = el('div', `modal modal-${dir}`);
       box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       const h = el('h2', 'modal-title', title); h.id = 'modal-title-' + Date.now();
       box.setAttribute('aria-labelledby', h.id);
@@ -22,12 +36,22 @@ const UI = (() => {
       const foot = el('div', 'modal-foot'); box.appendChild(foot);
       backdrop.appendChild(box);
       document.body.appendChild(backdrop);
+      requestAnimationFrame(() => backdrop.classList.add('open'));
       document.body.classList.add('modal-open');
 
+      let closed = false;
       const close = value => {
-        backdrop.remove(); document.body.classList.remove('modal-open');
+        if (closed) return;
+        closed = true;
+        backdrop.classList.remove('open');
         removeEventListener('keydown', onKey, true);
-        if (prevFocus && prevFocus.focus) prevFocus.focus();
+        setTimeout(() => {
+          backdrop.remove();
+          if (!document.querySelector('.modal-backdrop, .proj-drawer-back.open, .p3d-modal:not([hidden])')) {
+            document.body.classList.remove('modal-open');
+          }
+          if (prevFocus && prevFocus.focus) prevFocus.focus();
+        }, 180);
         resolve(value);
       };
       const api = { body, close, setError: msg => { error.textContent = msg || ''; } };
@@ -177,9 +201,9 @@ const UI = (() => {
     void title;
   }
 
-  function info({ title, message, sections, closeText = 'Close' }) {
+  function info({ title, message, sections, closeText = 'Close', origin, side }) {
     return modal({
-      title, message,
+      title, message, origin, side,
       build: m => {
         if (!Array.isArray(sections)) return;
         for (const s of sections) {
@@ -205,8 +229,9 @@ const UI = (() => {
     info({
       title: b.dataset.infoTitle || 'Info',
       sections: [{ text: b.dataset.infoBody }],
+      origin: b,
     });
   });
 
-  return { confirm, prompt, info, toast, printHTML };
+  return { confirm, prompt, info, toast, printHTML, sideFor };
 })();
