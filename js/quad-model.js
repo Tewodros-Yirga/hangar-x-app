@@ -325,133 +325,514 @@ function buildTransmitter(opts = {}) {
 
 
 // ----------------------------------------------- Cessna 172 & DA-40 planes ---
-// Foam-board fixed-wing builds for Project-C (rc-link-new, target rx = 8 PWM ch).
-// Axes: nose = +z, up = +y, wing right = -x. Airframe shells are tagged
-// userData.shell = true so X-ray lets you inspect the battery, ESC, Nano, radio & servos inside.
+// Detailed aerospace lofted 3D models for Project-C (rc-link-new, target rx = 8 PWM ch).
+// Units: cm. Axes: nose = +z, up = +y, wing right = -x. Airframe exterior shells are
+// tagged userData.shell = true so X-ray lets you inspect the battery, ESC, Nano, radio & servos.
+
+// NACA 4-digit closed airfoil loop (t = thickness, m = camber, p = max camber pos).
+// Points run TE -> upper surface -> LE -> lower surface -> TE (normalized x in 0..1).
+function nacaAirfoil(t = 0.12, m = 0.02, p = 0.4, n = 18) {
+  const xs = [];
+  for (let i = 0; i <= n; i++) xs.push(0.5 * (1 - Math.cos(Math.PI * i / n)));
+  const evalPt = x => {
+    const yt = 5 * t * (0.2969 * Math.sqrt(Math.max(0, x)) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1015 * x ** 4);
+    const yc = m === 0 ? 0 : x < p ? (m / (p * p)) * (2 * p * x - x * x) : (m / ((1 - p) ** 2)) * (1 - 2 * p + 2 * p * x - x * x);
+    return [yc + yt, yc - yt];
+  };
+  const loop = [];
+  for (let i = n; i >= 0; i--) loop.push([xs[i], evalPt(xs[i])[0]]);
+  for (let i = 1; i < n; i++) loop.push([xs[i], evalPt(xs[i])[1]]);
+  return loop;
+}
+
+// Loft closed rings of [x, y, z] vertices into an outward-wound watertight BufferGeometry.
+// Flip = true reverses winding when ring-to-ring sweep runs opposite to right-hand outward rule.
+function loftRings(rings, { capStart = true, capEnd = true, flip = false } = {}) {
+  const n = rings[0].length, pos = [], idx = [];
+  for (const r of rings) for (const v of r) pos.push(v[0], v[1], v[2]);
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let j = 0; j < n; j++) {
+      const a = i * n + j, b = i * n + (j + 1) % n, c = (i + 1) * n + j, d = (i + 1) * n + (j + 1) % n;
+      if (flip) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const addCap = (s, reverse) => {
+    const r = rings[s];
+    let cx = 0, cy = 0, cz = 0;
+    for (const v of r) { cx += v[0]; cy += v[1]; cz += v[2]; }
+    const ci = pos.length / 3;
+    pos.push(cx / n, cy / n, cz / n);
+    for (let j = 0; j < n; j++) {
+      const a = s * n + j, b = s * n + (j + 1) % n;
+      if (reverse) idx.push(ci, b, a);
+      else idx.push(ci, a, b);
+    }
+  };
+  if (capStart) addCap(0, flip);
+  if (capEnd) addCap(rings.length - 1, !flip);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Smooth cubic Catmull-Rom resample along a list of numeric station rows.
+function densifyStations(rows, subdiv = 3) {
+  const out = [];
+  const catmull = (p0, p1, p2, p3, t) => {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  };
+  for (let i = 0; i < rows.length - 1; i++) {
+    const r0 = rows[Math.max(0, i - 1)], r1 = rows[i], r2 = rows[i + 1], r3 = rows[Math.min(rows.length - 1, i + 2)];
+    for (let k = 0; k < subdiv; k++) {
+      const t = k / subdiv;
+      out.push(r1.map((_, c) => catmull(r0[c], r1[c], r2[c], r3[c], t)));
+    }
+  }
+  out.push(rows[rows.length - 1]);
+  return out;
+}
+
+// Superellipse fuselage ring at station [z, yc, hw, ht, hb, eTop, eBot].
+function fuseRing([z, yc, hw, ht, hb, eTop = 2.0, eBot = 2.0], segs = 32) {
+  const ring = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (2 * Math.PI * i) / segs, cs = Math.cos(a), sn = Math.sin(a);
+    const e = sn >= 0 ? eTop : eBot;
+    const h = sn >= 0 ? ht : hb;
+    ring.push([
+      hw * Math.sign(cs) * Math.abs(cs) ** (2 / e),
+      yc + h * Math.sign(sn) * Math.abs(sn) ** (2 / e),
+      z,
+    ]);
+  }
+  return ring;
+}
+
+// Aerodynamic ogive spinner mesh pointing along +z (base at z = 0, tip at z = len).
+function ogiveSpinnerGeo(rBase, len) {
+  const pts = [];
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18;
+    const r = Math.max(0.001, rBase * Math.pow(1 - t, 0.58));
+    pts.push(new THREE.Vector2(r, t * len));
+  }
+  const g = new THREE.LatheGeometry(pts, 32);
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+
+// Aerodynamic teardrop wheel pant fairing (length along z, bottom flat skirt trim).
+function wheelPantGeo(w, h, len) {
+  const pts = [];
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18, x = t * 2 - 1;
+    // Teardrop: fuller forward (+z -> t near 0.65), tapering smoothly aft (t -> 0)
+    const env = Math.max(0.001, Math.sin(Math.PI * t) * (0.72 + 0.36 * t));
+    pts.push(new THREE.Vector2(env * 0.5, (t - 0.55) * len));
+  }
+  const g = new THREE.LatheGeometry(pts, 24);
+  g.rotateX(Math.PI / 2);
+  g.scale(w, h, 1);
+  return g;
+}
+
+// Sculpted twisted cambered propeller blade along +y (axis forward +z).
+function buildPropBladeGeo(radius, maxChord, pitchRootDeg = 28, pitchTipDeg = 12, tStart = 0.10, tEnd = 1.00) {
+  const af = nacaAirfoil(0.14, 0.03, 0.35, 10);
+  const secs = [];
+  const all = [
+    [0.10, 0.24], [0.22, 0.78], [0.40, 1.00], [0.62, 0.94],
+    [0.82, 0.76], [0.89, 0.62], [0.95, 0.46], [1.00, 0.14],
+  ];
+  const stations = all.filter(([fR]) => fR >= tStart - 1e-4 && fR <= tEnd + 1e-4);
+  for (const [fR, fC] of stations) {
+    const y = fR * radius, c = maxChord * fC;
+    const tw = (pitchRootDeg + (pitchTipDeg - pitchRootDeg) * fR) * D2R;
+    const ct = Math.cos(tw), st = Math.sin(tw);
+    secs.push(af.map(([xc, yc]) => {
+      const px = (0.35 - xc) * c, py = yc * c;
+      return [px * ct - py * st, y, px * st + py * ct];
+    }));
+  }
+  return loftRings(secs, { flip: true });
+}
+
+// Curved streamline canopy/windshield shell lofted over a sequence of [z, yc, hw, archH].
+function canopyShellGeo(rows) {
+  const archPts = 20, secs = [];
+  for (const [z, yc, hw, ah] of rows) {
+    const ring = [];
+    // Upper dome arch from -hw (+x left) over top to +hw (-x right), then flat under-return
+    for (let i = 0; i <= archPts; i++) {
+      const a = Math.PI * (1 - i / archPts);      // PI (-x right side) -> 0 (+x left side)
+      ring.push([hw * Math.cos(a), yc + ah * Math.sin(a), z]);
+    }
+    ring.push([hw * 0.72, yc - 0.15, z], [0, yc - 0.2, z], [-hw * 0.72, yc - 0.15, z]);
+    secs.push(ring);
+  }
+  return loftRings(secs, { flip: true });
+}
+
+// Build a NACA wing half along side sx (-1 right, +1 left) from arbitrary spanwise stations:
+// each station is [distAbs, yOff, zLE, chord, bankDeg, airfoil]
+function wingHalfGeo(stations, sx, capRoot = true) {
+  const secs = stations.map(([s, yOff, zLE, c, bankDeg, af]) => {
+    const bk = bankDeg * D2R, cb = Math.cos(bk), sb = Math.sin(bk);
+    // Airfoil runs TE -> upper -> LE -> lower -> TE: when sx < 0 (toward -x), ring runs +z -> +y -> -z on top,
+    // wait: flip ensures outward +y normal on top regardless of side!
+    return af.map(([xc, yc]) => {
+      const localN = yc * c;
+      const lx = sx * s - sx * localN * sb;
+      const ly = yOff + localN * cb;
+      const lz = zLE - xc * c;
+      return [lx, ly, lz];
+    });
+  });
+  return loftRings(secs, { capStart: capRoot, capEnd: true, flip: sx > 0 });
+}
+
+// Build a contoured NACA horizontal tailplane (full span left + right).
+function horizTailGeo(span, rootC, tipC, sweepZ, zLE, y0, af) {
+  const half = span / 2;
+  const secs = [
+    [-half, y0, zLE - sweepZ, tipC], [-half * 0.5, y0, zLE - sweepZ * 0.5, rootC * (1 + tipC / rootC) * 0.5],
+    [0, y0, zLE, rootC],
+    [half * 0.5, y0, zLE - sweepZ * 0.5, rootC * (1 + tipC / rootC) * 0.5], [half, y0, zLE - sweepZ, tipC],
+  ].map(([x, y, zle, c]) => af.map(([xc, yc]) => [x, y + yc * c, zle - xc * c]));
+  return loftRings(secs, { flip: true });
+}
+
+// Build a vertical fin with NACA 0009 airfoil profile + dorsal fillet from [zLE, zTE, y] rows.
+function vertFinGeo(rows, af) {
+  const secs = rows.map(([y, zLE, zTE]) => {
+    const c = Math.max(0.5, zLE - zTE);
+    return af.map(([xc, yc]) => [yc * c, y, zLE - xc * c]);
+  });
+  return loftRings(secs, { flip: false });
+}
+
 function buildPlane(kind, opts = {}) {
   const M = newModel(), isC = kind === 'cessna', shell = !!opts.xray;
-  const shellM = (color, r = 0.52, m = 0.08) => mat(color, { r, m, ...(shell ? { extra: { transparent: true, opacity: 0.24, depthWrite: false } } : {}) });
-  const tagShell = o => { o.userData.shell = true; return o; };
-  const wingG = (span, root, taper, dihedralDeg, thick = 0.11) => {
-    const half = span / 2, tip = root * taper, yD = half * Math.tan(dihedralDeg * D2R);
-    const pts = [];
-    const sec = (x, y, c, zOff) => [
-      [x, y + c * thick * 0.45, zOff + c * 0.3], [x, y + c * thick * 0.55, zOff - c * 0.05],
-      [x, y + c * thick * 0.2,  zOff - c * 0.7], [x, y - c * thick * 0.3, zOff + c * 0.3],
-    ];
-    for (const side of [-1, 1]) {
-      const a = sec(0, 0, root, 0), b = sec(side * half, yD, tip, -root * (1 - taper) * 0.25);
-      for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        const p0 = a[i], p1 = a[j], p2 = b[j], p3 = b[i];
-        pts.push(...(side > 0 ? [...p0, ...p1, ...p2, ...p0, ...p2, ...p3] : [...p0, ...p2, ...p1, ...p0, ...p3, ...p2]));
-      }
-      pts.push(...(side > 0 ? [...b[0], ...b[2], ...b[1], ...b[0], ...b[3], ...b[2]] : [...b[0], ...b[1], ...b[2], ...b[0], ...b[2], ...b[3]]));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    g.computeVertexNormals();
-    return g;
-  };
+  const shellM = (color, r = 0.42, m = 0.08) => mat(color, {
+    r, m, extra: shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {},
+  });
+  const glassM = () => new THREE.MeshStandardMaterial({
+    color: 0x162638, roughness: 0.08, metalness: 0.32,
+    ...(shell ? { transparent: true, opacity: 0.24, depthWrite: false } : {}),
+  });
+  const tagShell = o => { o.userData.shell = true; if (shell) o.renderOrder = 2; return o; };
 
-  // Fuselage, cabin windows / canopy, main wing, struts (Cessna), tail surfaces & pushrods
-  const L = isC ? 78 : 76, yG = 9.5, zWing = 6, span = 104, chord = 17, dih = isC ? 2.5 : 5, taper = isC ? 0.86 : 0.62;
-  const wingY = isC ? yG + 10.6 : yG + 1.8;
-  const fuse = M.part(isC ? 'Fuselage (foam board cabin + tail)' : 'Fuselage (DA-40 teardrop foam)', 125);
-  tagShell(add(fuse, new THREE.BoxGeometry(8.8, 10.2, 26), shellM(COL.white), 0, yG + 5.2, 6));                    // cabin / cockpit bay
-  tagShell(add(fuse, new THREE.BoxGeometry(7.2, 7.6, 13), shellM(COL.white), 0, yG + 4.8, 25));                    // engine nose bay
-  tagShell(add(fuse, new THREE.CylinderGeometry(1.8, 4.4, 34, 8), shellM(COL.white), 0, yG + 5.0, -24, Math.PI / 2 - 0.04, 0, 0)); // tapered tail cone
-  const dark = mat(0x232d3f, { r: 0.25, m: 0.2, ...(shell ? { extra: { transparent: true, opacity: 0.35 } } : {}) });
+  const afWingC = nacaAirfoil(0.12, 0.022, 0.40, 18);     // Cessna NACA 2412
+  const afWingD = nacaAirfoil(0.13, 0.024, 0.42, 18);     // DA-40 laminar airfoil
+  const afTail  = nacaAirfoil(0.09, 0.0, 0.35, 14);       // symmetric NACA 0009
+  const yThrust = 14.5;
+
   if (isC) {
-    tagShell(add(fuse, new THREE.BoxGeometry(7.6, 3.6, 0.4), dark, 0, yG + 9.2, 18.2, -0.68, 0, 0));               // angled windshield
-    for (const sx of [-1, 1]) tagShell(add(fuse, new THREE.BoxGeometry(0.25, 3.3, 14), dark, sx * 4.45, yG + 8.0, 5.5));
-  } else {
-    tagShell(add(fuse, new THREE.SphereGeometry(4.2, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, yG + 7.2, 9));
-    fuse.children[fuse.children.length - 1].scale.set(0.95, 0.85, 2.5);
-  }
-  for (const sx of [-1, 1]) add(fuse, new THREE.BoxGeometry(0.2, 1.1, 44), mat(COL.yellow), sx * 4.45, yG + 4.4, -2); // trim stripe
+    // ======================== CESSNA 172 SKYHAWK ========================
+    const fuse = M.part('Fuselage (Cessna 172 sculpted cabin + cowl)', 125);
+    // Sculpted lower & aft hull from firewall nose behind spinner (z=+36.2) to tailcone tip (z=-40.5).
+    // Notice the rear cabin steps cleanly down behind z=-2 for the Cessna Omni-Vision rear window!
+    const hullRaw = [
+      [36.2, yThrust,      2.35, 2.25, 2.35, 2.0, 2.0],   // behind spinner bulkhead
+      [34.5, yThrust - .1, 3.85, 2.55, 2.95, 2.1, 2.2],   // nose cowl lip
+      [29.5, yThrust - .2, 4.65, 2.85, 3.55, 2.2, 2.4],   // wide flat-4 cheek cowling
+      [23.0, yThrust - .2, 4.75, 2.85, 3.75, 2.3, 2.6],   // base of windshield crest
+      [18.5, yThrust - .3, 4.95, 3.05, 4.05, 2.4, 2.8],   // cabin side window sill forward
+      [11.0, yThrust - .3, 5.10, 3.05, 4.20, 2.4, 2.9],   // wide door waist
+      [ 1.5, yThrust - .3, 4.90, 3.00, 4.10, 2.4, 2.8],   // rear seat waist
+      [-4.0, yThrust - .1, 4.45, 2.75, 3.65, 2.3, 2.6],   // rear Omni-Vision sill
+      [-10., yThrust + .2, 3.90, 2.65, 3.10, 2.2, 2.3],   // aft tailcone transition
+      [-19., yThrust + .5, 3.05, 2.30, 2.35, 2.1, 2.1],   // tapered tailcone belly upsweep
+      [-30., yThrust + .9, 1.95, 1.85, 1.65, 2.0, 2.0],
+      [-40.5,yThrust +1.3, 0.72, 1.45, 0.95, 2.0, 2.0],   // tailcone stinger
+    ];
+    tagShell(add(fuse, loftRings(densifyStations(hullRaw, 3).map(s => fuseRing(s))), shellM(COL.white)));
 
-  const wing = M.part(isC ? 'Main wing (104 cm, high-wing + ailerons)' : 'Main wing (104 cm, low-wing + winglets)', 165);
-  tagShell(add(wing, wingG(span, chord, taper, dih), shellM(COL.white), 0, wingY, zWing));
-  for (const sx of [-1, 1]) {
-    const tipY = wingY + (span / 2) * Math.tan(dih * D2R);
-    add(wing, new THREE.BoxGeometry(0.8, isC ? 1.4 : 6.0, chord * taper * 0.9), mat(COL.yellow), sx * (span / 2 + 0.3), tipY + (isC ? 0 : 2.6), zWing - chord * (1 - taper) * 0.25);
-    add(wing, new THREE.BoxGeometry(span * 0.28, 0.45, 3.4), mat(COL.yellow), sx * (span * 0.31), wingY + span * 0.31 * Math.tan(dih * D2R) - 0.1, zWing - chord * 0.72); // aileron
-    if (isC) {
-      const a = new THREE.Vector3(sx * 4.3, yG + 2.2, zWing - 1.5), b = new THREE.Vector3(sx * 29, wingY + 1.0, zWing - 1.5);
-      const st = add(wing, new THREE.CylinderGeometry(0.28, 0.28, a.distanceTo(b), 10), mat(COL.metal, { r: 0.3, m: 0.85 }));
-      st.position.copy(a).add(b).multiplyScalar(0.5);
-      st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    // Contoured cabin roof / high-wing carry-through + curved windshield/side/Omni-Vision rear greenhouse
+    const glassRaw = densifyStations([
+      [23.0, yThrust + 2.35, 3.75, 0.75],                  // windshield bottom lip at cowl
+      [18.5, yThrust + 2.65, 4.35, 2.35],                  // windshield midpoint (42 deg rake)
+      [14.2, yThrust + 2.80, 4.55, 3.55],                  // windshield header meets wing LE
+      [ 7.5, yThrust + 2.80, 4.65, 3.50],                  // front door glass
+      [ 0.5, yThrust + 2.80, 4.50, 3.35],                  // rear side window
+      [-2.8, yThrust + 2.65, 4.25, 2.95],                  // trailing wing edge / Omni-Vision start
+      [-6.8, yThrust + 2.40, 3.65, 1.55],                  // rear window slopes down smoothly
+      [-9.8, yThrust + 2.15, 3.20, 0.50],                  // rear window base merges with tailcone
+    ], 2);
+    tagShell(add(fuse, canopyShellGeo(glassRaw), glassM()));
+
+    // Sculpted white cabin roof cap over the greenhouse (z = +14.6 -> -2.8) + crisp door mullions
+    const roofRaw = densifyStations([
+      [14.6, yThrust + 5.75, 4.25, 0.65, 0.55, 2.5, 2.5],
+      [ 6.0, yThrust + 5.95, 4.50, 0.72, 0.55, 2.6, 2.5],
+      [-2.8, yThrust + 5.65, 4.15, 0.65, 0.50, 2.4, 2.4],
+    ], 2);
+    tagShell(add(fuse, loftRings(roofRaw.map(s => fuseRing(s, 24))), shellM(COL.white)));
+    // Door pillar & windshield center post + A-pillars (subtle crisp white posts)
+    for (const sx of [-1, 1]) {
+      add(fuse, new THREE.CylinderGeometry(0.24, 0.24, 5.2, 8), shellM(COL.white), sx * 4.35, yThrust + 4.35, 18.6, 0.68, 0, sx * -0.14);
+      add(fuse, new THREE.CylinderGeometry(0.22, 0.22, 3.5, 8), shellM(COL.white), sx * 4.68, yThrust + 4.25, 4.2);
     }
+    // Engine cowling nose intakes & lower chin scoop + classic Cessna gold/charcoal livery cheatline
+    for (const sx of [-1, 1]) {
+      add(fuse, new THREE.SphereGeometry(1.15, 16, 12), mat(0x181c24, { r: 0.7 }), sx * 2.15, yThrust + 0.15, 34.4).scale.set(0.85, 0.65, 1.3);
+      const stCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 2.45, yThrust - 0.15, 35.4),
+        new THREE.Vector3(sx * 4.78, yThrust - 0.45, 25.0),
+        new THREE.Vector3(sx * 5.05, yThrust - 0.55,  6.0),
+        new THREE.Vector3(sx * 3.95, yThrust + 0.05, -10.5),
+        new THREE.Vector3(sx * 1.98, yThrust + 0.85, -30.0),
+        new THREE.Vector3(sx * 0.72, yThrust + 1.45, -39.5),
+      ]);
+      add(fuse, new THREE.TubeGeometry(stCurve, 32, 0.26, 8, false), mat(COL.yellow, { r: 0.35 }));
+    }
+    add(fuse, new THREE.CylinderGeometry(0.85, 1.05, 3.0, 14), mat(0x181c24, { r: 0.7 }), 0, yThrust - 2.35, 33.8, Math.PI / 2, 0, 0);
+
+    // High strut-braced wing (NACA 2412: straight inner panel + tapered outer panel + rounded Cessna tips)
+    const wing = M.part('Main wing (108 cm, NACA 2412 + struts + flaps)', 165);
+    const wingY = 20.1, zLE = 15.2, span = 108, rootC = 17.5, tipC = 12.2, dih = 1.8;
+    const yAt = s => wingY + s * Math.tan(dih * D2R);
+    const wStations = [
+      [0,    yAt(0),    zLE,       rootC, 0, afWingC],
+      [25.5, yAt(25.5), zLE,       rootC, 0, afWingC],             // strut station
+      [51.5, yAt(51.5), zLE - 0.6, tipC,  0, afWingC],             // tip rib
+      [53.0, yAt(53.0) - 0.15, zLE - 1.0, tipC * 0.82, -12, afWingC],
+      [54.2, yAt(54.2) - 0.55, zLE - 2.2, tipC * 0.45, -24, afWingC], // rounded drooped Hoerner wingtip
+    ];
+    for (const sx of [-1, 1]) {
+      tagShell(add(wing, wingHalfGeo(wStations, sx, true), shellM(COL.white), 0, 0, 0));
+      // Accent wingtip fairing & subtle wingtip nav lights (red port +x, green stbd -x)
+      add(wing, wingHalfGeo(wStations.slice(2), sx, false), mat(COL.yellow, { r: 0.35 }), sx * 0.04, 0.03, 0);
+      add(wing, new THREE.SphereGeometry(0.32, 10, 8), mat(sx > 0 ? 0xef4444 : 0x22c55e, { extra: { emissive: sx > 0 ? 0x991b1b : 0x15803d } }),
+        sx * 54.1, yAt(53.6) - 0.25, zLE - 2.5);
+      // Contoured NACA trailing-edge flap & Frise aileron panels
+      const flapC = rootC * 0.26;
+      add(wing, wingHalfGeo([[6.5, yAt(6.5), zLE - rootC * 0.76, flapC, 0, afTail], [25.0, yAt(25.0), zLE - rootC * 0.76, flapC, 0, afTail]], sx, true), mat(0xe6e8ee, { r: 0.42 }), 0, 0.02, 0);
+      const a0 = rootC * 0.23, a1 = tipC * 0.23, zA0 = zLE - rootC * 0.79, zA1 = zLE - 0.6 - tipC * 0.79;
+      add(wing, wingHalfGeo([[26.2, yAt(26.2), zA0, a0, 0, afTail], [50.8, yAt(50.8), zA1, a1, 0, afTail]], sx, true), mat(COL.yellow, { r: 0.35 }), 0, 0.02, 0);
+      // Streamlined airfoil-section wing strut with root/tip cuff fairings
+      const a = new THREE.Vector3(sx * 4.7, yThrust - 3.0, zLE - 5.2);
+      const b = new THREE.Vector3(sx * 26.5, yAt(26.5) - 0.4, zLE - 5.2);
+      const stMesh = add(wing, new THREE.CylinderGeometry(0.38, 0.38, a.distanceTo(b), 12), mat(COL.white, { r: 0.38 }));
+      stMesh.position.copy(a).add(b).multiplyScalar(0.5);
+      stMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      stMesh.scale.set(0.75, 1, 1.85);                     // streamlined teardrop cross section
+    }
+
+    // Cessna signature swept vertical fin with dorsal fillet + low NACA 0009 stabilizer + elevator
+    const tail = M.part('Tail surfaces (dorsal fin, rudder, elevator)', 42);
+    const finRows = [
+      [yThrust + 1.5, -14.5, -39.5],                      // long dorsal fillet start forward on spine
+      [yThrust + 3.2, -23.5, -40.2],                      // dorsal inflection into main fin sweep
+      [yThrust + 15.2, -31.8, -41.5],                     // fin top + rudder horn base
+      [yThrust + 16.5, -34.2, -41.4],                     // rounded top cap
+    ];
+    tagShell(add(tail, vertFinGeo(finRows, afTail), shellM(COL.white), 0, 0, 0));
+    tagShell(add(tail, vertFinGeo([
+      [yThrust + 1.8, -36.5, -41.2], [yThrust + 16.2, -37.8, -42.4],
+    ], afTail), mat(COL.yellow, { r: 0.38 }), 0, 0, 0));   // hinged rudder trim panel
+    tagShell(add(tail, horizTailGeo(36, 9.6, 5.8, 2.2, -29.8, yThrust + 1.4, afTail), shellM(COL.white), 0, 0, 0));
+    for (const sx of [-1, 1]) {
+      add(tail, horizTailGeo(15.2, 3.0, 2.0, 0.8, -36.2, yThrust + 1.38, afTail), mat(COL.yellow, { r: 0.38 }), sx * 9.8, 0, 0);
+    }
+
+    // Cessna sprung spring-steel main legs + oleo nose strut + rubber tires/silver hubs
+    const gear = M.part('Landing gear (spring-steel tricycle + steerable nose)', 36);
+    for (const sx of [-1, 1]) {
+      const topG = new THREE.Vector3(sx * 3.9, yThrust - 3.9, 6.2);
+      const axG  = new THREE.Vector3(sx * 12.2, 2.3, 4.4);
+      const leg = add(gear, new THREE.BoxGeometry(0.45, topG.distanceTo(axG), 1.45), mat(0xd5dae2, { r: 0.35, m: 0.6 }));
+      leg.position.copy(topG).add(axG).multiplyScalar(0.5);
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axG.clone().sub(topG).normalize());
+      add(gear, new THREE.TorusGeometry(1.75, 0.62, 12, 24), mat(COL.rubber, { r: 0.8 }), sx * 12.8, 2.35, 4.4, 0, Math.PI / 2, 0);
+      add(gear, new THREE.CylinderGeometry(1.15, 1.15, 0.9, 20), mat(COL.metal, { m: 0.8 }), sx * 12.8, 2.35, 4.4, 0, 0, Math.PI / 2);
+    }
+    const nTop = new THREE.Vector3(0, yThrust - 2.9, 28.8), nAx = new THREE.Vector3(0, 1.9, 30.8);
+    const nLeg = add(gear, new THREE.CylinderGeometry(0.30, 0.34, nTop.distanceTo(nAx), 12), mat(COL.metal, { m: 0.88, r: 0.25 }));
+    nLeg.position.copy(nTop).add(nAx).multiplyScalar(0.5);
+    nLeg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nAx.clone().sub(nTop).normalize());
+    add(gear, new THREE.TorusGeometry(1.42, 0.50, 12, 24), mat(COL.rubber, { r: 0.8 }), 0, 1.92, 30.8, 0, Math.PI / 2, 0);
+    add(gear, new THREE.CylinderGeometry(0.95, 0.95, 0.78, 18), mat(COL.metal, { m: 0.8 }), 0, 1.92, 30.8, 0, 0, Math.PI / 2);
+
+  } else {
+    // ======================== DIAMOND DA-40 DIAMOND STAR ========================
+    const fuse = M.part('Fuselage (DA-40 composite pod + tailboom)', 125);
+    // Sleek composite tadpole pod (z=+37.5 nose -> oval cabin -> dramatic aft step-up -> slender tailboom)
+    const hullRaw = [
+      [37.4, yThrust,      2.05, 1.95, 2.05, 2.0, 2.0],   // spinner bulkhead
+      [35.2, yThrust - .1, 3.25, 2.15, 2.65, 2.0, 2.0],   // tight cowling throat
+      [29.5, yThrust - .2, 4.35, 2.40, 3.25, 2.1, 2.0],   // smooth rounded engine cheeks
+      [23.5, yThrust - .2, 4.95, 2.25, 3.55, 2.1, 2.0],   // cockpit sill forward
+      [14.0, yThrust - .2, 5.20, 2.10, 3.70, 2.1, 2.0],   // widest teardrop cockpit
+      [ 4.0, yThrust - .1, 4.75, 2.00, 3.45, 2.1, 2.0],   // aft seat bulkhead
+      [-3.5, yThrust + .2, 3.65, 1.90, 2.75, 2.0, 2.0],   // rapid composite pinch start
+      [-10., yThrust + .6, 2.10, 1.65, 1.85, 2.0, 2.0],   // tadpole pinch to tailboom
+      [-19., yThrust + .7, 1.60, 1.48, 1.48, 2.0, 2.0],   // slender circular/oval boom
+      [-30., yThrust + .8, 1.32, 1.32, 1.30, 2.0, 2.0],
+      [-40., yThrust + .9, 1.05, 1.15, 1.10, 2.0, 2.0],   // tailboom aft base
+    ];
+    tagShell(add(fuse, loftRings(densifyStations(hullRaw, 3).map(s => fuseRing(s))), shellM(COL.white, 0.32, 0.12)));
+
+    // Panoramic frameless bubble canopy (windshield + gull-wing rear glass) + sleek white canopy arch bow
+    const canRaw = densifyStations([
+      [26.5, yThrust + 1.95, 3.55, 0.40],
+      [22.0, yThrust + 2.10, 4.35, 2.15],
+      [15.5, yThrust + 2.05, 4.85, 3.55],                  // forward pilot canopy crest
+      [ 7.5, yThrust + 1.98, 4.70, 3.50],
+      [ 1.0, yThrust + 1.95, 4.15, 2.75],                  // rear passenger glass
+      [-4.2, yThrust + 1.95, 3.15, 1.45],
+      [-8.5, yThrust + 2.05, 1.95, 0.35],                  // fairs cleanly into tailboom spine
+    ], 2);
+    tagShell(add(fuse, canopyShellGeo(canRaw), glassM()));
+    // Signature DA-40 curved canopy hoop arch separating front canopy and rear window + ventral tail strake
+    const archC = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.55, yThrust + 1.95, 7.2),
+      new THREE.Vector3(-3.30, yThrust + 4.55, 7.4),
+      new THREE.Vector3( 0.00, yThrust + 5.45, 7.5),
+      new THREE.Vector3( 3.30, yThrust + 4.55, 7.4),
+      new THREE.Vector3( 4.55, yThrust + 1.95, 7.2),
+    ]);
+    tagShell(add(fuse, new THREE.TubeGeometry(archC, 20, 0.24, 10, false), shellM(COL.white, 0.32)));
+    // Twin sculpted cowling intakes & DA-40 composite trim stripe rising along tailboom
+    for (const sx of [-1, 1]) {
+      add(fuse, new THREE.SphereGeometry(0.95, 14, 10), mat(0x161b24, { r: 0.7 }), sx * 1.95, yThrust - 0.15, 35.6).scale.set(0.95, 0.55, 1.2);
+      const stCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 2.15, yThrust - 0.25, 36.4),
+        new THREE.Vector3(sx * 5.05, yThrust - 0.10, 18.0),
+        new THREE.Vector3(sx * 4.55, yThrust + 0.05,  2.5),
+        new THREE.Vector3(sx * 2.02, yThrust + 0.65, -10.5),
+        new THREE.Vector3(sx * 1.28, yThrust + 0.85, -31.0),
+      ]);
+      add(fuse, new THREE.TubeGeometry(stCurve, 32, 0.22, 8, false), mat(COL.yellow, { r: 0.32 }));
+    }
+
+    // Long high-aspect low-mounted wing (114 cm span, 5 deg dihedral) + smoothly blended upturned Diamond winglets!
+    const wing = M.part('Main wing (114 cm, low-wing + blended winglets)', 165);
+    const wingY = yThrust - 2.35, zLE = 14.2, dih = 5.0, rootC = 16.4, tipC = 8.4;
+    const yAt = s => wingY + s * Math.tan(dih * D2R);
+    // Smooth transition into curved winglet tips (curved sweep back & up from horizontal -> near vertical!)
+    const wStations = [
+      [0,    yAt(0),        zLE,       rootC, 0,   afWingD],
+      [14.0, yAt(14.0),     zLE + 0.1, 14.8,  0,   afWingD],       // inner section
+      [35.0, yAt(35.0),     zLE - 0.6, 11.4,  0,   afWingD],       // outer taper
+      [51.5, yAt(51.5),     zLE - 1.4, tipC,  0,   afWingD],       // wingtip start
+      [53.4, yAt(51.5)+.55, zLE - 2.2, 7.2,   24,  afWingD],       // blended curved fillet
+      [54.9, yAt(51.5)+2.1, zLE - 3.6, 5.8,   54,  afWingD],
+      [55.9, yAt(51.5)+4.3, zLE - 5.2, 4.7,   76,  afWingD],
+      [56.4, yAt(51.5)+6.4, zLE - 6.7, 3.6,   83,  afWingD],       // swept blended winglet tip!
+    ];
+    for (const sx of [-1, 1]) {
+      tagShell(add(wing, wingHalfGeo(wStations, sx, true), shellM(COL.white, 0.30, 0.12), 0, 0, 0));
+      add(wing, wingHalfGeo(wStations.slice(3), sx, false), mat(COL.yellow, { r: 0.32 }), sx * 0.04, 0.02, 0);
+      // Contoured inboard flap + sleek composite outboard aileron
+      add(wing, wingHalfGeo([[7.0, yAt(7.0), zLE - 12.2, 3.6, 0, afTail], [24.0, yAt(24.0), zLE - 10.6, 3.2, 0, afTail]], sx, true), mat(0xe6e8ee, { r: 0.4 }), 0, 0.02, 0);
+      add(wing, wingHalfGeo([[25.5, yAt(25.5), zLE - 10.4, 3.0, 0, afTail], [50.5, yAt(50.5), zLE - 7.9, 2.1, 0, afTail]], sx, true), mat(COL.yellow, { r: 0.35 }), 0, 0.02, 0);
+    }
+
+    // DA-40 High T-Tail with bullet acorn fairing at fin crest + ventral bumper strake
+    const tail = M.part('T-tail surfaces (swept fin, bullet fairing, high elevator)', 42);
+    const finRows = [
+      [yThrust + 0.9, -24.5, -39.5],                      // dorsal blend
+      [yThrust + 2.8, -28.5, -40.2],
+      [yThrust + 15.8,-34.2, -41.4],                      // tall slender swept fin
+    ];
+    tagShell(add(tail, vertFinGeo(finRows, afTail), shellM(COL.white, 0.32), 0, 0, 0));
+    tagShell(add(tail, vertFinGeo([[yThrust + 1.8, -36.8, -40.8], [yThrust + 15.2, -38.6, -42.2]], afTail), mat(COL.yellow, { r: 0.35 }), 0, 0, 0));
+    // Aerodynamic T-tail bullet pod + high horizontal tailplane + ventral tail strake
+    const bullet = add(tail, wheelPantGeo(1.7, 1.7, 8.2), shellM(COL.yellow, 0.3), 0, yThrust + 15.9, -36.8);
+    bullet.castShadow = true;
+    tagShell(add(tail, horizTailGeo(33, 8.4, 5.2, 1.6, -33.2, yThrust + 15.9, afTail), shellM(COL.white, 0.30), 0, 0, 0));
+    for (const sx of [-1, 1]) {
+      add(tail, horizTailGeo(14.5, 2.4, 1.6, 0.5, -38.8, yThrust + 15.88, afTail), mat(COL.yellow, { r: 0.35 }), sx * 8.8, 0, 0);
+    }
+    tagShell(add(tail, vertFinGeo([[yThrust - 2.6, -34.0, -39.0], [yThrust - 0.6, -31.5, -40.0]], afTail), mat(COL.white), 0, 0, 0));
+
+    // DA-40 arched tubular gear legs + sculpted teardrop composite wheel pants
+    const gear = M.part('Landing gear (composite struts + teardrop wheel pants)', 36);
+    for (const sx of [-1, 1]) {
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(sx * 4.0, yThrust - 3.0, 7.6),
+        new THREE.Vector3(sx * 9.8, yThrust - 4.2, 6.2),
+        new THREE.Vector3(sx * 12.6, 2.5, 4.5),
+      );
+      add(gear, new THREE.TubeGeometry(curve, 16, 0.36, 10, false), mat(COL.white, { r: 0.32 }));
+      tagShell(add(gear, wheelPantGeo(2.8, 3.6, 9.2), mat(COL.white, { r: 0.3 }), sx * 12.6, 2.45, 4.3));
+      add(gear, wheelPantGeo(2.86, 0.48, 8.6), mat(COL.yellow, { r: 0.35 }), sx * 12.6, 2.45, 4.3);
+      add(gear, new THREE.CylinderGeometry(1.45, 1.45, 1.0, 20), mat(COL.rubber, { r: 0.8 }), sx * 12.6, 1.45, 4.5, 0, 0, Math.PI / 2);
+    }
+    const nCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, yThrust - 2.6, 28.8),
+      new THREE.Vector3(0, 7.0, 29.8),
+      new THREE.Vector3(0, 2.2, 29.4),
+    );
+    add(gear, new THREE.TubeGeometry(nCurve, 14, 0.30, 10, false), mat(COL.metal, { m: 0.85 }));
+    tagShell(add(gear, wheelPantGeo(2.2, 2.9, 7.6), mat(COL.white, { r: 0.3 }), 0, 2.05, 29.3));
+    add(gear, new THREE.CylinderGeometry(1.15, 1.15, 0.82, 18), mat(COL.rubber, { r: 0.8 }), 0, 1.15, 29.5, 0, 0, Math.PI / 2);
   }
 
-  const tail = M.part(isC ? 'Tail surfaces (fin, rudder, elevator)' : 'T-tail surfaces (fin, high elevator, rudder)', 42);
-  const tailZ = -L / 2 + 2;
-  const finS = new THREE.Shape();
-  finS.moveTo(0, 0); finS.lineTo(13, 0); finS.lineTo(9, 13.5); finS.lineTo(3, 13.5); finS.closePath();
-  const finG = new THREE.ExtrudeGeometry(finS, { depth: 0.55, bevelEnabled: false });
-  finG.rotateY(Math.PI / 2); finG.translate(-0.27, 0, -13);
-  tagShell(add(tail, finG, shellM(COL.yellow), 0, yG + 5.6, tailZ + 13));
-  const hStabY = isC ? yG + 6.4 : yG + 18.8, hStabZ = isC ? tailZ + 3 : tailZ + 0.5;
-  tagShell(add(tail, wingG(34, 9.5, 0.75, 0, 0.08), shellM(COL.white), 0, hStabY, hStabZ));
-  add(tail, new THREE.BoxGeometry(30, 0.4, 2.8), mat(COL.yellow), 0, hStabY, hStabZ - 6.8);                      // elevator
-  add(tail, new THREE.BoxGeometry(0.55, 11.5, 3.0), mat(COL.yellow), 0, yG + 12.2, tailZ - 1.2);                   // rudder
-
-  // Tricycle landing gear + wheels (+ wheel fairings on DA-40)
-  const gear = M.part(isC ? 'Landing gear (tricycle, steerable nose)' : 'Landing gear (tricycle + wheel pants)', 36);
-  for (const sx of [-1, 1]) {
-    const a = new THREE.Vector3(sx * 3.5, yG + 0.5, 3), b = new THREE.Vector3(sx * 11, 2.2, 2);
-    const l = add(gear, new THREE.CylinderGeometry(0.28, 0.28, a.distanceTo(b), 10), mat(COL.metal, { m: 0.85 }));
-    l.position.copy(a).add(b).multiplyScalar(0.5);
-    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    add(gear, new THREE.CylinderGeometry(2.2, 2.2, 1.3, 24), mat(COL.black, { r: 0.7 }), b.x, 2.2, b.z, 0, 0, Math.PI / 2);
-    add(gear, new THREE.CylinderGeometry(0.9, 0.9, 1.36, 16), mat(COL.metal, { m: 0.8 }), b.x, 2.2, b.z, 0, 0, Math.PI / 2);
-    if (!isC) add(gear, new THREE.SphereGeometry(2.4, 16, 12), mat(COL.white), b.x, 2.4, b.z).scale.set(0.65, 1.0, 2.0);
-  }
-  add(gear, new THREE.CylinderGeometry(0.24, 0.24, 8.2, 10), mat(COL.metal, { m: 0.85 }), 0, 5.6, 26, -0.15, 0, 0);
-  add(gear, new THREE.CylinderGeometry(1.75, 1.75, 1.0, 22), mat(COL.black, { r: 0.7 }), 0, 1.8, 26.6, 0, 0, Math.PI / 2);
-
-  // Motor 2814 + prop + spinner
+  // Shared propulsion, electronics, servos & linkages (clearly revealed in X-ray!)
   const mot = M.part('Motor 2814 (~1400 KV) + mount', 70);
-  add(mot, new THREE.CylinderGeometry(1.75, 1.75, 3.0, 28), mat(COL.black, { r: 0.35, m: 0.5 }), 0, yG + 5.0, 32.2, Math.PI / 2, 0, 0);
-  add(mot, new THREE.CylinderGeometry(1.55, 1.55, 1.0, 24), mat(0x9b622c, { r: 0.45, m: 0.6 }), 0, yG + 5.0, 32.0, Math.PI / 2, 0, 0);
-  const prop = M.part('Propeller 9×6 + spinner', 16);
-  add(prop, new THREE.ConeGeometry(2.2, 3.2, 24), mat(COL.yellow, { r: 0.35 }), 0, yG + 5.0, 36.2, Math.PI / 2, 0, 0);
-  const pHub = new THREE.Group(); pHub.position.set(0, yG + 5.0, 34.4); pHub.rotation.z = 0.55; prop.add(pHub);
-  for (const k of [0, 1]) add(pHub, new THREE.BoxGeometry(1.8, 11.4, 0.25), mat(COL.char), 0, (k ? 1 : -1) * 5.7, 0, 0, k ? 0.18 : -0.18, 0);
+  add(mot, new THREE.CylinderGeometry(1.75, 1.75, 3.0, 28), mat(COL.black, { r: 0.35, m: 0.5 }), 0, yThrust, isC ? 33.4 : 34.4, Math.PI / 2, 0, 0);
+  add(mot, new THREE.CylinderGeometry(1.55, 1.55, 1.0, 24), mat(0x9b622c, { r: 0.45, m: 0.6 }), 0, yThrust, isC ? 33.2 : 34.2, Math.PI / 2, 0, 0);
+  const propZ = isC ? 36.25 : 37.45, spinR = isC ? 2.32 : 2.02;
+  const prop = M.part('Propeller 9×6 + ogive spinner', 16);
+  add(prop, ogiveSpinnerGeo(spinR, 3.6), mat(COL.yellow, { r: 0.25, m: 0.25 }), 0, yThrust, propZ);
+  const pHub = new THREE.Group(); pHub.position.set(0, yThrust, propZ + 1.1); pHub.rotation.z = 0.55; prop.add(pHub);
+  const bladeGeo = buildPropBladeGeo(11.4, 2.1, 28, 12, 0.10, 0.90);
+  const tipGeo = buildPropBladeGeo(11.4, 2.1, 28, 12, 0.89, 1.00);
+  for (const k of [0, 1]) {
+    const b = add(pHub, bladeGeo, mat(0x282f3c, { r: 0.35, m: 0.2 }), 0, 0, 0, 0, 0, k * Math.PI);
+    add(b, tipGeo, mat(COL.yellow, { r: 0.3 }), 0, 0, 0);
+  }
 
-  // Internal power, ESC BEC, battery at CG, servos, receiver + radio (revealed clearly in X-ray)
+  // Internal avionics, ESC BEC, 3S 2200 at ~29% MAC CG, 4x 9g servos & pushrods
+  const wingRefY = isC ? 20.1 : yThrust - 2.35, wingRefZ = isC ? 15.2 : 14.2;
   const esc = M.part('ESC 30A (with 5 V BEC -> Nano & servos)', 28);
-  add(esc, new THREE.BoxGeometry(2.6, 1.0, 5.0), mat(0x2b5fc0, { r: 0.35 }), 0, yG + 1.8, 22);
-  add(esc, new THREE.CylinderGeometry(0.18, 0.18, 6, 8), mat(COL.red), 0.7, yG + 2.0, 17, Math.PI / 2, 0, 0);
+  add(esc, new THREE.BoxGeometry(2.6, 1.0, 5.0), mat(0x2b5fc0, { r: 0.35 }), 0, yThrust - 1.6, 25.5);
+  add(esc, new THREE.CylinderGeometry(0.18, 0.18, 6, 8), mat(COL.red), 0.7, yThrust - 1.4, 20.5, Math.PI / 2, 0, 0);
   const bat = M.part('Battery 3S 2200 mAh (placed at ~29% MAC CG)', 185);
-  add(bat, new THREE.BoxGeometry(3.5, 2.5, 10.6), mat(COL.yellow, { r: 0.45 }), 0, yG + 2.5, 11.5);
-  const bLbl = decal('3S 2200', 3.2, 2.2, { fg: '#16171b', font: 'bold 110px Rajdhani, sans-serif' }); bLbl.position.set(0, yG + 3.8, 11.5); bat.add(bLbl);
+  add(bat, slab(roundedRect(3.5, 10.6, 0.45), 2.5, 0.12), mat(COL.yellow, { r: 0.45 }), 0, yThrust - 2.2, 12.0);
+  const bLbl = decal('3S 2200', 3.2, 2.2, { fg: '#16171b', font: 'bold 110px Rajdhani, sans-serif' });
+  bLbl.position.set(0, yThrust + 0.34, 12.0); bat.add(bLbl);
   const srv = M.part('4 × Micro servos 9 g (2× aileron, elevator, rudder)', 36);
-  for (const sx of [-1, 1]) add(srv, new THREE.BoxGeometry(2.3, 1.2, 2.2), mat(0x2563eb), sx * 24, wingY - 0.5, zWing - 3.6);
-  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb), -1.8, yG + 4.4, -7.5);
-  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb),  1.8, yG + 4.4, -7.5);
-  // Pushrods from rear servos to elevator + rudder
-  add(srv, new THREE.CylinderGeometry(0.08, 0.08, 24, 6), mat(COL.steel, { m: 0.9 }), -1.5, hStabY - 0.5, -20, Math.PI / 2, 0, 0);
-  add(srv, new THREE.CylinderGeometry(0.08, 0.08, 25, 6), mat(COL.steel, { m: 0.9 }),  1.5, yG + 7.2, -20, Math.PI / 2, 0, 0);
+  for (const sx of [-1, 1]) {
+    add(srv, new THREE.BoxGeometry(2.3, 1.2, 2.2), mat(0x2563eb), sx * 25, wingRefY - 0.1, wingRefZ - 8.5);
+  }
+  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb), -1.6, yThrust - 0.6, -2.5);
+  add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb),  1.6, yThrust - 0.6, -2.5);
+  const elH = isC ? yThrust + 1.4 : yThrust + 15.8;
+  const rodE = new THREE.Vector3(-1.5, yThrust - 0.3, -3.5), rodET = new THREE.Vector3(-1.5, elH - 0.2, -36.0);
+  const re = add(srv, new THREE.CylinderGeometry(0.08, 0.08, rodE.distanceTo(rodET), 6), mat(COL.steel, { m: 0.9 }));
+  re.position.copy(rodE).add(rodET).multiplyScalar(0.5);
+  re.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rodET.clone().sub(rodE).normalize());
+  const rodR = new THREE.Vector3(1.5, yThrust - 0.3, -3.5), rodRT = new THREE.Vector3(0.4, yThrust + 3.2, -38.0);
+  const rr = add(srv, new THREE.CylinderGeometry(0.08, 0.08, rodR.distanceTo(rodRT), 6), mat(COL.steel, { m: 0.9 }));
+  rr.position.copy(rodR).add(rodRT).multiplyScalar(0.5);
+  rr.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rodRT.clone().sub(rodR).normalize());
 
   if (opts.radio === 'lora') {
     const rx = M.part('Receiver: Arduino Nano (rx PWM) + LoRa Ra-01 + dividers', 14);
-    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yG + 2.8, 0.5);
-    loraModule(rx, 0, yG + 3.1, -3.5);
-    add(rx, springGeo(0.28, 3.8, 16), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), 0.6, yG + 3.3, -4.1);
+    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0);
+    loraModule(rx, 0, yThrust - 0.2, 0.2);
+    add(rx, springGeo(0.28, 3.8, 16), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), 0.6, yThrust, -0.4);
   } else {
     const rx = M.part('Receiver: Arduino Nano (rx PWM) + nRF24 + adapter', 12);
-    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yG + 2.8, 0.5);
-    add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yG + 3.1, -3.2);
-    add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yG + 6.2, -4.4, -0.3, 0, 0);
+    add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0);
+    add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yThrust - 0.2, 0.4);
+    add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yThrust + 2.8, -0.8, -0.3, 0, 0);
   }
 
   // Labels (control surfaces & CG)
   for (const [txt, x, y, z, col] of [
-    ['AIL (D2)', -33, wingY + 3.5, zWing - 8, '#f1ab15'], ['AIL (D2)', 33, wingY + 3.5, zWing - 8, '#f1ab15'],
-    ['ELE (D3)', 0, hStabY + 3.2, hStabZ - 8, '#7dd3fc'], ['RUD (D5)', 0, yG + 19.5, tailZ - 1, '#c4b5fd'],
-    ['THR (D4)', 0, yG + 10.5, 35, '#6ee7b7'], ['CG ~29% MAC', 0, wingY + 4.5, zWing + 0.5, '#f1ab15'],
+    ['AIL (D2)', -36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'], ['AIL (D2)', 36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'],
+    ['ELE (D3)', 0, (isC ? yThrust + 1.4 : yThrust + 16.0) + 3.2, -37.5, '#7dd3fc'],
+    ['RUD (D5)', 0, yThrust + 18.5, -39.5, '#c4b5fd'],
+    ['THR (D4)', 0, yThrust + 6.5, 36.5, '#6ee7b7'],
+    ['CG ~29% MAC', 0, wingRefY + 4.8, 10.5, '#f1ab15'],
   ]) {
     const sp = textSprite(txt, { fg: col, w: 320, font: 'bold 42px Rajdhani, sans-serif' });
     sp.position.set(x, y, z); sp.scale.set(7.5, 2.3, 1); sp.userData.helper = true; M.root.add(sp);

@@ -74,13 +74,29 @@ function airfoil(t = 0.12, m = 0.02, p = 0.4, n = 18) {
 }
 
 const FUSE_PROFILES = {
-  cabin: [ { t: 0, w: .55, h: .55, y: -.05 }, { t: .07, w: .88, h: .85, y: -.02 }, { t: .22, w: 1, h: 1, y: .02 }, { t: .45, w: 1, h: .98, y: .04 },
-           { t: .62, w: .62, h: .66, y: .14 }, { t: .84, w: .34, h: .42, y: .24 }, { t: 1, w: .14, h: .3, y: .28 } ],
-  teardrop: [ { t: 0, w: .5, h: .48, y: -.08 }, { t: .1, w: .86, h: .78, y: -.04 }, { t: .3, w: 1, h: 1, y: 0 }, { t: .46, w: .94, h: .9, y: .02 },
-              { t: .66, w: .5, h: .55, y: .08 }, { t: .9, w: .22, h: .32, y: .14 }, { t: 1, w: .12, h: .26, y: .17 } ],
+  cabin: [ { t: 0, w: .44, h: .44, y: -.04 }, { t: .06, w: .78, h: .68, y: -.03 }, { t: .17, w: .92, h: .72, y: -.04 },
+           { t: .26, w: 1, h: .98, y: .02 }, { t: .46, w: 1, h: .98, y: .03 }, { t: .58, w: .78, h: .72, y: .12 },
+           { t: .78, w: .44, h: .48, y: .22 }, { t: 1, w: .14, h: .28, y: .27 } ],
+  teardrop: [ { t: 0, w: .38, h: .38, y: -.05 }, { t: .09, w: .80, h: .70, y: -.04 }, { t: .26, w: 1, h: .94, y: -.02 },
+              { t: .44, w: .94, h: .88, y: 0 }, { t: .60, w: .46, h: .50, y: .09 }, { t: .80, w: .26, h: .32, y: .15 },
+              { t: 1, w: .12, h: .24, y: .18 } ],
   pod: [ { t: 0, w: .35, h: .35, y: 0 }, { t: .12, w: .85, h: .85, y: 0 }, { t: .35, w: 1, h: 1, y: 0 }, { t: .6, w: .8, h: .8, y: 0 }, { t: .85, w: .45, h: .45, y: 0 }, { t: 1, w: .25, h: .25, y: 0 } ],
   boom: [ { t: 0, w: .9, h: .9, y: 0 }, { t: .05, w: 1, h: 1, y: 0 }, { t: .95, w: 1, h: 1, y: 0 }, { t: 1, w: .9, h: .9, y: 0 } ],
 };
+function densifyFuse(pr, subdiv = 3) {
+  const keys = ['t', 'w', 'h', 'y'], out = [];
+  const cat = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); };
+  for (let i = 0; i < pr.length - 1; i++) {
+    const a = pr[Math.max(0, i - 1)], b = pr[i], c = pr[i + 1], d = pr[Math.min(pr.length - 1, i + 2)];
+    for (let k = 0; k < subdiv; k++) {
+      const f = k / subdiv, row = {};
+      for (const q of keys) row[q] = cat(a[q], b[q], c[q], d[q], f);
+      out.push(row);
+    }
+  }
+  out.push(pr[pr.length - 1]);
+  return out;
+}
 export function fuseSample(shape, t) {
   const pr = FUSE_PROFILES[shape] || FUSE_PROFILES.cabin;
   for (let i = 0; i < pr.length - 1; i++) {
@@ -96,7 +112,8 @@ function partObject(part, wire) {
   const add = (geo, m = mat) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = m !== DISC; if (m === DISC) mesh.userData.noPick = true; g.add(mesh); return mesh; };
   switch (part.type) {
     case 'fuselage': {
-      const pr = FUSE_PROFILES[p.shape] || FUSE_PROFILES.cabin, n = 24, e = p.shape === 'boom' ? 2 : 2.6;
+      const pr = densifyFuse(FUSE_PROFILES[p.shape] || FUSE_PROFILES.cabin, p.shape === 'boom' ? 1 : 3);
+      const n = 28, e = p.shape === 'boom' ? 2 : p.shape === 'cabin' ? 2.3 : 2.05;
       add(loft(pr.map(s => {
         const z = p.length / 2 - s.t * p.length, ring = [];
         for (let i = 0; i < n; i++) {
@@ -129,19 +146,29 @@ function partObject(part, wire) {
       break;
     }
     case 'propeller': {
-      const r = p.diameter * 2.54 / 2, chord = Math.max(0.8, r * 0.14), spin = new THREE.Group();
+      const r = p.diameter * 2.54 / 2, cw = Math.max(0.85, r * 0.17), spin = new THREE.Group();
+      const s = new THREE.Shape();
+      s.moveTo(-cw * 0.2, 0.4); s.bezierCurveTo(-cw * 0.68, r * 0.32, -cw * 0.56, r * 0.78, -cw * 0.16, r * 0.98);
+      s.quadraticCurveTo(0, r * 1.02, cw * 0.16, r * 0.97);
+      s.bezierCurveTo(cw * 0.46, r * 0.72, cw * 0.52, r * 0.30, cw * 0.2, 0.4); s.closePath();
+      const bladeGeo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 14 });
+      bladeGeo.translate(0, 0, -0.08);
       const n = Math.round(p.blades);
       for (let i = 0; i < n; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(chord, r * 0.95, 0.3), mat);
-        b.castShadow = true;
-        const arm = new THREE.Group(); b.position.y = r * 0.5; b.rotation.y = 0.35; arm.add(b);
+        const b = new THREE.Mesh(bladeGeo, mat);
+        b.castShadow = true; b.rotation.y = 0.28;
+        const arm = new THREE.Group(); arm.add(b);
         arm.rotation.z = 2 * Math.PI * i / n; spin.add(arm);
       }
       { const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 48), DISC); disc.userData.noPick = true; spin.add(disc); }   // see-through: not clickable
       g.add(spin); g.userData.spin = spin; g.userData.dir = p.spin === 'ccw' ? 1 : -1;
       break;
     }
-    case 'spinner': { const geo = new THREE.ConeGeometry(p.diameter / 2, p.length, 24); geo.rotateX(Math.PI / 2); add(geo); break; }
+    case 'spinner': {
+      const pts = [];
+      for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push(new THREE.Vector2(Math.max(0.001, (p.diameter / 2) * Math.pow(1 - t, 0.58)), (t - 0.5) * p.length)); }
+      const geo = new THREE.LatheGeometry(pts, 28); geo.rotateX(Math.PI / 2); add(geo); break;
+    }
     case 'motor': {
       const r = p.diameter / 20, h = p.length / 10;
       add(new THREE.CylinderGeometry(r, r, h, 24));
@@ -389,55 +416,63 @@ function strutBetween(name, color, a, b, dia) {
 
 function planeTemplate(kind) {
   const isC = kind === 'cessna', shape = isC ? 'cabin' : 'teardrop';
-  const L = isC ? 78 : 76, W = isC ? 10 : 9, H = isC ? 13 : 11;
+  const L = isC ? 78 : 77, W = isC ? 10 : 9.8, H = isC ? 12.6 : 10.6;
   const zAt = t => L / 2 - t * L, S = t => fuseSample(shape, t);
   const parts = [part('fuselage', 'Fuselage', 'white', [0, 0, 0], [0, 0, 0], { length: L, width: W, height: H, shape })];
-  const wingT = isC ? 0.3 : 0.38, ws = S(wingT), chord = 17, span = 100, dih = isC ? 2 : 5, taper = isC ? 0.85 : 0.6;
-  const wingY = isC ? ws.y * H + ws.h * H / 2 + chord * 0.04 : ws.y * H - ws.h * H * 0.32, wingZ = zAt(wingT);
-  parts.push(part('wing', 'Main wing', 'white', [0, wingY, wingZ], [0, 0, 0], WING(span, chord, taper, dih), { role: 'main' }));
-  const tipC = chord * taper, tipY = wingY + (span / 2) * Math.tan(dih * D2R);
-  parts.push(part('box', 'Wingtip', 'yellow', [span / 2 + 0.3, tipY + tipC * 0.03, wingZ - tipC * 0.22], [0, 0, 0], { width: 0.6, height: tipC * 0.12, depth: tipC * 0.95 }, { mirror: true }));
+  const wingT = isC ? 0.34 : 0.36, ws = S(wingT), chord = isC ? 17 : 15.8, span = isC ? 106 : 112, dih = isC ? 2 : 5, taper = isC ? 0.78 : 0.54;
+  const wingY = isC ? ws.y * H + ws.h * H * 0.48 : ws.y * H - ws.h * H * 0.25, wingZ = zAt(wingT);
+  parts.push(part('wing', 'Main wing', 'white', [0, wingY, wingZ], [0, 0, 0], WING(span, chord, taper, dih, { sweep: isC ? 0 : 2 }), { role: 'main' }));
+  const tipC = chord * taper, tipY = wingY + (span / 2) * Math.tan(dih * D2R), tipZ = wingZ - (span / 2) * Math.tan((isC ? 0 : 2) * D2R);
   if (isC) {
+    parts.push(part('ellipsoid', 'Wingtip', 'yellow', [span / 2 + 0.6, tipY + tipC * 0.01, tipZ - tipC * 0.24], [0, 0, 0], { width: 2.2, height: tipC * 0.11, depth: tipC * 1.0 }, { mirror: true }));
     const a = [W * ws.w * 0.45, ws.y * H - ws.h * H * 0.3, wingZ - chord * 0.1], xs = span * 0.28;
-    parts.push({ ...strutBetween('Wing strut', 'white', a, [xs, wingY + xs * Math.tan(dih * D2R) - chord * 0.02, wingZ - chord * 0.1], Math.max(0.7, W * 0.07)), mirror: true });
-    const sw = S(0.3);
-    parts.push(part('box', 'Side window', 'glass', [W * sw.w / 2 + 0.05, sw.y * H + H * 0.22, zAt(0.31)], [0, 0, 0], { width: 0.25, height: H * 0.28, depth: L * 0.17 }, { mirror: true }));
-    const w2 = S(0.18);
-    parts.push(part('box', 'Windshield', 'glass', [0, w2.y * H + H * 0.3, zAt(0.19)], [-43, 0, 0], { width: W * 0.8, height: H * 0.32, depth: 0.3 }));
+    parts.push({ ...strutBetween('Wing strut', 'white', a, [xs, wingY + xs * Math.tan(dih * D2R) - chord * 0.02, wingZ - chord * 0.1], Math.max(0.6, W * 0.06)), mirror: true });
+    // Windshield tucked cleanly in front of the high wing + coaxial side/Omni-Vision window shell
+    const ws1 = S(0.24);
+    parts.push(part('canopy', 'Windshield', 'glass', [0, ws1.y * H + ws1.h * H * 0.14, zAt(0.25)], [0, 0, 0], { width: W * 0.88, height: H * 0.38, length: L * 0.19 }));
+    const cs = S(0.39);
+    parts.push(part('ellipsoid', 'Cabin windows', 'glass', [0, cs.y * H + H * 0.18, zAt(0.39)], [0, 0, 0], { width: W * 1.01, height: H * 0.25, depth: L * 0.24 }));
   } else {
-    const sc = S(0.34);
-    parts.push(part('canopy', 'Canopy', 'glass', [0, sc.y * H + sc.h * H * 0.42, zAt(0.34)], [0, 0, 0], { width: W * 0.92, height: H * 0.55, length: L * 0.34 }));
+    parts.push(part('fin', 'Winglet', 'yellow', [span / 2 - 0.1, tipY - 0.1, tipZ + tipC * 0.22], [0, 0, -14], { rootChord: tipC * 0.92, tipChord: tipC * 0.38, height: 5.8, sweep: tipC * 0.62, thick: 0.42 }, { mirror: true }));
+    const sc = S(0.31);
+    parts.push(part('canopy', 'Canopy', 'glass', [0, sc.y * H + sc.h * H * 0.30, zAt(0.32)], [0, 0, 0], { width: W * 0.90, height: H * 0.56, length: L * 0.42 }));
   }
-  const s5 = S(0.5);
-  parts.push(part('box', 'Stripe', 'yellow', [W * s5.w / 2 + 0.05, s5.y * H - H * 0.12, zAt(0.48)], [0, 0, 0], { width: 0.2, height: H * 0.06, depth: L * 0.55 }, { mirror: true }));
+  const stT = isC ? 0.46 : 0.30, sW = S(stT);
+  parts.push(part('ellipsoid', 'Stripe', 'yellow', [W * sW.w / 2 - 0.08, sW.y * H - H * 0.05, zAt(stT)], [0, isC ? -4 : -2, 0], { width: 0.35, height: H * 0.075, depth: L * (isC ? 0.42 : 0.24) }, { mirror: true }));
   // Tail
-  const ts = S(0.9), hChord = isC ? 10 : 9, vH = isC ? 14 : 15, finRoot = hChord * 1.35, finBaseY = ts.y * H + ts.h * H * 0.3, finLeZ = zAt(0.97) + finRoot * 0.85;
-  parts.push(part('fin', 'Fin', 'yellow', [0, finBaseY, finLeZ], [0, 0, 0], { rootChord: finRoot, tipChord: finRoot * 0.6, height: vH, sweep: finRoot * (isC ? 0.55 : 0.35), thick: Math.max(0.5, W * 0.06) }));
+  const ts = S(0.9), hChord = isC ? 9.5 : 8.5, vH = isC ? 13.5 : 15, finRoot = hChord * 1.35, finBaseY = ts.y * H + ts.h * H * 0.26, finLeZ = zAt(0.97) + finRoot * 0.85;
+  parts.push(part('fin', 'Fin', 'yellow', [0, finBaseY, finLeZ], [0, 0, 0], { rootChord: finRoot, tipChord: finRoot * 0.55, height: vH, sweep: finRoot * (isC ? 0.58 : 0.42), thick: Math.max(0.5, W * 0.06) }));
+  if (isC) {
+    parts.push(part('fin', 'Dorsal fin', 'white', [0, finBaseY + 0.9, finLeZ + 8.5], [0, 0, 0], { rootChord: 9.0, tipChord: 1.5, height: 3.6, sweep: 7.8, thick: Math.max(0.45, W * 0.055) }));
+  } else {
+    parts.push(part('ellipsoid', 'Tail bullet', 'yellow', [0, finBaseY + vH + 0.1, finLeZ - finRoot * 0.35 - hChord * 0.5], [0, 0, 0], { width: 1.6, height: 1.6, depth: 7.5 }));
+  }
   const stabPos = isC ? [0, ts.y * H, zAt(0.95) + hChord * 0.35] : [0, finBaseY + vH - hChord * 0.04, finLeZ - finRoot * 0.35 - hChord * 0.5];
-  parts.push(part('wing', 'Horizontal stabilizer', 'white', stabPos, [0, 0, 0], WING(isC ? 34 : 30, hChord, 0.75, 0, { thickness: 8, camber: 0 }), { role: 'stab' }));
-  // Nose
+  parts.push(part('wing', 'Horizontal stabilizer', 'white', stabPos, [0, 0, 0], WING(isC ? 35 : 32, hChord, 0.65, 0, { sweep: 5, thickness: 8, camber: 0 }), { role: 'stab' }));
+  // Nose (prop sits > 1.2 cm ahead of nose tip so blade flex clearance check is clean)
   const n = S(0);
-  parts.push(part('spinner', 'Spinner', 'yellow', [0, n.y * H, L / 2 + W * 0.2 + 1], [0, 0, 0], { diameter: W * n.w * 0.64, length: W * 0.45 }));
-  parts.push(part('propeller', 'Propeller', 'black', [0, n.y * H, L / 2 + W * 0.08 + 1], [0, 0, 0], { diameter: 9, blades: 2, spin: 'cw' }));
+  parts.push(part('spinner', 'Spinner', 'yellow', [0, n.y * H, L / 2 + 2.6], [0, 0, 0], { diameter: W * n.w * 0.85, length: 3.6 }));
+  parts.push(part('propeller', 'Propeller', 'black', [0, n.y * H, L / 2 + 1.4], [0, 0, 0], { diameter: 9, blades: 2, spin: 'cw' }));
   // Landing gear
-  const bottom = t => { const s = S(t); return s.y * H - s.h * H / 2; }, wr = Math.max(1.2, H * 0.2), ww = wr * 0.7, gy = bottom(0.38) - H * 0.55;
+  const bottom = t => { const s = S(t); return s.y * H - s.h * H / 2; }, wr = Math.max(1.2, H * 0.19), ww = wr * 0.7, gy = bottom(0.38) - H * 0.55;
   const foot = [Math.max(W * 0.95, span * 0.11), gy + wr, zAt(0.42)];
-  parts.push({ ...strutBetween('Main gear leg', isC ? 'metal' : 'white', [W * 0.3, bottom(0.38) + 0.3, zAt(0.4)], foot, Math.max(0.6, W * 0.06)), mirror: true });
+  parts.push({ ...strutBetween('Main gear leg', isC ? 'metal' : 'white', [W * 0.3, bottom(0.38) + 0.3, zAt(0.4)], foot, Math.max(0.55, W * 0.06)), mirror: true });
   parts.push(part('wheel', 'Main wheel', 'black', foot, [0, 0, 0], { diameter: wr * 2, width: ww }, { mirror: true }));
-  if (!isC) parts.push(part('ellipsoid', 'Wheel fairing', 'white', [foot[0], foot[1] + wr * 0.15, foot[2]], [0, 0, 0], { width: ww * 1.8, height: wr * 2.3, depth: wr * 4.2 }, { mirror: true }));
-  const nf = [0, gy + wr * 0.85, zAt(0.06)];
-  parts.push(strutBetween('Nose gear leg', 'metal', [0, bottom(0.08) + 0.3, zAt(0.08)], nf, Math.max(0.6, W * 0.06)));
-  parts.push(part('wheel', 'Nose wheel', 'black', nf, [0, 0, 0], { diameter: wr * 1.7, width: ww * 0.9 }));
+  if (!isC) parts.push(part('ellipsoid', 'Wheel fairing', 'white', [foot[0], foot[1] + wr * 0.38, foot[2]], [0, 0, 0], { width: ww * 1.9, height: wr * 2.0, depth: wr * 4.4 }, { mirror: true }));
+  const nf = [0, gy + wr * 0.85, zAt(0.08)];
+  parts.push(strutBetween('Nose gear leg', 'metal', [0, bottom(0.09) + 0.3, zAt(0.10)], nf, Math.max(0.5, W * 0.055)));
+  parts.push(part('wheel', 'Nose wheel', 'black', nf, [0, 0, 0], { diameter: wr * 1.65, width: ww * 0.9 }));
+  if (!isC) parts.push(part('ellipsoid', 'Nose wheel fairing', 'white', [0, nf[1] + wr * 0.32, nf[2]], [0, 0, 0], { width: ww * 1.6, height: wr * 1.7, depth: wr * 3.6 }));
   // Electronics inside (typical weights for a ~1 m foam trainer: replace with your scale readings)
   const inside = t => { const q = S(t); return q.y * H; };
   parts.push(g(part('motor', 'Motor 2814', 'black', [0, n.y * H, L / 2 - 2], [90, 0, 0], { diameter: 35, length: 30 }), 70));
   parts.push(g(part('box', 'Battery 3S 2200', 'yellow', [0, inside(0.2), zAt(0.2)], [0, 0, 0], { width: 3.4, height: 2.4, depth: 10.5 }), 180));
   parts.push(g(part('box', 'ESC 30A', 'blue', [0, inside(0.1) - H * 0.2, zAt(0.1)], [0, 0, 0], { width: 2.5, height: 1, depth: 5 }), 30));
   parts.push(g(part('box', 'Receiver', 'green', [0, inside(0.36), zAt(0.36)], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }), 10));
-  parts.push(g(part('box', 'Elevator/rudder servo', 'blue', [W * 0.2, inside(0.45), zAt(0.45)], [0, 0, 0], { width: 1.2, height: 2.2, depth: 2.3 }, { mirror: true }), 9));
-  parts.push(g(part('box', 'Aileron servo', 'blue', [span * 0.25, wingY - 0.6, wingZ - chord * 0.2], [0, 0, 0], { width: 2.3, height: 1.2, depth: 2.2 }, { mirror: true }), 9));
-  const W8 = { Fuselage: 120, 'Main wing': 160, Wingtip: 2, 'Wing strut': 4, Fin: 12, 'Horizontal stabilizer': 25, Spinner: 5, Propeller: 10,
-    'Main gear leg': 8, 'Main wheel': 6, 'Wheel fairing': 4, 'Nose gear leg': 8, 'Nose wheel': 5, Canopy: 6 };
+  parts.push(g(part('box', 'Elevator/rudder servo', 'blue', [W * 0.18, inside(0.44), zAt(0.44)], [0, 0, 0], { width: 1.1, height: 2.0, depth: 2.1 }, { mirror: true }), 9));
+  parts.push(g(part('box', 'Aileron servo', 'blue', [span * 0.22, wingY + 0.15, wingZ - chord * 0.15], [0, 0, 0], { width: 2.0, height: 0.7, depth: 1.5 }, { mirror: true }), 9));
+  const W8 = { Fuselage: 120, 'Main wing': 160, Wingtip: 2, Winglet: 4, 'Wing strut': 4, Fin: 12, 'Dorsal fin': 3, 'Tail bullet': 2, 'Horizontal stabilizer': 25, Spinner: 5, Propeller: 10,
+    'Main gear leg': 8, 'Main wheel': 6, 'Wheel fairing': 4, 'Nose wheel fairing': 3, 'Nose gear leg': 8, 'Nose wheel': 5, Windshield: 3, 'Cabin windows': 3, Canopy: 6, Stripe: 1 };
   for (const q of parts) if (W8[q.name] != null) g(q, W8[q.name]);
   return parts;
 }

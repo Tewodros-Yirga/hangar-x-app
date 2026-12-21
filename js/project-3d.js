@@ -15,7 +15,7 @@ const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
 // ------------------------------------------------------------ The viewer ---
 const VIEWS = { iso: [-0.75, 0.95, -1.25], top: [0.001, 1, -0.02], front: [0, 0.3, 1], behind: [0, 0.5, -1] };
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); }
 catch { $('view3dNote').textContent = 'This device can\'t show 3D (no WebGL).'; }
 
 const scene = new THREE.Scene();
@@ -23,7 +23,7 @@ scene.background = new THREE.Color(0x1e2636);
 const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 2000);
 scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x3b4860, 1.45));
 const key = new THREE.DirectionalLight(0xffffff, 2.25); key.position.set(40, 80, 50); key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -40; key.shadow.camera.right = key.shadow.camera.top = 40;
+key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -65; key.shadow.camera.right = key.shadow.camera.top = 65;
 key.shadow.bias = -0.0006; scene.add(key);
 const rim = new THREE.DirectionalLight(0xffdf9a, 0.85); rim.position.set(-50, 35, -60); scene.add(rim);
 const fill = new THREE.DirectionalLight(0xbcd3ff, 0.95); fill.position.set(-45, 28, 55); scene.add(fill);
@@ -69,7 +69,7 @@ function show(key) {
         : buildQuad({ radio });
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
   scene.add(model.root);
-  if (renderer) { resize(); frameModel(new THREE.Vector3(...(key === 'hxtx' ? [0.35, 1.05, 1.2] : (key === 'hxc172' || key === 'hxda40') ? [0.85, 0.55, 0.95] : VIEWS.iso))); }
+  if (renderer) { resize(); frameModel(new THREE.Vector3(...(key === 'hxtx' ? [0.35, 1.05, 1.2] : (key === 'hxc172' || key === 'hxda40') ? [0.95, 0.48, 1.05] : VIEWS.iso))); renderer.render(scene, camera); }
   document.querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', b.dataset.model === key));
   const hb = $('helpersBtn'); if (hb) hb.hidden = key === 'hxtx';
   const xb = $('xrayBtn'); if (xb) xb.hidden = (key !== 'hxc172' && key !== 'hxda40');
@@ -84,11 +84,12 @@ document.querySelectorAll('[data-radio]').forEach(b => b.onclick = () => {
   show(current);
 });
 // Default: from behind, above and to the right: the way the pilot sees the quad. Top: nose up.
-document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => model && frameModel(new THREE.Vector3(...VIEWS[b.dataset.view])));
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if (!model) return; frameModel(new THREE.Vector3(...VIEWS[b.dataset.view])); if (renderer) renderer.render(scene, camera); });
 const helpersBtn = $('helpersBtn');
 if (helpersBtn) helpersBtn.onclick = () => {
   helpers = !helpers; helpersBtn.classList.toggle('on', helpers);
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
+  if (renderer) renderer.render(scene, camera);
 };
 
 const xrayBtn = $('xrayBtn');
