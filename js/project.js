@@ -615,14 +615,45 @@
         const svg = page.querySelector('svg'), vb = svg.viewBox.baseVal;
         natW = vb.width || 1480; natH = vb.height || 1050;
         svg.setAttribute('width', natW); svg.setAttribute('height', natH);
+        // Enable clicking specific boards, parts, labels & lines to highlight and inspect
+        let activeEl = null;
+        svg.style.cursor = 'crosshair';
+        svg.addEventListener('click', ev => {
+          const hit = ev.target.closest('g[id], rect, path, line, polyline, polygon, circle, ellipse, text');
+          if (!hit || hit === svg) return;
+          if (activeEl) activeEl.classList.remove('sv-hit');
+          activeEl = hit;
+          hit.classList.add('sv-hit');
+          const nearText = hit.tagName.toLowerCase() === 'text'
+            ? hit.textContent.trim()
+            : (hit.closest('g')?.querySelector('text')?.textContent?.trim() || hit.getAttribute('id') || hit.getAttribute('aria-label') || hit.tagName.toUpperCase());
+          const label = (nearText || 'Component').slice(0, 72);
+          let tip = viewer.querySelector('.sv-tip');
+          if (!tip) {
+            tip = document.createElement('div');
+            tip.className = 'sv-tip';
+            viewer.appendChild(tip);
+          }
+          tip.innerHTML = `<b>Selected:</b> ${esc(label)} <button type="button" class="sv-tip-x" aria-label="Clear highlight">×</button>`;
+          tip.hidden = false;
+          tip.querySelector('.sv-tip-x').onclick = () => { if (activeEl) activeEl.classList.remove('sv-hit'); activeEl = null; tip.hidden = true; };
+        });
       } catch { page.innerHTML = '<p class="hint">Could not load the sheet.</p>'; }
       fit(); $('svClose').focus();
     }
-    function close() { viewer.hidden = true; document.body.classList.remove('no-scroll'); page.innerHTML = ''; if (lastFocus) lastFocus.focus(); }
+    function close() {
+      viewer.hidden = true; document.body.classList.remove('no-scroll'); page.innerHTML = '';
+      const tip = viewer.querySelector('.sv-tip'); if (tip) tip.hidden = true;
+      if (lastFocus) lastFocus.focus();
+    }
     document.querySelectorAll('[data-sheet]').forEach(b => {
       const card = b.closest('.proj-sheet-card');
       const dl = card && card.querySelector('[data-dl-name]');
-      b.onclick = () => open(b.dataset.sheet, b.dataset.title, dl ? dl.dataset.dlName : 'hangarx-schematic');
+      b.onclick = () => {
+        document.querySelectorAll('.proj-sheet-card.active').forEach(c => c.classList.remove('active'));
+        if (card) card.classList.add('active');
+        open(b.dataset.sheet, b.dataset.title, dl ? dl.dataset.dlName : 'hangarx-schematic');
+      };
     });
     if ($('svDlSvg')) $('svDlSvg').onclick = () => curUrl && downloadSheet(curUrl, curName, 'svg');
     if ($('svDlPng')) $('svDlPng').onclick = () => curUrl && downloadSheet(curUrl, curName, 'png');
@@ -649,5 +680,113 @@
     const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
     stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
     window.addEventListener('resize', () => { if (!viewer.hidden) fit(); });
+  })();
+
+  // ---------- Futuristic Left Slide-In Drawers (Parts, Buying, Steps, Wiring, Settings, Trouble) ----------
+  (() => {
+    const DRAWERS = [
+      { id: 'parts',    title: 'Parts & Visual Guide', sub: 'Real looks + schematics', icon: '◈', pill: () => $('partsCount')?.textContent || '' },
+      { id: 'buy',      title: 'Buying Checklist',     sub: 'Tick off as you shop',    icon: '◎', pill: () => $('buyCount')?.textContent || '' },
+      { id: 'steps',    title: 'Build Steps',          sub: 'Phases & safety checks',  icon: '▸', pill: () => $('stepsCount')?.textContent || '' },
+      { id: 'wiring',   title: 'Wiring Tables',        sub: 'Pin-to-pin connections',  icon: '⇄', pill: () => `${D.WIRING.length} boards` },
+      { id: 'settings', title: 'Settings to Check',    sub: 'Firmware & airframe',     icon: '⚙', pill: () => `${D.SETTINGS.length} items` },
+      { id: 'trouble',  title: 'Troubleshooting',      sub: 'Symptoms & quick fixes',  icon: '⚡', pill: () => `${D.TROUBLE.length} checks` },
+    ];
+    const main = $('projMain'), hero = $('overview');
+    if (!main || !hero) return;
+
+    // Build Command Hub grid right below the hero
+    const hub = document.createElement('section');
+    hub.className = 'drawer-hub';
+    hub.setAttribute('aria-label', 'Project workspace panels');
+    hub.innerHTML = DRAWERS.map(d => `
+      <button type="button" class="hub-card" data-open-drawer="${d.id}">
+        <span class="hub-ico" aria-hidden="true">${d.icon}</span>
+        <span class="hub-txt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small></span>
+        <span class="pill hub-pill" data-hub-pill="${d.id}">${esc(d.pill())}</span>
+      </button>`).join('');
+    hero.insertAdjacentElement('afterend', hub);
+
+    // Build sleek frosted-glass Left Slide-In Drawer shell
+    const back = document.createElement('div');
+    back.className = 'proj-drawer-back';
+    back.hidden = true;
+    back.innerHTML = `
+      <aside class="proj-drawer" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
+        <div class="pd-head">
+          <b id="pdTitle"></b>
+          <button type="button" class="btn sm" id="pdClose">Close ✕</button>
+        </div>
+        <div class="pd-body" id="pdBody"></div>
+      </aside>`;
+    document.body.appendChild(back);
+
+    const body = back.querySelector('#pdBody');
+    const titleEl = back.querySelector('#pdTitle');
+    const closeBtn = back.querySelector('#pdClose');
+    const stash = document.createElement('div');
+    stash.hidden = true;
+    document.body.appendChild(stash);
+
+    // Move dense sections into the hidden drawer stash so the main page stays clean & futuristic
+    const sections = new Map();
+    for (const d of DRAWERS) {
+      const sec = $(d.id);
+      if (sec) { sections.set(d.id, sec); stash.appendChild(sec); }
+    }
+
+    let openId = null;
+    const syncHubPills = () => {
+      for (const d of DRAWERS) {
+        const el = hub.querySelector(`[data-hub-pill="${d.id}"]`);
+        if (el) el.textContent = d.pill();
+      }
+    };
+    const openDrawer = id => {
+      const meta = DRAWERS.find(d => d.id === id);
+      const sec = sections.get(id);
+      if (!meta || !sec) return;
+      if (openId && sections.has(openId)) stash.appendChild(sections.get(openId));
+      openId = id;
+      titleEl.textContent = meta.title;
+      body.appendChild(sec);
+      body.scrollTop = 0;
+      back.hidden = false;
+      requestAnimationFrame(() => back.classList.add('open'));
+      document.body.classList.add('modal-open');
+      syncHubPills();
+    };
+    const closeDrawer = () => {
+      if (!openId) return;
+      back.classList.remove('open');
+      document.body.classList.remove('modal-open');
+      const prev = openId; openId = null;
+      setTimeout(() => {
+        if (!openId) {
+          back.hidden = true;
+          if (sections.has(prev)) stash.appendChild(sections.get(prev));
+        }
+      }, 220);
+      syncHubPills();
+    };
+
+    hub.addEventListener('click', e => {
+      const b = e.target.closest('[data-open-drawer]');
+      if (b) openDrawer(b.dataset.openDrawer);
+    });
+    // Intercept TOC links pointing to drawer sections so they slide open cleanly from the left
+    const toc = $('toc');
+    if (toc) toc.addEventListener('click', e => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      const id = a.getAttribute('href').slice(1);
+      if (sections.has(id)) { e.preventDefault(); openDrawer(id); }
+    });
+    closeBtn.onclick = closeDrawer;
+    back.addEventListener('pointerdown', e => { if (e.target === back) closeDrawer(); });
+    document.addEventListener('keydown', e => { if (!back.hidden && e.key === 'Escape') closeDrawer(); });
+    // Keep pills updated whenever a checkbox ticks
+    document.addEventListener('change', () => setTimeout(syncHubPills, 20));
+    window.__projDrawer = { open: openDrawer, close: closeDrawer };
   })();
 })();

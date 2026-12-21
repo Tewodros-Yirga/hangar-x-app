@@ -42,7 +42,17 @@
       <div class="fly-credit" id="satCredit" hidden>Imagery © Esri, Maxar, Earthstar Geographics</div>
 
       <div class="fly-hud">
-        <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
+        <div class="fly-hud-col">
+          <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
+          <div class="fly-fc-mini quad-only">
+            <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Type h, s, params, set NAME VALUE, defaults, or b (while disarmed)." aria-label="FC USB info">i</button></div>
+            <pre class="fly-console" id="console"></pre>
+            <form id="cmdForm" class="fly-cmd">
+              <input id="cmd" autocomplete="off" spellcheck="false" placeholder="h · s · params · b" aria-label="Setup-menu command">
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        </div>
         <div class="fly-read">
           <div><small>ALT</small><b id="rAlt">--</b><i>m</i></div>
           <div><small>VS</small><b id="rVs">--</b><i>m/s</i></div>
@@ -185,15 +195,6 @@
       <div class="card">
         <h3>Map <span class="hint" id="mapHint">metres from home</span></h3>
         <canvas id="map" class="fly-map"></canvas>
-      </div>
-
-      <div class="card quad-only">
-        <h3>Flight controller (USB serial)</h3>
-        <pre class="fly-console" id="console"></pre>
-        <form id="cmdForm" class="fly-cmd">
-          <input id="cmd" autocomplete="off" spellcheck="false" placeholder="s · params · set pid_p_roll 1.6 · b" aria-label="Setup-menu command">
-          <button type="submit">Send</button>
-        </form>
       </div>
     </aside>
   </main>

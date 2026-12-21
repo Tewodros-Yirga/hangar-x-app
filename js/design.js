@@ -366,12 +366,14 @@ function renderProps() {
   const box = $('props'); box.textContent = '';
   const p = part(selectedId);
   if (!p) {
-    const head = el('div', 'dz-card-head'); head.appendChild(el('h3', null, 'How to build')); box.appendChild(head);
-    const tips = el('ul', 'tips');
-    for (const t of ['Tap a part in 3D or in the list to edit it.', 'Move / Rotate: drag the arrows and rings (snaps to 0.5 cm and 5°).',
-      'Mirror makes a matching left/right copy.', 'Tap any number to type an exact value.',
-      'Keys: V select · G move · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F frame']) tips.appendChild(el('li', null, t));
-    box.appendChild(tips);
+    const head = el('div', 'dz-card-head');
+    head.appendChild(el('h3', null, 'How to build'));
+    const ib = el('button', 'info-btn', 'i'); ib.type = 'button';
+    ib.dataset.infoTitle = 'How to build in 3D';
+    ib.dataset.infoBody = 'Tap a part in 3D or in the list to edit it. Move / Rotate: drag the arrows and rings (snaps to 0.5 cm and 5°). Mirror makes a matching left/right copy. Tap any number to type an exact value. Keys: V select · G move · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F frame.';
+    ib.setAttribute('aria-label', 'How to build info');
+    head.appendChild(ib);
+    box.appendChild(head);
     return;
   }
   const head = el('div', 'dz-card-head');
