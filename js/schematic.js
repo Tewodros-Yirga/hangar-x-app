@@ -616,13 +616,15 @@ function renderProps() {
   const box = $('props'); box.textContent = '';
   const head = (t, pill) => { const h = el('div', 'dz-card-head'); h.appendChild(el('h3', null, t)); if (pill) h.appendChild(el('span', 'pill', pill)); box.appendChild(h); };
   if (!sel) {
-    head('How to draw');
-    const ul = el('ul', 'tips');
-    for (const t of ['Tap a part in the library to add it.', 'Wire tool: tap a pin, then another pin. Pick the colour first (or change it after).',
-      '“High A” draws thick high-current wires (battery, ESC, motors).', 'Double-tap a part to rename it or set its value.',
-      'Keys: V select · W wire · T text · L line · B box · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F fit'])
-      ul.appendChild(el('li', null, t));
-    box.appendChild(ul); return;
+    const h = el('div', 'dz-card-head');
+    h.appendChild(el('h3', null, 'How to draw'));
+    const ib = el('button', 'info-btn', 'i'); ib.type = 'button';
+    ib.dataset.infoTitle = 'Schematic drawing tips & shortcuts';
+    ib.dataset.infoBody = 'Tap a part in the library to add it. Wire tool: tap a pin, then another pin (pick colour first or change it after). "High A" draws thick high-current wires (battery, ESC, motors). Double-tap a part to rename it or set its value. Keys: V select · W wire · T text · L line · B box · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F fit.';
+    ib.setAttribute('aria-label', 'How to draw info');
+    h.appendChild(ib);
+    box.appendChild(h);
+    return;
   }
   if (sel.kind === 'part') {
     const p = partById(sel.id); if (!p) { sel = null; return renderProps(); }
@@ -636,7 +638,6 @@ function renderProps() {
     const a = partById(w.a.part), b = partById(w.b.part), an = a && pinWorld(a, w.a.pin), bn = b && pinWorld(b, w.b.pin);
     head('Wire', WIRE_TYPES[w.type]?.label);
     box.appendChild(el('p', 'hint', `${a?.props.label || '?'} · ${an?.name || w.a.pin}  →  ${b?.props.label || '?'} · ${bn?.name || w.b.pin}`));
-    box.appendChild(el('p', 'hint', 'Pick a colour or High/Low A at the bottom of the sheet to change this wire.'));
     actions(box, [['Delete wire', deleteSel, 'danger']]);
   } else if (sel.kind === 'text') {
     const t = sch.texts.find(q => q.id === sel.id); if (!t) { sel = null; return renderProps(); }

@@ -303,7 +303,11 @@
     root.appendChild(c);
 
     c = card('Full backup');
-    c.appendChild(el('p', 'hint', 'Everything Hangar-X keeps on this device in one file: flights, settings, 3D designs, schematics, sketches, budgets and build-manual ticks. Use it to move to a new phone or laptop, or before clearing the browser.'));
+    const bi = el('button', 'info-btn', 'i'); bi.type = 'button';
+    bi.dataset.infoTitle = 'Full backup';
+    bi.dataset.infoBody = 'Everything Hangar-X keeps on this device in one file: flights, settings, 3D designs, schematics, sketches, budgets and build-manual ticks. Use it to move to a new phone or laptop, or before clearing the browser.';
+    bi.setAttribute('aria-label', 'Full backup info');
+    c.querySelector('h3')?.append(bi);
     const bb = el('div', 'btn-row');
     const mk2 = (label, fn, cls = '') => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; bb.appendChild(b); };
     mk2('Back up everything', backupAll, 'primary');

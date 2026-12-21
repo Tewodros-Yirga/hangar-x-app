@@ -211,18 +211,16 @@
       <details class="proj-phase parts-group${g.alt ? ' is-alt' : ''}" data-gidx="${gi}"${isOpen ? ' open' : ''}>
         <summary><span class="ph-num">${gi + 1}</span><span class="ph-name">${esc(g.group)}</span>${sub ? `<span class="file-chip">${fmtBr(sub)}</span>` : ''}<span class="pill" id="pgroup-${gi}"></span></summary>
         <div class="parts-grid">${items.map(([id, name, qty, price, need, note]) => `
-          <label class="part-card">
+          <div class="part-card">
             <div class="part-card-head">
-              <input type="checkbox" data-tick="p:${id}"${ticks['p:' + id] ? ' checked' : ''}>
-              <span class="pl-name">${qty > 1 ? `<b>${qty} ×</b> ` : ''}${esc(name)}</span>
-              <span class="pl-side"><span class="need ${NEED[need][1]}">${NEED[need][0]}</span><span class="pl-price">${price ? fmtBr(price * qty) : '–'}</span></span>
+              <label class="part-tick"><input type="checkbox" data-tick="p:${id}"${ticks['p:' + id] ? ' checked' : ''}><span class="pl-name">${qty > 1 ? `<b>${qty} ×</b> ` : ''}${esc(name)}</span></label>
+              <span class="pl-side"><span class="need ${NEED[need][1]}">${NEED[need][0]}</span><span class="pl-price">${price ? fmtBr(price * qty) : '–'}</span>${note ? `<button type="button" class="info-btn" data-info-title="${esc(name)}" data-info-body="${esc(note)}" aria-label="Details for ${esc(name)}">i</button>` : ''}</span>
             </div>
             <div class="part-visuals">
               <div class="part-vis"><span class="part-vis-lbl">Real look</span>${artReal(id)}</div>
               <div class="part-vis part-vis-sch"><span class="part-vis-lbl">Schematic</span>${artSch(id)}</div>
             </div>
-            ${note ? `<span class="pl-note">${chips(note)}</span>` : ''}
-          </label>`).join('')}</div>
+          </div>`).join('')}</div>
       </details>`;
     }).join('') || '<p class="hint">Nothing matches this filter.</p>';
     renderSummary();
@@ -243,13 +241,26 @@
     <details class="proj-phase step-phase${ph.alt ? ' is-alt' : ''}">
       <summary><span class="ph-num">${esc(num)}</span><span class="ph-name">${esc(rest.join(' · '))}</span>${ph.alt ? '<span class="need need-alt">Alternative · not counted</span>' : ''}<span class="pill" id="phase-${i}"></span></summary>
       <ol class="proj-steps">${ph.steps.map(([id, title, lines, check], k) => `
-        <li><label><input type="checkbox" data-tick="s:${id}"${ticks['s:' + id] ? ' checked' : ''}>
-          <span class="st-body"><span class="st-head"><span class="st-num">${num}.${k + 1}</span><b>${esc(title)}</b></span>${lines.map(l => `<span class="st-line">${chips(l)}</span>`).join('')}${check ? `<span class="st-check"><span aria-hidden="true">✓</span> Done when: ${chips(check)}</span>` : ''}</span>
-        </label></li>`).join('')}</ol>
+        <li>
+          <div class="step-row">
+            <label class="step-tick"><input type="checkbox" data-tick="s:${id}"${ticks['s:' + id] ? ' checked' : ''}><span class="st-num">${num}.${k + 1}</span><b>${esc(title)}</b></label>
+            <button type="button" class="btn sm step-open" data-step-phase="${i}" data-step-idx="${k}">Details</button>
+          </div>
+        </li>`).join('')}</ol>
     </details>`;
   }).join('');
   wireToggle('stepsList', '.step-phase', 'stepsToggleAll');
   syncToggle('.step-phase', 'stepsToggleAll');
+  $('stepsList').addEventListener('click', e => {
+    const b = e.target.closest('[data-step-phase]');
+    if (!b) return;
+    const ph = D.STEPS[+b.dataset.stepPhase];
+    const s = ph && ph.steps[+b.dataset.stepIdx];
+    if (!s) return;
+    const sections = [{ heading: 'Instructions', items: s[2] }];
+    if (s[3]) sections.push({ heading: 'Done when', text: s[3] });
+    UI.info({ title: s[1], message: ph.phase, sections });
+  });
 
   document.addEventListener('change', e => {
     const k = e.target.dataset && e.target.dataset.tick;
@@ -274,8 +285,8 @@
   const dot = k => `<span class="wdot" style="background:${WIRE[k][0]}" title="${WIRE[k][1]}"></span>`;
   $('wiringTables').innerHTML = D.WIRING.map(w => `
     <h4 class="proj-h4${w.alt ? ' is-alt' : ''}">${esc(w.device)}</h4>
-    <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
-      <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`).join('');
+    <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th class="col-info"></th></tr></thead>
+      <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td class="col-info">${r[2] ? `<button type="button" class="info-btn" data-info-title="${esc(r[0] + ' → ' + r[1])}" data-info-body="${esc(r[2])}" aria-label="Wiring note">i</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`).join('');
   $('wireKey').innerHTML = Object.values(WIRE).map(([c, l]) => `<span class="wk"><span class="wdot" style="background:${c}"></span>${l}</span>`).join('');
   const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link|rc_hop|rc_lora|platformio/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : /Airframe/i.test(f) ? 'menu' : 'fc';
   let settingFilter = 'all';
@@ -295,8 +306,8 @@
         `<button class="seg-btn" type="button" data-sfilter="${k}" aria-pressed="${settingFilter === k}">${esc(l)}</button>`).join('')}</div>`;
       $('settingsBar').querySelectorAll('[data-sfilter]').forEach(b => b.onclick = () => { settingFilter = b.dataset.sfilter; renderSettings(); });
     }
-    $('settingsTable').innerHTML = `<thead><tr><th>File</th><th>Setting</th><th>Now</th><th>What to do</th></tr></thead><tbody>${rows.map(r =>
-      `<tr><td><span class="file-chip scope-${fileScope(r[0])}">${esc(r[0])}</span></td><td><code class="set-key">${esc(r[1])}</code></td><td><span class="set-now">${esc(r[2])}</span></td><td class="set-todo">${chips(r[3])}</td></tr>`).join('')}</tbody>`;
+    $('settingsTable').innerHTML = `<thead><tr><th>File</th><th>Setting</th><th>Now</th><th class="col-info"></th></tr></thead><tbody>${rows.map(r =>
+      `<tr><td><span class="file-chip scope-${fileScope(r[0])}">${esc(r[0])}</span></td><td><code class="set-key">${esc(r[1])}</code></td><td><span class="set-now">${esc(r[2])}</span></td><td class="col-info"><button type="button" class="info-btn" data-info-title="${esc(r[1])}" data-info-body="${esc(r[0] + ' · Current: ' + r[2] + '\n\n' + r[3])}" aria-label="Details for ${esc(r[1])}">i</button></td></tr>`).join('')}</tbody>`;
   }
   renderSettings();
 
@@ -315,9 +326,18 @@
       (troubleFilter === 'all' || cat[0] === troubleFilter) && (!q || r.join(' ').toLowerCase().includes(q)));
     if ($('troubleCount')) $('troubleCount').textContent = `${rows.length} / ${D.TROUBLE.length} checks`;
     $('troubleTable').innerHTML = rows.length
-      ? `<thead><tr><th>Problem</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody>${rows.map(({ r, cat }) =>
-          `<tr class="tr-row tr-${cat[0]}"><td><div class="tr-prob"><span class="tr-badge tr-${cat[0]}">${esc(cat[1])}</span><b>${esc(r[0])}</b></div></td><td class="tr-cause">${chips(r[1])}</td><td class="tr-fix"><span class="tr-fix-tag">Fix</span>${chips(r[2])}</td></tr>`).join('')}</tbody>`
-      : `<tbody><tr><td colspan="3" class="hint">No troubleshooting entry matches "${esc(troubleQuery)}".</td></tr></tbody>`;
+      ? `<thead><tr><th>Problem</th><th class="col-info">Fix</th></tr></thead><tbody>${rows.map(({ r, cat }, idx) =>
+          `<tr class="tr-row tr-${cat[0]}" data-tr-idx="${idx}" style="cursor:pointer"><td><div class="tr-prob"><span class="tr-badge tr-${cat[0]}">${esc(cat[1])}</span><b>${esc(r[0])}</b></div></td><td class="col-info"><button type="button" class="btn sm tr-open" data-tr-prob="${esc(r[0])}" data-tr-cause="${esc(r[1])}" data-tr-fix="${esc(r[2])}">View</button></td></tr>`).join('')}</tbody>`
+      : `<tbody><tr><td colspan="2" class="hint">No troubleshooting entry matches "${esc(troubleQuery)}".</td></tr></tbody>`;
+    $('troubleTable').querySelectorAll('[data-tr-prob]').forEach(btn => {
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        UI.info({ title: btn.dataset.trProb, sections: [{ heading: 'Likely cause', text: btn.dataset.trCause }, { heading: 'How to fix', text: btn.dataset.trFix }] });
+      };
+    });
+    $('troubleTable').querySelectorAll('tr.tr-row').forEach(tr => {
+      tr.onclick = () => tr.querySelector('[data-tr-prob]')?.click();
+    });
   }
   if ($('troubleBar')) {
     const topts = [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', isC ? 'Servos & flight' : 'Motors & flight'], ['sensor', isC ? 'Power & BEC' : 'Sensors & power'], ['app', 'App & USB']];
@@ -353,7 +373,7 @@
   const roadDone = ROAD.filter(([s]) => s === 'sim' || s === 'done').length;
   if ($('roadCount')) $('roadCount').textContent = `${roadDone} / ${ROAD.length} milestones ready`;
   $('road').innerHTML = ROAD.map(([s, when, t, sub]) =>
-    `<li class="${STATUS[s].cls}"><span class="road-dot" aria-hidden="true">${STATUS[s].icon}</span><div class="road-body">${when ? `<span class="road-when">${esc(when)}</span>` : '<span class="road-when next">Next</span>'}<b>${esc(t)}</b><span class="road-sub">${chips(sub)}</span></div>${chip(s)}</li>`).join('');
+    `<li class="${STATUS[s].cls}"><span class="road-dot" aria-hidden="true">${STATUS[s].icon}</span><div class="road-body">${when ? `<span class="road-when">${esc(when)}</span>` : '<span class="road-when next">Next</span>'}<b>${esc(t)}</b></div>${sub ? `<button type="button" class="info-btn" data-info-title="${esc(t)}" data-info-body="${esc(sub)}" aria-label="Details for ${esc(t)}">i</button>` : ''}${chip(s)}</li>`).join('');
   renderSummary();
   $('printBtn').onclick = () => { document.querySelectorAll('.proj-phase').forEach(d => d.open = true); window.print(); };
 

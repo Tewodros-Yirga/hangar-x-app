@@ -156,8 +156,17 @@
           const cb = el('input'); cb.type = 'checkbox'; cb.checked = done;
           cb.onchange = () => { if (cb.checked) ticks[id] = Date.now(); else delete ticks[id]; save(); render(); };
           const txt = el('span', 'buy-txt');
-          txt.append(el('span', 'buy-name', name));
-          if (note) txt.append(el('span', 'buy-note', note));
+          const nameRow = el('span', 'buy-name-row');
+          nameRow.append(el('span', 'buy-name', name));
+          if (note) {
+            const ib = el('button', 'info-btn', 'i');
+            ib.type = 'button';
+            ib.dataset.infoTitle = name;
+            ib.dataset.infoBody = note;
+            ib.setAttribute('aria-label', `Details for ${name}`);
+            nameRow.append(ib);
+          }
+          txt.append(nameRow);
           const ln = LINKS[id];
           if (ln) {
             const row = el('span', 'buy-links');

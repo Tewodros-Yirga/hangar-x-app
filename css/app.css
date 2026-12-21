@@ -1371,3 +1371,28 @@ body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 .usb-tlm small { display: block; font-size: 10px; color: var(--mute); margin-bottom: 4px; letter-spacing: .3px; }
 .usb-tlm .btns { grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 0; }
 .usb-tlm .btns button { padding: 6px 4px; font-size: 11px; }
+
+/* ---------- Decluttered modal-backed cards & tables ---------- */
+.part-card-head { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.part-tick { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; min-width: 0; cursor: pointer; }
+.part-tick input { flex: 0 0 auto; margin: 0; }
+.part-tick .pl-name { flex: 1; min-width: 0; line-height: 1.3; }
+.part-card-head .pl-side { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; flex-shrink: 0; margin-left: auto; }
+.proj-steps li .step-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 2px; }
+.proj-steps li .step-tick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.proj-steps li .step-tick input { flex: 0 0 auto; margin: 0; }
+.proj-steps li .step-tick .st-num { flex: 0 0 auto; }
+.proj-steps li .step-tick b { flex: 1; min-width: 0; line-height: 1.3; }
+.step-open { flex: 0 0 auto; padding: 5px 12px; font-size: 12px; }
+.col-info { width: 44px; text-align: right; white-space: nowrap; }
+.buy-name-row { display: flex; align-items: center; gap: 8px; }
+.buy-name-row .info-btn { margin-left: 0; }
+.proj-table tr.tr-row:hover { background: rgba(241,171,21,.06); }
+.proj-road li { display: flex; align-items: center; gap: 10px; }
+.proj-road li .info-btn { margin-left: auto; }
+.proj-road li .info-btn + .st { margin-left: 4px; }
+.proj-hero h1 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.proj-hero h1 .info-btn { margin-left: 2px; width: 24px; height: 24px; min-width: 24px; font-size: 14px; }
+.dz-card-head .info-btn { margin-left: 6px; }
+.dz-card-head .pill + .info-btn { margin-left: 4px; }
+.bench-head .info-btn { margin-left: 6px; }
