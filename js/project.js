@@ -800,7 +800,8 @@
       const meta = DRAWERS.find(d => d.id === id);
       const sec = sections.get(id);
       if (!meta || !sec) return;
-      if (openId && sections.has(openId)) stash.appendChild(sections.get(openId));
+      // Put back whatever the drawer holds (also a section still closing)
+      for (const el of [...body.children]) if ([...sections.values()].includes(el)) stash.appendChild(el);
       openId = id;
       const dir = sideFor(triggerEl);
       back.classList.remove('dir-left', 'dir-right', 'dir-center', 'open');
@@ -845,7 +846,7 @@
     closeBtn.onclick = closeDrawer;
     back.addEventListener('pointerdown', e => { if (e.target === back) closeDrawer(); });
     document.addEventListener('keydown', e => {
-      if (!back.hidden && e.key === 'Escape' && !document.querySelector('.modal-backdrop')) closeDrawer();
+      if (!back.hidden && e.key === 'Escape' && !document.querySelector('.modal-backdrop, .p3d-modal:not([hidden])')) closeDrawer();
     });
     // Keep pills updated whenever a checkbox ticks or async script (project-buy.js) populates #buyCount
     document.addEventListener('change', () => setTimeout(syncHubPills, 20));

@@ -266,7 +266,7 @@ if (renderer) {
     if (!node || !node.userData.partName) return;
     selectedPart = node;
     node.traverse(o => {
-      if (o.isMesh && o.material && o.material.emissive) {
+      if (o.isMesh && o.material && o.material.emissive && !origEmissive.some(e => e.mat === o.material)) {   // shared materials: save once
         origEmissive.push({ mat: o.material, em: o.material.emissive.clone() });
         o.material.emissive.setHex(0x6b4700);
       }

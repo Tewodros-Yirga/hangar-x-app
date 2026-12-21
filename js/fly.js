@@ -40,7 +40,7 @@ function handBack() { if (gamepadActive) { gamepadActive = false; gpRest = null;
 // ---------------- Real hardware radio over Web Serial (ESP32 TX or Nano RX) ----------------
 const usbRadio = {
   connected: false, role: null, port: null, writer: null, reader: null,
-  timer: 0, tlmTimer: 0, q: 0, fs: 0, packets: 0, buf: '',
+  timer: 0, tlmTimer: 0, q: 0, fs: 0, packets: 0, buf: '', lastLineAt: 0,
   // CRC-16/CCITT-FALSE matching rc_link.h::rc_crc16
   crc16(bytes) {
     let crc = 0xFFFF;
@@ -63,6 +63,7 @@ const usbRadio = {
     usbRadio.fs = vals[7] ? 1 : 0;
     usbRadio.q = Math.max(0, Math.min(100, Math.round(vals[8])));
     usbRadio.packets++;
+    usbRadio.lastLineAt = performance.now();
     return true;
   },
   // Build 34-byte telemetry frame matching rc_link.h::rc_tlm_frame(RcTelemetry) for Nano RX0 -> TX ACK
@@ -134,6 +135,7 @@ const usbRadio = {
             if (done) break;
             if (!value) continue;
             usbRadio.buf += dec.decode(value, { stream: true });
+            if (usbRadio.buf.length > 4096) usbRadio.buf = usbRadio.buf.slice(-512);   // wrong baud / no newlines
             let idx;
             while ((idx = usbRadio.buf.indexOf('\n')) >= 0) {
               const line = usbRadio.buf.slice(0, idx).replace(/\r/g, '');
@@ -146,7 +148,8 @@ const usbRadio = {
       })();
       // Send start command once USB-serial auto-reset completes, retry briefly until packets flow
       setTimeout(() => usbRadio.startStream(), role === 'rx' ? 1800 : 900);
-      usbRadio.timer = setInterval(() => { if (!usbRadio.packets) usbRadio.startStream(); usbRadio.syncUi(); }, 1000);
+      // Retry the start command until lines flow, and again if they stop (board reset, cable hiccup)
+      usbRadio.timer = setInterval(() => { if (!usbRadio.packets || usbRadio.stale()) usbRadio.startStream(); usbRadio.syncUi(); }, 1000);
       if (role === 'rx') {
         usbRadio.tlmTimer = setInterval(async () => {
           if (usbRadio.connected && usbRadio.writer) {
@@ -163,6 +166,8 @@ const usbRadio = {
       await usbRadio.disconnect();
     }
   },
+  // No line for 300 ms: the stick values are old, so treat it as a lost link
+  stale() { return usbRadio.packets > 0 && performance.now() - usbRadio.lastLineAt > 300; },
   tlmPreset: 'live',
   tlmOverrideState(live) {
     const p = usbRadio.tlmPreset;
@@ -209,14 +214,16 @@ const usbRadio = {
       if (usbRadio.writer) {
         if (usbRadio.role === 'tx') await usbRadio.writer.write(new TextEncoder().encode('x\n'));
         else await usbRadio.writer.write(new Uint8Array([0xA5, 0x5B, 0x00]));
-        usbRadio.writer.releaseLock();
       }
     } catch { /* ignore */ }
+    try { usbRadio.writer?.releaseLock(); } catch { /* ignore */ }
     usbRadio.writer = null;
     try { if (usbRadio.reader) { await usbRadio.reader.cancel(); usbRadio.reader.releaseLock(); } } catch { /* ignore */ }
     usbRadio.reader = null;
     try { if (usbRadio.port) await usbRadio.port.close(); } catch { /* ignore */ }
     usbRadio.port = null; usbRadio.role = null;
+    usbRadio.fs = 0; usbRadio.packets = 0;
+    sim?.link(fault.link);                       // the USB stream may have left the link LOST
     usbRadio.syncUi();
     if (was) UI.toast('USB radio disconnected; back to keyboard/touch sticks.');
   }
@@ -280,7 +287,7 @@ function updateSticks(dtS) {
     $('arm').classList.toggle('on', tx.arm >= 1500);
     for (const o of document.querySelectorAll('[data-mode]')) o.classList.toggle('on', Math.abs(+o.dataset.mode - tx.mode) < 200);
     for (const o of document.querySelectorAll('[data-aux]')) o.classList.toggle('on', Math.abs(+o.dataset.aux - tx.aux) < 200);
-    if (!fault.link) sim?.link(usbRadio.fs ? FcSim.LINK.LOST : FcSim.LINK.OK);
+    if (!fault.link) sim?.link(usbRadio.fs || usbRadio.stale() ? FcSim.LINK.LOST : FcSim.LINK.OK);
     return;
   }
   // Keyboard: throttle moves while W/S are held; the others spring back.
@@ -364,14 +371,19 @@ let sim = null, st = null, paused = false, speed = 1, acc = 0, booting = false;
 const fault = { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false };
 const track = [];
 
+let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
 async function powerUp() {
+  const gen = ++powerGen;
   booting = true;
   $('phase').textContent = 'Powering up…';
   const f = SET.field || { lat: 9, lon: 38.75 };
   try {
-    sim = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
+    const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1 });
+    if (gen !== powerGen) return;                // superseded while loading
+    sim = made;
   } catch (e) {
+    if (gen !== powerGen) return;
     $('phase').textContent = 'Simulator failed';
     UI.toast(`The simulator could not start: ${e.message}`, 6000);
     booting = false; return;

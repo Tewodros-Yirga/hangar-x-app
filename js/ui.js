@@ -50,7 +50,9 @@ const UI = (() => {
           if (!document.querySelector('.modal-backdrop, .proj-drawer-back.open, .p3d-modal:not([hidden])')) {
             document.body.classList.remove('modal-open');
           }
-          if (prevFocus && prevFocus.focus) prevFocus.focus();
+          // Only if focus was left behind: a follow-up modal keeps its own focus
+          const lost = !document.activeElement || document.activeElement === document.body || backdrop.contains(document.activeElement);
+          if (lost && prevFocus && prevFocus.focus) prevFocus.focus();
         }, 180);
         resolve(value);
       };
