@@ -1537,6 +1537,80 @@ body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 .p3d-hint { position: fixed; left: 16px; bottom: 16px; z-index: 3505; pointer-events: none; padding: 6px 12px; border-radius: 999px; background: rgba(11,14,22,.72); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.10); font: 500 11px var(--mono); color: #aab2c4; }
 .p3d-hint b { color: var(--y); }
 @media (max-width: 720px) { .p3d-hint { display: none; } }
+
+/* ---------- Aviation HUD Motion, Transitions & Surface Polish (hx-v65) ---------- */
+@keyframes hxPageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes hxSheetIn { from { opacity: 0; transform: scale(.975); } to { opacity: 1; transform: scale(1); } }
+@keyframes hxDetailOpen { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes hxMeterGlow { 0% { background-position: -160% 0; } 100% { background-position: 160% 0; } }
+@keyframes hxLedBeat { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.38); } }
+
+/* Smooth page entrances across every workspace view */
+main.proj, .settings, .fly, .dash, .bud-main { animation: hxPageIn .32s cubic-bezier(.22,1,.36,1) both; }
+
+/* Navigation & segmented control transitions */
+.topnav a, .proj-modes a, .seg-btn {
+  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .14s ease;
+}
+.topnav a:active, .proj-modes a:active, .seg-btn:active { transform: scale(.96); }
+.topnav a.active, .proj-modes a.active { box-shadow: 0 0 16px rgba(241,171,21,.18); }
+
+/* Tactile focus halo across interactive elements */
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--y);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(241,171,21,.16);
+}
+
+/* Smooth hover lift & amber rim on cards, KPIs, 3D & schematic tiles */
+.kpi, .proj-device, .proj-sheet-card, .p3d-card {
+  transition: transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, box-shadow .22s ease;
+}
+.kpi:hover { transform: translateY(-2px); border-color: rgba(241,171,21,.45); box-shadow: 0 10px 28px rgba(0,0,0,.38), 0 0 18px rgba(241,171,21,.08); }
+.proj-device:hover { border-color: rgba(241,171,21,.4); box-shadow: 0 12px 30px rgba(0,0,0,.42); }
+.proj-sheet-card:hover { transform: translateY(-2px); border-color: rgba(241,171,21,.65); box-shadow: 0 12px 28px rgba(0,0,0,.45), 0 0 18px rgba(241,171,21,.12); }
+.proj-sheet img { transition: transform .35s cubic-bezier(.22,1,.36,1); }
+.proj-sheet:hover img { transform: scale(1.03); }
+.p3d-card:hover { transform: translateY(-2px); }
+.p3d-thumb img { transition: transform .4s cubic-bezier(.22,1,.36,1); }
+.p3d-card:hover .p3d-thumb img { transform: scale(1.035); }
+
+/* Animated live LED & status indicators */
+.fly-led.green, .fly-led.red, .fly-led.yellow { animation: hxLedBeat 2.2s ease-in-out infinite; }
+.badge { transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+
+/* Luminous progress bars */
+.kpi-meter i, .buy-meter i {
+  background: linear-gradient(90deg, #d89008 0%, var(--y) 45%, #ffd970 55%, var(--y) 100%);
+  background-size: 220% 100%;
+  transition: width .42s cubic-bezier(.22,1,.36,1);
+  animation: hxMeterGlow 3.6s linear infinite;
+}
+
+/* Smooth accordion disclosure animations */
+details > summary { transition: background .16s ease, color .16s ease, border-color .16s ease; }
+details[open] > *:not(summary) { animation: hxDetailOpen .22s cubic-bezier(.22,1,.36,1) both; }
+
+/* Crisp fullscreen viewer & 3D modal open animation */
+.sheet-viewer:not([hidden]), .p3d-modal:not([hidden]) { animation: hxSheetIn .22s cubic-bezier(.22,1,.36,1) both; }
+.sv-tip:not([hidden]), .p3d-part-card:not([hidden]) { animation: hxDetailOpen .2s cubic-bezier(.22,1,.36,1) both; }
+.fly-crash:not([hidden]) { animation: hxSheetIn .25s cubic-bezier(.22,1,.36,1) both; }
+
+/* Custom sleek dark scrollbars with amber hover accent */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(10,12,18,.55); }
+::-webkit-scrollbar-thumb { background: rgba(130,140,162,.32); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(241,171,21,.65); background-clip: content-box; }
+
+/* Full accessibility motion guard */
+@media (prefers-reduced-motion: reduce) {
+  main.proj, .settings, .fly, .dash, .bud-main, .hub-card,
+  .sheet-viewer:not([hidden]), .p3d-modal:not([hidden]),
+  .sv-tip:not([hidden]), .p3d-part-card:not([hidden]), .fly-crash:not([hidden]),
+  details[open] > *:not(summary), .fly-led, .kpi-meter i, .buy-meter i {
+    animation: none !important; transition: none !important;
+  }
+}
 .p3d-stage { flex: 1; position: relative; overflow: hidden; }
 .p3d-stage canvas { width: 100% !important; height: 100% !important; display: block; }
 .p3d-part-card { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3510; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 999px; background: rgba(12,15,22,.94); backdrop-filter: blur(12px); border: 1px solid var(--y); color: #fff; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
