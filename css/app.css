@@ -920,13 +920,13 @@ button.kpi { cursor: pointer; } button.kpi:hover { border-color: #4a4c55; }
 .proj-kpis .kpi { grid-column: auto !important; }   /* the Budget page's phone rule widens some tiles */
 
 /* ---------- Project = build manual ---------- */
-.proj-toc { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; gap: 4px; padding: 6px 10px;
+.proj-toc { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; gap: 3px; padding: 6px 8px;
   background: rgba(14,15,18,.94); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 12px; }
 .proj-toc::-webkit-scrollbar { display: none; }
-.proj-toc a { color: #d7d8dc; text-decoration: none; font: 700 12px var(--display); letter-spacing: 0.9px; text-transform: uppercase;
-  padding: 5px 8px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap; flex-shrink: 0; }
+.proj-toc a { color: #d7d8dc; text-decoration: none; font: 700 11.5px var(--display); letter-spacing: 0.7px; text-transform: uppercase;
+  padding: 5px 7px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap; flex-shrink: 0; transition: border-color .15s, color .15s, background .15s; }
 .proj-toc button { white-space: nowrap; flex-shrink: 0; }
-.proj-toc a:hover, .proj-toc a:focus-visible { border-color: rgba(241,171,21,.5); color: var(--y); }
+.proj-toc a:hover, .proj-toc a:focus-visible { border-color: rgba(241,171,21,.5); color: var(--y); background: rgba(241,171,21,.06); }
 .proj-toc .spacer { flex: 1; min-width: 8px; }
 .project-page section[id] { scroll-margin-top: 70px; }
 .proj-progress { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
@@ -1426,9 +1426,19 @@ body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 @keyframes hxPulse { 0%, 100% { opacity: 1; box-shadow: 0 0 8px var(--y); } 50% { opacity: .45; box-shadow: 0 0 2px var(--y); } }
 @keyframes hxSheen { 0% { transform: translateX(-120%) skewX(-18deg); } 100% { transform: translateX(220%) skewX(-18deg); } }
 
-.drawer-hub { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 900px) { .drawer-hub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.drawer-hub { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1180px) { .drawer-hub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .drawer-hub { grid-template-columns: 1fr; } }
+.hub-pill:empty { display: none; }
+@keyframes hxCardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.hub-card { animation: hxCardIn .32s cubic-bezier(.22,1,.36,1) both; }
+.hub-card:nth-child(2) { animation-delay: 30ms; }
+.hub-card:nth-child(3) { animation-delay: 60ms; }
+.hub-card:nth-child(4) { animation-delay: 90ms; }
+.hub-card:nth-child(5) { animation-delay: 120ms; }
+.hub-card:nth-child(6) { animation-delay: 150ms; }
+.hub-card:nth-child(7) { animation-delay: 180ms; }
+.hub-card:nth-child(8) { animation-delay: 210ms; }
 .hub-card {
   position: relative; overflow: hidden;
   display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
@@ -1523,6 +1533,10 @@ body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 .p3d-mbar b { font: 700 18px var(--display); letter-spacing: 1px; color: var(--y); text-transform: uppercase; }
 .p3d-exp { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--display); letter-spacing: .8px; text-transform: uppercase; color: #cfd3da; }
 .p3d-exp input { width: 100px; accent-color: var(--y); }
+.p3d-exp em { font: 700 11px var(--mono); font-style: normal; color: var(--y); min-width: 34px; text-align: right; }
+.p3d-hint { position: fixed; left: 16px; bottom: 16px; z-index: 3505; pointer-events: none; padding: 6px 12px; border-radius: 999px; background: rgba(11,14,22,.72); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.10); font: 500 11px var(--mono); color: #aab2c4; }
+.p3d-hint b { color: var(--y); }
+@media (max-width: 720px) { .p3d-hint { display: none; } }
 .p3d-stage { flex: 1; position: relative; overflow: hidden; }
 .p3d-stage canvas { width: 100% !important; height: 100% !important; display: block; }
 .p3d-part-card { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3510; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 999px; background: rgba(12,15,22,.94); backdrop-filter: blur(12px); border: 1px solid var(--y); color: #fff; box-shadow: 0 12px 32px rgba(0,0,0,.6); }

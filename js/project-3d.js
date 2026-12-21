@@ -45,7 +45,8 @@ modal.innerHTML = `
   <div class="p3d-mbar">
     <b id="p3dTitle">3D Inspector</b>
     <div class="seg"><button type="button" class="seg-btn" data-mview="iso">3D</button><button type="button" class="seg-btn" data-mview="top">Top</button><button type="button" class="seg-btn" data-mview="front">Front</button><button type="button" class="seg-btn" data-mview="behind">Behind</button></div>
-    <label class="p3d-exp"><span>Explode</span><input type="range" id="p3dExplode" min="0" max="1" step="0.02" value="0"></label>
+    <label class="p3d-exp"><span>Explode</span><input type="range" id="p3dExplode" min="0" max="1" step="0.02" value="0"><em id="p3dExpPct">0%</em></label>
+    <button type="button" class="btn sm" id="p3dSpin" title="Toggle turntable (S)">Spin</button>
     <button type="button" class="btn sm" id="p3dXray" hidden>X-ray</button>
     <button type="button" class="btn sm on" id="p3dLabels">Labels</button>
     <div class="seg"><button type="button" class="seg-btn on" data-mradio="nrf24">nRF24</button><button type="button" class="seg-btn" data-mradio="lora">LoRa</button></div>
@@ -53,6 +54,7 @@ modal.innerHTML = `
     <button type="button" class="btn primary sm" id="p3dClose">Close ✕</button>
   </div>
   <div class="p3d-stage" id="p3dStage"></div>
+  <div class="p3d-hint" aria-hidden="true">Drag to orbit · Scroll to zoom · Click part to inspect · <b>R</b> reset · <b>E</b> explode · <b>S</b> spin</div>
   <div class="p3d-part-card" id="p3dPartCard" hidden>
     <b id="p3dPartName"></b>
     <span id="p3dPartWeight"></span>
@@ -155,6 +157,8 @@ function applyExplode(amt) {
   }
   studioPad.material.opacity = Math.max(0.28, 1 - amt * 0.65);
   grid.material.opacity = Math.max(0.22, 0.55 - amt * 0.25);
+  const pctEl = $('p3dExpPct');
+  if (pctEl) pctEl.textContent = `${Math.round(amt * 100)}%`;
   if (controls) {
     controls.maxPolarAngle = amt > 0.05 ? Math.PI * 0.82 : Math.PI * 0.49;
     controls.update();
@@ -212,6 +216,9 @@ function openInspector(k) {
   $('p3dXray').classList.toggle('on', xray);
   $('p3dLabels').hidden = (k === 'hxtx');
   $('p3dExplode').value = '0';
+  if ($('p3dExpPct')) $('p3dExpPct').textContent = '0%';
+  if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
+  $('p3dSpin')?.classList.remove('on');
   studioPad.material.opacity = 1;
   grid.material.opacity = 0.55;
   if (controls) controls.maxPolarAngle = Math.PI * 0.49;
@@ -292,6 +299,12 @@ host.addEventListener('click', e => {
 $('p3dClose').onclick = closeInspector;
 $('p3dPartClear').onclick = clearSelection;
 $('p3dExplode').oninput = e => applyExplode(+e.target.value);
+const toggleSpin = () => {
+  if (!controls) return;
+  controls.autoRotate = !controls.autoRotate;
+  $('p3dSpin')?.classList.toggle('on', controls.autoRotate);
+};
+if ($('p3dSpin')) $('p3dSpin').onclick = toggleSpin;
 $('p3dXray').onclick = () => { xray = !xray; $('p3dXray').classList.toggle('on', xray); loadIntoScene(activeKey, { radio, xray }); applyExplode(+$('p3dExplode').value); };
 $('p3dLabels').onclick = () => { helpers = !helpers; $('p3dLabels').classList.toggle('on', helpers); model?.root.traverse(o => { if (o.userData.helper) o.visible = helpers; }); };
 modal.querySelectorAll('[data-mview]').forEach(b => b.onclick = () => {
@@ -303,7 +316,16 @@ modal.querySelectorAll('[data-mradio]').forEach(b => b.onclick = () => {
   modal.querySelectorAll('[data-mradio]').forEach(x => x.classList.toggle('on', x === b));
   loadIntoScene(activeKey, { radio, xray }); applyExplode(+$('p3dExplode').value);
 });
-document.addEventListener('keydown', e => { if (!modal.hidden && e.key === 'Escape') closeInspector(); });
+document.addEventListener('keydown', e => {
+  if (modal.hidden) return;
+  const k = e.key.toLowerCase();
+  if (e.key === 'Escape') closeInspector();
+  else if (k === 's') toggleSpin();
+  else if (k === 'e') { const ex = $('p3dExplode'); const next = +ex.value > 0.2 ? 0 : 0.75; ex.value = String(next); applyExplode(next); }
+  else if (k === 'l' && !$('p3dLabels').hidden) $('p3dLabels').click();
+  else if (k === 'x' && !$('p3dXray').hidden) $('p3dXray').click();
+  else if (k === 'r') { const st = $('p3dStage'); frameModel(new THREE.Vector3(...VIEWS.iso), Math.max(300, st.clientWidth), Math.max(240, st.clientHeight)); }
+});
 window.addEventListener('resize', () => {
   if (!modal.hidden && renderer) {
     const st = $('p3dStage');

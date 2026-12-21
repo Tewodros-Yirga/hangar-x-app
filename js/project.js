@@ -624,9 +624,32 @@
           if (activeEl) activeEl.classList.remove('sv-hit');
           activeEl = hit;
           hit.classList.add('sv-hit');
-          const nearText = hit.tagName.toLowerCase() === 'text'
+          let nearText = hit.tagName.toLowerCase() === 'text'
             ? hit.textContent.trim()
-            : (hit.closest('g')?.querySelector('text')?.textContent?.trim() || hit.getAttribute('id') || hit.getAttribute('aria-label') || hit.tagName.toUpperCase());
+            : (hit.closest('g[id]')?.querySelector('text')?.textContent?.trim() || '');
+          // If the clicked shape has no parent label, find the nearest SVG <text> inside or near its bbox
+          if (!nearText && hit.getBBox) {
+            try {
+              const bb = hit.getBBox();
+              const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+              let best = null, bestD = 110;
+              svg.querySelectorAll('text').forEach(t => {
+                const s = (t.textContent || '').trim();
+                if (!s || s.length < 2) return;
+                const tb = t.getBBox();
+                const tx = tb.x + tb.width / 2, ty = tb.y + tb.height / 2;
+                const inside = tx >= bb.x - 10 && tx <= bb.x + bb.width + 10 && ty >= bb.y - 10 && ty <= bb.y + bb.height + 10;
+                const d = inside ? Math.hypot(tx - cx, ty - cy) * 0.25 : Math.hypot(tx - cx, ty - cy);
+                if (d < bestD) { bestD = d; best = s; }
+              });
+              if (best) nearText = best;
+            } catch {}
+          }
+          if (!nearText) {
+            const tag = hit.tagName.toLowerCase();
+            nearText = (tag === 'path' || tag === 'line' || tag === 'polyline') ? 'Signal / power wire'
+              : (hit.getAttribute('id') || hit.getAttribute('aria-label') || 'Component');
+          }
           const label = (nearText || 'Component').slice(0, 72);
           let tip = viewer.querySelector('.sv-tip');
           if (!tip) {
@@ -679,6 +702,7 @@
     });
     const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
     stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('dblclick', fit);
     window.addEventListener('resize', () => { if (!viewer.hidden) fit(); });
   })();
 
@@ -809,8 +833,14 @@
     document.addEventListener('keydown', e => {
       if (!back.hidden && e.key === 'Escape' && !document.querySelector('.modal-backdrop')) closeDrawer();
     });
-    // Keep pills updated whenever a checkbox ticks
+    // Keep pills updated whenever a checkbox ticks or async script (project-buy.js) populates #buyCount
     document.addEventListener('change', () => setTimeout(syncHubPills, 20));
+    const buyEl = $('buyCount');
+    if (buyEl && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(syncHubPills).observe(buyEl, { childList: true, characterData: true, subtree: true });
+    }
+    setTimeout(syncHubPills, 120);
+    setTimeout(syncHubPills, 500);
     window.__projDrawer = { open: openDrawer, close: closeDrawer };
   })();
 })();
