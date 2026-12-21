@@ -18,7 +18,10 @@ class FcSim {
     soc: 47, amps: 48, mah: 49, thrNow: 50, rcThr: 51, homeLat: 52, homeLon: 53, lat0: 54, lon0: 55,
     tlmFlags: 56, tlmFrames: 57, windN: 58, windE: 59, gyroMoved: 60, baroFitted: 61, magFitted: 62, gpsFitted: 63,
     rxQuality: 64, rxFailsafe: 65, rxLedRed: 66, rxLedGreen: 67, rxBuzzer: 68, txAckPct: 69, rxChannel: 70, radioLoss: 71,
+    aircraft: 72, tas: 73, aoa: 74,
   };
+  static KEYS = Object.keys(FcSim.S);
+  static DEC = new TextDecoder();
   static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, BATTERY: 20, RADIO_LOSS: 30 };
   static LINK = { OK: 0, LOST: 1, NO_PPM: 2 };
 
@@ -46,7 +49,7 @@ class FcSim {
 
   begin(o) {
     const bits = (o.baro !== false ? 1 : 0) | (o.gps !== false ? 2 : 0) | (o.compass !== false ? 4 : 0)
-               | (o.battery !== false ? 8 : 0) | (o.mpu6050 ? 16 : 0);
+               | (o.battery !== false ? 8 : 0) | (o.mpu6050 ? 16 : 0) | (((o.aircraft || 0) & 3) << 5);
     // The flight controller's setup(): finds the sensors, calibrates the gyro (~5 s of simulated time).
     this.x.hx_begin(bits, o.lat ?? 9, o.lon ?? 38.75, o.heading ?? 0, o.soc ?? 1, o.seed ?? ((Math.random() * 1e9) | 0));
   }
@@ -61,15 +64,16 @@ class FcSim {
   cstr(p) {
     const b = new Uint8Array(this.x.memory.buffer);
     let e = p; while (b[e]) e++;
-    return new TextDecoder().decode(b.subarray(p, e));
+    return FcSim.DEC.decode(b.subarray(p, e));
   }
   console() { return this.cstr(this.x.hx_console()); }
   clearConsole() { this.x.hx_console_clear(); }
   landResult() { return this.cstr(this.x.hx_land_result()); }
 
-  state() {
-    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 72), o = {};
-    for (const [k, i] of Object.entries(FcSim.S)) o[k] = a[i];
-    return o;
+  state(out = {}) {
+    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 75);
+    const keys = FcSim.KEYS, idx = FcSim.S;
+    for (let i = 0; i < keys.length; i++) out[keys[i]] = a[idx[keys[i]]];
+    return out;
   }
 }

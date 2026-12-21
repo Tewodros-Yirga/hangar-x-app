@@ -340,10 +340,11 @@ const HX_PROJECTS = (() => {
       STEPS[3].steps[0], STEPS[3].steps[1], STEPS[3].steps[2], STEPS[3].steps[3],
       STEPS[3].steps[4], STEPS[3].steps[5], STEPS[3].steps[6],
     ] },
-    { phase: '3 · Airframe (Cessna 172 foam board)', steps: [
-      ['c3-1', 'Cut & glue fuselage box', ['Cut the 5 mm foam-board fuselage sides, cabin windshield frame, bottom & nose bay.', 'Epoxy/hot-glue a plywood motor firewall square into the nose (give ~1–2° right/down thrust angle if desired).'], ''],
-      ['c3-2', 'Build the cambered high wing & ailerons', ['Fold/crease the 104 cm cambered airfoil wing (2.5° dihedral helps stability), add bamboo/carbon spar.', 'Bevel and hinge both ailerons (tape hinge), glue control horns on the underside, add wing struts.'], ''],
-      ['c3-3', 'Tail surfaces & landing gear', ['Mount vertical fin + rudder and horizontal stabilizer + elevator square to the wing.', 'Install main wire gear under the fuselage (~2 cm behind CG) and steerable nose gear coupled to rudder servo D5.'], 'Wing & tail sit straight with zero twist.'],
+    { phase: '3 · Airframe (Cessna 172 or DA-40 foam board)', steps: [
+      ['c3-1', 'Print & cut 1:1 foam-board sheets', ['Open Sketch → Cut plans… (or the C172 / DA-40 template links at the top) and download Tiled PDF at 100 % for A4/Letter.', 'Verify the 100 mm calibration bar with a ruler, tape sheets together, and trace onto 5 mm foam board.'], 'Every part matches true scale before cutting.'],
+      ['c3-2', 'Cut & glue fuselage + hardwood firewall', ['Glue the foam-board fuselage sides, cabin windshield frame, bottom & nose bay (or DA-40 pod + slender tailboom).', 'Epoxy/hot-glue the 3 mm plywood motor firewall squarely into the nose (~1–2° right/down thrust angle helps counter torque).'], ''],
+      ['c3-3', 'Build the cambered wing & hinges', ['Fold/crease the 108 cm Cessna cambered airfoil wing (1.8° dihedral + NACA 2412 ribs) or 114 cm tapered DA-40 wing + winglets, gluing the spar in the 25% slot.', 'Bevel and tape-hinge ailerons/flaps, glue control horns on the underside, and mount struts.'], ''],
+      ['c3-4', 'Tail surfaces & tricycle landing gear', ['Mount vertical fin + rudder and horizontal stabilizer + elevator square to the wing.', 'Install main 2.5 mm wire gear slightly behind CG and steerable nose gear coupled to rudder servo D5.'], 'Wing & tail sit straight with zero twist.'],
     ] },
     { phase: '4 · Install motor, ESC BEC & servos', steps: [
       ['c4-1', 'Motor & 30A ESC (PROPS OFF)', ['Bolt motor 2814 onto the firewall; run its 3 wires inside to the ESC.', 'Unlike the quad, KEEP the ESC red +5V BEC wire intact! Plug ESC signal into D4 (+5 V and GND feed the Nano 5 V rail & servos).'], ''],
@@ -355,9 +356,10 @@ const HX_PROJECTS = (() => {
       ['c5-2', 'Throttle arming & ESC range check', ['With TX throttle down & ARM OFF, plug in 3S LiPo: motor must stay completely silent (disarmed).', 'Wait until arm switch is ON and throttle slowly raised before motor spins. Swap any two motor wires if it spins backwards (looking from cockpit, puller prop sucks air backwards).'], 'Throttle locked low while disarmed; motor blows air smoothly aft.'],
       ['c5-3', 'Failsafe glide test (PROPS OFF)', ['Arm and advance throttle to ~30%, hold gentle bank.', 'Switch the transmitter OFF: within ~250 ms the receiver cuts motor to idle/stop (1000 us) and centres the surfaces (or gentle bank if tuned in RC_FAILSAFE_US).'], 'Motor cuts immediately on TX loss; receiver alarm beeps.'],
     ] },
-    { phase: '6 · Range walk & app check', steps: [
+    { phase: '6 · Simulator hardware check & field range walk', steps: [
+      ['c6-0', 'Fly the Sim with your real TX/RX over USB (PROPS OFF)', ['Open Sim → choose Cessna 172 or DA-40 → under Real radio (USB test), plug in your flashed Nano RX (Connect RX · 38400) with TX running on batteries.', 'Verify every stick, switch, runway takeoff roll, climb and TX failsafe works over the real RF air link before putting a prop on.'], 'Physical TX & RX fly the simulated plane smoothly over real RF.'],
       ['c6-1', 'Ground range test', ['Set plane tail-safe on the ground (or props off), switch TX ON and walk 50–100+ m away.', 'Check TX screen / serial status (`link 9x %`) and Bluetooth telemetry in Live → Quad/TX (`HangarX-TX` shows TX battery & RX link %).'], 'Link stays rock-solid across your field.'],
-      ['c6-2', 'Pre-flight control walk-around', ['Install propeller tightly with adapter/spinner nut, check balanced.', 'Confirm CG mark, hatch latch, antenna clear, 3S battery >= 11.8 V and TX 4×AA >= 5.2 V.'], ''],
+      ['c6-2', 'Pre-flight control walk-around', ['Install propeller tightly with adapter/spinner nut, check balanced.', 'Confirm CG mark (~29% MAC), hatch latch, antenna clear, 3S battery >= 11.8 V and TX 4×AA >= 5.2 V.'], ''],
     ] },
     { phase: '7 · First flights (calm morning, wide grass field)', steps: [
       ['c7-1', 'Taxi & launch into wind', ['Stand facing into any breeze. Arm at low throttle; check aileron/elevator/rudder directions one last time.', 'Smoothly advance throttle to 75–100%: steer gently with rudder on the runway until it lifts off, or give a firm level hand launch straight into wind (never throw steeply nose-up).'], 'Clean climb without steep bank or stall.'],

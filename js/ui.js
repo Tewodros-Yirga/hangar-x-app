@@ -177,5 +177,36 @@ const UI = (() => {
     void title;
   }
 
-  return { confirm, prompt, toast, printHTML };
+  function info({ title, message, sections, closeText = 'Close' }) {
+    return modal({
+      title, message,
+      build: m => {
+        if (!Array.isArray(sections)) return;
+        for (const s of sections) {
+          const card = el('div', 'info-sec');
+          if (s.heading) card.appendChild(el('h4', 'info-h', s.heading));
+          if (s.text) card.appendChild(el('p', 'info-p', s.text));
+          if (Array.isArray(s.items)) {
+            const ul = el('ul', 'info-ul');
+            for (const it of s.items) ul.appendChild(el('li', null, it));
+            card.appendChild(ul);
+          }
+          m.body.appendChild(card);
+        }
+      },
+      buttons: [{ label: closeText, primary: true, onClick: m => m.close(true) }],
+    });
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-info-body]');
+    if (!b) return;
+    e.preventDefault();
+    info({
+      title: b.dataset.infoTitle || 'Info',
+      sections: [{ text: b.dataset.infoBody }],
+    });
+  });
+
+  return { confirm, prompt, info, toast, printHTML };
 })();

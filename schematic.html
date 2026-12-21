@@ -89,8 +89,8 @@
         <div class="stats" id="bom"></div>
       </div>
       <div class="dz-card">
-        <div class="dz-card-head"><h3>Wiring check</h3><button class="btn" id="ercBtn" type="button">Check wiring</button></div>
-        <div id="erc" class="erc"><p class="hint">Looks for classic mistakes before soldering: 5 V on 3.3 V, supplies shorted to ground, 5 V on an ESP32 pin, TX to TX, SDA to SCL, grounds not all joined. Tap a wire to see its whole connection.</p></div>
+        <div class="dz-card-head"><h3>Wiring check</h3><button type="button" class="info-btn" data-info-title="Wiring check" data-info-body="Looks for classic mistakes before soldering: 5 V on 3.3 V, supplies shorted to ground, 5 V on an ESP32 pin, TX to TX, SDA to SCL, grounds not all joined. Tap a wire to highlight its whole connection." aria-label="Wiring check info">i</button><button class="btn" id="ercBtn" type="button">Check wiring</button></div>
+        <div id="erc" class="erc"></div>
       </div>
     </aside>
   </main>

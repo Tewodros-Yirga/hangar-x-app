@@ -42,6 +42,9 @@
       <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
+      <a class="btn" href="fly.html?aircraft=1">Fly C172 Sim</a>
+      <a class="btn" href="fly.html?aircraft=2">Fly DA-40 Sim</a>
+      <a class="btn" href="sketch.html?template=c172-fuse">1:1 Cut Plans</a>
       <a class="btn" href="plan.html?example=hxcessna">Budget plan</a>
       <button class="btn" id="printBtn" type="button">Print</button>
     </nav>
@@ -49,8 +52,16 @@
     <!-- Overview -->
     <section class="proj-hero" id="overview">
       <div>
-        <h1>Hangar-X Cessna 172 <span>+ DIY radio</span></h1>
-        <p>A foam-board high-wing Cessna 172 trainer (or low-wing DA-40 variant) powered by a 2814 motor and 30 A ESC whose 5 V BEC feeds the Nano receiver (<code>rc-link-new</code>, target <code>rx</code>) and all four 9 g servos directly — flown with the same ESP32 + nRF24 (or LoRa) transmitter. Tick things off as you go: the ticks are saved on this device.</p>
+        <h1>Hangar-X Cessna 172 &amp; DA-40 <span>+ DIY radio</span>
+          <button type="button" class="info-btn" data-info-title="About Project-C" data-info-body="A foam-board high-wing Cessna 172 trainer (or composite-look low-wing DA-40) powered by a 2814 motor and 30 A ESC whose 5 V BEC feeds the Nano receiver (plane-new / rc-link-new, target rx) and all four 9 g servos directly — flown with the same ESP32 + nRF24 (or LoRa) transmitter. Firmware &amp; calibration files live in plane-new/." aria-label="Project-C info">i</button>
+        </h1>
+        <div class="proj-actions" style="margin:12px 0">
+          <a class="btn primary" href="sketch.html?template=c172-fuse">C172 Fuse &amp; Tail (1:1)</a>
+          <a class="btn" href="sketch.html?template=c172-wing">C172 Wing &amp; Ribs</a>
+          <a class="btn" href="sketch.html?template=da40-body">DA-40 Body &amp; T-Tail</a>
+          <a class="btn" href="sketch.html?template=da40-wing">DA-40 Wing</a>
+          <a class="btn" href="sketch.html?template=hw-pack">Firewall &amp; Horns (A4)</a>
+        </div>
         <div class="proj-progress" id="progress"></div>
       </div>
       <div class="kpis proj-kpis" id="kpis"></div>
@@ -63,8 +74,7 @@
 
     <!-- Parts -->
     <section class="dz-card proj-card" id="parts">
-      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span></div>
-      <p class="hint">Organized by subsystem. Every part shows its <b>real hardware look</b> beside its <b>schematic symbol and pins</b>. The transmitter is identical to Project-Q; the receiver runs build target <code>rx</code> for direct servos &amp; ESC.</p>
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="Organized by subsystem. Every part shows its real hardware look beside its schematic symbol and pins. The transmitter is identical to Project-Q; the receiver runs build target rx for direct servos & ESC." aria-label="Parts info">i</button></div>
       <div class="proj-parts-bar" id="partsBar"></div>
       <div id="partsList"></div>
       <p class="proj-total" id="partsTotal"></p>
@@ -72,23 +82,20 @@
 
     <!-- Buying -->
     <section class="dz-card proj-card" id="buy">
-      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span></div>
-      <p class="hint">Tap a part when you have it: it's ticked and struck through. Radio link first, then airframe, servos, motor &amp; ESC. Prices: Vector 4, checked 2026-12-15. Check them at the counter.</p>
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. Radio link first, then airframe, servos, motor & ESC. Prices: Vector 4, checked 2026-12-15. Check them at the counter." aria-label="Buying info">i</button></div>
       <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyHide" aria-pressed="false">Hide what I have</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <div id="buyList"></div>
     </section>
 
     <section class="dz-card proj-card" id="steps">
-      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span></div>
-      <p class="hint">In order. <b>Propeller off</b> until phase 7. Each step lists exact pins and CG balance checks.</p>
+      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Keep the propeller OFF until phase 7. Each step lists exact pins, CG balance checks, and testing in Hangar-X Sim." aria-label="Build steps info">i</button></div>
       <div class="proj-parts-bar" id="stepsBar"></div>
       <div id="stepsList"></div>
     </section>
 
     <!-- Wiring -->
     <section class="dz-card proj-card" id="wiring">
-      <div class="dz-card-head"><h3>Wiring</h3></div>
-      <p class="hint">All grounds connected together. Unlike the quadcopter, <b>keep the ESC's red +5 V BEC wire connected</b>: it powers the Nano and all four servos.</p>
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="All grounds connected together. Unlike the quadcopter, keep the 30 A ESC's red +5 V BEC wire connected: it powers the Arduino Nano and all four 9 g servos." aria-label="Wiring info">i</button></div>
       <div class="proj-two">
         <div class="proj-figure">
           <h4 class="proj-h4">Power &amp; BEC on the Cessna</h4>
@@ -104,8 +111,7 @@
 
     <!-- Schematics -->
     <section class="dz-card proj-card" id="schematics">
-      <div class="dz-card-head"><h3>Schematics</h3></div>
-      <p class="hint">Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below.</p>
+      <div class="dz-card-head"><h3>Schematics</h3><button type="button" class="info-btn" data-info-title="Schematics" data-info-body="Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below each sheet." aria-label="Schematics info">i</button></div>
       <div class="proj-wirekey" id="wireKey"></div>
       <div class="proj-sheets">
         <div class="proj-sheet-card">
@@ -156,8 +162,7 @@
 
     <!-- Settings -->
     <section class="dz-card proj-card proj-settings-card" id="settings">
-      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span></div>
-      <p class="hint">Values in the firmware that depend on your airframe and radio. Change, rebuild, upload both transmitter (<code>tx</code>) and receiver (<code>rx</code>).</p>
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Values in the firmware that depend on your airframe and radio. Change, rebuild, upload both transmitter (tx) and receiver (rx) from plane-new/ or rc-link-new/." aria-label="Settings info">i</button></div>
       <div class="proj-parts-bar" id="settingsBar"></div>
       <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
     </section>

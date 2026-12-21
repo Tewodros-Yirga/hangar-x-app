@@ -23,12 +23,24 @@
   const KEY = 'hangarx.sketches';
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
+  const CUT_PLANS = {
+    'c172-fuse': { label: 'Cessna 172 · Fuselage & Tail (A1)', size: 'A1', orient: 'landscape', build: buildC172Fuse },
+    'c172-wing': { label: 'Cessna 172 · 108 cm Wing & Ribs (A1)', size: 'A1', orient: 'landscape', build: buildC172Wing },
+    'da40-body': { label: 'DA-40 · Pod, Boom & T-Tail (A1)', size: 'A1', orient: 'landscape', build: buildDa40Body },
+    'da40-wing': { label: 'DA-40 · Tapered Wing & Winglets (A1)', size: 'A1', orient: 'landscape', build: buildDa40Wing },
+    'hw-pack':   { label: 'Project-C · Firewall, Horns & Servos (A4)', size: 'A4', orient: 'landscape', build: buildHwPack },
+  };
   function makeSketch(name, template = 'blank') {
-    const s = { id: uid('k'), name, created: Date.now(), page: { size: 'A4', orient: 'landscape' }, units: 'mm', snap: 5, objs: [] };
+    const plan = CUT_PLANS[template];
+    const s = { id: uid('k'), name, created: Date.now(), page: { size: plan ? plan.size : 'A4', orient: plan ? plan.orient : 'landscape' }, units: 'mm', snap: 5, objs: [], template };
     if (template === 'rib') s.objs = ribTemplate(170, '2412');
+    else if (plan) s.objs = plan.build();
     return s;
   }
-  if (!state || !Array.isArray(state.list) || !state.list.length) { const f = makeSketch('My first sketch'); state = { list: [f], currentId: f.id }; }
+  if (!state || !Array.isArray(state.list) || !state.list.length) {
+    const f = { id: uid('k'), name: 'My first sketch', created: Date.now(), page: { size: 'A4', orient: 'landscape' }, units: 'mm', snap: 5, objs: [] };
+    state = { list: [f], currentId: f.id };
+  }
   let sk = state.list.find(s => s.id === state.currentId) || state.list[0];
   let saveTimer = 0;
   const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0;
@@ -540,6 +552,280 @@
     setTool('select'); UI.toast('Template added · move it where you want it, Download → PDF at 100 %', 4500);
   }
 
+  // =====================================================================
+  // Project-C Full-Size 1:1 Foam-Board & Hardware Cutting Plans (mm)
+  // Designed to tile cleanly onto A4 / Letter sheets via Download -> Tiled PDF.
+  // =====================================================================
+  function cutHelpers() {
+    const base = { stroke: 'ink', width: 0.5, dash: 'solid', fill: 'none' };
+    const dash = { stroke: '#2f6fd0', width: 0.35, dash: 'dashed', fill: 'none' };
+    const fold = { stroke: '#e53935', width: 0.35, dash: 'dashed', fill: 'none' };
+    const ctr  = { stroke: '#8d8f98', width: 0.25, dash: 'centre', fill: 'none' };
+    const out = [];
+    const pt = pts => pts.map(([x, y]) => [r1(x), r1(y)]);
+    const poly = (pts, closed = true, st = base) => out.push({ id: uid('o'), type: 'poly', pts: pt(pts), closed, ...st });
+    const ln = (x1, y1, x2, y2, st = base) => out.push({ id: uid('o'), type: 'line', x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), ...st });
+    const rect = (x, y, w, h, st = base, r = 0) => out.push({ id: uid('o'), type: 'rect', x: r1(x), y: r1(y), w: r1(w), h: r1(h), r, ...st });
+    const circ = (cx, cy, d, st = base) => out.push({ id: uid('o'), type: 'ellipse', x: r1(cx - d / 2), y: r1(cy - d / 2), w: r1(d), h: r1(d), ...st });
+    const dim = (x1, y1, x2, y2, off = 10, label = '') => out.push({ id: uid('o'), type: 'dim', x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), off, size: 3.5, label, ...base, width: 0.3 });
+    const txt = (x, y, text, size = 4, bold = false) => out.push({ id: uid('o'), type: 'text', x: r1(x), y: r1(y), text, size, bold, ...base });
+    const cross = (cx, cy, r = 3) => { ln(cx - r, cy, cx + r, cy, ctr); ln(cx, cy - r, cx, cy + r, ctr); };
+    const ribCut = (ox, oy, chord, code, title) => {
+      const pts = nacaPoints(chord, code).map(([x, y]) => [ox + x, oy + y]);
+      const t = +code.slice(2) / 100;
+      poly(pts, true);
+      ln(ox, oy, ox + chord, oy, ctr);
+      rect(ox + chord * 0.25 - 3, oy - chord * t * 0.55, 6, chord * t * 1.1, dash);
+      dim(ox, oy, ox + chord, oy, chord * t + 10);
+      txt(ox, oy + chord * t + 16, `${title} · NACA ${code} (${chord} mm)`, 3.2);
+    };
+    const stamp = (x, y, title, sub) => {
+      txt(x, y, title, 6, true);
+      txt(x, y + 8, sub, 3.5);
+      // 100 mm ruler check bar
+      ln(x, y + 18, x + 100, y + 18); ln(x, y + 15, x, y + 21); ln(x + 50, y + 16, x + 50, y + 20); ln(x + 100, y + 15, x + 100, y + 21);
+      txt(x + 104, y + 19, '100 mm check bar (verify ruler before cutting)', 3.2);
+    };
+    return { out, base, dash, fold, ctr, poly, ln, rect, circ, dim, txt, cross, ribCut, stamp };
+  }
+
+  function buildC172Fuse() {
+    const c = cutHelpers();
+    c.stamp(20, 22, 'PROJECT-C · CESSNA 172 SKYHAWK — FUSELAGE & TAIL (1:1)',
+      '5 mm foam board (sides, tail, bulkheads). Solid = cut · Red dashed = bevel/score/hinge · Blue dashed = internal tray / slot.');
+    // 2x Fuselage side profiles (770 mm long: nose x=30, tail x=800)
+    const fuseSide = (ox, oy, mir = 1, lbl = '') => {
+      const y = dy => oy + mir * dy;
+      c.poly([
+        [ox, y(-22)], [ox + 22, y(-32)], [ox + 130, y(-36)], [ox + 175, y(-82)],   // nose + 42° windshield
+        [ox + 390, y(-82)],                                                         // cabin wing saddle top
+        [ox + 425, y(-58)], [ox + 490, y(-52)], [ox + 770, y(-22)],                 // Omni-Vision rear window -> tailcone
+        [ox + 770, y(8)], [ox + 455, y(34)], [ox + 160, y(46)], [ox + 15, y(34)], [ox, y(22)],
+      ]);
+      // Wing saddle notch & cockpit side window cut guide
+      c.rect(ox + 215, Math.min(y(-82), y(-68)), 175, 14, c.dash);
+      c.poly([[ox + 195, y(-36)], [ox + 235, y(-70)], [ox + 370, y(-70)], [ox + 370, y(-36)]], true, c.dash);
+      c.poly([[ox + 382, y(-36)], [ox + 382, y(-64)], [ox + 445, y(-54)], [ox + 472, y(-44)]], true, c.dash);
+      // Battery tray line + firewall gluing tab line
+      c.ln(ox + 140, y(10), ox + 340, y(10), c.dash);
+      c.ln(ox + 8, y(-24), ox + 8, y(24), c.fold);
+      c.txt(ox + 38, y(-6), `${lbl} · 770 mm length`, 4);
+    };
+    fuseSide(25, 145, 1, 'Fuselage Left Side');
+    fuseSide(25, 290, 1, 'Fuselage Right Side (mirror bevel edges)');
+    c.dim(25, 145, 795, 145, -72, '770 mm overall fuselage');
+
+    // Bottom / belly floor sheet (tapering 68 mm cabin -> 22 mm tail)
+    const bx = 25, by = 405;
+    c.poly([[bx, by - 25], [bx + 150, by - 34], [bx + 410, by - 34], [bx + 765, by - 11], [bx + 765, by + 11], [bx + 410, by + 34], [bx + 150, by + 34], [bx, by + 25]]);
+    c.ln(bx, by, bx + 765, by, c.ctr);
+    c.ln(bx + 120, by - 32, bx + 120, by + 32, c.fold); // fold up at nose
+    c.txt(bx + 18, by - 3, 'Fuselage Bottom / Belly Plate (765 mm × 68 mm max)', 3.8);
+
+    // Tail surfaces (Bottom-left to bottom-right)
+    // Vertical fin + hinged rudder (165 mm tall)
+    const fx = 40, fy = 555;
+    c.poly([[fx, fy], [fx + 145, fy - 12], [fx + 165, fy - 52], [fx + 95, fy - 96], [fx + 20, fy - 86], [fx, fy - 36]]);
+    c.ln(fx + 132, fy - 12, fx + 150, fy - 52, c.fold);
+    c.txt(fx + 24, fy - 24, 'Vertical Fin + Dorsal + Rudder (bevel hinge)', 3.5);
+
+    // Horizontal stabilizer + hinged elevator (360 × 96 mm)
+    const hx = 280, hy = 515;
+    c.poly([[hx, hy - 44], [hx + 140, hy - 48], [hx + 220, hy - 48], [hx + 360, hy - 44],
+            [hx + 360, hy + 28], [hx + 220, hy + 48], [hx + 140, hy + 48], [hx, hy + 44]]);
+    c.ln(hx, hy + 18, hx + 360, hy + 18, c.fold);
+    c.ln(hx + 180, hy - 48, hx + 180, hy + 48, c.ctr);
+    c.dim(hx, hy - 48, hx + 360, hy - 48, -10, '360 mm tail span');
+    c.txt(hx + 88, hy + 6, 'Horizontal Tail + Elevator (30 mm chord hinge)', 3.5);
+
+    // Nose firewall bulkhead
+    c.rect(710, 470, 62, 68, c.base, 3);
+    c.txt(712, 548, 'F1 Nose Former\n62×68 mm', 3.2);
+    return c.out;
+  }
+
+  function buildC172Wing() {
+    const c = cutHelpers();
+    c.stamp(20, 22, 'PROJECT-C · CESSNA 172 — 1080 MM WING, RIBS & STRUTS (1:1)',
+      'Cut TWO wing half skins (540 mm each) to build a 1080 mm span cambered wing. Tape top LE crease cleanly before folding.');
+    // One 540 mm half-wing unfolded skin (350 mm blank width: 175 mm bottom + 175 mm top cambered wrap)
+    const wx = 30, wy = 60, hw = 540, ch = 175, tip = 122;
+    c.poly([
+      [wx, wy], [wx + 255, wy], [wx + hw, wy + (ch - tip) * 0.5],     // bottom TE edge
+      [wx + hw, wy + ch + (ch - tip) * 0.5],                           // tip LE nose
+      [wx + hw, wy + ch * 2 - (ch - tip) * 0.5],                       // top TE edge
+      [wx + 255, wy + ch * 2], [wx, wy + ch * 2],                      // inner top TE
+    ]);
+    c.ln(wx, wy + ch, wx + hw, wy + ch, c.fold);                        // Leading Edge fold score
+    c.ln(wx, wy + ch - 44, wx + hw, wy + ch - 44, c.dash);              // Bottom spar line (25% MAC)
+    c.ln(wx, wy + ch + 44, wx + hw, wy + ch + 44, c.dash);              // Top spar line (25% MAC)
+    c.ln(wx, wy + ch + 51, wx + hw, wy + ch + 51, c.ctr);               // 29% MAC CG balance line!
+    // Flap (inner 65..250) + Frise Aileron (outer 262..508) hinged on top skin
+    c.rect(wx + 65, wy + ch * 2 - 44, 185, 44, c.fold);
+    c.poly([[wx + 262, wy + ch * 2 - 40], [wx + 508, wy + ch * 2 - (ch - tip) * 0.5 - 30],
+            [wx + 508, wy + ch * 2 - (ch - tip) * 0.5], [wx + 262, wy + ch * 2]], true, c.fold);
+    // Servo bay cutout in wing underside
+    c.rect(wx + 240, wy + ch - 95, 24, 13, c.dash);
+    c.dim(wx, wy, wx + hw, wy, -10, '540 mm half-span (cut 2× for 1080 mm total)');
+    c.dim(wx, wy, wx, wy + ch * 2, -16, '350 mm unfolded');
+    c.txt(wx + 12, wy + ch - 5, 'LEADING EDGE FOLD (score 3× bevel cuts inside) · Spar @ 25% · CG @ 29% (51 mm)', 3.5);
+    c.txt(wx + 75, wy + ch * 2 - 22, 'Flap (fixed or optional servo)', 3.2);
+    c.txt(wx + 310, wy + ch * 2 - 26, 'Aileron (40->30 mm · tape top hinge)', 3.2);
+    c.txt(wx + 225, wy + ch - 102, 'SG90 Servo Pocket', 3);
+
+    // True-size NACA 2412 ribs below & right
+    c.ribCut(40,  475, 175, '2412', 'Root Rib #1');
+    c.ribCut(245, 475, 175, '2412', 'Strut Station Rib #2');
+    c.ribCut(450, 475, 175, '2412', 'Root Dihedral Rib #3');
+    c.ribCut(655, 475, 122, '2412', 'Wingtip Rib #4');
+    c.ribCut(655, 535, 122, '2412', 'Wingtip Rib #5');
+
+    // Wing struts + main landing gear bend template
+    c.rect(620, 95, 18, 190, c.base, 3); c.rect(650, 95, 18, 190, c.base, 3);
+    c.txt(620, 296, '2 × Wing Struts\n190 × 18 mm', 3.2);
+    // Landing gear 2.5 mm wire bend guide
+    c.poly([[715, 100], [790, 100], [820, 215], [705, 215]], false);
+    c.ln(715, 100, 695, 130, c.dash);
+    c.txt(700, 232, 'Main Gear 2.5 mm Wire Guide\n75 mm fuselage saddle, 125 mm legs', 3.2);
+    return c.out;
+  }
+
+  function buildDa40Body() {
+    const c = cutHelpers();
+    c.stamp(20, 22, 'PROJECT-C · DIAMOND DA-40 — POD, TAILBOOM & T-TAIL (1:1)',
+      'Sleek composite-look tadpole pod with low-wing saddle, slender 780 mm tailboom, T-tail fin/elevator & wheel pants.');
+    // 2x DA-40 pod + slender tailboom profiles
+    const pod = (ox, oy, lbl) => {
+      c.poly([
+        [ox, oy - 18], [ox + 26, oy - 28], [ox + 100, oy - 34], [ox + 150, oy - 54],  // sleek cowling + windshield
+        [ox + 335, oy - 54], [ox + 410, oy - 32], [ox + 475, oy - 16],                // tapered rear canopy -> boom pinch
+        [ox + 775, oy - 11], [ox + 775, oy + 12], [ox + 475, oy + 18],                // slender tailboom
+        [ox + 405, oy + 34], [ox + 135, oy + 40], [ox + 18, oy + 28], [ox, oy + 18],  // deep oval cockpit belly
+      ]);
+      // Low-wing saddle cutout near bottom belly!
+      c.rect(ox + 195, oy + 24, 164, 16, c.dash);
+      c.poly([[ox + 115, oy - 32], [ox + 170, oy - 48], [ox + 355, oy - 48], [ox + 425, oy - 28]], true, c.dash);
+      c.txt(ox + 28, oy - 6, `${lbl} · low-wing cutout below belly · 775 mm`, 3.8);
+    };
+    pod(30, 130, 'DA-40 Left Pod + Boom');
+    pod(30, 255, 'DA-40 Right Pod + Boom');
+    c.dim(30, 130, 805, 130, -56, '775 mm DA-40 length');
+
+    // Bottom / top deck
+    const bx = 30, by = 365;
+    c.poly([[bx, by - 22], [bx + 150, by - 38], [bx + 360, by - 38], [bx + 475, by - 14], [bx + 770, by - 10],
+            [bx + 770, by + 10], [bx + 475, by + 14], [bx + 360, by + 38], [bx + 150, by + 38], [bx, by + 22]]);
+    c.ln(bx, by, bx + 770, by, c.ctr);
+    c.txt(bx + 20, by - 3, 'DA-40 Belly Plate (5 mm foam, 770 mm × 76 mm pod waist)', 3.5);
+
+    // Swept T-tail vertical fin + rudder
+    const vx = 40, vy = 550;
+    c.poly([[vx, vy], [vx + 150, vy], [vx + 165, vy - 55], [vx + 145, vy - 135], [vx + 85, vy - 135], [vx + 15, vy - 28]]);
+    c.ln(vx + 132, vy - 15, vx + 144, vy - 125, c.fold);
+    c.txt(vx + 22, vy - 22, 'Swept T-Tail Fin + Rudder (135 mm tall)', 3.5);
+
+    // High T-Tail horizontal stabilizer + elevator (330 × 84 mm)
+    const hx = 285, hy = 510;
+    c.poly([[hx, hy - 38], [hx + 140, hy - 42], [hx + 190, hy - 42], [hx + 330, hy - 38],
+            [hx + 330, hy + 26], [hx + 190, hy + 42], [hx + 140, hy + 42], [hx, hy + 38]]);
+    c.ln(hx, hy + 16, hx + 330, hy + 16, c.fold);
+    c.dim(hx, hy - 42, hx + 330, hy - 42, -10, '330 mm T-tail span');
+    c.txt(hx + 80, hy + 4, 'DA-40 High T-Tail + Elevator (24 mm chord)', 3.5);
+
+    // 2x Main wheel pant blanks + 1x nose wheel pant blank (tear-drop)
+    for (let k = 0; k < 2; k++) {
+      const px = 665, py = 465 + k * 48;
+      c.poly([[px, py], [px + 30, py - 18], [px + 72, py - 16], [px + 92, py], [px + 70, py + 15], [px + 18, py + 12]]);
+      c.txt(px + 14, py + 3, `Main Wheel Pant #${k + 1}`, 3);
+    }
+    return c.out;
+  }
+
+  function buildDa40Wing() {
+    const c = cutHelpers();
+    c.stamp(20, 22, 'PROJECT-C · DIAMOND DA-40 — 1140 MM TAPERED WING & WINGLETS (1:1)',
+      'Cut TWO tapered wing skins (515 mm panel + 65 mm canted winglets = 1140 mm span). Keep 5° dihedral + zero washout twist.');
+    // Unfolded tapered half-wing (515 mm span, 164 mm root -> 84 mm tip => 328 mm -> 168 mm unfolded)
+    const wx = 30, wy = 65, hw = 515, rc = 164, tc = 84;
+    c.poly([
+      [wx, wy], [wx + 140, wy + 12], [wx + hw, wy + (rc - tc)],        // bottom TE taper
+      [wx + hw, wy + rc + tc],                                          // tip TE top
+      [wx + 140, wy + rc * 2 - 12], [wx, wy + rc * 2],                  // top TE root
+    ]);
+    c.ln(wx, wy + rc, wx + hw, wy + rc, c.fold);                        // LE score fold
+    c.ln(wx, wy + rc - 41, wx + hw, wy + rc - 21, c.dash);              // Bottom spar (25% MAC)
+    c.ln(wx, wy + rc + 41, wx + hw, wy + rc + 21, c.dash);              // Top spar (25% MAC)
+    c.ln(wx, wy + rc + 48, wx + hw, wy + rc + 25, c.ctr);               // 29% MAC CG mark
+    c.poly([[wx + 255, wy + rc * 2 - 36], [wx + 505, wy + rc + tc - 21],
+            [wx + 505, wy + rc + tc], [wx + 255, wy + rc * 2 - 5]], true, c.fold);
+    c.rect(wx + 240, wy + rc - 82, 24, 13, c.dash);
+    c.dim(wx, wy, wx + hw, wy, -12, '515 mm tapered panel (×2 + winglets = 1140 mm)');
+    c.txt(wx + 14, wy + rc - 4, 'DA-40 LE FOLD LINE (5° dihedral splice @ root) · Spar @ 25% · CG @ 29%', 3.4);
+    c.txt(wx + 310, wy + rc + tc - 4, 'Outboard Aileron', 3.2);
+
+    // 2x Upswept DA-40 Winglets
+    for (let k = 0; k < 2; k++) {
+      const gx = 610 + k * 105, gy = 95;
+      c.poly([[gx, gy], [gx + 84, gy], [gx + 66, gy + 72], [gx + 30, gy + 72]]);
+      c.ln(gx + 6, gy + 6, gx + 78, gy + 6, c.fold);
+      c.txt(gx + 6, gy + 84, `DA-40 Winglet #${k + 1}\nGlue @ 75° up`, 3.2);
+    }
+
+    // DA-40 laminar airfoil ribs (2413)
+    c.ribCut(40,  475, 164, '2413', 'DA-40 Root Rib #1');
+    c.ribCut(235, 475, 148, '2413', 'Mid Rib #2 (140 mm)');
+    c.ribCut(415, 475, 114, '2413', 'Outer Rib #3 (350 mm)');
+    c.ribCut(560, 475, 84,  '2413', 'Tip Rib #4');
+    c.ribCut(675, 475, 84,  '2413', 'Tip Rib #5');
+    return c.out;
+  }
+
+  function buildHwPack() {
+    const c = cutHelpers();
+    c.stamp(15, 16, 'PROJECT-C · FIREWALL, SERVO POCKETS & CONTROL HORNS (A4 1:1)',
+      'Print at 100 % on standard A4/Letter. Glue firewall onto 3 mm plywood; trace horns onto rigid plastic.');
+    // 2814 Firewall with real cross pattern (16 / 19 mm M3 holes + 8 mm shaft center)
+    c.rect(20, 48, 60, 68, c.base, 4);
+    c.out.push(...mountTemplate('m2212', 50, 82));
+    c.rect(105, 52, 54, 54, c.base, 4);
+    c.out.push(...mountTemplate('m22xx', 132, 79));
+
+    // 4x Control horns (22 mm arm, 3 adjustment clevis holes Ø 1.4 mm)
+    for (let i = 0; i < 4; i++) {
+      const hx = 195 + (i % 2) * 44, hy = 52 + Math.floor(i / 2) * 42;
+      c.poly([[hx, hy + 26], [hx + 16, hy + 26], [hx + 14, hy + 22], [hx + 18, hy + 4], [hx + 11, hy + 2], [hx + 4, hy + 22]]);
+      for (let h = 0; h < 3; h++) c.circ(hx + 13 + h * 1.5, hy + 7 + h * 4, 1.4);
+      c.txt(hx, hy + 34, `Horn #${i + 1}`, 2.8);
+    }
+    // 4x SG90 Micro servo cutouts (22.8 × 12.4 mm + mounting screw pilot crosses)
+    for (let i = 0; i < 4; i++) {
+      const sx = 20 + i * 44, sy = 152;
+      c.rect(sx, sy, 23, 12.5);
+      c.cross(sx - 3.5, sy + 6.25, 2); c.cross(sx + 26.5, sy + 6.25, 2);
+      c.txt(sx - 4, sy + 20, `SG90 #${i + 1}`, 3);
+    }
+    c.dim(20, 152, 43, 152, -7, '23×12.5 mm');
+    return c.out;
+  }
+
+  async function insertCutPlan() {
+    const v = await UI.prompt({
+      title: 'Project-C cutting plans (1:1 true scale)',
+      message: 'Creates a full-size drawing at true scale (mm). Use Download → PDF on A4/Letter sheets (tiled) to print any A1 sheet on a home printer.',
+      fields: [
+        { key: 'id', label: 'Sheet', type: 'segmented', value: 'c172-fuse', options: Object.entries(CUT_PLANS).map(([k, p]) => ({ value: k, label: p.label })) },
+      ],
+      submitText: 'Open cut plan',
+    });
+    if (!v) return;
+    const plan = CUT_PLANS[v.id];
+    const existing = state.list.find(s => s.template === v.id || s.name === plan.label);
+    const s = existing || makeSketch(plan.label, v.id);
+    if (!existing) state.list.unshift(s);
+    switchTo(s);
+    UI.toast(`${plan.label} ready · Download → Tiled PDF (A4/Letter) to print at 100%`, 5000);
+  }
+
   // Picture to trace over (shrunk to keep storage small)
   $('insertImg').onclick = () => $('imgFile').click();
   $('imgFile').onchange = async e => {
@@ -569,6 +855,7 @@
     }
     const af = el('button', 'tool-btn wide'); af.type = 'button'; af.append(el('b', null, 'Airfoil rib…'), el('small', null, 'NACA')); af.onclick = insertAirfoil; box.appendChild(af);
     const mt = el('button', 'tool-btn wide'); mt.type = 'button'; mt.append(el('b', null, 'Mounting holes…'), el('small', null, 'FC / motor')); mt.onclick = insertMount; box.appendChild(mt);
+    const cp = el('button', 'tool-btn wide'); cp.type = 'button'; cp.append(el('b', null, 'Cut plans…'), el('small', null, 'C172 / DA-40')); cp.onclick = insertCutPlan; box.appendChild(cp);
   }
   function seg(container, label, options, current, onPick, swatch = false) {
     const wrap = el('div', 'prop-row'); if (label) wrap.appendChild(el('span', 'prop-label', label));
@@ -615,12 +902,11 @@
       mk('Delete', deleteSel, 'danger');
       box.appendChild(r);
     } else {
-      box.appendChild(el('p', 'hint', 'Pick a tool on the left. These styles apply to new shapes; select a shape to change it.'));
-      const tips = el('ul', 'tips');
-      for (const t of ['Everything is in millimetres and prints at true size.', 'Hold Shift for straight angles and squares; hold Alt to place freely.',
-        'Double-tap text or a dimension to edit it.', 'Keys: Ctrl+C/V copy · Ctrl+D duplicate · Del delete · Ctrl+Z undo · arrows nudge · Space+drag pans'])
-        tips.appendChild(el('li', null, t));
-      box.appendChild(tips);
+      const ib = el('button', 'info-btn', 'i'); ib.type = 'button';
+      ib.setAttribute('aria-label', 'Sketch tips & shortcuts');
+      ib.dataset.infoTitle = 'Sketch tips & shortcuts';
+      ib.dataset.infoBody = 'Everything is in millimetres and prints at true size. Hold Shift for straight angles and squares; hold Alt to place freely. Double-tap text or a dimension to edit it. Keys: Ctrl+C/V copy · Ctrl+D duplicate · Del delete · Ctrl+Z undo · arrows nudge · Space+drag pans.';
+      head.appendChild(ib);
       if (sk.objs.some(q => q.locked)) { const b = el('button', 'btn', 'Unlock all'); b.type = 'button'; b.onclick = () => { remember(); sk.objs.forEach(q => { q.locked = false; }); changed(); }; box.appendChild(b); }
     }
   }
@@ -697,10 +983,14 @@
   $('newSk').onclick = async () => {
     const v = await UI.prompt({ title: 'New sketch', fields: [
       { key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40, placeholder: 'e.g. Wing plan v1' },
-      { key: 't', label: 'Start with', type: 'segmented', value: 'blank', options: [{ value: 'blank', label: 'Blank page' }, { value: 'rib', label: 'Wing rib (NACA 2412)' }] } ],
-      submitText: 'Create', validate: v => !v.name && 'Give it a name' });
+      { key: 't', label: 'Start with', type: 'segmented', value: 'blank', options: [
+        { value: 'blank', label: 'Blank page' },
+        { value: 'rib', label: 'Wing rib (NACA 2412)' },
+        ...Object.entries(CUT_PLANS).map(([k, p]) => ({ value: k, label: p.label })),
+      ] } ],
+      submitText: 'Create', validate: v => !v.name && !CUT_PLANS[v.t] && 'Give it a name' });
     if (!v) return;
-    const s = makeSketch(v.name, v.t); state.list.unshift(s); switchTo(s); UI.toast(`${s.name} created`);
+    const s = makeSketch(v.name || CUT_PLANS[v.t]?.label || 'Sketch', v.t); state.list.unshift(s); switchTo(s); UI.toast(`${s.name} created`);
   };
   $('openSk').onclick = async () => {
     const v = await UI.prompt({ title: 'Open sketch', fields: [
@@ -860,6 +1150,12 @@
   // =====================================================================
   // Start
   // =====================================================================
+  const reqTpl = new URLSearchParams(location.search).get('template');
+  if (reqTpl && CUT_PLANS[reqTpl]) {
+    let found = state.list.find(s => s.template === reqTpl || s.name === CUT_PLANS[reqTpl].label);
+    if (!found) { found = makeSketch(CUT_PLANS[reqTpl].label, reqTpl); state.list.unshift(found); }
+    sk = found; state.currentId = found.id;
+  }
   renderTools(); setTool('select'); changed(); applyVB();
-  window.__sk = { get sk() { return sk; }, setTool, pageSVG, toPNG, render: changed, nacaPoints, mountTemplate, tilePlan, tiledHTML, toDXF };   // for testing
+  window.__sk = { get sk() { return sk; }, setTool, pageSVG, toPNG, render: changed, nacaPoints, mountTemplate, tilePlan, tiledHTML, toDXF, CUT_PLANS, makeSketch, switchTo };   // for testing
 })();

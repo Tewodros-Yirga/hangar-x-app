@@ -3,12 +3,15 @@
 // switches), the eyes (3D view, instruments, map) and the trouble-maker
 // (failures, wind). Everything the quad does is decided by the flight code.
 import * as THREE from 'three';
-import { buildQuad } from './quad-model.js';
+import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
 const SET = Settings.get();
 const STEP_MS = 4;                                   // one flight-controller loop (250 Hz) at a time: smooth motion on screen
+const CRAFT_NAMES = ['Hangar-X F450 Quad', 'Hangar-X Cessna 172', 'Hangar-X Diamond DA-40'];
+let aircraft = +(new URLSearchParams(location.search).get('aircraft') || 0) % 3;
+if (aircraft < 0 || !Number.isFinite(aircraft)) aircraft = 0;
 
 // ------------------------------------------------------------ transmitter ---
 const tx = { roll: 1500, pitch: 1500, thr: 1000, yaw: 1500, arm: 1000, mode: 1000, aux: 1000 };
@@ -34,7 +37,252 @@ function readGamepad() {
 }
 function handBack() { if (gamepadActive) { gamepadActive = false; gpRest = null; $('inputHint').textContent = 'touch · keys · gamepad'; } }
 
+// ---------------- Real hardware radio over Web Serial (ESP32 TX or Nano RX) ----------------
+const usbRadio = {
+  connected: false, role: null, port: null, writer: null, reader: null,
+  timer: 0, tlmTimer: 0, q: 0, fs: 0, packets: 0, buf: '',
+  // CRC-16/CCITT-FALSE matching rc_link.h::rc_crc16
+  crc16(bytes) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+    }
+    return crc;
+  },
+  // Parse `HX,ch0,ch1,ch2,ch3,ch4,ch5,ch6,fs,q` from TX or RX sim-stream
+  parseLine(line) {
+    if (!line.startsWith('HX,')) return false;
+    const parts = line.trim().split(',');
+    if (parts.length < 10) return false;
+    const vals = parts.slice(1, 10).map(Number);
+    if (vals.some(v => !Number.isFinite(v))) return false;
+    const cl = v => Math.max(1000, Math.min(2000, Math.round(v)));
+    tx.roll = cl(vals[0]); tx.pitch = cl(vals[1]); tx.thr = cl(vals[2]); tx.yaw = cl(vals[3]);
+    tx.arm = cl(vals[4]); tx.mode = cl(vals[5]); tx.aux = cl(vals[6]);
+    usbRadio.fs = vals[7] ? 1 : 0;
+    usbRadio.q = Math.max(0, Math.min(100, Math.round(vals[8])));
+    usbRadio.packets++;
+    return true;
+  },
+  // Build 34-byte telemetry frame matching rc_link.h::rc_tlm_frame(RcTelemetry) for Nano RX0 -> TX ACK
+  buildTlmFrame(state) {
+    const out = new Uint8Array(34);
+    out[0] = 0xA5; out[1] = 0x5A; out[2] = 29;
+    const dv = new DataView(out.buffer, 3, 29);
+    const i16 = (v, scale) => Math.max(-32768, Math.min(32767, Math.round(v * scale)));
+    const u16 = (v, scale) => Math.max(0, Math.min(65535, Math.round(v * scale)));
+    const hasLat = Number.isFinite(state.lat) && Number.isFinite(state.lon);
+    dv.setUint8(0, state.tlmFlags | 0);
+    dv.setUint8(1, state.phase | 0);
+    dv.setInt16(2, i16(state.fcRoll || 0, 10), true);
+    dv.setInt16(4, i16(state.fcPitch || 0, 10), true);
+    dv.setUint16(6, u16((((state.fcHeading || 0) % 360) + 360) % 360, 10), true);
+    dv.setInt16(8, Number.isFinite(state.baroH) ? i16(state.baroH, 10) : 0, true);
+    dv.setInt16(10, Number.isFinite(state.baroVs) ? i16(state.baroVs, 100) : 0, true);
+    dv.setUint16(12, Number.isFinite(state.fcVolts) ? u16(Math.max(0, state.fcVolts), 100) : 0, true);
+    dv.setInt32(14, hasLat ? Math.round(state.lat * 1e7) : 0, true);
+    dv.setInt32(18, hasLat ? Math.round(state.lon * 1e7) : 0, true);
+    dv.setUint8(22, Math.max(0, Math.min(255, state.sats | 0)));
+    dv.setUint8(23, hasLat ? 9 : 255);
+    dv.setUint16(24, u16(Math.hypot(state.vN || 0, state.vE || 0), 100), true);
+    dv.setUint16(26, state.homeM >= 0 ? Math.min(65534, Math.round(state.homeM)) : 65535, true);
+    dv.setUint8(28, state.event | 0);
+    const crc = usbRadio.crc16(out.subarray(3, 32));
+    out[32] = crc & 0xFF; out[33] = (crc >> 8) & 0xFF;
+    return out;
+  },
+  syncUi() {
+    if ($('usbHint')) {
+      $('usbHint').textContent = !('serial' in navigator) ? 'Web Serial needs Chrome / Edge'
+        : usbRadio.connected ? `${usbRadio.role === 'rx' ? 'Nano RX' : 'ESP32 TX'} live · ${usbRadio.q}%${usbRadio.fs ? ' · FAILSAFE' : ''}`
+        : 'disconnected';
+    }
+    if ($('usbDisc')) $('usbDisc').hidden = !usbRadio.connected;
+    if ($('usbRx')) $('usbRx').hidden = usbRadio.connected;
+    if ($('usbTx')) $('usbTx').hidden = usbRadio.connected;
+    $('inputHint').textContent = usbRadio.connected ? `USB ${usbRadio.role === 'rx' ? 'Nano RX' : 'ESP32 TX'}` : 'touch · keys · gamepad';
+  },
+  async startStream() {
+    if (!usbRadio.writer) return;
+    try {
+      if (usbRadio.role === 'tx') await usbRadio.writer.write(new TextEncoder().encode('r\n'));
+      else await usbRadio.writer.write(new Uint8Array([0xA5, 0x5B, 0x01]));
+    } catch { /* closing */ }
+  },
+  async connect(role) {
+    if (!('serial' in navigator)) return UI.toast('Real hardware USB radio requires Chrome or Edge over HTTPS / localhost.', 4500);
+    if (usbRadio.connected) await usbRadio.disconnect();
+    let port;
+    try { port = await navigator.serial.requestPort(); }
+    catch { return; }
+    try {
+      await port.open({ baudRate: role === 'rx' ? 38400 : 115200 });
+      usbRadio.port = port;
+      usbRadio.role = role;
+      usbRadio.connected = true;
+      usbRadio.packets = 0;
+      usbRadio.buf = '';
+      usbRadio.writer = port.writable ? port.writable.getWriter() : null;
+      usbRadio.syncUi();
+      const dec = new TextDecoder();
+      (async () => {
+        try {
+          usbRadio.reader = port.readable.getReader();
+          while (usbRadio.connected) {
+            const { value, done } = await usbRadio.reader.read();
+            if (done) break;
+            if (!value) continue;
+            usbRadio.buf += dec.decode(value, { stream: true });
+            let idx;
+            while ((idx = usbRadio.buf.indexOf('\n')) >= 0) {
+              const line = usbRadio.buf.slice(0, idx).replace(/\r/g, '');
+              usbRadio.buf = usbRadio.buf.slice(idx + 1);
+              usbRadio.parseLine(line);
+            }
+          }
+        } catch { /* unplugged or cancelled */ }
+        if (usbRadio.connected) usbRadio.disconnect();
+      })();
+      // Send start command once USB-serial auto-reset completes, retry briefly until packets flow
+      setTimeout(() => usbRadio.startStream(), role === 'rx' ? 1800 : 900);
+      usbRadio.timer = setInterval(() => { if (!usbRadio.packets) usbRadio.startStream(); usbRadio.syncUi(); }, 1000);
+      if (role === 'rx') {
+        usbRadio.tlmTimer = setInterval(async () => {
+          if (usbRadio.connected && usbRadio.writer) {
+            const payload = usbRadio.tlmOverrideState(st);
+            if (payload) {
+              try { await usbRadio.writer.write(usbRadio.buildTlmFrame(payload)); } catch { /* ignore */ }
+            }
+          }
+        }, 100);
+      }
+      UI.toast(`Connected to ${role === 'rx' ? 'Nano Receiver (38400)' : 'ESP32 Transmitter (115200)'}. Move your physical sticks & switches.`, 4500);
+    } catch (e) {
+      UI.toast(`USB radio error: ${e.message}`, 4500);
+      await usbRadio.disconnect();
+    }
+  },
+  tlmPreset: 'live',
+  tlmOverrideState(live) {
+    const p = usbRadio.tlmPreset;
+    if (p === 'live') return live || null;
+    const base = { tlmFlags: 0x01 | 0x04, phase: 0, fcRoll: 0, fcPitch: 0, fcHeading: 45, baroH: 12.4, baroVs: 0.8, fcVolts: 11.8, lat: 9.001, lon: 38.751, sats: 12, vN: 5.2, vE: 1.5, homeM: 42, event: 0 };
+    if (p === 'armed') return { ...base, tlmFlags: 0x01 | 0x04 | 0x10, baroH: 12.4, baroVs: 1.6, fcVolts: 12.2 };
+    if (p === 'low')   return { ...base, tlmFlags: 0x01 | 0x04 | 0x40, fcVolts: 10.35, baroH: 8.2 };
+    if (p === 'crit')  return { ...base, tlmFlags: 0x01 | 0x02 | 0x04 | 0x80, phase: 2, fcVolts: 9.65, baroH: 4.5, baroVs: -0.7, event: 3 };
+    if (p === 'gps')   return { ...base, tlmFlags: 0x01 | 0x04 | 0x08 | 0x10 | 0x20, sats: 12, homeM: 42, baroH: 15.0 };
+    if (p === 'rth')   return { ...base, tlmFlags: 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20, phase: 4, homeM: 68, baroH: 18.0, event: 1 };
+    return live || null;
+  },
+  updateBenchUi() {
+    const box = $('usbBench');
+    if (!box || box.hidden) return;
+    $('ubPkts').textContent = String(usbRadio.packets);
+    $('ubQ').textContent = usbRadio.connected ? String(usbRadio.q) : '--';
+    $('ubFs').textContent = usbRadio.fs ? 'FAILSAFE' : 'OK';
+    $('ubFs').className = usbRadio.fs ? 'warn' : '';
+    const chNames = ['ROLL', 'PITCH', 'THR', 'YAW', 'ARM', 'MODE', 'AUX'];
+    const chVals = [tx.roll, tx.pitch, tx.thr, tx.yaw, tx.arm, tx.mode, tx.aux];
+    const chWrap = $('ubChs');
+    if (!chWrap.children.length) {
+      chNames.forEach((n, i) => {
+        const row = document.createElement('div');
+        row.className = 'usb-ch';
+        row.innerHTML = `<small>${n}</small><div class="usb-bar"><i id="ubc${i}"></i></div><b id="ubv${i}">1500</b>`;
+        chWrap.appendChild(row);
+      });
+    }
+    for (let i = 0; i < 7; i++) {
+      const pct = Math.max(0, Math.min(100, (chVals[i] - 1000) / 10));
+      const b = $(`ubc${i}`), v = $(`ubv${i}`);
+      if (b) b.style.width = `${pct.toFixed(1)}%`;
+      if (v) v.textContent = String(chVals[i]);
+    }
+  },
+  async disconnect() {
+    const was = usbRadio.connected;
+    usbRadio.connected = false;
+    clearInterval(usbRadio.timer); usbRadio.timer = 0;
+    clearInterval(usbRadio.tlmTimer); usbRadio.tlmTimer = 0;
+    try {
+      if (usbRadio.writer) {
+        if (usbRadio.role === 'tx') await usbRadio.writer.write(new TextEncoder().encode('x\n'));
+        else await usbRadio.writer.write(new Uint8Array([0xA5, 0x5B, 0x00]));
+        usbRadio.writer.releaseLock();
+      }
+    } catch { /* ignore */ }
+    usbRadio.writer = null;
+    try { if (usbRadio.reader) { await usbRadio.reader.cancel(); usbRadio.reader.releaseLock(); } } catch { /* ignore */ }
+    usbRadio.reader = null;
+    try { if (usbRadio.port) await usbRadio.port.close(); } catch { /* ignore */ }
+    usbRadio.port = null; usbRadio.role = null;
+    usbRadio.syncUi();
+    if (was) UI.toast('USB radio disconnected; back to keyboard/touch sticks.');
+  }
+};
+if ($('usbRx')) $('usbRx').onclick = () => usbRadio.connect('rx');
+if ($('usbTx')) $('usbTx').onclick = () => usbRadio.connect('tx');
+if ($('usbDisc')) $('usbDisc').onclick = () => usbRadio.disconnect();
+if ($('usbBenchToggle')) $('usbBenchToggle').onclick = () => {
+  const b = $('usbBench'); b.hidden = !b.hidden;
+  $('usbBenchToggle').textContent = b.hidden ? 'Open Live TX/RX Diagnostics' : 'Hide TX/RX Diagnostics';
+  usbRadio.updateBenchUi();
+};
+for (const b of document.querySelectorAll('[data-tlm-test]')) b.onclick = () => {
+  usbRadio.tlmPreset = b.dataset.tlmTest;
+  for (const o of document.querySelectorAll('[data-tlm-test]')) o.classList.toggle('on', o === b);
+  UI.toast(`Telemetry test preset: ${b.textContent}`);
+};
+// Info modal buttons (replaces dense inline prose across Sim)
+const SIM_INFO = {
+  tx: {
+    title: 'Transmitter & Controls',
+    sections: [
+      { heading: 'Keyboard', items: ['W / S: Throttle (hold Shift for faster)', 'A / D: Yaw (quad) or Rudder (planes)', '↑ / ↓: Pitch / Elevator · ← / →: Roll / Aileron', 'Space: ARM switch · 1/2/3: Mode · H: RTH · L: Land · O: AUX off', 'C: Cycle camera (Pilot → Chase → Cockpit/FPV → Top) · V: Center view'] },
+      { heading: 'Mouse / Touch', items: ['Drag scene to orbit around aircraft (or turn head inside Cockpit/FPV)', 'Shift-drag or right-drag to pan across the map like Google Maps', 'Scroll wheel / pinch to zoom · double-click to reset view'] },
+    ],
+  },
+  usb: {
+    title: 'TX / RX-Only Bench Test (No Aircraft Needed)',
+    message: 'Test your physical ESP32 transmitter and Arduino Nano receiver right on your desk using the simulator.',
+    sections: [
+      { heading: 'Test BOTH TX & RX over real RF', items: ['Power your ESP32 TX (4×AA or USB) and plug the Nano RX into this computer via USB.', 'Click Connect RX (Nano) (38400 baud). Move sticks & switches: the live channel bars, RF link %, and simulated aircraft move immediately.', 'Use Push test telemetry buttons to send live 34-byte CRC-16 frames into Nano RX0 → RF ACK → ESP32 TX OLED, buzzer, RGB LED & Bluetooth phone app!'] },
+      { heading: 'Test TX directly', items: ['Plug ESP32 TX directly into USB and click Connect TX (ESP32) (115200 baud).'] },
+      { heading: 'Requirements', items: ['Web Serial requires Chrome or Edge over HTTPS / localhost.'] },
+    ],
+  },
+  faults: {
+    title: 'Faults & Weather Simulation',
+    sections: [
+      { items: ['Radio link lost: verifies real Nano failsafe (quad lands/RTH; plane cuts motor & centres surfaces).', 'Radio interference % drops real RF packets across hopping channels.', 'Wind & gusts use the same 3D atmosphere model for quad and fixed-wing aerodynamics.'] },
+    ],
+  },
+  sim: {
+    title: 'About the Hangar-X Simulator',
+    sections: [
+      { items: ['F450 Quad runs the exact ESP32 flight-controller firmware compiled to WebAssembly, fed by the real Nano PPM receiver firmware.', 'Cessna 172 & DA-40 run 6-DOF aerodynamics + tricycle landing gear fed by the real Nano PWM receiver failsafe logic.', 'Physics are plausible for learning and logic testing — always bench-check real hardware carefully.'] },
+    ],
+  },
+};
+for (const b of document.querySelectorAll('[data-info]')) b.onclick = () => {
+  const info = SIM_INFO[b.dataset.info];
+  if (info) UI.info(info);
+};
+usbRadio.syncUi();
+
 function updateSticks(dtS) {
+  if (usbRadio.connected && usbRadio.packets > 0) {
+    const f = v => (v - 1500) / 500;
+    drawPad($('padL'), f(tx.yaw), f(tx.thr));
+    drawPad($('padR'), f(tx.roll), -f(tx.pitch));
+    $('arm').textContent = `ARM switch: ${tx.arm >= 1500 ? 'ON' : 'OFF'}`;
+    $('arm').classList.toggle('on', tx.arm >= 1500);
+    for (const o of document.querySelectorAll('[data-mode]')) o.classList.toggle('on', Math.abs(+o.dataset.mode - tx.mode) < 200);
+    for (const o of document.querySelectorAll('[data-aux]')) o.classList.toggle('on', Math.abs(+o.dataset.aux - tx.aux) < 200);
+    if (!fault.link) sim?.link(usbRadio.fs ? FcSim.LINK.LOST : FcSim.LINK.OK);
+    return;
+  }
   // Keyboard: throttle moves while W/S are held; the others spring back.
   // W/S move the throttle stick gently (bottom to hover ~2.5 s); Shift = fast
   const thrRate = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.9 : 0.3;
@@ -90,7 +338,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyH') click(tx.aux === 1500 ? '[data-aux="1000"]' : '[data-aux="1500"]');
   else if (e.code === 'KeyL') click(tx.aux === 2000 ? '[data-aux="1000"]' : '[data-aux="2000"]');
   else if (e.code === 'KeyO') click('[data-aux="1000"]');
-  else if (e.code === 'KeyC') click(`[data-cam="${cam === 'pilot' ? 'chase' : cam === 'chase' ? 'top' : 'pilot'}"]`);
+  else if (e.code === 'KeyC') click(`[data-cam="${cam === 'pilot' ? 'chase' : cam === 'chase' ? 'cockpit' : cam === 'cockpit' ? 'top' : 'pilot'}"]`);
   else if (e.code === 'KeyV') resetCamView();
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -121,7 +369,7 @@ async function powerUp() {
   $('phase').textContent = 'Powering up…';
   const f = SET.field || { lat: 9, lon: 38.75 };
   try {
-    sim = await FcSim.create({ baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
+    sim = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1 });
   } catch (e) {
     $('phase').textContent = 'Simulator failed';
@@ -222,7 +470,7 @@ function stopRec() {
   rec.on = false; $('rec').classList.remove('on'); $('rec').textContent = 'REC';
   if (rec.frames.length < 10) { UI.toast('Too short to save'); return; }
   const dur = Math.round((st.t - rec.t0) * 1000);
-  const session = { id: rec.start, start: rec.start, end: rec.start + dur, aircraft: 'Hangar-X quad (sim)',
+  const session = { id: rec.start, start: rec.start, end: rec.start + dur, aircraft: `${CRAFT_NAMES[aircraft]} (sim)`,
                     source: 'quad', fields: Sessions.FIELDS, frames: rec.frames };
   Sessions.add(session).then(() => UI.toast('Flight saved · see Settings → Flight log')).catch(e => UI.toast(`Could not save: ${e.message}`));
 }
@@ -253,7 +501,7 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
 scene.add(new THREE.HemisphereLight(0xf3f7ff, 0x3a4a2a, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.position.set(30, 60, -20); scene.add(sun); scene.add(sun.target);
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 200 });
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 200 });
 sun.shadow.bias = -0.0005;
 const SUN_DIR = new THREE.Vector3(30, 60, -20).normalize();
 
@@ -262,14 +510,32 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.Mes
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
 const grid = new THREE.GridHelper(200, 40, 0x5f7748, 0x4a6039); grid.position.y = 0.01;
 grid.material.transparent = true; grid.material.opacity = 0.45; scene.add(grid);   // faint: thin far-away lines shimmer
+const padGroup = new THREE.Group(); scene.add(padGroup);
 const pad = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 48), new THREE.MeshBasicMaterial({ color: 0xf1ab15, side: THREE.DoubleSide }));
-pad.rotation.x = -Math.PI / 2; pad.position.y = 0.02; scene.add(pad);
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.02; padGroup.add(pad);
 const padFill = new THREE.Mesh(new THREE.CircleGeometry(0.9, 48), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 1 }));
-padFill.rotation.x = -Math.PI / 2; padFill.position.y = 0.015; padFill.receiveShadow = true; scene.add(padFill);
+padFill.rotation.x = -Math.PI / 2; padFill.position.y = 0.015; padFill.receiveShadow = true; padGroup.add(padFill);
 { // a yellow "H" on the pad (home)
   const hm = new THREE.MeshBasicMaterial({ color: 0xf1ab15 });
   for (const [w, d, x] of [[0.12, 0.9, 0.3], [0.12, 0.9, -0.3], [0.6, 0.12, 0]]) {
-    const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, d), hm); bar.rotation.x = -Math.PI / 2; bar.position.set(x, 0.025, 0); scene.add(bar);
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, d), hm); bar.rotation.x = -Math.PI / 2; bar.position.set(x, 0.025, 0); padGroup.add(bar);
+  }
+}
+// Fixed-wing asphalt runway strip (70 m x 6 m north-south, threshold at z = -15..+55)
+const runway = new THREE.Group(); runway.visible = false; scene.add(runway);
+{
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 72), new THREE.MeshStandardMaterial({ color: 0x232730, roughness: 0.95 }));
+  strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.016, 20); strip.receiveShadow = true; runway.add(strip);
+  const paint = new THREE.MeshBasicMaterial({ color: 0xe6e8ee });
+  const amb = new THREE.MeshBasicMaterial({ color: 0xf1ab15 });
+  for (const ex of [-2.85, 2.85]) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 71), paint); edge.rotation.x = -Math.PI / 2; edge.position.set(ex, 0.02, 20); runway.add(edge);
+  }
+  for (let z = -13; z <= 51; z += 5) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), z < -8 ? amb : paint); dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.021, z); runway.add(dash);
+  }
+  for (const zt of [-15, 55]) for (let kx = -2.2; kx <= 2.21; kx += 0.88) {
+    const key = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.2), paint); key.rotation.x = -Math.PI / 2; key.position.set(kx, 0.022, zt + (zt < 0 ? 1.5 : -1.5)); runway.add(key);
   }
 }
 // Satellite ground: Esri World Imagery around the field (same source as the Live
@@ -400,23 +666,55 @@ function addTrail(x, y, z) {
 }
 function clearTrail() { trailN = 0; trailT = -1; trailGeo.setDrawRange(0, 0); }
 
-const model = buildQuad();
-model.root.traverse(o => { if (o.userData.helper || o.isSprite) o.visible = false; });
 const quad = new THREE.Group(), body = new THREE.Group();
-body.add(model.root); body.scale.setScalar(0.01);           // the model is in cm
+body.scale.setScalar(0.01);                                  // models are built in cm
 quad.add(body); scene.add(quad);
 quad.rotation.order = 'YXZ';
-const hubs = [];
-model.root.traverse(o => { const m = /^Propeller (\d)/.exec(o.userData.partName || ''); if (m) hubs[+m[1] - 1] = o.children[0]; });
-// Spinning props drawn as a see-through disc (a real prop is a blur; drawing the
-// blades turning at screen rate strobes and flickers, like wagon wheels in a film).
-const discs = hubs.map(h => {
-  const d = new THREE.Mesh(new THREE.CircleGeometry(12.7, 40), new THREE.MeshBasicMaterial({ color: 0xcfd6e0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-  d.rotation.x = -Math.PI / 2; d.position.copy(h.position); d.visible = false; h.parent.add(d); return d;
-});
+let hubs = [], discs = [], planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
+let propPhase = 0;
+
+function loadAircraftModel(kind) {
+  body.clear(); hubs = []; discs = [];
+  planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
+  const m = kind === 1 ? buildCessna() : kind === 2 ? buildDa40() : buildQuad();
+  m.root.traverse(o => {
+    if (o.userData.helper || o.isSprite) o.visible = false;
+    if (o.isMesh) o.castShadow = true;
+    if (kind === 0) {
+      const mp = /^Propeller (\d)/.exec(o.userData.partName || '');
+      if (mp) hubs[+mp[1] - 1] = o.children[0];
+    } else if (o.userData.ctrl) {
+      planeCtrls[o.userData.ctrl] = o;
+    }
+  });
+  body.add(m.root);
+  if (kind === 0) {
+    discs = hubs.map(h => {
+      const d = new THREE.Mesh(new THREE.CircleGeometry(12.7, 40), new THREE.MeshBasicMaterial({ color: 0xcfd6e0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      d.rotation.x = -Math.PI / 2; d.position.copy(h.position); d.visible = false; h.parent.add(d); return d;
+    });
+  }
+  padGroup.visible = kind === 0;
+  runway.visible = kind > 0;
+  document.body.classList.toggle('is-plane', kind > 0);
+  $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
+  $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
+  $('uHome').textContent = kind > 0 ? '°' : 'm';
+  const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : ['4', '1', '3', '2'];
+  ['ml4', 'ml1', 'ml3', 'ml2'].forEach((id, idx) => { $(id).textContent = labels[idx]; });
+  for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
+}
+function selectAircraft(kind) {
+  aircraft = kind;
+  if (rec.on) stopRec();
+  loadAircraftModel(kind);
+  resetCamView();
+  powerUp();
+}
+for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => selectAircraft(+b.dataset.craft);
+loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
-quad.traverse(o => { if (o.isMesh) o.castShadow = true; });
 let cam = 'pilot', zoom = 1;                                 // zoom: 1 = automatic size, more = closer
 let dragMode = 'orbit', draggingCam = false;                 // Top defaults to Google-Maps pan; Pilot/Chase default to 3D orbit
 const camOff = { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 };
@@ -425,7 +723,8 @@ let liveAz = Math.PI, liveDist = 6, liveYaw = 0;
 const hasCamOffset = () => pilotLock !== null || Math.abs(camOff.az) > 1e-4 || Math.abs(camOff.el) > 1e-4 || Math.hypot(camOff.panX, camOff.panY, camOff.panZ) > 0.02;
 function ensurePilotLock() {
   if (cam !== 'pilot' || pilotLock) return;
-  const dx = -quad.position.x, dy = 1.6 - quad.position.y, dz = -6 - quad.position.z;
+  const dzBase = aircraft > 0 ? -19 : -6;
+  const dx = -quad.position.x, dy = (aircraft > 0 ? 2.0 : 1.6) - quad.position.y, dz = dzBase - quad.position.z;
   const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
   pilotLock = {
     az0: Math.atan2(dx, dz),
@@ -445,14 +744,25 @@ function resetCamView() {
   Object.assign(camOff, { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 });
   syncCamButtons();
 }
+function syncCockpitOverlay() {
+  const on = cam === 'cockpit';
+  document.body.classList.toggle('cam-cockpit', on);
+  if ($('cockpitHud')) $('cockpitHud').hidden = !on;
+  if (camera) {
+    const wantNear = on ? 0.02 : 0.1;
+    if (Math.abs(camera.near - wantNear) > 0.001) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+  }
+}
 for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
   const next = b.dataset.cam;
   if (next === cam) { resetCamView(); return; }
   cam = next;
   dragMode = cam === 'top' ? 'pan' : 'orbit';
   resetCamView();
+  syncCockpitOverlay();
   for (const o of document.querySelectorAll('[data-cam]')) o.classList.toggle('on', o === b);
 };
+syncCockpitOverlay();
 if ($('camDrag')) $('camDrag').onclick = () => { dragMode = dragMode === 'pan' ? 'orbit' : 'pan'; syncCamButtons(); };
 if ($('camReset')) $('camReset').onclick = resetCamView;
 syncCamButtons();
@@ -541,6 +851,21 @@ if (renderer) {
 }
 function setFov(f) { f = Math.max(2, Math.min(70, f)); if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } }
 
+// Pre-allocated scratch vectors & cached map metrics (avoids per-frame GC & layout reflow)
+const _vQuad = new THREE.Vector3(), _vTarget = new THREE.Vector3(), _vWant = new THREE.Vector3();
+const _vProj = new THREE.Vector3(), _vEye = new THREE.Vector3(), _vLook = new THREE.Vector3(), _vUp = new THREE.Vector3();
+const mapEl = $('map'), mapCtx = mapEl.getContext('2d');
+let mapW = 280, mapH = 280, lastMapAt = 0, lastConsoleAt = 0, lastUiAt = 0;
+new ResizeObserver(() => {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  mapW = Math.max(10, Math.round(mapEl.clientWidth));
+  mapH = Math.max(10, Math.round(mapEl.clientHeight));
+  mapEl.width = Math.round(mapW * dpr);
+  mapEl.height = Math.round(mapH * dpr);
+  mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lastMapAt = 0;
+}).observe(mapEl);
+
 const propAngle = [0, 0, 0, 0], SPIN_DIR = [1, -1, 1, -1];   // 1 and 3 CCW, 2 and 4 CW (seen from above)
 function draw3d(dtS) {
   if (!renderer || !st) return;
@@ -550,16 +875,36 @@ function draw3d(dtS) {
   const x = -L(p.east, st.east), z = L(p.north, st.north), y = Math.max(0, L(p.height, st.height));
   quad.position.set(x, y, z);
   quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
-  for (let i = 0; i < 4; i++) {
-    // Idle (armed, throttle down, ~1100 us) = slowly turning blades; faster = a blur
-    // disc that gets denser with throttle (drawing fast blades would strobe).
-    const f = Math.max(0, (st[`esc${i + 1}`] - 1040) / 960);
-    if (!hubs[i]) continue;
-    const blur = f > 0.12;
-    if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 60 * dtS; hubs[i].rotation.y = propAngle[i]; }   // idle: a calm turn
-    hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !blur; });   // the two blades
-    discs[i].visible = blur;
-    discs[i].material.opacity = 0.08 + 0.3 * Math.min(1, f);
+  if (aircraft > 0) {
+    // Animate single front propeller + blur disc and live aileron / elevator / rudder / nosewheel deflections
+    const fThr = Math.max(0, (st.esc3 - 1040) / 960);
+    const blur = fThr > 0.14;
+    if (planeCtrls.prop) {
+      if (!blur) { propPhase += Math.max(0.05, fThr) * 55 * dtS; planeCtrls.prop.rotation.z = propPhase; }
+      planeCtrls.prop.visible = !blur;
+    }
+    if (planeCtrls.propDisc) {
+      planeCtrls.propDisc.visible = blur;
+      planeCtrls.propDisc.material.opacity = 0.08 + 0.30 * Math.min(1, fThr);
+    }
+    const ailCmd = (st.esc1 - 1500) / 500, eleCmd = (st.esc2 - 1500) / 500, rudCmd = (st.esc4 - 1500) / 500;
+    if (planeCtrls.ailL) planeCtrls.ailL.rotation.x = -ailCmd * 0.38;
+    if (planeCtrls.ailR) planeCtrls.ailR.rotation.x =  ailCmd * 0.38;
+    if (planeCtrls.ele)  planeCtrls.ele.rotation.x  =  eleCmd * 0.35;
+    if (planeCtrls.rud)  planeCtrls.rud.rotation.y  =  rudCmd * 0.40;
+    if (planeCtrls.nose) planeCtrls.nose.rotation.y = -rudCmd * 0.35;
+  } else {
+    for (let i = 0; i < 4; i++) {
+      // Idle (armed, throttle down, ~1100 us) = slowly turning blades; faster = a blur
+      // disc that gets denser with throttle (drawing fast blades would strobe).
+      const f = Math.max(0, (st[`esc${i + 1}`] - 1040) / 960);
+      if (!hubs[i]) continue;
+      const blur = f > 0.12;
+      if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 60 * dtS; hubs[i].rotation.y = propAngle[i]; }   // idle: a calm turn
+      hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !blur; });   // the two blades
+      discs[i].visible = blur;
+      discs[i].material.opacity = 0.08 + 0.3 * Math.min(1, f);
+    }
   }
   shadow.position.set(x, 0.02, z);
   sun.target.position.set(x, y, z); sun.position.set(x, y, z).addScaledVector(SUN_DIR, 60);   // the shadow box follows the quad
@@ -569,56 +914,73 @@ function draw3d(dtS) {
   // windsock: towards where the wind blows (world x = west)
   const wn = st.windN, we = st.windE, ws = Math.hypot(wn, we), arm = sock.userData.arm;
   arm.rotation.set(0, Math.atan2(-wn, -we), -Math.max(0, 1 - ws / 6) * 1.2);   // local +x -> (east, north) of the wind (world x = west)
-  const quadTarget = new THREE.Vector3(x, y + 0.1, z);
+  _vQuad.set(x, y + 0.1, z);
   const h = yawP * Math.PI / 180;
   liveYaw = h;
-  const panWX = cam === 'chase' ? Math.cos(h) * camOff.panX - Math.sin(h) * camOff.panZ : camOff.panX;
-  const panWZ = cam === 'chase' ? Math.sin(h) * camOff.panX + Math.cos(h) * camOff.panZ : camOff.panZ;
-  const target = new THREE.Vector3(x + panWX, Math.max(0.1, y + 0.1 + camOff.panY), z + panWZ);
-  if (cam === 'pilot') {
-    if (pilotLock) {
-      const az = pilotLock.az0 + camOff.az;
-      const el = Math.max(-0.22, Math.min(1.50, pilotLock.el0 + camOff.el));
-      const r = Math.max(1.5, Math.min(250, pilotLock.r0 * (pilotLock.zoom0 / zoom)));
-      liveAz = az; liveDist = r;
-      camera.position.set(target.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, target.y + r * Math.sin(el)), target.z + r * Math.cos(az) * Math.cos(el));
-      setFov(pilotLock.fov0);
-    } else {
-      const dx = -x, dy = 1.6 - y, dz = -6 - z;             // standing 6 m behind (south of) the pad
-      const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
-      const az = Math.atan2(dx, dz), el = Math.max(-0.22, Math.min(1.50, Math.asin(Math.max(-0.98, Math.min(0.98, dy / r0)))));
-      liveAz = az; liveDist = r0;
-      camera.position.set(target.x + r0 * Math.sin(az) * Math.cos(el), Math.max(0.25, target.y + r0 * Math.sin(el)), target.z + r0 * Math.cos(az) * Math.cos(el));
-      const dist = camera.position.distanceTo(target);
-      const want = Math.max(6, 2 * Math.atan(0.45 * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
-      setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
-    }
-  } else if (cam === 'chase') {
-    const back = 2.4 / zoom, up = 0.9 / zoom;
-    const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
-    const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.50, el0 + camOff.el));
-    liveAz = az; liveDist = r;
-    const want = new THREE.Vector3(target.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, target.y - 0.1 + r * Math.sin(el)), target.z + r * Math.cos(az) * Math.cos(el));
-    if (draggingCam || hasCamOffset() || camera.position.distanceTo(want) > 8) camera.position.copy(want);
-    else camera.position.lerp(want, 1 - Math.exp(-dtS * 6 * speed));
-    setFov(55);
+  if (cam === 'cockpit') {
+    // True onboard perspective: Cessna/DA-40 inside cockpit behind windshield, Quad nose-mounted FPV
+    if (aircraft === 1) _vEye.set(0, 0.196, 0.185);
+    else if (aircraft === 2) _vEye.set(0, 0.192, 0.170);
+    else _vEye.set(0, 0.125, 0.155);
+    const headAz = -camOff.az, headEl = -camOff.el;
+    _vLook.set(Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
+    _vEye.applyQuaternion(quad.quaternion).add(quad.position);
+    _vLook.applyQuaternion(quad.quaternion).add(quad.position);
+    _vUp.set(0, 1, 0).applyQuaternion(quad.quaternion);
+    camera.position.copy(_vEye);
+    camera.up.copy(_vUp);
+    camera.lookAt(_vLook);
+    setFov((aircraft > 0 ? 68 : 84) / Math.max(0.6, Math.min(2.0, zoom)));
   } else {
-    const r = 35 / zoom, az = Math.PI + camOff.az, el = Math.max(0.10, Math.min(Math.PI / 2 - 0.003, Math.PI / 2 - 0.003 + camOff.el));
-    liveAz = az; liveDist = r;
-    camera.position.set(target.x + r * Math.sin(az) * Math.cos(el), Math.max(0.4, target.y + r * Math.sin(el)), target.z + r * Math.cos(az) * Math.cos(el));
-    setFov(50);
+    const panWX = cam === 'chase' ? Math.cos(h) * camOff.panX - Math.sin(h) * camOff.panZ : camOff.panX;
+    const panWZ = cam === 'chase' ? Math.sin(h) * camOff.panX + Math.cos(h) * camOff.panZ : camOff.panZ;
+    _vTarget.set(x + panWX, Math.max(0.1, y + 0.1 + camOff.panY), z + panWZ);
+    if (cam === 'pilot') {
+      if (pilotLock) {
+        const az = pilotLock.az0 + camOff.az;
+        const el = Math.max(-0.22, Math.min(1.50, pilotLock.el0 + camOff.el));
+        const r = Math.max(1.5, Math.min(250, pilotLock.r0 * (pilotLock.zoom0 / zoom)));
+        liveAz = az; liveDist = r;
+        camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+        setFov(pilotLock.fov0);
+      } else {
+        const dzBase = aircraft > 0 ? -19 : -6;
+        const dx = -x, dy = (aircraft > 0 ? 2.0 : 1.6) - y, dz = dzBase - z;
+        const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
+        const az = Math.atan2(dx, dz), el = Math.max(-0.22, Math.min(1.50, Math.asin(Math.max(-0.98, Math.min(0.98, dy / r0)))));
+        liveAz = az; liveDist = r0;
+        camera.position.set(_vTarget.x + r0 * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y + r0 * Math.sin(el)), _vTarget.z + r0 * Math.cos(az) * Math.cos(el));
+        const dist = camera.position.distanceTo(_vTarget);
+        const want = Math.max(6, 2 * Math.atan((aircraft > 0 ? 0.62 : 0.45) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
+        setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
+      }
+    } else if (cam === 'chase') {
+      const back = (aircraft > 0 ? 3.8 : 2.4) / zoom, up = (aircraft > 0 ? 1.15 : 0.9) / zoom;
+      const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
+      const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.50, el0 + camOff.el));
+      liveAz = az; liveDist = r;
+      _vWant.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y - 0.1 + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+      if (draggingCam || hasCamOffset() || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
+      else camera.position.lerp(_vWant, 1 - Math.exp(-dtS * 6 * speed));
+      setFov(55);
+    } else {
+      const r = 35 / zoom, az = Math.PI + camOff.az, el = Math.max(0.10, Math.min(Math.PI / 2 - 0.003, Math.PI / 2 - 0.003 + camOff.el));
+      liveAz = az; liveDist = r;
+      camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.4, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+      setFov(50);
+    }
+    camera.up.set(0, 1, 0);
+    camera.lookAt(_vTarget);
   }
-  camera.up.set(0, 1, 0);
-  camera.lookAt(target);
   skyMesh.position.set(camera.position.x, 0, camera.position.z);
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   renderer.render(scene, camera);
   // When the quad is far or you panned away, a ring marks where the quad is.
-  const m = $('marker'), dist = camera.position.distanceTo(quadTarget);
-  const v = quadTarget.clone().project(camera);
-  const show = (cam !== 'pilot' || hasCamOffset()) && dist > 25 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+  const m = $('marker'), dist = camera.position.distanceTo(_vQuad);
+  _vProj.copy(_vQuad).project(camera);
+  const show = cam !== 'cockpit' && (cam !== 'pilot' || hasCamOffset()) && dist > 25 && _vProj.z < 1 && Math.abs(_vProj.x) < 1.1 && Math.abs(_vProj.y) < 1.1;
   m.hidden = !show;
-  if (show) m.style.transform = `translate(${(v.x + 1) / 2 * host.clientWidth}px, ${(1 - v.y) / 2 * host.clientHeight}px)`;
+  if (show) m.style.transform = `translate(${(_vProj.x + 1) / 2 * host.clientWidth}px, ${(1 - _vProj.y) / 2 * host.clientHeight}px)`;
 }
 
 // ------------------------------------------------------------ instruments ---
@@ -629,6 +991,13 @@ const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
+  if (aircraft > 0) {
+    if (st.crashed) return '';
+    if (st.linkLost) return '<b>Link lost (failsafe)</b> · real Nano rx firmware cut motor throttle &amp; centred controls';
+    if (!st.armed) return 'Disarmed · throttle down, flip ARM (Space), push <b>W</b> to accelerate down the runway, pull <b>↓</b> gently past ~9 m/s';
+    if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near 10 m/s to climb`;
+    return `<b>Airborne (${aircraft === 2 ? 'DA-40' : 'Cessna 172'})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;
+  }
   if (!st.armed) return st.crashed ? '' : `Disarmed · throttle at the bottom, then the ARM switch${st.gpsFitted ? ' · for Return home, wait ~5 s after power-up (GPS saves home at arming)' : ''}`;
   if (st.landing) return `<b>Automatic</b> · ${QuadSource.PHASES[st.phase] || 'landing'} · your sticks are ignored${st.linkLost ? '' : ' (AUX Off or MODE gives control back)'}`;
   const need = st.modeWanted === 2 && st.mode < 2 ? 'Pos hold needs GPS fix + compass + barometer' : st.modeWanted >= 1 && st.mode === 0 ? 'Alt hold needs the barometer' : '';
@@ -639,32 +1008,44 @@ function doingText() {
 }
 
 const shown = { p: 0, r: 0, m: [1000, 1000, 1000, 1000] };
-function updateUi() {
+function updateUi(nowMs = performance.now()) {
   if (!st) return;
-  // (smoothed for the eye only, like a real instrument's needle; the numbers are the FC's)
-  shown.p += (st.fcPitch - shown.p) * 0.35; shown.r += (st.fcRoll - shown.r) * 0.35;
+  const k = Math.min(1, 1 - Math.exp(-(nowMs - lastUiAt) * 0.014));
+  lastUiAt = nowMs;
+  // (dt-independent exponential smoothing, like a real instrument needle)
+  shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   Instruments.attitude($('flyAi').getContext('2d'), 300, shown.p, shown.r);
   $('rAlt').textContent = num(st.baroH);
   $('rVs').textContent = num(st.baroVs);
-  $('rGs').textContent = num(Math.hypot(st.vN, st.vE));
-  $('rHome').textContent = st.homeM >= 0 ? num(st.homeM, 0) : '--';
+  $('rGs').textContent = num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE));
+  $('rHome').textContent = aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--');
   $('rBatt').textContent = num(st.fcVolts, 2);
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
-  const modeTxt = st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode];
+  const modeTxt = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
   $('rMode').textContent = modeTxt;
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   $('doing').innerHTML = doingText();
   const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
+  $('hoverTick').hidden = aircraft > 0;
   $('hoverTick').style.top = `${pl.clientHeight / 2 - hy * pr - 1}px`;
-  for (let i = 1; i <= 4; i++) {
-    shown.m[i - 1] += (st[`esc${i}`] - shown.m[i - 1]) * 0.3;
-    $(`m${i}`).style.height = `${Math.max(0, Math.min(100, (shown.m[i - 1] - 1000) / 10)).toFixed(1)}%`;
+  if (aircraft > 0) {
+    // Show live control deflections & throttle for Project-C
+    const mapIds = [['m4', 'esc1'], ['m1', 'esc2'], ['m3', 'esc3'], ['m2', 'esc4']];
+    mapIds.forEach(([elId, key], idx) => {
+      shown.m[idx] += (st[key] - shown.m[idx]) * 0.35;
+      $(elId).style.height = `${Math.max(0, Math.min(100, (shown.m[idx] - 1000) / 10)).toFixed(1)}%`;
+    });
+  } else {
+    for (let i = 1; i <= 4; i++) {
+      shown.m[i - 1] += (st[`esc${i}`] - shown.m[i - 1]) * 0.3;
+      $(`m${i}`).style.height = `${Math.max(0, Math.min(100, (shown.m[i - 1] - 1000) / 10)).toFixed(1)}%`;
+    }
   }
 
   // top bar: phase (as the app shows the real quad), link badge, time
   let phase = QuadSource.SHORT[st.phase] || '';
-  if (st.phase === 0) phase = st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed';
+  if (st.phase === 0) phase = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? (st.onGround ? 'Takeoff roll' : 'Flying') : 'Ready') : (st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed');
   $('phase').textContent = st.crashed ? 'Crashed' : phase;
   const b = $('badge');
   b.textContent = !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`;
@@ -701,22 +1082,26 @@ function updateUi() {
   $('crash').hidden = !crashed;
   if (crashed) $('crashWhy').textContent = st.impact > 3 ? `hit the ground at ${st.impact.toFixed(1)} m/s` : 'on its side';
 
-  // map: true position, metres from home (east, north)
+  // map: cached dimensions & throttled ~12 Hz to eliminate layout reflow / stutter
   const p = [st.east, st.north];
   if (!track.length || Math.hypot(p[0] - track[track.length - 1][0], p[1] - track[track.length - 1][1]) > 0.5) { track.push(p); if (track.length > 1500) track.shift(); }
-  const c = $('map'), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-  if (c.width !== Math.round(r.width * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
-  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  Instruments.map(ctx, r.width, r.height, { track, pos: p, heading: st.yaw, stale: false, quad: true });
-  $('mapHint').textContent = st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted';
+  if (nowMs - lastMapAt >= 80) {
+    lastMapAt = nowMs;
+    Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true });
+    $('mapHint').textContent = st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted';
+  }
+  usbRadio.updateBenchUi();
 
-  // console
-  const text = sim.console();
-  if (text !== lastConsole) {
-    lastConsole = text;
-    const el = $('console'), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
-    el.textContent = text.split('\n').slice(-300).join('\n');
-    if (atEnd) el.scrollTop = el.scrollHeight;
+  // console: skip for fixed-wing & throttle to 4 Hz (avoids decoding WASM buffer every frame)
+  if (aircraft === 0 && nowMs - lastConsoleAt >= 250) {
+    lastConsoleAt = nowMs;
+    const text = sim.console();
+    if (text !== lastConsole) {
+      lastConsole = text;
+      const el = $('console'), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+      el.textContent = text.split('\n').slice(-300).join('\n');
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    }
   }
 }
 
@@ -730,19 +1115,17 @@ function frame(now) {
     acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
-    // Fixed 4 ms steps; the screen is drawn BETWEEN the last two steps at exactly
-    // its own time (a frame got 16 or 20 ms of flight before: a visible stutter).
     while (acc >= STEP_MS && steps < 200) {
       steps++;
-      if (acc < 2 * STEP_MS) prevSt = sim.state();       // the state just before the last step
+      if (acc < 2 * STEP_MS) prevSt = sim.state(prevSt || {});
       sim.run(STEP_MS); acc -= STEP_MS;
     }
-    if (steps >= 200) acc = 0;                         // too slow a device: don't pile up
-    if (steps) { st = sim.state(); record(); afterLanding(); }
+    if (steps >= 200) acc = 0;
+    if (steps) { st = sim.state(st || {}); record(); afterLanding(); }
   }
   draw3d(dtS);
-  if (++uiCount % 3 === 0) updateUi();
+  if (++uiCount % 2 === 0) updateUi(now);
 }
 
 powerUp().then(() => requestAnimationFrame(frame));
-window.__fly = { get sim() { return sim; }, get st() { return st; }, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; } };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; } };   // for testing

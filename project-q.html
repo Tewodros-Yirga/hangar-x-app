@@ -48,8 +48,13 @@
     <!-- Overview -->
     <section class="proj-hero" id="overview">
       <div>
-        <h1>Hangar-X quadcopter <span>+ DIY radio</span></h1>
-        <p>An F450 quad with an ESP32 flight controller that lands itself or flies home when something goes wrong, flown with a home-made ESP32 + nRF24 transmitter, with live telemetry in this app. This page is the whole build: parts, steps, wiring, schematics, 3D, settings and checks. Tick things off as you go: the ticks are saved on this device.</p>
+        <h1>Hangar-X quadcopter <span>+ DIY radio</span>
+          <button type="button" class="info-btn" data-info-title="About Project-Q" data-info-body="An F450 quad with an ESP32 flight controller that lands itself or flies home when something goes wrong, flown with a home-made ESP32 + nRF24 transmitter, with live telemetry in this app. Ticks are saved on this device." aria-label="Project-Q info">i</button>
+        </h1>
+        <div class="proj-actions" style="margin:12px 0">
+          <a class="btn primary" href="fly.html?aircraft=0">Fly Quad Sim</a>
+          <a class="btn" href="plan.html?example=hangarx">Budget plan</a>
+        </div>
         <div class="proj-progress" id="progress"></div>
       </div>
       <div class="kpis proj-kpis" id="kpis"></div>
@@ -62,8 +67,7 @@
 
     <!-- Parts -->
     <section class="dz-card proj-card" id="parts">
-      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span></div>
-      <p class="hint">Organized by subsystem. Every part shows its <b>real hardware look</b> beside its <b>schematic symbol and pins</b> so you can spot each board on your bench and in the diagrams. Tick what you have (saved on this device). Prices only where seen at Vector 4 Engineering.</p>
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="Organized by subsystem. Every part shows its real hardware look beside its schematic symbol and pins so you can spot each board on your bench and in the diagrams. Prices only where seen at Vector 4 Engineering." aria-label="Parts info">i</button></div>
       <div class="proj-parts-bar" id="partsBar"></div>
       <div id="partsList"></div>
       <p class="proj-total" id="partsTotal"></p>
@@ -71,23 +75,20 @@
 
     <!-- Buying -->
     <section class="dz-card proj-card" id="buy">
-      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span></div>
-      <p class="hint">Tap a part when you have it: it's ticked and struck through. Radio link first, then the flight controller. Prices: Vector 4, checked 2026-12-15. Check them at the counter.</p>
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. Radio link first, then the flight controller. Prices: Vector 4, checked 2026-12-15. Check them at the counter." aria-label="Buying info">i</button></div>
       <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyHide" aria-pressed="false">Hide what I have</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <div id="buyList"></div>
     </section>
 
     <section class="dz-card proj-card" id="steps">
-      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span></div>
-      <p class="hint">In order. <b>Props off</b> until phase 7. Each step lists the exact pins; the wiring tables below have them all in one place.</p>
+      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Keep props OFF until phase 7. Each step lists exact pins; the wiring tables below have them all in one place." aria-label="Build steps info">i</button></div>
       <div class="proj-parts-bar" id="stepsBar"></div>
       <div id="stepsList"></div>
     </section>
 
     <!-- Wiring -->
     <section class="dz-card proj-card" id="wiring">
-      <div class="dz-card-head"><h3>Wiring</h3></div>
-      <p class="hint">All grounds connected together. Check the pin labels on your own boards: clones sometimes differ.</p>
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="All grounds connected together. Check the pin labels on your own boards: clones sometimes differ." aria-label="Wiring info">i</button></div>
       <div class="proj-two">
         <div class="proj-figure">
           <h4 class="proj-h4">Power on the quad</h4>
@@ -103,8 +104,7 @@
 
     <!-- Schematics -->
     <section class="dz-card proj-card" id="schematics">
-      <div class="dz-card-head"><h3>Schematics</h3></div>
-      <p class="hint">Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below.</p>
+      <div class="dz-card-head"><h3>Schematics</h3><button type="button" class="info-btn" data-info-title="Schematics" data-info-body="Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below each sheet." aria-label="Schematics info">i</button></div>
       <div class="proj-wirekey" id="wireKey"></div>
       <div class="proj-sheets">
         <div class="proj-sheet-card">
@@ -150,8 +150,7 @@
 
     <!-- Settings -->
     <section class="dz-card proj-card proj-settings-card" id="settings">
-      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span></div>
-      <p class="hint">Values in the firmware that are guesses or depend on your parts. Change, rebuild, upload. Anything in <code>rc_link.h</code>: upload all three (transmitter, receiver, flight controller).</p>
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Values in the firmware that are guesses or depend on your parts. Change, rebuild, upload. Anything in rc_link.h: upload all three (transmitter, receiver, flight controller)." aria-label="Settings info">i</button></div>
       <div class="proj-parts-bar" id="settingsBar"></div>
       <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
     </section>

@@ -21,6 +21,11 @@
       <a href="design.html">Design</a>
       <a href="settings.html">Settings</a>
     </nav>
+    <div class="seg fly-craft" role="group" aria-label="Aircraft">
+      <button type="button" class="seg-btn on" data-craft="0">F450 Quad</button>
+      <button type="button" class="seg-btn" data-craft="1">Cessna 172</button>
+      <button type="button" class="seg-btn" data-craft="2">DA-40</button>
+    </div>
     <div class="spacer"></div>
     <div class="phase" id="phase">Starting…</div>
     <div class="badge" id="badge">Link</div>
@@ -41,14 +46,14 @@
         <div class="fly-read">
           <div><small>ALT</small><b id="rAlt">--</b><i>m</i></div>
           <div><small>VS</small><b id="rVs">--</b><i>m/s</i></div>
-          <div><small>GS</small><b id="rGs">--</b><i>m/s</i></div>
-          <div><small>HOME</small><b id="rHome">--</b><i>m</i></div>
+          <div><small id="lGs">GS</small><b id="rGs">--</b><i>m/s</i></div>
+          <div><small id="lHome">HOME</small><b id="rHome">--</b><i id="uHome">m</i></div>
           <div><small>BATT</small><b id="rBatt">--</b><i>V</i></div>
           <div><small>MODE</small><b id="rMode">--</b></div>
         </div>
-        <div class="fly-motors" aria-label="Motor outputs">
-          <div><i id="m4"></i><span>4</span></div><div><i id="m1"></i><span>1</span></div>
-          <div><i id="m3"></i><span>3</span></div><div><i id="m2"></i><span>2</span></div>
+        <div class="fly-motors" id="motorsBox" aria-label="Motor and servo outputs">
+          <div><i id="m4"></i><span id="ml4">4</span></div><div><i id="m1"></i><span id="ml1">1</span></div>
+          <div><i id="m3"></i><span id="ml3">3</span></div><div><i id="m2"></i><span id="ml2">2</span></div>
         </div>
       </div>
 
@@ -61,13 +66,27 @@
 
       <div class="fly-cam btns" role="group" aria-label="Camera">
         <button type="button" data-cam="pilot" class="on" title="Standing behind the take-off spot, like flying for real">Pilot</button>
-        <button type="button" data-cam="chase" title="Following behind the quad">Chase</button>
+        <button type="button" data-cam="chase" title="Following behind the aircraft">Chase</button>
+        <button type="button" data-cam="cockpit" title="Inside cockpit (Cessna/DA-40) or FPV nose camera (Quad)">Cockpit</button>
         <button type="button" data-cam="top" title="From above, north up">Top</button>
         <button type="button" id="camDrag" title="Switch 1-finger drag between looking around (Orbit) and moving the view across the map (Pan)">Orbit</button>
-        <button type="button" id="camReset" hidden title="Snap camera back to follow the quad (V)">Center</button>
+        <button type="button" id="camReset" hidden title="Snap camera back to default (V)">Center</button>
         <button type="button" id="zoomOut" title="Zoom out (mouse wheel, pinch)">−</button>
         <span class="fly-zoom" id="zoomV">1.0×</span>
         <button type="button" id="zoomIn" title="Zoom in (mouse wheel, pinch)">+</button>
+      </div>
+      <div class="fly-cockpit-hud" id="cockpitHud" aria-hidden="true" hidden>
+        <svg class="ck-plane" viewBox="0 0 1200 700" preserveAspectRatio="none">
+          <path d="M0 0 H1200 V700 H0 Z M60 40 L1140 40 L1140 535 Q600 470 60 535 Z" fill="rgba(10,12,18,0.22)" fill-rule="evenodd"/>
+          <path d="M55 536 Q600 470 1145 536" fill="none" stroke="rgba(18,22,30,0.85)" stroke-width="18"/>
+          <path d="M598 40 L598 492" fill="none" stroke="rgba(22,26,34,0.45)" stroke-width="7"/>
+          <circle cx="600" cy="350" r="16" fill="none" stroke="rgba(241,171,21,0.55)" stroke-width="1.5"/>
+          <path d="M572 350 H588 M612 350 H628 M600 326 V338" fill="none" stroke="rgba(241,171,21,0.75)" stroke-width="1.8"/>
+        </svg>
+        <svg class="ck-quad" viewBox="0 0 1200 700" preserveAspectRatio="none">
+          <path d="M48 92 V48 H92 M1108 48 H1152 V92 M48 608 V652 H92 M1108 652 H1152 V608" fill="none" stroke="rgba(241,171,21,0.55)" stroke-width="2.5"/>
+          <path d="M565 350 H588 M612 350 H635 M600 322 V338 M600 362 V378" fill="none" stroke="rgba(241,171,21,0.8)" stroke-width="1.8"/>
+        </svg>
       </div>
       <div class="fly-doing" id="doing"></div>
 
@@ -84,39 +103,61 @@
 
     <aside class="fly-side">
       <div class="card">
-        <h3>Transmitter <span class="hint" id="inputHint">touch · keys · gamepad</span></h3>
+        <h3>Transmitter <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
         <div class="btns"><button type="button" id="arm" class="wide fly-arm">ARM switch: OFF</button></div>
-        <div class="fly-seg" role="group" aria-label="MODE switch">
+        <div class="fly-seg quad-only" role="group" aria-label="MODE switch">
           <small>MODE</small>
           <button type="button" data-mode="1000" class="on">Stabilise</button><button type="button" data-mode="1500">Alt hold</button><button type="button" data-mode="2000">Pos hold</button>
         </div>
-        <div class="fly-seg" role="group" aria-label="AUX switch">
+        <div class="fly-seg quad-only" role="group" aria-label="AUX switch">
           <small>AUX</small>
           <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
         </div>
-        <p class="sub fly-keys">Keyboard: left stick <b>W/S</b> throttle (<b>Shift</b> = faster), <b>A/D</b> yaw · right stick <b>↑/↓</b> pitch, <b>←/→</b> roll ·
-          <b>Space</b> ARM · <b>1/2/3</b> MODE · <b>H</b> Return home · <b>L</b> Land now · <b>O</b> AUX off · <b>C</b> camera · <b>V</b> center view · drag view to look around or pan like Google Maps (right/Shift-drag pans or tilts).
-          Arm with the throttle at the bottom. In Alt hold the middle of the throttle holds the height (on the ground too): push above the middle to climb, back to the middle to hold.</p>
       </div>
 
       <div class="card">
-        <h3>Make something go wrong</h3>
+        <h3>TX / RX Bench Test <span class="hint" id="usbHint">disconnected</span><button type="button" class="info-btn" data-info="usb" aria-label="TX/RX bench test info">i</button></h3>
+        <div class="btns" id="usbBtns">
+          <button type="button" id="usbRx" title="Arduino Nano RX on USB (38400 baud) — tests both TX and RX over RF">Connect RX (Nano)</button>
+          <button type="button" id="usbTx" title="ESP32 TX on USB (115200 baud) — direct USB stick stream">Connect TX (ESP32)</button>
+          <button type="button" id="usbBenchToggle" class="wide">Open Live TX/RX Diagnostics</button>
+          <button type="button" id="usbDisc" class="wide" hidden>Disconnect USB radio</button>
+        </div>
+        <div class="usb-bench" id="usbBench" hidden>
+          <div class="usb-stat"><b id="ubPkts">0</b><small>pkts</small><b id="ubQ">--</b><small>link %</small><b id="ubFs">OK</b><small>RF</small></div>
+          <div class="usb-chs" id="ubChs"></div>
+          <div class="usb-tlm">
+            <small>Push test telemetry → RX0 → TX OLED / BLE / LED / buzzer</small>
+            <div class="btns">
+              <button type="button" data-tlm-test="live" class="on">Live Sim</button>
+              <button type="button" data-tlm-test="armed">Armed 12 m</button>
+              <button type="button" data-tlm-test="low">Low Batt</button>
+              <button type="button" data-tlm-test="crit">Crit Batt</button>
+              <button type="button" data-tlm-test="gps">GPS 12 sat</button>
+              <button type="button" data-tlm-test="rth">RTH / Land</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Faults &amp; Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
         <div class="btns fly-faults">
-          <button type="button" data-link="1" title="The radio link drops: the receiver hands over and the FC flies home or lands">Radio link lost</button>
-          <button type="button" data-link="2" title="The PPM wire to the FC comes off">Receiver wire off</button>
-          <button type="button" data-fault="4" title="GPS loses its fix">GPS lost</button>
-          <button type="button" data-fault="2" title="The barometer stops answering">Barometer fails</button>
-          <button type="button" data-fault="3" title="The compass stops answering">Compass fails</button>
-          <button type="button" data-fault="1" title="The IMU stops answering: nothing can save it">IMU fails</button>
-          <button type="button" data-motor="weak" title="Motor 3 (rear-left) or its prop gives 20 % less thrust">Weak motor 3</button>
-          <button type="button" data-motor="dead" title="Motor 1 stops in flight">Motor 1 stops</button>
+          <button type="button" data-link="1" title="The radio link drops: the receiver handles failsafe (quad lands/RTH; plane cuts throttle)">Radio link lost</button>
+          <button type="button" data-link="2" class="quad-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
+          <button type="button" data-fault="4" class="quad-only" title="GPS loses its fix">GPS lost</button>
+          <button type="button" data-fault="2" class="quad-only" title="The barometer stops answering">Barometer fails</button>
+          <button type="button" data-fault="3" class="quad-only" title="The compass stops answering">Compass fails</button>
+          <button type="button" data-fault="1" class="quad-only" title="The IMU stops answering">IMU fails</button>
+          <button type="button" data-motor="weak" class="quad-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
+          <button type="button" data-motor="dead" class="quad-only" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
         </div>
         <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
           <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
           <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
         </label>
-        <label class="fly-slider"><span title="Share of radio tries lost (distance, noise). Each packet gets up to 3 tries on hopping channels; the RX % shows what still arrives.">Radio interference <b id="lossV">0</b> %</span>
+        <label class="fly-slider"><span title="Share of radio tries lost (distance, noise).">Radio interference <b id="lossV">0</b> %</span>
           <input type="range" id="loss" min="0" max="90" step="10" value="0">
         </label>
         <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
@@ -125,14 +166,14 @@
       </div>
 
       <div class="card">
-        <h3>Power-up <span class="hint">changes need a power cycle</span></h3>
+        <h3>Power-up <span class="hint">needs cycle</span><button type="button" class="info-btn" data-info="sim" aria-label="About the simulator">i</button></h3>
         <div class="fly-checks">
           <label><input type="checkbox" id="hwBaro" checked> Barometer</label>
           <label><input type="checkbox" id="hwGps" checked> GPS</label>
-          <label><input type="checkbox" id="hwMag" checked> Compass</label>
+          <label class="quad-only"><input type="checkbox" id="hwMag" checked> Compass</label>
           <label><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
-          <label><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
-          <label class="wide"><input type="checkbox" id="hwSat" checked> Satellite ground (your field from Settings; needs internet the first time)</label>
+          <label class="quad-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+          <label class="wide"><input type="checkbox" id="hwSat" checked> Satellite ground</label>
         </div>
         <div class="btns">
           <button type="button" id="power" class="wide">Power cycle</button>
@@ -146,7 +187,7 @@
         <canvas id="map" class="fly-map"></canvas>
       </div>
 
-      <div class="card">
+      <div class="card quad-only">
         <h3>Flight controller (USB serial)</h3>
         <pre class="fly-console" id="console"></pre>
         <form id="cmdForm" class="fly-cmd">
@@ -154,10 +195,6 @@
           <button type="submit">Send</button>
         </form>
       </div>
-
-      <p class="sub fly-note">The flight controller here is the real code that goes on the ESP32, unchanged. The quad,
-        its sensors, the air and the ground around it are a simulation: plausible, not measured. Good for learning what
-        the flight controller does and for testing it; real gains still need a careful real flight.</p>
     </aside>
   </main>
 
