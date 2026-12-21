@@ -1,5 +1,7 @@
 :root {
   --y: #f1ab15; --bg: #000; --panel: #0e0e0e; --line: #262626; --mute: #8a8a8a; --fg: #fff;
+  --sky: #38bdf8; --sky-deep: #1e6091; --sky-soft: rgba(56, 189, 248, 0.14);
+  --earth: #a47148; --earth-deep: #5c3d24; --earth-soft: rgba(164, 113, 72, 0.16);
   --mono: ui-monospace, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -1607,9 +1609,89 @@ details[open] > *:not(summary) { animation: hxDetailOpen .22s cubic-bezier(.22,1
   main.proj, .settings, .fly, .dash, .bud-main, .hub-card,
   .sheet-viewer:not([hidden]), .p3d-modal:not([hidden]),
   .sv-tip:not([hidden]), .p3d-part-card:not([hidden]), .fly-crash:not([hidden]),
-  details[open] > *:not(summary), .fly-led, .kpi-meter i, .buy-meter i {
+  details[open] > *:not(summary), .fly-led, .kpi-meter i, .buy-meter i,
+  .topbar::after, .proj-hero::before, .sv-wire-draw {
     animation: none !important; transition: none !important;
   }
+}
+
+/* ---------- Sky & Earth Horizon, Faint PCB Traces, POST Sweep & Wire Draw-In (hx-v66) ---------- */
+@keyframes hxPostSweep {
+  0% { background-position: -100% 0; opacity: .55; }
+  60% { opacity: 1; }
+  100% { background-position: 200% 0; opacity: 1; }
+}
+@keyframes hxWireDraw {
+  from { stroke-dashoffset: var(--wire-len, 420); }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes hxPcbPulse {
+  0%, 100% { opacity: .045; }
+  50% { opacity: .085; }
+}
+
+/* Sky-to-earth artificial horizon divider beneath topbar + POST sweep on load */
+.topbar { position: sticky; top: 0; border-bottom: 0 !important; }
+.topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg,
+    var(--sky) 0%,
+    rgba(56,189,248,.65) 38%,
+    rgba(255,255,255,.85) 50%,
+    rgba(164,113,72,.75) 62%,
+    var(--earth) 100%);
+  box-shadow: 0 1px 10px rgba(56,189,248,.22);
+  animation: hxPostSweep 1.1s cubic-bezier(.22,1,.36,1) 1;
+}
+
+/* Faint 45-degree PCB traces, pads & vias (headers & empty states only, never behind dense data) */
+.topbar::before,
+.proj-hero::before,
+.dz-empty::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%2338bdf8' stroke-width='1.1'%3E%3Cpath d='M0 24h44l20 20h52l20-20h24'/%3E%3Cpath d='M0 112h28l24-24h48l16 16h44' stroke='%23f1ab15'/%3E%3Cpath d='M44 0v24M116 44v44l-16 16v56'/%3E%3Cpath d='M84 0v44M28 112v48' stroke='%23a47148'/%3E%3C/g%3E%3Cg fill='%230d111a' stroke='%2338bdf8' stroke-width='1.2'%3E%3Ccircle cx='44' cy='24' r='3'/%3E%3Ccircle cx='116' cy='44' r='3'/%3E%3Ccircle cx='52' cy='88' r='3' stroke='%23f1ab15'/%3E%3Ccircle cx='100' cy='104' r='3'/%3E%3Ccircle cx='28' cy='112' r='3' stroke='%23a47148'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+.proj-hero { position: relative; flex-shrink: 0; overflow: hidden; border-top: 1px solid rgba(56,189,248,.28); border-bottom: 1px solid rgba(164,113,72,.30); }
+.drawer-hub { flex-shrink: 0; }
+.proj-hero > * { position: relative; z-index: 1; }
+.proj-hero::before { animation: hxPcbPulse 9s ease-in-out infinite; }
+.topbar > * { position: relative; z-index: 1; }
+
+/* Semantic Sky Blue (air / telemetry / altitude) & Earth Brown (ground / frame) accents */
+.fly-read { border-top: 2px solid rgba(56,189,248,.55) !important; border-bottom: 2px solid rgba(164,113,72,.55) !important; }
+.fly-read small { color: #7ec8ee !important; }
+.vs { border-top-color: rgba(56,189,248,.35) !important; border-bottom-color: rgba(164,113,72,.35) !important; }
+.badge.live, .badge.ok { border-color: rgba(56,189,248,.6); color: #bae6fd; background: rgba(56,189,248,.10); }
+.badge.live::before, .badge.ok::before { background: var(--sky); box-shadow: 0 0 8px var(--sky); }
+.badge.warn, .card.warn { border-color: var(--y); }
+.badge.lost, .card.crit { border-color: #ff5a5f; }
+.proj-bar:first-child .kpi-meter i {
+  background: linear-gradient(90deg, var(--earth-deep) 0%, var(--earth) 50%, #d49b6a 100%) !important;
+  animation: none !important;
+}
+.proj-bar:last-child .kpi-meter i {
+  background: linear-gradient(90deg, var(--sky-deep) 0%, var(--sky) 55%, #93e2ff 100%) !important;
+  animation: none !important;
+}
+
+/* Command Hub sky/earth corner accent alternation + active checklist snap */
+.hub-card:nth-child(odd) { border-top: 1px solid rgba(56,189,248,.22); }
+.hub-card:nth-child(even) { border-bottom: 1px solid rgba(164,113,72,.26); }
+.proj-checklist input[type=checkbox], .buy-items input[type=checkbox] { transition: transform .14s cubic-bezier(.22,1,.36,1), background .15s, border-color .15s; }
+.proj-checklist input[type=checkbox]:checked, .buy-items input[type=checkbox]:checked { transform: scale(1.08); }
+
+/* Schematic wire draw-in animation */
+.sv-wire-draw {
+  stroke-dasharray: var(--wire-len, 420);
+  stroke-dashoffset: var(--wire-len, 420);
+  animation: hxWireDraw .85s cubic-bezier(.22,1,.36,1) forwards;
+}
+
+/* Pause ambient animations when tab is hidden */
+body.tab-hidden *, body.tab-hidden *::before, body.tab-hidden *::after {
+  animation-play-state: paused !important;
 }
 .p3d-stage { flex: 1; position: relative; overflow: hidden; }
 .p3d-stage canvas { width: 100% !important; height: 100% !important; display: block; }

@@ -615,6 +615,20 @@
         const svg = page.querySelector('svg'), vb = svg.viewBox.baseVal;
         natW = vb.width || 1480; natH = vb.height || 1050;
         svg.setAttribute('width', natW); svg.setAttribute('height', natH);
+        // Subtle PCB / schematic wire draw-in animation on open
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          svg.querySelectorAll('path, polyline').forEach((p, idx) => {
+            if (idx > 60 || !p.getTotalLength) return;
+            try {
+              const len = Math.min(800, Math.ceil(p.getTotalLength()));
+              if (len > 24) {
+                p.style.setProperty('--wire-len', String(len));
+                p.style.animationDelay = `${Math.min(280, idx * 8)}ms`;
+                p.classList.add('sv-wire-draw');
+              }
+            } catch {}
+          });
+        }
         // Enable clicking specific boards, parts, labels & lines to highlight and inspect
         let activeEl = null;
         svg.style.cursor = 'crosshair';
