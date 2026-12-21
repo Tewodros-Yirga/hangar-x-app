@@ -1715,3 +1715,94 @@ body.tab-hidden *, body.tab-hidden *::before, body.tab-hidden *::after {
   .fly-page .topbar .tabs { order: 9; }
   .fly-sticks { bottom: 34px; }
 }
+
+/* =====================================================================
+   Hangar-X FX (js/fx.js): ambient backdrop, boot check, tap ping, card glow,
+   HUD-style popups and page-to-page transitions. Brand colours only.
+   ===================================================================== */
+body:has(> .fx-sky) { background: transparent !important; }
+.fx-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.fx-radar { position: absolute; left: -170px; bottom: -170px; width: 520px; height: 520px; border-radius: 50%; opacity: .07;
+  background: repeating-radial-gradient(circle, transparent 0 63px, rgba(241,171,21,.9) 63px 64px);
+  -webkit-mask: radial-gradient(circle, #000 64%, transparent 71%); mask: radial-gradient(circle, #000 64%, transparent 71%); }
+.fx-radar::before, .fx-radar::after { content: ""; position: absolute; background: rgba(241,171,21,.9); }
+.fx-radar::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+.fx-radar::after { top: 50%; left: 0; right: 0; height: 1px; }
+.fx-sweep { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(241,171,21,.95), rgba(241,171,21,0) 60deg, transparent 360deg);
+  animation: fxSweep 7s linear infinite; }
+@keyframes fxSweep { to { transform: rotate(360deg); } }
+.fx-route { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-route path { stroke: rgba(241,171,21,.16); stroke-width: 1.5; stroke-dasharray: 2 12; stroke-linecap: round; }
+.fx-route circle { fill: none; stroke: rgba(241,171,21,.22); stroke-width: 1.5; }
+.fx-ac path { fill: rgba(241,171,21,.38); }
+.fx-mark { position: absolute; right: -40px; bottom: -30px; width: 380px; height: 380px; transform: rotate(-32deg); opacity: .035;
+  animation: fxFloat 14s ease-in-out infinite; }
+.fx-mark path { fill: none; stroke: #fff; stroke-width: .6; }
+@keyframes fxFloat { 50% { transform: rotate(-30deg) translateY(-12px); } }
+body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
+
+/* Boot: a short systems check, once per session */
+.fx-boot { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: radial-gradient(800px 500px at 50% 45%, #15130c, #07080b 70%);
+  transition: opacity .36s ease, visibility .36s; cursor: pointer; }
+.fx-boot.out { opacity: 0; visibility: hidden; }
+.fx-boot-box { width: min(320px, 80vw); text-align: center; font-family: var(--display); }
+.fx-boot-horizon { position: relative; height: 2px; margin: 0 auto 18px; width: 100%; overflow: hidden; background: rgba(255,255,255,.08); }
+.fx-boot-horizon i { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--y), #fff, var(--y), transparent); animation: fxHorizon .9s cubic-bezier(.22,1,.36,1) both; }
+@keyframes fxHorizon { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.fx-boot-name { font-size: 40px; font-weight: 700; letter-spacing: 8px; color: #fff; animation: fxRise .5s cubic-bezier(.22,1,.36,1) both; }
+.fx-boot-name b { color: var(--y); }
+.fx-boot-sub { margin-top: 2px; font-size: 12px; letter-spacing: 5px; color: var(--mute); animation: fxRise .5s .08s cubic-bezier(.22,1,.36,1) both; }
+.fx-boot ul { list-style: none; margin: 22px 0 16px; padding: 0; font: 600 12px var(--mono); letter-spacing: 1.5px; }
+.fx-boot li { display: flex; justify-content: space-between; padding: 3px 0; color: #9aa0ad; border-bottom: 1px dashed rgba(255,255,255,.06); opacity: 0; animation: fxRise .3s var(--d) both; }
+.fx-boot li b { color: var(--y); opacity: 0; animation: fxRise .2s calc(var(--d) + 90ms) both; }
+.fx-boot-bar { height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
+.fx-boot-bar i { display: block; height: 100%; background: var(--y); box-shadow: 0 0 10px var(--y); transform-origin: left; animation: fxHorizon .95s ease-in-out both; }
+@keyframes fxRise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Tap: a radar ping where a control was pressed */
+.fx-ping { position: fixed; z-index: 9500; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid var(--y); box-shadow: 0 0 12px rgba(241,171,21,.45); animation: fxPing .45s cubic-bezier(.22,1,.36,1) forwards; }
+@keyframes fxPing { from { transform: scale(.15); opacity: .85; } to { transform: scale(1); opacity: 0; } }
+
+/* Card glow following the mouse */
+.fx-glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(241,171,21,.09), transparent 65%); }
+.fx-lit > .fx-glow { opacity: 1; }
+
+/* HUD popups: open from a centre line with a scan sweep, collapse back on close */
+.modal:not(.modal-left):not(.modal-right) {
+  clip-path: inset(50% -80px 50% -80px);
+  transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease, clip-path .34s cubic-bezier(.22,1,.36,1);
+  background:
+    linear-gradient(180deg, transparent, rgba(241,171,21,.12) 50%, transparent) no-repeat,
+    linear-gradient(165deg, rgba(22,27,38,.98), rgba(11,14,22,.99));
+  background-size: 100% 70px, auto;
+  background-position: 0 -80px, 0 0;
+}
+.modal-backdrop.open .modal:not(.modal-left):not(.modal-right) { clip-path: inset(-80px -80px -80px -80px); animation: fxScan .9s .12s ease-out both; }
+@keyframes fxScan { from { background-position: 0 -80px, 0 0; } to { background-position: 0 calc(100% + 80px), 0 0; } }
+.modal::before, .modal::after { transition: transform .35s .1s cubic-bezier(.22,1,.36,1), opacity .3s .1s; }
+.modal-backdrop:not(.open) .modal::before { transform: translate(14px, 14px); opacity: 0; }
+.modal-backdrop:not(.open) .modal::after { transform: translate(-14px, -14px); opacity: 0; }
+.modal-backdrop.open .modal-title { animation: fxRise .35s .1s cubic-bezier(.22,1,.36,1) both; }
+
+/* Page to page: the top bar stays put, the content glides (Chrome / Edge) */
+@view-transition { navigation: auto; }
+.topbar { view-transition-name: hx-topbar; }
+.tabs a.active { view-transition-name: hx-tab; }
+::view-transition-old(root) { animation: fxPageOut .16s ease both; }
+::view-transition-new(root) { animation: fxPageIn .3s cubic-bezier(.22,1,.36,1) both; }
+::view-transition-group(hx-tab) { animation-duration: .34s; animation-timing-function: cubic-bezier(.22,1,.36,1); }
+@keyframes fxPageOut { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes fxPageIn { from { opacity: 0; transform: translateY(10px); } }
+
+/* Project manual: nothing peeks out above the sticky section menu */
+.proj-toc { box-shadow: 0 -16px 0 4px var(--bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-sky, .fx-boot { display: none !important; }
+  .modal:not(.modal-left):not(.modal-right) { clip-path: none !important; }
+  ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(hx-tab) { animation: none !important; }
+}
+@media print { .fx-sky, .fx-boot, .fx-ping { display: none !important; } }
