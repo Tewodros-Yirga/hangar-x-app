@@ -322,7 +322,7 @@ function openInspector(k) {
   $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40');
   $('p3dXray').classList.toggle('on', xray);
   $('p3dLabels').hidden = (k === 'hxtx');
-  $('p3dSolder').querySelector('span').textContent = k === 'hxtx' ? 'Solder it step by step' : 'Solder the receiver step by step';
+  $('p3dSolder').querySelector('span').textContent = k === 'hxtx' ? 'Solder it step by step' : 'Solder its boards step by step';
   if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
   $('p3dSpin')?.classList.remove('on');
   studioPad.material.opacity = 1;
@@ -421,7 +421,7 @@ if (!document.querySelector('link[data-solder-css]')) {
 }
 $('p3dSolder').onclick = async () => {
   const btn = $('p3dSolder'); btn.disabled = true;
-  try { const m = await import('./solder-guide.js'); m.openSolderGuide(activeKey === 'hxtx' ? 'tx' : 'rx'); }
+  try { const m = await import('./solder-guide.js'); m.openSolderGuide(activeKey === 'hxtx' ? 'tx' : activeKey === 'hxquad' ? 'fc' : 'pfc'); }
   catch (err) { console.error(err); if (typeof UI !== 'undefined') UI.toast('Could not open the soldering guide'); }
   finally { btn.disabled = false; }
 };

@@ -79,7 +79,13 @@ function adapter(adp, nrf, first) {
   return { ref: 'U2', kind: 'adapter', label: adp, h: 8.5, pins: Object.keys(map).map((n, i) => ({ n, hole: holeName(c + i, r), s: map[n] })), at: { c, r } };
 }
 
-// ---------------------------------------------------------------- the two boards
+// Sensor module (GY-521 IMU, GY-BMP280) in a single-row female header; the module lies over the board toward +rows
+function socket(ref, label, short, mod, first, names, unused = []) {
+  const { c, r } = parseHole(first);
+  return { ref, kind: 'socket', label, short, mod, h: 8.5, pins: names.map((n, i) => ({ n, hole: holeName(c + i, r), s: unused.includes(n) ? [] : [[label, n]] })) };
+}
+
+// ---------------------------------------------------------------- the boards
 const C1_MOVE = 'The schematic puts C1 on the radio\'s 3.3 V side, but the adapter board hides that side (it already has its own small capacitors there). On your board C1 goes across the adapter\'s VCC and GND input pins instead: it still catches the AA batteries\' dips when the radio transmits.';
 function txBoard(gap) {
   const ESP = 'ESP32 transmitter', NRF = 'nRF24L01 (PA+LNA)', ADP = 'nRF adapter 3.3V';
@@ -118,6 +124,79 @@ function txBoard(gap) {
         wires: [['A', ['J3', 'MODE↑'], 'white'], ['B', ['J3', 'MODE↓'], 'white'], ['COM', ['SW3 aux', 'COM'], 'black', 1]] },
       { id: 'sw3', label: 'SW3 aux', model: 'toggle3', at: [52, 66], name: 'AUX switch (SW3, 3-position)',
         wires: [['A', ['J3', 'AUX↑'], 'white'], ['B', ['J3', 'AUX↓'], 'white'], ['COM', ['J3', 'GND'], 'black']] },
+    ],
+    plug: { module: 'ESP32 DevKit', usb: 'the board edge past row 30' },
+  };
+}
+// Quad flight controller (quadcopter-new, target fc). Frame wiring (LiPo, XT60, PDB, ESC power, motors) is in the build steps.
+function fcBoard(gap) {
+  const ESP = 'ESP32 flight controller', RX = 'Receiver (rc-link-new, rx_ppm)', PM = 'Power module / 5V BEC', GPS = 'GPS + compass (optional)', OLED = 'OLED (optional)';
+  const escs = [1, 2, 3, 4].map(i => `ESC ${i}`);
+  return {
+    key: 'fc', title: 'Quad flight controller', template: 'hxfc', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'quadcopter-new, target fc',
+    parts: [
+      res('R1', 'B2', 'F2'), res('R2', 'B4', 'F4'), res('R3', 'B6', 'F6'), res('R4', 'B8', 'F8'), res('R5', 'B10', 'F10'), res('R6', 'B12', 'F12'), res('R7', 'H5', 'L5'),
+      ceramic('C1', 'H8', 'I8'), npn('Q1', 'H11'), rgb('Status light', 'H3'),
+      header('J6', 'Power in (5 V)', 'W2', [['5V', [PM, '5V']], ['GND', [PM, 'GND']]]),
+      header('J7', 'Battery sense', 'W5', [['BAT+', ['PDB', '1+']]]),
+      header('J1', 'Receiver', 'W7', [['PPM', [RX, 'PPM']], ['5V', [RX, '5V']], ['GND', [RX, 'GND']], ['TLM', [RX, 'TLM']]]),
+      header('J8', 'GPS + compass', 'W12', [['VCC', [GPS, 'VCC']], ['GND', [GPS, 'GND']], ['TX', [GPS, 'TX']], ['RX', [GPS, 'RX']], ['SDA', [GPS, 'SDA']], ['SCL', [GPS, 'SCL']]]),
+      header('J9', 'OLED screen', 'W19', [['GND', [OLED, 'GND']], ['VCC', [OLED, 'VCC']], ['SCL', [OLED, 'SCL']], ['SDA', [OLED, 'SDA']]]),
+      ...escs.map((e, i) => header(`J${2 + i}`, `${e} signal`, `${'NPRT'[i]}26`, [['S', [e, 'SIG']], ['+', null], ['−', [e, 'GND']]])),
+      esp32(ESP, 'B16', gap),
+      socket('U3', 'MPU-6050 (required)', 'IMU', 'mpu', 'N8', ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'], ['XDA', 'XCL', 'INT']),
+      socket('U4', 'BMP280 (optional)', 'barometer', 'bmp', 'N17', ['VCC', 'GND', 'SCL', 'SDA', 'CSB', 'SDO']),
+      buzzer('Buzzer (optional)', 'N3', 'Q3'),
+    ],
+    elsewhere: ['LiPo 3S 11.1V', 'XT60', 'PDB', PM, ...escs, 'M1', 'M2', 'M3', 'M4'],
+    off: [
+      { id: 'pm', label: PM, model: 'plug', names: ['5V', 'GND'], caption: 'from the power module', at: [64, -40], name: 'Power module 5 V lead',
+        wires: [['5V', ['J6', '5V'], 'red'], ['GND', ['J6', 'GND'], 'black']] },
+      { id: 'bs', label: 'PDB', model: 'plug', names: ['1+'], caption: 'from PDB battery +', at: [64, -22], name: 'Battery sense wire',
+        wires: [['1+', ['J7', 'BAT+'], 'red']] },
+      { id: 'rxc', label: RX, model: 'plug', names: ['PPM', '5V', 'GND', 'TLM'], caption: 'to the receiver board', at: [64, -6], name: 'Cable to the receiver',
+        wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
+      { id: 'gps', label: GPS, model: 'gps', at: [82, 14], name: 'GPS + compass (on its mast)',
+        wires: [['VCC', ['J8', 'VCC'], 'red'], ['GND', ['J8', 'GND'], 'black'], ['TX', ['J8', 'TX'], 'blue'], ['RX', ['J8', 'RX'], 'blue'], ['SDA', ['J8', 'SDA'], 'green'], ['SCL', ['J8', 'SCL'], 'white']] },
+      { id: 'oled', label: OLED, model: 'oled', at: [70, 40], name: 'OLED screen (optional)',
+        wires: [['GND', ['J9', 'GND'], 'black'], ['VCC', ['J9', 'VCC'], 'red'], ['SCL', ['J9', 'SCL'], 'white'], ['SDA', ['J9', 'SDA'], 'green']] },
+      ...escs.map((e, i) => ({ id: `esc${i + 1}`, label: e, model: 'servo', names: ['SIG', '5V', 'GND'], at: [-14 + i * 18, 66], name: `${e} signal lead (${['front-right', 'rear-right', 'rear-left', 'front-left'][i]})`, noRed: true,
+        wires: [['SIG', [`J${2 + i}`, 'S'], 'white'], ['GND', [`J${2 + i}`, '−'], 'black']] })),
+    ],
+    plug: { module: 'ESP32 DevKit', usb: 'the board edge past row 30' },
+  };
+}
+// Plane flight controller (plane-new, target fc): same ESP32 board, servo + ESC headers. The ESC's BEC powers everything.
+function planeFcBoard(gap) {
+  const ESP = 'ESP32 flight controller', RX = 'Receiver: same as the quad (rx_ppm)', GPS = 'GPS NEO-6M (optional)', ESC = 'ESC 30A';
+  const sv = [['Left aileron (9g)', 'left aileron'], ['Right aileron (9g)', 'right aileron'], ['Elevator (9g)', 'elevator'], ['Rudder + nose wheel (9g)', 'rudder']];
+  return {
+    key: 'pfc', title: 'Plane flight controller', template: 'hxplanefc', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'plane-new, target fc',
+    parts: [
+      res('R1', 'B2', 'F2'), res('R2', 'B4', 'F4'), res('R3', 'B6', 'F6'), res('R4', 'B8', 'F8'), res('R5', 'B10', 'F10'), res('R6', 'B12', 'F12'), res('R7', 'H5', 'L5'),
+      ceramic('C1', 'H8', 'I8'), npn('Q1', 'H11'), rgb('Status light', 'H3'),
+      header('J7', 'Battery sense', 'W5', [['BAT+', ['XT60', 'out+']]]),
+      header('J1', 'Receiver', 'W7', [['PPM', [RX, 'PPM']], ['5V', [RX, '5V']], ['GND', [RX, 'GND']], ['TLM', [RX, 'TLM']]]),
+      header('J8', 'GPS', 'W12', [['VCC', [GPS, 'VCC']], ['RX', [GPS, 'RX']], ['TX', [GPS, 'TX']], ['GND', [GPS, 'GND']]]),
+      ...sv.map(([l, n], i) => header(`J${2 + i}`, n, `${'NPRT'[i]}26`, [['S', [l, 'SIG']], ['+', [l, '+']], ['−', [l, '-']]])),
+      header('J6', 'ESC (power in)', 'V26', [['S', [ESC, 'SIG']], ['+', [ESC, '5V']], ['−', [ESC, 'GND']]]),
+      esp32(ESP, 'B16', gap),
+      socket('U3', 'MPU-6500/6050 (required)', 'IMU', 'mpu', 'N8', ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'], ['XDA', 'XCL', 'INT']),
+      socket('U4', 'BMP280 (optional)', 'barometer', 'bmp', 'N17', ['VCC', 'GND', 'SCL', 'SDA', 'CSB', 'SDO']),
+      buzzer('Buzzer (optional)', 'N3', 'Q3'),
+    ],
+    elsewhere: ['LiPo 3S 11.1V', 'XT60', ESC, 'M'],
+    off: [
+      { id: 'bs', label: 'XT60', model: 'plug', names: ['out+'], caption: 'from battery + (after the XT60)', at: [64, -24], name: 'Battery sense wire',
+        wires: [['out+', ['J7', 'BAT+'], 'red']] },
+      { id: 'rxc', label: RX, model: 'plug', names: ['PPM', '5V', 'GND', 'TLM'], caption: 'to the receiver board', at: [64, -6], name: 'Cable to the receiver',
+        wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
+      { id: 'gps', label: GPS, model: 'gps', names: ['VCC', 'RX', 'TX', 'GND'], at: [82, 18], name: 'GPS NEO-6M',
+        wires: [['VCC', ['J8', 'VCC'], 'red'], ['RX', ['J8', 'RX'], 'blue'], ['TX', ['J8', 'TX'], 'blue'], ['GND', ['J8', 'GND'], 'black']] },
+      ...sv.map(([l, n], i) => ({ id: `sv${i}`, label: l, model: 'servo', names: ['SIG', '+', '-'], at: [-14 + i * 18, 66], name: `${n[0].toUpperCase() + n.slice(1)} servo`,
+        wires: [['SIG', [`J${2 + i}`, 'S'], 'white'], ['+', [`J${2 + i}`, '+'], 'red'], ['-', [`J${2 + i}`, '−'], 'black']] })),
+      { id: 'esc', label: ESC, model: 'servo', names: ['SIG', '5V', 'GND'], at: [58, 66], name: 'ESC signal + BEC lead',
+        wires: [['SIG', ['J6', 'S'], 'white'], ['5V', ['J6', '+'], 'red'], ['GND', ['J6', '−'], 'black']] },
     ],
     plug: { module: 'ESP32 DevKit', usb: 'the board edge past row 30' },
   };
@@ -201,6 +280,8 @@ function analyse(board) {
     if (o.label) { const k = N.key(...a); if (k) covered.add(k); if (an !== bn) problems.push(`Harness ${o.name}: ${w[0]} → ${b.join(' ')} joins two different connections`); }
   }
   for (const s of board.internal || []) { const k = N.key(...s); if (k) covered.add(k); }
+  // Parts wired elsewhere (frame power wiring, motors): their own steps live in the build manual
+  for (const label of board.elsewhere || []) { const p = N.byLabel.get(label); if (!p) { problems.push(`Unknown part: ${label}`); continue; } for (const k of N.netOf.keys()) if (k.startsWith(p.id + '|')) covered.add(k); }
   // Every schematic pin that is wired to something must be somewhere on the real board
   for (const [k, i] of N.netOf) if (N.size.get(i) > 1 && !covered.has(k)) {
     const [pid, pin] = k.split('|'); const p = N.sch.parts.find(x => x.id === pid);
@@ -236,6 +317,7 @@ function pinWords(part, pin) {
     case 'esp32': return /^\d+$/.test(pin.n) ? `ESP32 GPIO ${pin.n}` : /^V[PN]\/(\d+)$/.test(pin.n) ? `ESP32 GPIO ${pin.n.split('/')[1]} (${pin.n.split('/')[0]})` : `ESP32 ${pin.n}`;
     case 'nano': return `Nano ${pin.n}`;
     case 'adapter': return `radio adapter ${pin.n}`;
+    case 'socket': return `${part.short} ${pin.n}`;
     case 'male': return `${part.ref} ${pin.n}`;
     case 'rgb': return `LED ${pin.n === 'GND' ? 'GND (long leg)' : pin.n}`;
     case 'npn': return `Q1 ${({ E: 'emitter', B: 'base', C: 'collector' })[pin.n]}`;
@@ -271,17 +353,19 @@ function makeSteps(board, A, gap) {
   steps.push({ phase: 'Prepare', title: `${board.title} board: what you need`, view: 'top', frame: 'all',
     text: `A ${board.size} perfboard with a copper pad round every hole. Columns are letters (A at the left), rows are numbers (1 at the far edge). Holes in this guide are written column-row, like <b>K-26</b> (column K, row 26).<br><br><b>Tools:</b> ${tools}`,
     done: 'Everything is on the desk, the iron is hot and its tip is shiny.' });
-  if (board.key === 'tx') steps.push({ phase: 'Prepare', title: 'Measure your ESP32', view: 'top', frame: 'esp', espCheck: true,
+  if (board.key !== 'rx') steps.push({ phase: 'Prepare', title: 'Measure your ESP32', view: 'top', frame: 'esp', espCheck: true,
     text: `Hold the ESP32 above the perfboard and count the holes from one pin row to the other. Most 30-pin DevKit V1 boards are <b>9 holes</b> (22.9 mm), some are 10 (25.4 mm). Pick yours: the whole layout moves to match.<br><br>Check its pins read <b>EN, VP, VN, 34, 35…</b> down one side and <b>23, 22, TX0, RX0…</b> down the other. A 38-pin board has a different order: don't use this layout with it.`,
     done: 'The highlighted holes line up with your ESP32\'s pins.' });
   steps.push({ phase: 'Prepare', title: 'Check the modules\' labels', view: 'top', frame: 'all',
-    text: board.key === 'tx'
+    text: board.key === 'fc' || board.key === 'pfc'
+      ? `Compare the labels on your modules: <b>MPU-6050 (GY-521)</b> VCC, GND, SCL, SDA, XDA, XCL, AD0, INT · <b>BMP280</b> VCC, GND, SCL, SDA, CSB, SDO · <b>GPS</b> ${board.key === 'fc' ? 'VCC, GND, TX, RX, SDA, SCL' : 'VCC, RX, TX, GND'}. If yours differ, follow your board's labels for those wires.`
+      : board.key === 'tx'
       ? 'Look at the labels printed on your boards and compare: <b>radio adapter</b> pins in a row VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>OLED</b> GND, VCC, SCL, SDA. If yours differ, follow your board\'s labels for those wires, not the positions here.'
       : 'Look at the labels printed on your boards and compare: <b>radio adapter</b> pins in a row VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>Nano</b> D12, D11 … D2, GND, RST, RX0, TX1 down one side. If yours differ, follow your board\'s labels.',
     done: 'Labels match, or you have noted the differences.' });
 
   // Place lowest parts first so the board can lie flat while you solder
-  const order = ['res', 'ceramic', 'npn', 'rgb', 'male', 'esp32', 'nano', 'adapter', 'buzzer', 'elco'];
+  const order = ['res', 'ceramic', 'npn', 'rgb', 'male', 'esp32', 'nano', 'adapter', 'socket', 'buzzer', 'elco'];
   const placed = board.parts.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const values = ref => A.N.byLabel.get(ref)?.props.value || '';
   for (const part of placed) {
@@ -308,6 +392,10 @@ function makeSteps(board, A, gap) {
       case 'adapter': title = 'Socket for the radio adapter';
         text = `One <b>8-pin female header</b> in <b>${span}</b>: the adapter board\'s row of pins (VCC, GND, CE, CSN, SCK, MOSI, MISO, IRQ) plugs in here, with the radio module pointing away over the board edge.`;
         done = 'The adapter plugs in and sits level.'; break;
+      case 'socket': title = `Socket for the ${part.short === 'IMU' ? 'IMU (MPU-6050)' : 'barometer (BMP280)'}`;
+        text = `One <b>${part.pins.length}-pin female header</b> in <b>${span}</b>. The module plugs in with its board lying over the holes below the header (toward row ${board.rows}).`
+          + (part.short === 'IMU' ? ` Mount it flat; the X arrow toward the nose is ideal, but any way round works: the setup menu's <b>o</b> measures how it's mounted. Keep it away from the buzzer if you can, and fix the module with a dab of hot glue or foam tape against vibration.` : ' Cover its tiny hole with a piece of foam later: wind from the props fools the barometer.');
+        done = 'The module plugs in and sits level.'; break;
       case 'buzzer': title = 'Buzzer (active, 5 V)';
         text = `Long leg = <b>+</b> (also marked + on top) in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Leave the paper seal on until the board is finished.`; break;
       case 'elco': title = 'C1: 100 µF capacitor';
@@ -338,10 +426,15 @@ function makeSteps(board, A, gap) {
   const espLike = board.parts.find(p => p.kind === 'esp32' || p.kind === 'nano');
   const pinHole = (part, n) => part?.pins.find(p => p.n === n)?.hole;
   const gnd = pinHole(espLike, 'GND');
-  const sup = board.key === 'tx' ? pinHole(espLike, '3V3') : pinHole(espLike, '5V');
-  const vin = board.key === 'tx' ? pinHole(P('J5'), '+6V') : pinHole(P('J1'), '5V');
+  const sup = board.key === 'rx' ? pinHole(espLike, '5V') : pinHole(espLike, '3V3');
+  const vin = board.key === 'tx' ? pinHole(P('J5'), '+6V') : board.key === 'rx' ? pinHole(P('J1'), '5V') : board.key === 'fc' ? pinHole(P('J6'), '5V') : pinHole(P('J6'), '+');
   steps.push({ phase: 'Check', title: `${board.key === 'tx' ? '3V3' : '5V'} is not shorted to GND`, view: 'bottom', holes: [sup, gnd], focus: [sup, gnd],
     text: `Nothing plugged in yet. Multimeter on beep: probes on <b>${sup}</b> and <b>${gnd}</b>. It must <b>NOT</b> beep. (A beep = a solder blob or wire joining the supply to ground: find it before going on.)`, done: 'Silence.' });
+  if (board.key === 'fc' || board.key === 'pfc') {
+    const bs = pinHole(P('J7'), 'BAT+'), g35 = pinHole(espLike, '35');
+    steps.push({ phase: 'Check', title: 'Battery sense divider', view: 'bottom', holes: [bs, g35], focus: [bs, g35],
+      text: `Multimeter on resistance (20k range): <b>${g35}</b> (GPIO 35) to <b>${gnd}</b> reads about <b>10 kΩ</b>, and <b>${bs}</b> to <b>${g35}</b> about <b>33 kΩ</b>. This divider keeps the 12.6 V battery under 3.3 V on the ESP32: if it's wrong, the ESP32 pin dies.`, done: 'About 10 kΩ and 33 kΩ.' });
+  }
   steps.push({ phase: 'Check', title: 'Power in is not shorted to GND', view: 'bottom', holes: [vin, gnd], focus: [vin, gnd],
     text: `Probes on <b>${vin}</b> and <b>${gnd}</b>: must <b>NOT</b> beep.`, done: 'Silence.' });
   steps.push({ phase: 'Check', title: 'No bridges between neighbouring pins', view: 'bottom', frame: 'all',
@@ -356,6 +449,13 @@ function makeSteps(board, A, gap) {
     const extra = o.model === 'stick' ? 'Each stick has two 3-pin pots. Link the two GND ends and the two 3V3 ends right at the stick, then run 4 wires to its header. Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
       : o.model === 'oled' ? 'Use a 4-wire female-to-female jumper cable: the OLED\'s pins line up with J4 one-to-one.'
       : o.model === 'aa' ? 'Red lead (+) goes to the power switch, black (−) straight to J5 GND. Leave the batteries OUT for now.'
+      : o.model === 'servo' && o.noRed ? '<b>Pull the red (+5 V) wire out of the ESC\'s plug</b> (lift the little tab with a pin) and tape it back: four ESCs feeding 5 V together would fight each other. The board gets its 5 V from the power module.'
+      : o.model === 'servo' && o.label === 'ESC 30A' ? 'The ESC\'s plug brings the <b>5 V from its BEC</b>: it powers the ESP32, receiver and all servos. Use an ESC with a 3 A (or bigger) BEC. Brown/black wire = − every time.'
+      : o.model === 'servo' ? 'Servo plug: brown/black = −, red = +, orange/yellow/white = signal. Both ailerons can share one header with a Y-lead instead.'
+      : o.model === 'gps' ? (board.key === 'fc' ? 'GPS on its mast, arrow to the front. Compass wires (SDA/SCL) go to J8 too: they use their own I²C bus (GPIO 18/19), so a broken mast cable can\'t stop the IMU.' : 'GPS on top of the fuselage with a clear view of the sky.')
+      : o.model === 'plug' && o.id === 'rxc' ? 'A 4-wire cable between this board\'s J1 and the receiver board\'s J1, pin for pin: PPM, 5V, GND, TLM.'
+      : o.model === 'plug' && o.id === 'bs' ? `One thin wire from battery + (${board.key === 'fc' ? 'the PDB\'s pad' : 'after the XT60'}) to J7. Add a small fuse or keep it short and well insulated: it\'s the full battery voltage.`
+      : o.model === 'plug' && o.id === 'pm' ? 'The power module\'s 5 V lead (2 A or more). Check its polarity with the multimeter before plugging it in.'
       : o.model === 'plug4' ? 'A 4-wire cable with a female plug for J1; the other end goes to the flight controller (PPM → GPIO 34 side, TLM → GPIO 4). Unplug TLM while uploading to the Nano.'
       : /toggle/.test(o.model) ? 'Solder the wires to the switch lugs, then slide heat-shrink over each joint. The middle lug is COM on a 3-position switch.' : '';
     steps.push({ phase: 'Harness', title: o.name, view: 'top', off: o.id, frame: 'off',
@@ -363,7 +463,15 @@ function makeSteps(board, A, gap) {
   }
 
   // Modules in, first power
-  if (board.key === 'tx') {
+  if (board.key === 'fc' || board.key === 'pfc') {
+    steps.push({ phase: 'Finish', title: 'Plug in the ESP32 and the sensors', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins[0].hole], focus: [P('U1').pins[0].hole],
+      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b>, USB over ${board.plug.usb}. IMU and barometer into their sockets. Plug the leads onto the headers: black/brown = − or GND every time.`,
+      done: 'Everything seated, nothing bent.' });
+    steps.push({ phase: 'Finish', title: 'First power: USB only, props OFF', view: 'top', plug: true, frame: 'all',
+      text: `<b>Propellers off.</b> No flight battery. Plug in USB, upload <b>${board.firmware}</b>, open the serial monitor at 115200 and type <b>s</b>: it lists the IMU, barometer, GPS${board.key === 'fc' ? ', compass' : ''} and battery it found. Then <b>o</b> (IMU mounting, 3 still poses) and hold BOOT 2–5 s on a level surface.`
+        + (board.key === 'pfc' ? ' With the battery connected later, <b>t</b> wiggles each control surface so you can check its direction.' : ''),
+      done: 'Serial lists every sensor; the status light goes green.' });
+  } else if (board.key === 'tx') {
     steps.push({ phase: 'Finish', title: 'Plug in the ESP32 and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins[0].hole], focus: [P('U1').pins[0].hole],
       text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module onto the adapter, adapter into its socket, antenna screwed on (never power the PA+LNA radio without its antenna). Plug the OLED, sticks, switches and power leads onto J1–J5: black wire = GND pin every time.`,
       done: 'Everything seated, nothing bent.' });
@@ -552,9 +660,9 @@ function partModel(part, G, opts = {}) {
       lab.position.set(P[0].x + 7, TOP + 4, (P[0].z + P[P.length - 1].z) / 2); lab.userData.partLabel = true; g.add(lab); g.userData.label = lab;
       break;
     }
-    case 'esp32': case 'nano': case 'adapter': {
+    case 'esp32': case 'nano': case 'adapter': case 'socket': {
       // female header strips
-      const rows = part.kind === 'adapter' ? [P] : [P.slice(0, 15), P.slice(15)];
+      const rows = part.kind === 'adapter' || part.kind === 'socket' ? [P] : [P.slice(0, 15), P.slice(15)];
       for (const rowPts of rows) {
         const a = rowPts[0], b = rowPts[rowPts.length - 1], len = a.distanceTo(b) + 2.5, m = a.clone().add(b).multiplyScalar(0.5);
         const along = Math.abs(b.x - a.x) > Math.abs(b.z - a.z);
@@ -650,8 +758,25 @@ function adapterModule(part, G) {
   return g;
 }
 
+function sensorModule(part, G) {
+  const g = new THREE.Group(), pts = part.pins.map(p => G.pos(p.hole));
+  const n = pts.length, cx = (pts[0].x + pts[n - 1].x) / 2, z0 = pts[0].z, y = TOP + 8.5;
+  const mpu = part.mod === 'mpu', W = mpu ? 21.2 : 15, D = mpu ? 16 : 11.5;
+  const pcb = printedBox(W, 1.6, D, mpu ? MAT.pcbBlue : std(0x6a2c91, 0.5), (c, w, d) => {
+    c.fillStyle = mpu ? '#1c4fae' : '#6a2c91'; c.fillRect(0, 0, w, d); c.fillStyle = '#fff'; c.font = '700 1.05px sans-serif'; c.textAlign = 'center';
+    part.pins.forEach((p, i) => c.fillText(p.n, w / 2 + (i - (n - 1) / 2) * PITCH, 3));
+    c.font = '700 1.4px sans-serif'; c.fillText(mpu ? 'GY-521' : 'GY-BMP280', w / 2, d - 2);
+    if (mpu) { c.strokeStyle = '#fff'; c.lineWidth = 0.25; c.beginPath(); c.moveTo(3, d - 5); c.lineTo(7, d - 5); c.lineTo(6, d - 5.6); c.moveTo(7, d - 5); c.lineTo(6, d - 4.4); c.stroke(); c.fillText('X', 8, d - 4.6); }
+  });
+  pcb.position.set(cx, y + 0.8, z0 + D / 2 - 1.3); g.add(pcb);
+  const chip = box(mpu ? 4 : 2.5, 0.9, mpu ? 4 : 2, MAT.chip); chip.position.set(cx, y + 2, z0 + D / 2); g.add(chip);
+  pts.forEach(p => { const pin = box(0.64, 9, 0.64, MAT.gold); pin.position.set(p.x, y - 3.5, p.z); g.add(pin); });
+  return g;
+}
+
 // ---------------------------------------------------------------- 3D: off-board parts (return { obj, pins: {name: Vector3 local} })
-function offModel(kind) {
+function offModel(o) {
+  const kind = o.model;
   const g = new THREE.Group(), pins = {};
   const pinAt = (n, x, y, z) => { pins[n] = new THREE.Vector3(x, y, z); const p = box(0.64, 4, 0.64, MAT.gold); p.position.set(x, y - 2, z); g.add(p); };
   switch (kind) {
@@ -689,6 +814,32 @@ function offModel(kind) {
       pins['+'] = new THREE.Vector3(-20, 8, -31); pins['-'] = new THREE.Vector3(-14, 8, -31);
       break;
     }
+    case 'plug': case 'servo': {
+      const names = o.names, n = names.length;
+      const hous = box(n * PITCH + 0.4, 2.6, 14, MAT.plastic); hous.position.y = 1.3; g.add(hous);
+      const cols = kind === 'servo' ? [0x6b4226, 0xd93025, 0xf08a24] : null;
+      if (kind === 'servo') {
+        const body = box(12, 22, 23, std(0x15171b, 0.5)); body.position.set(0, 11, 24); g.add(body);
+        const horn = box(3, 1.5, 16, std(0xeeeeee, 0.5)); horn.position.set(0, 23, 20); g.add(horn);
+        if (o.label === 'ESC 30A') { body.scale.set(2, 0.45, 1.6); horn.visible = false; }
+      }
+      const lab = textSprite(o.caption || o.name, { size: 2.4, bg: 'rgba(0,0,0,.75)', color: '#f1ab15' }); lab.position.set(0, kind === 'servo' ? 30 : 6, 10); g.add(lab);
+      names.forEach((nm, i) => { pins[nm] = new THREE.Vector3((i - (n - 1) / 2) * PITCH, 1.3, -7); });
+      if (o.noRed) { const red = tube([new THREE.Vector3(0, 1.3, -7), new THREE.Vector3(3, 4, -12), new THREE.Vector3(6, 1, -14)], 0.5, std(0xd93025, 0.5)); g.add(red); const tape = box(3, 1.4, 3, std(0x222222, 0.9)); tape.position.set(6, 1, -14); g.add(tape); }
+      void cols;
+      break;
+    }
+    case 'gps': {
+      const puck = cyl(13, 6, std(0x16181c, 0.45), 40); puck.position.y = 3; g.add(puck);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(12.5, 40), new THREE.MeshStandardMaterial({ map: canvasTex(25, 25, (c) => {
+        c.fillStyle = '#16181c'; c.fillRect(0, 0, 25, 25); c.fillStyle = '#f1ab15'; c.beginPath(); c.moveTo(12.5, 4); c.lineTo(16, 10); c.lineTo(9, 10); c.fill();
+        c.fillStyle = '#ddd'; c.font = '700 2.4px sans-serif'; c.textAlign = 'center'; c.fillText('GPS', 12.5, 15); c.font = '1.6px sans-serif'; c.fillText('front', 12.5, 3);
+      }, 20), roughness: 0.6 }));
+      top.rotation.x = -Math.PI / 2; top.rotation.z = Math.PI; top.position.y = 6.02; g.add(top);
+      const names = o.names || ['VCC', 'GND', 'TX', 'RX', 'SDA', 'SCL'];
+      names.forEach((nm, i) => { pins[nm] = new THREE.Vector3((i - (names.length - 1) / 2) * 2, 2, -13); });
+      break;
+    }
     case 'plug4': {
       const hous = box(10.4, 2.6, 14, MAT.plastic); hous.position.y = 1.3; g.add(hous);
       const lab = textSprite('to flight controller', { size: 2.6, bg: 'rgba(0,0,0,.75)', color: '#f1ab15' }); lab.position.set(0, 6, 10); g.add(lab);
@@ -716,7 +867,7 @@ function createUi() {
   root.innerHTML = `
     <div class="sg-bar">
       <b class="sg-title">Solder it step by step</b>
-      <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button></div>
+      <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button><button type="button" class="seg-btn" data-board="fc">Quad FC</button><button type="button" class="seg-btn" data-board="pfc">Plane FC</button></div>
       <span class="sg-check" id="sgCheck"></span>
       <span class="spacer"></span>
       <button type="button" class="btn sm" id="sgFlip" title="Flip the board (F)">Flip ⟲</button>
@@ -759,7 +910,7 @@ function createUi() {
 
   function build() {
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); }); }
-    board = normBoard(boardKey === 'tx' ? txBoard(espGap) : rxBoard());
+    board = normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap) : rxBoard());
     A = analyse(board); G = boardGeom(board);
     board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
     steps = makeSteps(board, A, espGap);
@@ -789,14 +940,16 @@ function createUi() {
     // modules
     modules = [];
     const u1 = board.parts.find(p => p.ref === 'U1'), u2 = board.parts.find(p => p.ref === 'U2');
-    modules.push(u1.kind === 'esp32' ? espModule(u1, G, espGap) : nanoModule(u1, G), adapterModule(u2, G));
+    modules.push(u1.kind === 'esp32' ? espModule(u1, G, espGap) : nanoModule(u1, G));
+    if (u2) modules.push(adapterModule(u2, G));
+    board.parts.filter(p => p.kind === 'socket').forEach(p => modules.push(sensorModule(p, G)));
     modules.forEach(m => { m.traverse(o => { if (o.isMesh) o.castShadow = true; }); boardGroup.add(m); });
     // off-board parts + harness (top side)
     offObjs = new Map(); harness = [];
     const hdr = new Map(board.parts.filter(p => p.kind === 'male').map(p => [p.ref, p]));
     const pinWorld = new Map();
     for (const o of board.off) {
-      const m = offModel(o.model); m.obj.position.set(o.at[0], 0, o.at[1]); boardGroup.add(m.obj);
+      const m = offModel(o); m.obj.position.set(o.at[0], 0, o.at[1]); boardGroup.add(m.obj);
       const lab = textSprite(o.name, { size: 2.6, bg: 'rgba(0,0,0,.7)', color: '#f1ab15' }); lab.position.set(0, 30, 0); m.obj.add(lab);
       offObjs.set(o.id, m.obj);
       for (const [n, v] of Object.entries(m.pins)) pinWorld.set(`${o.label}|${n}`, v.clone().add(m.obj.position));
@@ -917,7 +1070,7 @@ function createUi() {
     const pts = worldPointsFor(st, showAll);
     const box3 = new THREE.Box3().setFromPoints(pts);
     const c = box3.getCenter(new THREE.Vector3()), size = Math.max(48, box3.getSize(new THREE.Vector3()).length());
-    const dist = size * 0.95 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.78 + 34;
+    const dist = size * 0.47 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 50;
     const dir = new THREE.Vector3(0.12, 1, 0.62).normalize();
     const to = c.clone().add(dir.multiplyScalar(dist));
     camAnim = { t0: performance.now(), from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo: c };
@@ -1044,5 +1197,5 @@ function createUi() {
 
 // For tests: analyse both boards without any 3D
 export function checkLayouts(gap = 9) {
-  return [txBoard(gap), rxBoard()].map(normBoard).map(b => { const A = analyse(b); return { board: b.key, problems: A.problems, wires: A.links.length, connections: A.connections }; });
+  return [txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap)].map(normBoard).map(b => { const A = analyse(b); return { board: b.key, problems: A.problems, wires: A.links.length, connections: A.connections }; });
 }
