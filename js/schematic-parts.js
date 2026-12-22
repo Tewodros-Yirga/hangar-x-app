@@ -231,6 +231,74 @@ let n = 0;
 const id = p => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
 const P = (kind, x, y, props = {}, rot = 0) => ({ id: id('c'), kind, x, y, rot, props: { ...LIBRARY[kind].defaults, ...props } });
 const W = (a, ap, b, bp, type = 'signal', current = 'low') => ({ id: id('w'), a: { part: a.id, pin: ap }, b: { part: b.id, pin: bp }, type, current });
+// Buzzer driver: an active buzzer draws ~25-30 mA, more than a GPIO should supply for
+// long, so an NPN transistor switches it: GPIO -> 1k -> base, emitter -> GND,
+// collector -> buzzer -, buzzer + -> the supply. Pin HIGH = buzzer on (same as before).
+// Adds the transistor and its resistor to parts; returns the wires.
+function buzzerDriver(parts, buz, io, ioPin, sup, supPin, gnd, gndPin) {
+  const used = parts.map(p => /^R(\d+)$/.exec(p.props.label || '')).filter(Boolean).map(m => +m[1]);
+  const rn = (used.length ? Math.max(...used) : 0) + 1;
+  const q = placeFree(parts, P('npn', 0, 0, { label: 'Q1', value: 'S8050 / 2N2222' }), buz.x + 18, buz.y);
+  parts.push(q);
+  const r = placeFree(parts, P('resistor', 0, 0, { label: `R${rn}`, value: '1k' }), q.x - 4, q.y - 4);
+  parts.push(r);
+  return [W(buz, '-', q, 'C'), W(buz, '+', sup, supPin, 'power'), W(q, 'E', gnd, gndPin, 'ground'),
+          W(q, 'B', r, '1'), W(r, '2', io, ioPin)];
+}
+// Puts a new part at the free spot nearest (tx, ty): not on another part (1 square of
+// air around it), not on any pin's way out, clear of the legend, title block and notes,
+// and with room for its own pins' way out.
+function partBox(p) {
+  const sh = shapeOf(p), swap = (p.rot || 0) % 180 !== 0, w = swap ? sh.h : sh.w, h = swap ? sh.w : sh.h;
+  const cx = p.x + sh.w / 2, cy = p.y + sh.h / 2;
+  return [Math.ceil(cx - w / 2), Math.ceil(cy - h / 2), Math.floor(cx + w / 2), Math.floor(cy + h / 2)];
+}
+function pinExits(p, k0 = 0) {
+  const out = [];
+  for (const pin of shapeOf(p).pins) {
+    const t = pinWorld(p, pin.id), st = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[t.dir];
+    for (let k = k0; k <= 3; k++) out.push([t.x + st[0] * k, t.y + st[1] * k]);
+  }
+  return out;
+}
+function placeFree(parts, np, tx, ty) {
+  const boxes = parts.map(partBox), exits = parts.flatMap(p => pinExits(p));
+  const inBox = ([x, y], [x0, y0, x1, y1], m = 0) => x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
+  const reserved = [[0, 0, 50, 22], [106, 92, 148, 105], [0, 89, 77, 105]];      // legend, title block, notes
+  const cands = [];
+  for (let y = 2; y <= 96; y++) for (let x = 2; x <= 140; x++) cands.push([x, y, Math.hypot(x - tx, y - ty)]);
+  cands.sort((a, b) => a[2] - b[2]);
+  for (const [x, y] of cands) {
+    np.x = x; np.y = y;
+    const b = partBox(np);
+    if (b[0] < 2 || b[1] < 2 || b[2] > 146 || b[3] > 103) continue;
+    const corners = [[b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]];
+    if (reserved.some(r => !(b[2] < r[0] || b[0] > r[2] || b[3] < r[1] || b[1] > r[3]))) continue;
+    if (boxes.some(o => !(b[2] + 1 < o[0] || b[0] - 1 > o[2] || b[3] + 1 < o[1] || b[1] - 1 > o[3]))) continue;
+    if (exits.some(e => inBox(e, b))) continue;
+    if (pinExits(np, 1).some(e => boxes.some(o => inBox(e, o)))) continue;
+    if (corners.length) return np;
+  }
+  return np;
+}
+// Hangar-X sheets: low-current supply wires (GND, 3V3, 5V) are drawn as symbols / net
+// labels at each pin instead of long wires, like a professional schematic: every
+// point with the same symbol is connected. rails: [[name, [partKind, pin], ...], ...].
+// The wires stay in the sheet (the wiring check and the net highlight still use them).
+function labelNets(sch, rails) {
+  if (sch.parts.some(p => p.kind === 'npn') && !(sch.notes || []).some(n => /NPN/.test(n)))
+    sch.notes = [...(sch.notes || []), 'Buzzer via Q1 NPN (S8050/2N2222): GPIO -> 1k -> base, emitter GND, collector -> buzzer -, buzzer + to the supply (HIGH = beep).'];
+  const nets = wiringNets(sch);
+  const netIdx = new Map();
+  nets.forEach((n, i) => n.forEach(e => netIdx.set(`${e.part}|${e.pin}`, i)));
+  for (const w of sch.wires) {
+    if (w.current === 'high' || (w.type !== 'power' && w.type !== 'ground')) continue;
+    const ni = netIdx.get(`${w.a.part}|${w.a.pin}`);
+    for (const [name, ...refs] of rails)
+      if (refs.some(([kind, pin]) => sch.parts.some(p => p.kind === kind && netIdx.get(`${p.id}|${pin}`) === ni))) { w.net = name; break; }
+  }
+  return sch;
+}
 
 // Your YMFC-AL quadcopter, after quadcopter-old/Schematics.pdf
 function ymfc() {
@@ -316,22 +384,22 @@ function hxFc() {
   const baro = P('bmp280', 22, 62, { label: 'BMP280 (optional)' });
   const gps = P('gpsm8n', 22, 24, { label: 'GPS + compass (optional)' }, 180);
   const rx = P('custom', 30, 74, { label: 'Receiver (rc-link-new, rx_ppm)', left: '', right: 'PPM, 5V, GND, TLM' });
-  const rp1 = P('resistor', 58, 75, { label: 'R1', value: '1k' }), rp2 = P('resistor', 66, 80, { label: 'R2', value: '2k' }, 90);
-  const rb1 = P('resistor', 86, 84, { label: 'R3', value: '33k' }), rb2 = P('resistor', 96, 84, { label: 'R4', value: '10k' });
-  const cbat = P('capacitor', 86, 89, { label: 'C1', value: '100nF' });
-  const buz = P('buzzer', 2, 30, { label: 'Buzzer (optional)' }, 180);
+  const rp1 = P('resistor', 62, 75, { label: 'R1', value: '1k' }), rp2 = P('resistor', 71, 80, { label: 'R2', value: '2k' }, 90);
+  const rb1 = P('resistor', 86, 89, { label: 'R3', value: '33k' }), rb2 = P('resistor', 96, 89, { label: 'R4', value: '10k' });
+  const cbat = P('capacitor', 86, 94, { label: 'C1', value: '100nF' });
+  const buz = P('buzzer', 2, 40, { label: 'Buzzer (optional)' }, 180);
   const bat = P('lipo', 56, 4, { label: 'LiPo 3S 11.1V', note: '2200-3300 mAh' });
   const conn = P('xt60', 88, 4), pm = P('powermod', 104, 2, { label: 'Power module / 5V BEC' });
-  const pdb = P('pdb', 128, 46, { label: 'PDB' }, 180);
+  const pdb = P('pdb', 134, 46, { label: 'PDB' }, 180);
   const names = [['ESC 1', 'front-right CCW', 'ccw'], ['ESC 2', 'rear-right CW', 'cw'], ['ESC 3', 'rear-left CCW', 'ccw'], ['ESC 4', 'front-left CW', 'cw']];
-  const escs = names.map(([l, note], i) => P('esc', 82, 24 + i * 14, { label: l, note }));
-  const mots = names.map(([, , spin], i) => P('motor', 110, 25 + i * 14, { label: `M${i + 1}`, spin }));
-  const sl = P('rgbled', 42, 42, { label: 'Status light' }), slr = P('resistor', 34, 42, { label: 'R5', value: '330' }), slg = P('resistor', 34, 46, { label: 'R6', value: '330' });
-  const oled = P('oled', 58, 86, { label: 'OLED (optional)' });
+  const escs = names.map(([l, note], i) => P('esc', 90, 21 + i * 18, { label: l, note }));
+  const mots = names.map(([, , spin], i) => P('motor', 117, 22 + i * 18, { label: `M${i + 1}`, spin }));
+  const sl = P('rgbled', 2, 72, { label: 'Status light' }, 180), slr = P('resistor', 20, 72, { label: 'R5', value: '330' }), slg = P('resistor', 20, 79, { label: 'R6', value: '330' });
+  const oled = P('oled', 2, 58, { label: 'OLED (optional)' });
   const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, cbat, buz, sl, slr, slg, oled, bat, conn, pm, pdb, ...escs, ...mots];
   const wires = [
     W(oled, 'SDA', esp, '18', 'sda'), W(oled, 'SCL', esp, '19', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
-    W(esp, '32', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '33', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
+    W(esp, '32', slr, '2'), W(slr, '1', sl, 'R'), W(esp, '33', slg, '2'), W(slg, '1', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
     W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
     W(conn, 'out+', pm, 'BAT+', 'power', 'high'), W(conn, 'out-', pm, 'BAT-', 'ground', 'high'),
     W(pm, 'OUT+', pdb, 'BAT+', 'power', 'high'), W(pm, 'OUT-', pdb, 'BAT-', 'ground', 'high'),
@@ -346,7 +414,7 @@ function hxFc() {
     W(rx, '5V', pm, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'),
     W(pdb, '1+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', pdb, '1-', 'ground'),
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', pdb, '1-', 'ground'),
-    W(buz, '+', esp, '13'), W(buz, '-', esp, 'GND_2', 'ground'),
+    ...buzzerDriver(parts, buz, esp, '13', pm, '5V', esp, 'GND_2'),
     W(esp, '4', rx, 'TLM', 'data'),
   ];
   const sig = ['25', '26', '27', '23'];   // ESC 4 on GPIO 23 (GPIO 14 pulses at boot)
@@ -370,15 +438,15 @@ function hxTx() {
   const nrf = P('nrf24', 104, 36, { label: 'nRF24L01 (PA+LNA)' });
   const adp = P('ams1117', 102, 18, { label: 'nRF adapter 3.3V' });
   const cap = P('capacitor', 92, 30, { label: 'C1', value: '100uF' });
-  const jl = P('thumbstick', 36, 16, { label: 'Left stick: yaw (X) / throttle (Y)' }), jr = P('thumbstick', 36, 34, { label: 'Right stick: roll (X) / pitch (Y)' });
-  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 90, 56, { label: 'SW3 aux', value: '' });
-  const buz = P('buzzer', 44, 64, { label: 'Buzzer' }, 180);
+  const jl = P('thumbstick', 36, 16, { label: 'Left stick: yaw (X) / throttle (Y)' }), jr = P('thumbstick', 30, 36, { label: 'Right stick: roll (X) / pitch (Y)' });
+  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 96, 58, { label: 'SW3 aux', value: '' });
+  const buz = P('buzzer', 34, 62, { label: 'Buzzer' }, 180);
   const bat = P('aapack', 14, 72, { label: '4×AA battery pack', note: '4.8–6.0 V (alkaline / NiMH)' });
   const psw = P('switch', 42, 75, { label: 'SW4', value: 'power' });
   const ra = P('resistor', 82, 74, { label: 'R1', value: '220k' }), rb = P('resistor', 92, 78, { label: 'R2', value: '100k' }, 90);
   const cbat = P('capacitor', 82, 82, { label: 'C2', value: '100nF' });
-  const sl = P('rgbled', 120, 60, { label: 'Status light' }), slr = P('resistor', 110, 60, { label: 'R3', value: '330' }), slg = P('resistor', 110, 64, { label: 'R4', value: '330' });
-  const oled = P('oled', 100, 72, { label: 'OLED (optional)' });
+  const sl = P('rgbled', 124, 60, { label: 'Status light' }), slr = P('resistor', 110, 60, { label: 'R3', value: '330' }), slg = P('resistor', 110, 64, { label: 'R4', value: '330' });
+  const oled = P('oled', 100, 75, { label: 'OLED (optional)' });
   const parts = [esp, nrf, adp, cap, jl, jr, arm, mode, aux, sl, slr, slg, psw, oled, buz, bat, ra, rb, cbat];
   const wires = [
     W(bat, '+', psw, '1', 'power'), W(bat, '-', esp, 'GND', 'ground'),
@@ -397,7 +465,7 @@ function hxTx() {
     W(aux, 'A', esp, '16'), W(aux, 'B', esp, '17'), W(aux, 'COM', esp, 'GND_2', 'ground'),
     W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
     W(esp, '21', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '22', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND_2', 'ground'),
-    W(buz, '+', esp, '27'), W(buz, '-', esp, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, esp, '27', esp, '3V3', esp, 'GND'),
     W(psw, '2', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', esp, 'GND', 'ground'),
   ];
@@ -418,7 +486,7 @@ function hxRx() {
   const fc = P('custom', 118, 66, { label: 'Flight controller (PPM=GPIO34, TLM=GPIO4)', left: 'PPM, 5V, GND, TLM', right: '' });
   const rp1 = P('resistor', 92, 70, { label: 'R1', value: '1k' }), rp2 = P('resistor', 104, 74, { label: 'R2', value: '2k' }, 90);
   const buz = P('buzzer', 30, 38, { label: 'Alarm buzzer (optional)' }, 180);
-  const rl = P('resistor', 40, 50, { label: 'R3', value: '330' }), rr = P('resistor', 40, 54, { label: 'R4', value: '330' }), led = P('rgbled', 26, 50, { label: 'Status light' });
+  const rl = P('resistor', 45, 50, { label: 'R3', value: '330' }), rr = P('resistor', 45, 54, { label: 'R4', value: '330' }), led = P('rgbled', 26, 50, { label: 'Status light' });
   const parts = [nano, nrf, adp, cap, fc, rp1, rp2, buz, rl, rr, led];
   const wires = [
     W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
@@ -426,7 +494,7 @@ function hxRx() {
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
     W(nano, 'D2', rp1, '1'), W(rp1, '2', fc, 'PPM'), W(rp2, '1', fc, 'PPM'), W(rp2, '2', fc, 'GND', 'ground'),
     W(fc, '5V', nano, '5V', 'power'), W(fc, 'GND', nano, 'GND_2', 'ground'), W(fc, 'TLM', nano, 'RX0', 'data'),
-    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, nano, 'A2', nano, '5V', nano, 'GND'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
@@ -471,7 +539,7 @@ function addNanoLoraDividers(sch, x, y, title, page, extraNotes) {
     const type = sch.wires[ix].type;
     sch.wires.splice(ix, 1);
     const rs = P('resistor', 92, y + 2 + i * 4, { label: `R${5 + i}`, value: '1k' });
-    const rg = P('resistor', 98 + i * 7, y + 24, { label: `R${9 + i}`, value: '2k' }, 90);
+    const rg = P('resistor', 96 + i * 6, y + 24, { label: `R${9 + i}`, value: '2k' }, 90);
     sch.parts.push(rs, rg);
     sch.wires.push(W(nano, dpin, rs, '1', type), W(rs, '2', lora, lpin, type), W(rg, '1', rs, '2', type));
     sch.wires.push(prevGnd ? W(rg, '2', prevGnd, '2', 'ground') : W(rg, '2', nano, 'GND_2', 'ground'));
@@ -495,7 +563,7 @@ function hxPlane() {
   const bat = P('lipo', 42, 10, { label: 'LiPo 3S 11.1V', note: '2200 mAh, 25C+' });
   const conn = P('xt60', 74, 11);
   const esc = P('esc', 92, 8, { label: 'ESC 30A', note: '5V BEC powers Nano & servos' });
-  const mot = P('motor', 124, 10, { label: 'Motor 2814', spin: 'cw' });
+  const mot = P('motor', 124, 10, { label: 'M', spin: 'cw' });
   const nano = P('arduino_nano', 46, 36, { label: 'Arduino Nano (rx PWM)' });
   const ailL = P('servo', 98, 32, { label: 'Left aileron (9g)' });
   const ailR = P('servo', 98, 44, { label: 'Right aileron (9g)' });
@@ -513,7 +581,7 @@ function hxPlane() {
     W(nano, 'D2', ailL, 'SIG'), W(nano, 'D2', ailR, 'SIG'),
     W(nano, 'D3', ele, 'SIG'), W(nano, 'D5', rud, 'SIG'),
     ...[ailL, ailR, ele, rud].flatMap(s => [W(nano, '5V', s, '+', 'power'), W(s, '-', nano, 'GND_2', 'ground')]),
-    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, nano, 'A2', nano, '5V', nano, 'GND'),
     W(nano, 'A3', slg, '1'), W(slg, '2', led, 'G'), W(nano, 'A4', slr, '1'), W(slr, '2', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
     W(rad, 'CE', nano, 'D7'), W(rad, 'CSN', nano, 'D8'), W(rad, 'SCK', nano, 'D13', 'data'), W(rad, 'MOSI', nano, 'D11', 'data'), W(rad, 'MISO', nano, 'D12', 'data'),
     W(rad, '5V', nano, '5V', 'power'), W(rad, 'GND', nano, 'GND', 'ground'),
@@ -535,15 +603,15 @@ function hxPlaneFc() {
   const baro = P('bmp280', 22, 62, { label: 'BMP280 (optional)' });
   const gps = P('gps', 22, 26, { label: 'GPS NEO-6M (optional)' }, 180);
   const rx = P('custom', 30, 76, { label: 'Receiver: same as the quad (rx_ppm)', left: '', right: 'PPM, 5V, GND, TLM' });
-  const rp1 = P('resistor', 58, 77, { label: 'R1', value: '1k' }), rp2 = P('resistor', 66, 82, { label: 'R2', value: '2k' }, 90);
+  const rp1 = P('resistor', 64, 77, { label: 'R1', value: '1k' }), rp2 = P('resistor', 73, 82, { label: 'R2', value: '2k' }, 90);
   const rb1 = P('resistor', 112, 80, { label: 'R3', value: '33k' }), rb2 = P('resistor', 122, 84, { label: 'R4', value: '10k' }, 90);
   const cbat = P('capacitor', 104, 86, { label: 'C1', value: '100nF' });
-  const buz = P('buzzer', 2, 32, { label: 'Buzzer (optional)' }, 180);
-  const sl = P('rgbled', 2, 56, { label: 'Status light' }), slr = P('resistor', 14, 56, { label: 'R5', value: '330' }), slg = P('resistor', 14, 60, { label: 'R6', value: '330' });
-  const bat = P('lipo', 52, 4, { label: 'LiPo 3S 11.1V', note: '2200-3300 mAh, 25C+' });
-  const conn = P('xt60', 84, 5);
-  const esc = P('esc', 98, 4, { label: 'ESC 30A', note: '5V BEC: FC, RX, servos' });
-  const mot = P('motor', 128, 6, { label: 'Motor 2814', spin: 'cw' });
+  const buz = P('buzzer', 2, 40, { label: 'Buzzer (optional)' }, 180);
+  const sl = P('rgbled', 2, 70, { label: 'Status light' }, 180), slr = P('resistor', 20, 70, { label: 'R5', value: '330' }), slg = P('resistor', 20, 77, { label: 'R6', value: '330' });
+  const bat = P('lipo', 52, 8, { label: 'LiPo 3S 11.1V', note: '2200-3300 mAh, 25C+' });
+  const conn = P('xt60', 84, 9);
+  const esc = P('esc', 104, 8, { label: 'ESC 30A', note: '5V BEC · motor 2814' });
+  const mot = P('motor', 134, 10, { label: 'M', spin: 'cw' });
   const ailL = P('servo', 96, 30, { label: 'Left aileron (9g)' }), ailR = P('servo', 96, 41, { label: 'Right aileron (9g)' });
   const ele = P('servo', 96, 52, { label: 'Elevator (9g)' }), rud = P('servo', 96, 63, { label: 'Rudder + nose wheel (9g)' });
   const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, cbat, buz, sl, slr, slg, bat, conn, esc, mot, ailL, ailR, ele, rud];
@@ -563,8 +631,8 @@ function hxPlaneFc() {
     W(rx, '5V', esc, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'), W(esp, '4', rx, 'TLM', 'data'),
     W(conn, 'out+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', conn, 'out-', 'ground'),
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', conn, 'out-', 'ground'),
-    W(buz, '+', esp, '13'), W(buz, '-', esp, 'GND_2', 'ground'),
-    W(esp, '32', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '33', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, esp, '13', esc, '5V', esp, 'GND_2'),
+    W(esp, '32', slr, '2'), W(slr, '1', sl, 'R'), W(esp, '33', slg, '2'), W(slg, '1', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X Cessna 172 / DA-40', title: 'Flight controller & servos', author: 'Tewodros', page: 'Page 1 of 3' },
     notes: ['Firmware: plane-new, target fc. Same ESP32 board and pins as the quad FC. Receiver + transmitter: the SAME as the quad (pages 2-3).',
@@ -582,7 +650,7 @@ function hxRxPlane() {
   const cap = P('capacitor', 112, 24, { label: 'C1', value: '100uF' });
   const hdr = P('custom', 100, 68, { label: 'Servos & ESC (5V BEC)', left: 'D2 AIL, D3 ELE, D4 ESC, D5 RUD, D6 ARM, D9 MODE, A0 AUX, A1 LINK, 5V, GND', right: '' });
   const buz = P('buzzer', 30, 36, { label: 'Alarm buzzer (optional)' }, 180);
-  const rl = P('resistor', 40, 48, { label: 'R3', value: '330' }), rr = P('resistor', 40, 52, { label: 'R4', value: '330' }), led = P('rgbled', 26, 48, { label: 'Status light' });
+  const rl = P('resistor', 45, 48, { label: 'R3', value: '330' }), rr = P('resistor', 45, 52, { label: 'R4', value: '330' }), led = P('rgbled', 26, 48, { label: 'Status light' });
   const parts = [nano, nrf, adp, cap, hdr, buz, rl, rr, led];
   const wires = [
     W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
@@ -591,7 +659,7 @@ function hxRxPlane() {
     W(nano, 'D2', hdr, 'D2_AIL'), W(nano, 'D3', hdr, 'D3_ELE'), W(nano, 'D4', hdr, 'D4_ESC'), W(nano, 'D5', hdr, 'D5_RUD'),
     W(nano, 'D6', hdr, 'D6_ARM'), W(nano, 'D9', hdr, 'D9_MODE'), W(nano, 'A0', hdr, 'A0_AUX'), W(nano, 'A1', hdr, 'A1_LINK'),
     W(hdr, '5V', nano, '5V', 'power'), W(hdr, 'GND', nano, 'GND_2', 'ground'),
-    W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, nano, 'A2', nano, '5V', nano, 'GND'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Receiver, PWM outputs (alternative)', author: 'Tewodros', page: 'Alt 3c' },
@@ -610,15 +678,15 @@ export const SCHEMATIC_TEMPLATES = {
   ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
   rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
-  hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: hxFc },
-  hxplanefc: { label: 'Hangar-X plane: ESP32 flight controller, ESC & servos', build: hxPlaneFc },
-  hxplane: { label: 'Hangar-X plane without a flight controller (receiver to servos)', build: hxPlane },
-  hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: hxTx },
-  hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: hxRx },
-  hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: hxRxPlane },
-  hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: hxTxLora },
-  hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: hxRxLora },
-  hxrxplanelora: { label: 'Hangar-X RC receiver, plane PWM + LoRa (Nano + Ra-01)', build: hxRxPlaneLora },
+  hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: () => labelNets(hxFc(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['powermod', '5V']]]) },
+  hxplanefc: { label: 'Hangar-X plane: ESP32 flight controller, ESC & servos', build: () => labelNets(hxPlaneFc(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esc', '5V']]]) },
+  hxplane: { label: 'Hangar-X plane without a flight controller (receiver to servos)', build: () => labelNets(hxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
+  hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: () => labelNets(hxTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
+  hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: () => labelNets(hxRx(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
+  hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: () => labelNets(hxRxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
+  hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: () => labelNets(hxTxLora(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
+  hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: () => labelNets(hxRxLora(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
+  hxrxplanelora: { label: 'Hangar-X RC receiver, plane PWM + LoRa (Nano + Ra-01)', build: () => labelNets(hxRxPlaneLora(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;
@@ -644,7 +712,8 @@ export function checkWiring(sch) {
   const name = e => (e.pin || '').replace(/_\d+$/, '').toUpperCase();
   const label = e => { const p = partBy.get(e.part); return `${p ? (p.props.label || p.kind) : '?'} ${e.pin}`; };
   const kind = e => (partBy.get(e.part) || {}).kind;
-  const isGnd = e => { const n = name(e); return n === 'GND' || /-$/.test(n); };
+  // A buzzer's - is switched by a transistor (low-side driver), not a ground.
+  const isGnd = e => { const n = name(e); return n === 'GND' || (/-$/.test(n) && kind(e) !== 'buzzer'); };
   const is5V = e => ['5V', 'VIN'].includes(name(e)) && kind(e) !== 'custom';      // a 5 V rail (not a module's "+5V" input label)
   const is3V3 = e => ['3V3', '3.3V'].includes(name(e));
   const isSupply = e => is5V(e) || is3V3(e) || /^(B\+|BAT\+|OUT\+|IN\+|\+)$/.test(name(e));

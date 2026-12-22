@@ -633,17 +633,19 @@
         const svg = page.querySelector('svg'), vb = svg.viewBox.baseVal;
         natW = vb.width || 1480; natH = vb.height || 1050;
         svg.setAttribute('width', natW); svg.setAttribute('height', natH);
-        // Subtle PCB / schematic wire draw-in animation on open
+        // Wires draw themselves in on open. Each wire's dash is its FULL length (a capped
+        // length left long wires drawn with a permanent gap: they looked unconnected), and
+        // when it finishes the wire goes back to a plain solid line. Only wires animate.
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          svg.querySelectorAll('path, polyline').forEach((p, idx) => {
-            if (idx > 60 || !p.getTotalLength) return;
+          svg.querySelectorAll('path.wire').forEach((p, idx) => {
             try {
-              const len = Math.min(800, Math.ceil(p.getTotalLength()));
-              if (len > 24) {
-                p.style.setProperty('--wire-len', String(len));
-                p.style.animationDelay = `${Math.min(280, idx * 8)}ms`;
-                p.classList.add('sv-wire-draw');
-              }
+              const len = Math.ceil(p.getTotalLength()) + 2;
+              p.style.setProperty('--wire-len', String(len));
+              p.style.animationDelay = `${Math.min(280, idx * 6)}ms`;
+              p.classList.add('sv-wire-draw');
+              const done = () => { p.classList.remove('sv-wire-draw'); p.style.removeProperty('--wire-len'); p.style.animationDelay = ''; };
+              p.addEventListener('animationend', done, { once: true });
+              setTimeout(done, 2500);             // safety: never left dashed (hidden tab, paused animation)
             } catch {}
           });
         }

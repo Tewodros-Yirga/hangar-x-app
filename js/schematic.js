@@ -17,7 +17,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 6;   // 6: real thumbsticks (2 pots, 6 pins) on the transmitter, unused-pin markers
+const EXAMPLE_VER = 7;   // 7: GND / 3V3 / 5V symbols, clean routing (no wire through a pin, no overlaps)
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
@@ -70,7 +70,7 @@ const style = svg('style', {}, root);
 style.textContent = `
   .sheet-bg{fill:#0e1015} .grid-line{stroke:#1b1e26;stroke-width:1} .frame{fill:none;stroke:rgba(241,171,21,.55);stroke-width:1.6}
   .ink{fill:#f3f4f8} .ink-dim{fill:#b4bac8} .stroke{stroke:#e4e7f0} .body{fill:#1a1d26;stroke:#e4e7f0;stroke-width:1.6}
-  .pin-stub{stroke:#cfd5e3;stroke-width:1.4} .pin-dot{fill:#0e1015;stroke:#f1ab15;stroke-width:1.2} .nc{fill:none;stroke:#8a919e;stroke-width:1.5;stroke-linecap:round}
+  .pin-stub{stroke:#cfd5e3;stroke-width:1.4} .pin-dot{fill:#0e1015;stroke:#f1ab15;stroke-width:1.2} .nc{fill:none;stroke:#8a919e;stroke-width:1.5;stroke-linecap:round} .rail-name{font:700 10px ui-monospace,Menlo,Consolas,monospace}
   .lbl{font:600 11px ui-monospace,Menlo,Consolas,monospace} .ttl{font:700 13px system-ui,sans-serif;fill:#ffd27a} .pin-name{font:600 8.5px ui-monospace,Menlo,monospace}
   .note{font:500 11px system-ui,sans-serif} .wire{fill:none;stroke-linejoin:round;stroke-linecap:round} .junction{fill:#f1ab15}
   .user-text{font:600 14px system-ui,sans-serif} .shape{fill:none;stroke:#f1ab15;stroke-width:1.6}
@@ -138,7 +138,7 @@ function drawFrame() {
   svg('rect', { class: 'frame', x: 6, y: 6, width: SHEET.w * G - 12, height: SHEET.h * G - 12 }, f);
   // Legend (top-left), like the old schematic
   const lg = svg('g', { transform: 'translate(20 20)' }, f);
-  svg('rect', { class: 'tb-line', x: 0, y: 0, width: 300, height: 142 }, lg);
+  svg('rect', { class: 'tb-line', x: 0, y: 0, width: 300, height: 192 }, lg);
   txt(lg, 14, 20, 'Crossing, not joined', { class: 'note ink-dim' }); txt(lg, 160, 20, 'Connected (dot)', { class: 'note ink-dim' });
   svg('line', { class: 'pin-stub', x1: 20, y1: 50, x2: 100, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 60, y1: 30, x2: 60, y2: 70 }, lg);
   svg('line', { class: 'pin-stub', x1: 170, y1: 50, x2: 250, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 210, y1: 30, x2: 210, y2: 70 }, lg);
@@ -146,6 +146,8 @@ function drawFrame() {
   svg('line', { class: 'wire', x1: 14, y1: 88, x2: 80, y2: 88, stroke: '#888', 'stroke-width': 1.6 }, lg); txt(lg, 88, 92, 'Low current wiring', { class: 'note ink-dim' });
   svg('line', { class: 'wire', x1: 14, y1: 108, x2: 80, y2: 108, stroke: '#888', 'stroke-width': 3.6 }, lg); txt(lg, 88, 112, 'High current wiring', { class: 'note ink-dim' });
   svg('line', { class: 'pin-stub', x1: 14, y1: 128, x2: 74, y2: 128 }, lg); ncMark(lg, 80, 128); txt(lg, 88, 132, 'Pin not used (nothing connected)', { class: 'note ink-dim' });
+  railSymbol(lg, 'GND', 44, 140, 'd', WIRE_TYPES.ground.color); txt(lg, 88, 158, 'GND: every ⏚ is connected together', { class: 'note ink-dim' });
+  railSymbol(lg, '3V3', 30, 176, 'r', WIRE_TYPES.power.color, 14); txt(lg, 88, 180, '3V3 / 5V: same name = connected', { class: 'note ink-dim' });
   // Wire colour key
   const keys = Object.entries(WIRE_TYPES), kx = 320;
   keys.forEach(([k, t], i) => {
@@ -182,6 +184,41 @@ function ncMark(g, x, y) {
   const d = 4;
   svg('path', { class: 'nc', d: `M${x - d} ${y - d} L${x + d} ${y + d} M${x - d} ${y + d} L${x + d} ${y - d}` }, g);
 }
+// A supply net drawn as a symbol at the pin (Hangar-X sheets, wire.net): a short
+// lead out of the pin, then the ground sign or a flag with the rail's name.
+const DIRV = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
+function railSymbol(g, name, x, y, dir, color, lead = 16) {
+  const [ux, uy] = DIRV[dir], px = -uy, py = ux;        // along the lead / across it
+  const ex = x + ux * lead, ey = y + uy * lead;
+  const st = { stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' };
+  svg('line', { ...st, class: 'rail-lead', x1: x, y1: y, x2: ex, y2: ey }, g);
+  if (name === 'GND') {
+    [[7, 0], [4.5, 3.2], [2, 6.4]].forEach(([half, off]) => svg('line', { ...st, x1: ex + ux * off - px * half, y1: ey + uy * off - py * half, x2: ex + ux * off + px * half, y2: ey + uy * off + py * half }, g));
+  } else {
+    svg('line', { ...st, x1: ex - px * 6, y1: ey - py * 6, x2: ex + px * 6, y2: ey + py * 6 }, g);
+    const tx = ex + ux * 5, ty = ey + uy * 5;
+    txt(g, tx + (dir === 'u' || dir === 'd' ? 0 : 0), ty + (dir === 'u' ? -2 : dir === 'd' ? 9 : 3.5), name,
+        { class: 'rail-name', fill: color, 'text-anchor': dir === 'r' ? 'start' : dir === 'l' ? 'end' : 'middle' });
+  }
+}
+// The outline a supply symbol covers at pin q, in sheet px: [x0, y0, x1, y1]
+// (lead + sign + name, as railSymbol draws them; 10 px monospace ~ 6.2 px per letter).
+function symbolRect(q, name) {
+  const [ux, uy] = DIRV[q.dir], x = q.x * G, y = q.y * G;
+  const along = name === 'GND' ? 16 + 7 : 16 + 5 + (q.dir === 'l' || q.dir === 'r' ? name.length * 6.2 : 10);
+  const across = name === 'GND' ? 7 : (q.dir === 'l' || q.dir === 'r' ? 6 : Math.max(6, name.length * 3.1));
+  const ex = x + ux * along, ey = y + uy * along;
+  const px = Math.abs(uy) * across, py = Math.abs(ux) * across;
+  return [Math.min(x, ex) - px, Math.min(y, ey) - py, Math.max(x, ex) + px, Math.max(y, ey) + py];
+}
+// Grid cells (wire lanes) inside that outline, with a small margin.
+function symbolCells(q, name) {
+  const [x0, y0, x1, y1] = symbolRect(q, name), m = 2, cells = [];
+  for (let gy = Math.ceil((y0 - m) / G); gy <= Math.floor((y1 + m) / G); gy++)
+    for (let gx = Math.ceil((x0 - m) / G); gx <= Math.floor((x1 + m) / G); gx++)
+      if (!(gx === q.x && gy === q.y)) cells.push([gx, gy]);
+  return cells;
+}
 let usedPins = new Set();                                  // "partId|pinId" with at least one wire (set by render)
 
 function drawPart(p) {
@@ -216,7 +253,9 @@ function drawPart(p) {
       svg('line', { ...s, x1: 37, y1: y - 8, x2: 37, y2: y + 8 }, g);
       if (k === 'led') for (const dx of [0, 6]) svg('path', { ...s, d: `M${28 + dx} ${y - 10} L${34 + dx} ${y - 16} M${34 + dx} ${y - 16} L${30 + dx} ${y - 16} M${34 + dx} ${y - 16} L${34 + dx} ${y - 12}` }, g);
     }
-    upright(txt(g, W / 2, -8, `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`, { class: 'lbl ink', 'text-anchor': 'middle' }), R);
+    // turned 90/270: the name starts beside the part instead of sitting on its symbol
+    const side = R === 90 ? 'start' : R === 270 ? 'end' : 'middle';
+    upright(txt(g, W / 2, side === 'middle' ? -8 : -6, `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`, { class: 'lbl ink', 'text-anchor': side }), R);
   } else if (def?.round) {
     const r = Math.min(W, H) / 2;
     sh.pins.forEach(pin => svg('line', { class: 'pin-stub', x1: pin.x * G, y1: pin.y * G, x2: Math.max(0, W / 2 - Math.sqrt(Math.max(0, r * r - (pin.y * G - H / 2) ** 2))), y2: pin.y * G }, g));
@@ -282,22 +321,49 @@ function blockedGrid() {
     const cx = p.x + sh.w / 2, cy = p.y + sh.h / 2;
     mark(Math.ceil(cx - w / 2), Math.ceil(cy - h / 2), Math.floor(cx + w / 2), Math.floor(cy + h / 2));
   }
-  mark(1, 1, 49, 14);                                     // legend + wire colour key
+  // Pin tips: no wire may pass through another pin's end (on paper that looks like a
+  // connection, or a loose end). Each wire starts one step out from its own pins.
+  for (const p of sch.parts) for (const pin of shapeOf(p).pins) {
+    const w = pinWorld(p, pin.id);
+    if (w && w.x >= 0 && w.y >= 0 && w.x <= SHEET.w && w.y <= SHEET.h) g[w.y * GW + w.x] = 1;
+  }
+  // Two-pin parts (resistors, capacitors, switches...) print their name above them:
+  // no wire may run through that text.
+  for (const p of sch.parts) {
+    if (!isTwoPin(p.kind)) continue;
+    const sh = shapeOf(p), W = sh.w * G, H = sh.h * G, pr = p.props || {}, def = LIBRARY[p.kind];
+    const text = `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`;
+    const a = (p.rot || 0) * Math.PI / 180, lx = W / 2, ly = -8 - 5;           // label centre (local), rotated with the part
+    const wx = p.x * G + W / 2 + (lx - W / 2) * Math.cos(a) - (ly - H / 2) * Math.sin(a);
+    const wy = p.y * G + H / 2 + (lx - W / 2) * Math.sin(a) + (ly - H / 2) * Math.cos(a);
+    const half = text.length * 3.4 + 3, rr = p.rot || 0;
+    const xa = rr === 90 ? wx - 3 : rr === 270 ? wx - 2 * half : wx - half, xb = rr === 90 ? wx + 2 * half : rr === 270 ? wx + 3 : wx + half;
+    for (let gy = Math.ceil((wy - 9) / G); gy <= Math.floor((wy + 9) / G); gy++)
+      for (let gx = Math.ceil(xa / G); gx <= Math.floor(xb / G); gx++)
+        if (gx >= 0 && gy >= 0 && gx <= SHEET.w && gy <= SHEET.h) g[gy * GW + gx] = 1;
+  }
+  // the outermost lanes are outside the drawn frame (6 px in): never route there
+  for (let x = 0; x <= SHEET.w; x++) { g[x] = 1; g[SHEET.h * GW + x] = 1; }
+  for (let y = 0; y <= SHEET.h; y++) { g[y * GW] = 1; g[y * GW + SHEET.w] = 1; }
+  mark(1, 1, 49, 21);                                     // legend + wire colour key
   mark(SHEET.w - 41, SHEET.h - 12, SHEET.w - 1, SHEET.h - 1);   // title block
   if ((sch.notes || []).length) mark(1, SHEET.h - 3 - Math.min(8, sch.notes.length) * 1.6, 75, SHEET.h - 1);   // notes
   return g;
 }
-function astar(start, goal, blocked, used) {
+// Track usage per grid cell, by net: a horizontal run, a vertical run, a corner.
+// -1 = free, n = used by net n, -2 = used by several nets.
+function astar(start, goal, blocked, U, net, strict) {
   const N = GW * GH, best = new Float64Array(N * 4).fill(Infinity), prev = new Int32Array(N * 4).fill(-1);
   const heap = [];
   const push = (f, s) => { heap.push([f, s]); let i = heap.length - 1; while (i > 0) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } } return top; };
   const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const other = v => v !== -1 && v !== net;               // used by a different net
   const si = start[1] * GW + start[0], gi = goal[1] * GW + goal[0];
   const h = i => Math.abs(i % GW - goal[0]) + Math.abs(((i / GW) | 0) - goal[1]);
   for (let d = 0; d < 4; d++) { best[si * 4 + d] = 0; push(h(si), si * 4 + d); }
   let found = -1, guard = 0;
-  while (heap.length && guard++ < 200000) {
+  while (heap.length && guard++ < 400000) {
     const [f, s] = pop(), i = s >> 2, d = s & 3, g0 = best[s];
     if (f - h(i) > g0 + 1e-9) continue;
     if (i === gi) { found = s; break; }
@@ -308,7 +374,15 @@ function astar(start, goal, blocked, used) {
       if (nx < 0 || ny < 0 || nx > SHEET.w || ny > SHEET.h) continue;
       const ni = ny * GW + nx;
       if (blocked[ni] && ni !== gi) continue;
-      const cost = g0 + 1 + (nd !== d && g0 > 0 ? 4 : 0) + (used[ni] ? 3 : 0);
+      let cost = g0 + 1;
+      const bend = nd !== d && g0 > 0, horiz = nd < 2;
+      // a corner where another net runs would look like a T-junction (a connection)
+      if (bend) { if (other(U.h[i]) || other(U.v[i]) || other(U.c[i])) { if (strict) continue; cost += 60; } cost += 4; }
+      // running along another net's wire would look like one wire
+      const along = horiz ? U.h[ni] : U.v[ni], across = horiz ? U.v[ni] : U.h[ni];
+      if (other(along) || other(U.c[ni])) { if (strict) continue; cost += 60; }
+      if (other(across)) cost += 2;                        // a plain crossing is fine, just not too many
+      if (U.h[ni] === net || U.v[ni] === net) cost -= 0.3; // the same net may share a track (a bus)
       const ns = ni * 4 + nd;
       if (cost < best[ns]) { best[ns] = cost; prev[ns] = s; push(cost + h(ni), ns); }
     }
@@ -318,36 +392,72 @@ function astar(start, goal, blocked, used) {
   for (let s = found; s >= 0; s = prev[s]) { const i = s >> 2; cells.push([i % GW, (i / GW) | 0]); if (s >> 2 === si && best[s] === 0) break; }
   return cells.reverse();
 }
-const routeCache = new Map();
+let routeReport = { strictFail: [], fail: [] };          // wires that couldn't be routed cleanly (checked by tools)
+function markRoute(U, pts, net) {
+  const set = (arr, i) => { arr[i] = arr[i] === -1 || arr[i] === net ? net : -2; };
+  const ok = (x, y) => x >= 0 && y >= 0 && x <= SHEET.w && y <= SHEET.h;
+  for (let k = 1; k < pts.length; k++) {
+    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+    if (y0 === y1) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) { if (ok(x, y0)) set(U.h, y0 * GW + x); }
+    else for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) { if (ok(x0, y)) set(U.v, y * GW + x0); }
+  }
+  for (let k = 1; k < pts.length - 1; k++) { const [x, y] = pts[k]; if (ok(x, y)) set(U.c, y * GW + x); }
+}
+const sheetRouteCache = new Map();                         // layout key -> the whole sheet's routes
 function smartRoutes() {
-  const blocked = blockedGrid(), used = new Uint8Array(GW * GH), out = new Map();
+  const nets = wiringNets(sch);
+  const netOf = e => nets.findIndex(n => n.some(x => x.part === e.part && x.pin === e.pin));
   // Re-route when anything that changes the picture changes: a part's place,
-  // turn or properties (labels and pins resize its block), the set of wires (they
-  // keep their distance from each other), or the number of notes (reserved area).
+  // turn or properties (labels and pins resize its block), the set of wires,
+  // or the number of notes (reserved area).
   const key0 = sch.parts.map(p => `${p.id}${p.x},${p.y},${p.rot},${JSON.stringify(p.props)}`).join('|')
-    + '/' + sch.wires.map(w => w.id).join(',') + '/' + (sch.notes || []).length;
-  for (const w of sch.wires) {
-    const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
-    const key = `${key0}#${w.id}`;
-    let pts = routeCache.get(key);
-    if (!pts) {
-      const A1 = [a.x + STEP[a.dir][0], a.y + STEP[a.dir][1]], B1 = [b.x + STEP[b.dir][0], b.y + STEP[b.dir][1]];
-      const inside = q => q[0] >= 0 && q[1] >= 0 && q[0] <= SHEET.w && q[1] <= SHEET.h;
-      const cells = inside(A1) && inside(B1) ? astar(A1, B1, blocked, used) : null;
+    + '/' + sch.wires.map(w => `${w.id}${w.a.part}${w.a.pin}${w.b.part}${w.b.pin}${w.net || ''}`).join(',') + '/' + (sch.notes || []).length;
+  const hit = sheetRouteCache.get(key0);
+  if (hit) { routeReport = hit.report; return hit.out; }
+  const ends = sch.wires.map(w => {
+    const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) return null;
+    return { w, a, b, net: netOf(w.a), A1: [a.x + STEP[a.dir][0], a.y + STEP[a.dir][1]], B1: [b.x + STEP[b.dir][0], b.y + STEP[b.dir][1]] };
+  }).filter(Boolean);
+  const inside = q => q[0] >= 0 && q[1] >= 0 && q[0] <= SHEET.w && q[1] <= SHEET.h;
+  // One pass in a given order. Wires that can't get a clean route are reported.
+  const pass = order => {
+    const blocked = blockedGrid(), out = new Map(), report = { strictFail: [], fail: [] };
+    const U = { h: new Int32Array(GW * GH).fill(-1), v: new Int32Array(GW * GH).fill(-1), c: new Int32Array(GW * GH).fill(-1) };
+    // every pin's short exit belongs to its own net from the start
+    for (const e of ends) { markRoute(U, [[e.a.x, e.a.y], e.A1], e.net); markRoute(U, [[e.b.x, e.b.y], e.B1], e.net); }
+    // supply symbols: the whole symbol (lead, sign, name) is theirs alone
+    for (const e of ends) if (e.w.net) for (const q of [e.a, e.b]) for (const [x, y] of symbolCells(q, e.w.net))
+      if (x >= 0 && y >= 0 && x <= SHEET.w && y <= SHEET.h) blocked[y * GW + x] = 1;
+    for (const e of order) {
+      if (e.w.net) continue;
+      const { w, a, b, A1, B1, net } = e;
+      let cells = inside(A1) && inside(B1) ? astar(A1, B1, blocked, U, net, true) : null;
+      if (!cells) report.strictFail.push(w.id);
+      if (!cells && inside(A1) && inside(B1)) cells = astar(A1, B1, blocked, U, net, false);   // crowded: least-bad route
+      if (!cells) report.fail.push(w.id);
+      let pts;
       if (cells) {
         const raw = [[a.x, a.y], ...cells, [b.x, b.y]];
         pts = raw.filter((p, i) => i === 0 || i === raw.length - 1 || (raw[i - 1][0] !== raw[i + 1][0] && raw[i - 1][1] !== raw[i + 1][1]));   // keep corners
       } else pts = simpleRoute(a, b);
-      routeCache.set(key, pts);
-      if (routeCache.size > 3000) routeCache.clear();
+      markRoute(U, pts, net);
+      out.set(w.id, pts);
     }
-    for (let i = 1; i < pts.length; i++) {                // mark cells so later wires keep their distance
-      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-      for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) if (x >= 0 && y >= 0 && x <= SHEET.w && y <= SHEET.h) used[y * GW + x] = 1;
-    }
-    out.set(w.id, pts);
+    return { out, report };
+  };
+  // Rip up and retry: the wires that didn't route cleanly go first next time.
+  let order = ends.slice(), best = null;
+  for (let it = 0; it < 12; it++) {
+    const r = pass(order);
+    if (!best || r.report.strictFail.length < best.report.strictFail.length) best = r;
+    if (!r.report.strictFail.length) break;
+    const bad = new Set(r.report.strictFail);
+    order = [...order.filter(e => bad.has(e.w.id)), ...order.filter(e => !bad.has(e.w.id))];
   }
-  return out;
+  routeReport = best.report;
+  sheetRouteCache.set(key0, best);
+  if (sheetRouteCache.size > 40) sheetRouteCache.clear();
+  return best.out;
 }
 const partById = id => sch.parts.find(p => p.id === id);
 function endPoint(e) { const p = partById(e.part); return p && pinWorld(p, e.pin); }
@@ -364,8 +474,21 @@ function drawWires() {
     const net = sw && wiringNets(sch).find(n => n.some(e => e.part === sw.a.part && e.pin === sw.a.pin));
     if (net) { const inNet = new Set(net.map(e => `${e.part}|${e.pin}`)); netWires = new Set(sch.wires.filter(w => inNet.has(`${w.a.part}|${w.a.pin}`)).map(w => w.id)); }
   }
+  const drawnSym = new Set();
   for (const w of sch.wires) {
     const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) continue;
+    if (w.net) {                                          // supply net: a symbol at each pin, no long wire
+      const t = WIRE_TYPES[w.type] || WIRE_TYPES.power;
+      const hi = sel && sel.kind === 'wire' && (sel.id === w.id || (netWires && netWires.has(w.id)));
+      for (const [e, q] of [[w.a, a], [w.b, b]]) {
+        const k = `${e.part}|${e.pin}`;
+        const sg = svg('g', { class: 'rail' + (hi ? ' wire-net' : ''), 'data-rail': w.net }, L.wires);
+        if (!drawnSym.has(k)) { drawnSym.add(k); railSymbol(sg, w.net, q.x * G, q.y * G, q.dir, hi ? '#f1ab15' : t.color); }
+        const [ux, uy] = DIRV[q.dir];
+        svg('path', { class: 'hit', d: `M${q.x * G} ${q.y * G} L${q.x * G + ux * 18} ${q.y * G + uy * 18}`, 'stroke-width': 10, 'data-wire': w.id, fill: 'none' }, L.wires);
+      }
+      continue;
+    }
     const pts = routes ? routes.get(w.id) : simpleRoute(a, b);
     const t = WIRE_TYPES[w.type] || WIRE_TYPES.signal;
     const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x * G} ${y * G}`).join(' ');
@@ -865,4 +988,4 @@ if (staleExample) (async () => {
   Object.assign(s, { parts: fresh.parts, wires: fresh.wires, texts: [], shapes: [], meta: fresh.meta, notes: fresh.notes, templateVer: EXAMPLE_VER, dirty: false });
   sel = null; save(); changed(); fit(); UI.toast('Updated to the latest template');
 })();
-window.__sch = { get sch() { return sch; }, render: () => changed(), create: t => { const s = makeSchematic(SCHEMATIC_TEMPLATES[t].label, t); state.list.unshift(s); switchTo(s); }, sheetSVG, toPNG, setTool };   // for testing
+window.__sch = { get routeReport() { return routeReport; }, get sch() { return sch; }, render: () => changed(), create: t => { const s = makeSchematic(SCHEMATIC_TEMPLATES[t].label, t); state.list.unshift(s); switchTo(s); }, sheetSVG, toPNG, setTool };   // for testing
