@@ -15,6 +15,38 @@ const Sessions = (() => {
     return session.frames.map(r => Object.fromEntries(f.map((k, i) => [k, r[i]])));
   }
 
+  // The flight recorder's CSV (setup `b`) -> a recording. Quad: blackbox.h; plane:
+  // plane_blackbox.h (the same columns plus heading, gs_mps, lat, lon, sats, mode;
+  // m1-m4 = aileron, elevator, ESC, rudder). The quad logs no compass heading: its
+  // heading is the yaw rate added up from the start (relative, for the replay).
+  function fromBlackbox(csv, cells = 3) {
+    const [head, ...lines] = csv.trim().split(/\r?\n/); const col = head.split(',');
+    const k = n => col.indexOf(n);
+    if (k('t_s') < 0 || k('roll') < 0) throw new Error('not a flight-recorder file (no t_s / roll columns)');
+    const plane = k('gs_mps') >= 0;
+    let hdg = 0, lastT = null;
+    const frames = lines.map(r => r.split(',').map(Number)).filter(v => v.length === col.length).map(v => {
+      const volts = v[k('batt_v')], pct = volts > 0 ? Math.max(0, Math.min(100, (volts / cells - 3.3) / 0.9 * 100)) : null;
+      const lat = plane && v[k('lat')] ? v[k('lat')] : 0, lon = plane && v[k('lon')] ? v[k('lon')] : 0;
+      const t = v[k('t_s')];
+      if (!plane && k('rate_yaw') >= 0 && lastT != null && t > lastT && t - lastT < 1) hdg = (hdg + v[k('rate_yaw')] * (t - lastT) + 360) % 360;
+      lastT = t;
+      // FIELDS: t pitch roll heading airspeed altitude vs battery sats rssi lat lon acc phase event
+      return [Math.round(t * 1000), v[k('pitch')], v[k('roll')],
+              plane ? v[k('heading')] : +hdg.toFixed(1), plane ? v[k('gs_mps')] * 1.94384 : 0,    // GPS speed, knots
+              v[k('alt_m')] * 3.28084, v[k('vs_mps')] * 196.85, pct,
+              plane ? v[k('sats')] : 0, null, lat, lon, null,
+              k('phase') >= 0 ? v[k('phase')] : null, k('event') >= 0 ? v[k('event')] : null,
+              // recorder extras for the replay's output chart (us, volts)
+              v[k('throttle')], v[k('m1')], v[k('m2')], v[k('m3')], v[k('m4')], volts || null];
+    });
+    if (frames.length < 2) throw new Error('too short to replay');
+    const t0 = frames[0][0]; for (const f of frames) f[0] -= t0;   // the ring may start mid-flight: replay from 0
+    const end = Date.now(), start = end - frames[frames.length - 1][0];
+    return { id: end, start, end, aircraft: plane ? 'Plane (flight recorder)' : 'Quad (blackbox)', source: plane ? 'plane' : 'quad',
+             servos: plane, fields: [...FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts'], frames };
+  }
+
   // Headline numbers for the list
   function summary(session) {
     const r = rows(session);
@@ -58,6 +90,6 @@ const Sessions = (() => {
 
   return {
     all: DB.all, get: DB.get, add: DB.put, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
-    rows, summary, generateSample, hasFix, FIELDS,
+    rows, summary, generateSample, hasFix, FIELDS, fromBlackbox,
   };
 })();

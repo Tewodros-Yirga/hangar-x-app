@@ -621,9 +621,18 @@
       const ns = Math.max(0.15, Math.min(6, sc * k));
       tx = cx - (cx - tx) * (ns / sc); ty = cy - (cy - ty) * (ns / sc); sc = ns; apply();
     };
+    // "Build it step by step" in the middle of the bar (js/build-steps.js)
+    const buildBtn = document.createElement('button');
+    buildBtn.type = 'button'; buildBtn.className = 'btn sv-build'; buildBtn.id = 'svBuild';
+    buildBtn.innerHTML = '<span class="sv-build-ico" aria-hidden="true">▶</span> Build it step by step';
+    buildBtn.title = 'Walks you through this sheet one part and one wire at a time';
+    $('svTitle').insertAdjacentElement('afterend', buildBtn);
+    let curTitle = '';
+    buildBtn.onclick = () => window.BuildSteps && curUrl && BuildSteps.open(curUrl, curTitle, buildBtn);
     async function open(url, title, dlName) {
       lastFocus = document.activeElement;
-      curUrl = url; curName = dlName || 'hangarx-schematic';
+      curUrl = url; curName = dlName || 'hangarx-schematic'; curTitle = title;
+      buildBtn.hidden = !(window.BuildSteps && BuildSteps.has(url));
       $('svTitle').textContent = title;
       page.innerHTML = '<p class="hint anim-loading"><span class="anim" data-anim="prop-loader"></span>Loading…</p>';
       viewer.hidden = false; document.body.classList.add('no-scroll');
@@ -718,7 +727,7 @@
     $('svClose').onclick = close; $('svFit').onclick = fit;
     $('svIn').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.4, r.width / 2, r.height / 2); };
     $('svOut').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1 / 1.4, r.width / 2, r.height / 2); };
-    document.addEventListener('keydown', e => { if (!viewer.hidden && e.key === 'Escape') close(); });
+    document.addEventListener('keydown', e => { if (!viewer.hidden && e.key === 'Escape' && !document.querySelector('.bs-overlay')) close(); });
     stage.addEventListener('wheel', e => {
       e.preventDefault(); const r = stage.getBoundingClientRect();
       zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);

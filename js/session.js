@@ -3,6 +3,7 @@
 (async () => {
   const $ = id => document.getElementById(id);
   const id = new URLSearchParams(location.search).get('id');
+  { const r3 = document.getElementById('replay3d'); if (r3 && id) r3.href = `fly.html?replay=${encodeURIComponent(id)}`; }
   const session = id && await Sessions.get(id).catch(() => null);
   // (a flight with fewer than two moments can't be replayed: treat it as missing)
   if (!session || !Array.isArray(session.frames) || session.frames.length < 2) { $('missing').hidden = false; return; }

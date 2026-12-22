@@ -246,5 +246,5 @@ const UI = (() => {
     document.body.classList.toggle('tab-hidden', document.hidden);
   });
 
-  return { confirm, prompt, info, toast, printHTML, sideFor };
+  return { confirm, prompt, info, toast, printHTML, sideFor, modal };
 })();

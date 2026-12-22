@@ -74,6 +74,22 @@
         <span class="fly-led" id="rxLed" title="The receiver's status light (its real firmware)"></span><span id="rxText">RX</span>
       </div>
 
+      <div class="fly-replay" id="replayBar" hidden>
+        <div class="rp-row">
+          <b class="rp-tag">REPLAY</b><span class="rp-name" id="rpName"></span>
+          <span class="rp-why" id="rpWhy"></span>
+          <button type="button" id="rpClose" class="rp-close" title="Back to the live simulator">Exit replay</button>
+        </div>
+        <div class="rp-track"><div class="rp-marks" id="rpMarks"></div><input type="range" id="rpSeek" min="0" max="1000" step="1" value="0" aria-label="Replay position"></div>
+        <div class="rp-row">
+          <button type="button" id="rpBack" title="Back 5 s">−5 s</button>
+          <button type="button" id="rpPlay" class="rp-play">Pause</button>
+          <button type="button" id="rpFwd" title="Forward 5 s">+5 s</button>
+          <button type="button" id="rpSpeed" title="Playback speed">1×</button>
+          <span class="rp-time" id="rpTime">0:00 / 0:00</span>
+        </div>
+      </div>
+
       <div class="fly-cam btns" role="group" aria-label="Camera">
         <button type="button" data-cam="pilot" class="on" title="Standing behind the take-off spot, like flying for real">Pilot</button>
         <button type="button" data-cam="chase" title="Following behind the aircraft">Chase</button>
@@ -154,6 +170,7 @@
               <span class="tx-armled" id="txArmLed" title="DevKit LED on GPIO 2: lit = armed"></span><small>Armed</small>
               <span class="fly-buzz" id="txBuzz" title="Transmitter buzzer (GPIO 27)">♪</span>
               <button type="button" class="tx-sound" id="txSound" aria-pressed="false" title="Hear the transmitter's and the quad's buzzers">Sound off</button>
+              <button type="button" class="tx-sound" id="simVoice" aria-pressed="false" title="Spoken callouts: armed, modes, home set, link, battery">Voice off</button>
             </div>
             <div class="tx-meta">
               <div><b id="txLinkV">--</b><small>TX link</small></div>
@@ -257,6 +274,7 @@
           <button type="button" id="power" class="wide">Power cycle</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="speed" title="Simulation speed">1×</button>
+          <button type="button" id="replayBtn" class="wide primary" title="Replay a recorded flight (blackbox file or the flight log) in 3D">Replay a flight</button>
         </div>
       </div>
 
@@ -278,6 +296,7 @@
   <script src="js/cockpit-panel.js"></script>
   <script src="js/oled-font.js"></script>
   <script src="js/quad-source.js"></script>
+  <script src="js/callouts.js"></script>
   <script src="js/fc-sim.js"></script>
   <script type="module" src="js/fly.js"></script>
 </body>

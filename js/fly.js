@@ -449,7 +449,7 @@ async function powerUp() {
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
-$('power').onclick = () => { if (rec.on) stopRec(); powerUp(); };
+$('power').onclick = () => { stopReplay(); if (rec.on) stopRec(); powerUp(); };
 $('hwSat').onchange = () => { const f = SET.field || { lat: 9, lon: 38.75 }; satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); };
 $('crashReset').onclick = () => { if (rec.on) stopRec(); powerUp(); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
@@ -861,6 +861,7 @@ function loadAircraftModel(kind) {
   for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
 }
 function selectAircraft(kind) {
+  stopReplay();
   aircraft = kind;
   if (rec.on) stopRec();
   loadAircraftModel(kind);
@@ -1153,6 +1154,7 @@ const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
+  if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
     if (st.crashed) return '';
     if (!st.armed) return st.event === 15 ? '<b>Landed itself after the glide</b> · ARM switch off, then on to fly again'
@@ -1198,6 +1200,15 @@ function updateUi(nowMs = performance.now()) {
   const SHORT = ['Stab', 'Alt', 'Pos'];
   const modeTxt = aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
   $('rMode').textContent = modeTxt;
+  if (Callouts.enabled) {
+    const ev = st.event | 0;
+    Callouts.update({ armed: !!st.armed,
+      mode: st.phase > 0 ? QuadSource.SHORT[st.phase] : aircraft > 0 && planeFc ? PLANE_MODES[st.mode] : aircraft > 0 ? null : MODES[st.mode],
+      why: ((st.phase >= 1 && st.phase <= 8) || st.phase >= 14) && ev ? QuadSource.EVENTS[ev] : '',
+      home: st.gpsFitted ? !!st.hasHome : null, linkPct: st.rxQuality, linkLost: !!(st.linkLost || st.rxFailsafe),
+      battLow: !!st.battLow, battCrit: !!st.battCrit, volts: st.fcVolts || st.volts,
+      warn: QuadSource.WARN_EVENTS.has(ev) ? QuadSource.EVENTS[ev] : '' });
+  }
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   $('doing').innerHTML = doingText();
   const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
@@ -1433,6 +1444,18 @@ const sound = {
 };
 $('txSound').onclick = () => sound.toggle();
 {
+  // Spoken callouts (js/callouts.js), remembered on this device
+  const vb = $('simVoice');
+  const setVoice = on => {
+    Callouts.enabled = on; Callouts.reset();
+    vb.textContent = on ? 'Voice on' : 'Voice off'; vb.setAttribute('aria-pressed', String(on)); vb.classList.toggle('on', on);
+    try { localStorage.setItem('hx.simVoice', on ? '1' : '0'); } catch {}
+  };
+  if (!Callouts.supported) vb.hidden = true;
+  vb.onclick = () => { setVoice(!Callouts.enabled); if (Callouts.enabled) Callouts.say('Voice callouts on'); };
+  try { if (localStorage.getItem('hx.simVoice') === '1') setVoice(true); } catch {}
+}
+{
   const b = $('txBoot');
   const down = e => { if (sim?.tx) { sim.tx.boot = true; b.classList.add('on'); } e.preventDefault(); };
   const up = () => { if (sim?.tx) sim.tx.boot = false; b.classList.remove('on'); };
@@ -1462,13 +1485,157 @@ $('txBreak').onclick = () => {
   sim.tx.broken = on ? 2 : 255;                      // 2 = the throttle pot
 };
 
+// ----------------------------------------------------------------- replay ---
+// A recorded flight (the flight controller's blackbox CSV, or any flight in the log)
+// drives the 3D aircraft, the instruments, motor bars, map and the WHY line instead
+// of the simulator: scrub, pause, slow down to see exactly what happened.
+const replay = { on: false, rows: [], t: 0, dur: 0, playing: true, speed: 1, i: 0, plane: false, cells: 3 };
+const RP_SPEEDS = [0.25, 0.5, 1, 2, 4];
+function replayRows(session) {
+  const rows = Sessions.rows(session);
+  const home = rows.find(r => r.lat && r.lon && (r.sats == null || r.sats >= 5 || r.acc != null));
+  const kLon = home ? 111320 * Math.cos(home.lat * Math.PI / 180) : 0;
+  const cells = Settings.get().cells || 3;
+  return rows.map(r => {
+    const fix = home && r.lat && r.lon;
+    const volts = r.volts ?? (r.battery != null ? cells * (3.3 + 0.9 * r.battery / 100) : null);
+    return { t: r.t / 1000, roll: r.roll || 0, pitch: r.pitch || 0, yaw: r.heading || 0,
+      north: fix ? (r.lat - home.lat) * 111320 : null, east: fix ? (r.lon - home.lon) * kLon : null,
+      height: Math.max(0, (r.altitude || 0) / 3.28084), vs: (r.vs || 0) / 196.85, gs: (r.airspeed || 0) / 1.94384,
+      volts, pct: r.battery, m: r.m1 != null ? [r.m1, r.m2, r.m3, r.m4] : null, thr: r.thr ?? null,
+      phase: r.phase ?? 0, event: r.event ?? 0, lat: r.lat, lon: r.lon };
+  });
+}
+function fmtClock(s) { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; }
+async function startReplay(session) {
+  const rows = replayRows(session);
+  if (rows.length < 2) { UI.toast('That flight is too short to replay'); return; }
+  if (rec.on) stopRec();
+  const plane = session.source === 'plane' || /plane|cessna|da-?40/i.test(session.aircraft || '');
+  const want = plane ? (aircraft > 0 ? aircraft : 1) : 0;
+  if (want !== aircraft) {                           // the right 3D model (the simulator idles underneath)
+    aircraft = want; loadAircraftModel(want); resetCamView(); await powerUp();
+    for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === want);
+  }
+  // keep missing positions where they were (a quad blackbox has no GPS: it replays on the spot)
+  let n = 0, e = 0;
+  for (const r of rows) { if (r.north == null) { r.north = n; r.east = e; } else { n = r.north; e = r.east; } }
+  Object.assign(replay, { on: true, rows, t: 0, dur: rows[rows.length - 1].t, playing: true, i: 0, plane, session });
+  track.length = 0; clearTrail();
+  $('rpName').textContent = `${session.aircraft || 'Flight'} · ${new Date(session.start).toLocaleString()}`;
+  // WHY marks on the timeline: every change of reason code
+  const marks = $('rpMarks'); marks.textContent = '';
+  let last = 0;
+  for (const r of rows) {
+    if (r.event && r.event !== last) {
+      const m = document.createElement('i');
+      m.style.left = `${(r.t / replay.dur * 100).toFixed(2)}%`;
+      m.title = `${fmtClock(r.t)} · ${QuadSource.EVENTS[r.event] || 'event ' + r.event}`;
+      m.classList.toggle('warn', QuadSource.WARN_EVENTS.has(r.event) || r.event <= 9);
+      marks.appendChild(m);
+    }
+    last = r.event;
+  }
+  document.body.classList.add('replaying');
+  $('replayBar').hidden = false;
+  rpButtons();
+  UI.toast('Replaying the recorded flight · the simulator is paused', 2500);
+}
+function stopReplay() {
+  if (!replay.on) return;
+  replay.on = false;
+  document.body.classList.remove('replaying');
+  $('replayBar').hidden = true;
+  track.length = 0; clearTrail();
+  if (sim) { st = sim.state(st || {}); prevSt = null; }
+}
+function rpButtons() {
+  $('rpPlay').textContent = replay.playing ? 'Pause' : 'Play';
+  $('rpSpeed').textContent = `${replay.speed}×`;
+}
+function replayStep(dtS) {
+  const R = replay.rows;
+  if (replay.playing) { replay.t += dtS * replay.speed; if (replay.t >= replay.dur) { replay.t = replay.dur; replay.playing = false; rpButtons(); } }
+  let i = Math.min(replay.i, R.length - 2);
+  while (i > 0 && R[i].t > replay.t) i--;
+  while (i < R.length - 2 && R[i + 1].t <= replay.t) i++;
+  replay.i = i;
+  const A = R[i], B = R[i + 1], span = B.t - A.t, a = span > 0 ? Math.max(0, Math.min(1, (replay.t - A.t) / span)) : 0;
+  const L = (u, v) => u + (v - u) * a, ang = (u, v) => (u + ((((v - u) % 360) + 540) % 360 - 180) * a + 360) % 360;
+  const s = st || {};
+  const yaw = ang(A.yaw, B.yaw), gs = L(A.gs, B.gs);
+  const thr = A.thr ?? 1000, m = A.m || [thr, thr, thr, thr];
+  Object.assign(s, {
+    t: replay.t, roll: L(A.roll, B.roll), pitch: L(A.pitch, B.pitch), yaw, north: L(A.north, B.north), east: L(A.east, B.east),
+    height: L(A.height, B.height), vN: gs * Math.cos(yaw * Math.PI / 180), vE: gs * Math.sin(yaw * Math.PI / 180), vUp: L(A.vs, B.vs),
+    esc1: m[0], esc2: m[1], esc3: m[2], esc4: m[3], armed: 1, landing: (A.phase >= 1 && A.phase <= 8) || (A.phase >= 14 && A.phase <= 16) ? 1 : 0,
+    phase: A.phase, event: A.event, fcRoll: L(A.roll, B.roll), fcPitch: L(A.pitch, B.pitch), fcHeading: yaw,
+    baroH: L(A.height, B.height), baroVs: L(A.vs, B.vs), volts: A.volts || 0, fcVolts: A.volts || 0,
+    battLow: A.pct != null && A.pct < 25 ? 1 : 0, battCrit: A.pct != null && A.pct < 10 ? 1 : 0,
+    tas: gs, homeM: Math.hypot(A.north, A.east), hasHome: A.lat ? 1 : 0, crashed: 0, onGround: A.height < 0.15 ? 1 : 0,
+    linkLost: A.event === 1 ? 1 : 0, rxFailsafe: 0, imuFailed: A.phase === 7 ? 1 : 0, windN: 0, windE: 0,
+  });
+  if (A.lat) { s.lat = A.lat; s.lon = A.lon; }
+  st = s; prevSt = null; acc = 0;
+  // the timeline
+  if (!replay.seeking) $('rpSeek').value = String(Math.round(replay.t / Math.max(0.001, replay.dur) * 1000));
+  $('rpTime').textContent = `${fmtClock(replay.t)} / ${fmtClock(replay.dur)}`;
+  let why = '';
+  for (let k = i; k >= 0; k--) if (R[k].event) { why = QuadSource.EVENTS[R[k].event] || ''; break; }
+  $('rpWhy').textContent = why ? `WHY: ${why}` : '';
+  $('rpWhy').classList.toggle('warn', !!why && (QuadSource.WARN_EVENTS.has(A.event) || (A.event > 0 && A.event <= 9)));
+}
+$('rpPlay').onclick = () => { if (replay.t >= replay.dur) { replay.t = 0; track.length = 0; clearTrail(); } replay.playing = !replay.playing; rpButtons(); };
+$('rpSpeed').onclick = () => { replay.speed = RP_SPEEDS[(RP_SPEEDS.indexOf(replay.speed) + 1) % RP_SPEEDS.length]; rpButtons(); };
+$('rpBack').onclick = () => { replay.t = Math.max(0, replay.t - 5); track.length = 0; clearTrail(); };
+$('rpFwd').onclick = () => { replay.t = Math.min(replay.dur, replay.t + 5); };
+$('rpClose').onclick = stopReplay;
+$('rpSeek').oninput = () => { replay.seeking = true; replay.t = +$('rpSeek').value / 1000 * replay.dur; track.length = 0; clearTrail(); };
+$('rpSeek').onchange = () => { replay.seeking = false; };
+$('replayBtn').onclick = async e => {
+  let list = [];
+  try { list = (await Sessions.all()).filter(x => x.frames && x.frames.length > 10); } catch {}
+  const pick = await UI.modal({
+    title: 'Replay a flight', origin: e.currentTarget,
+    message: 'Watch a recorded flight in 3D with its real attitude, motors, battery and the reasons (WHY) for every automatic action.',
+    build(api) {
+      const file = document.createElement('label');
+      file.className = 'btn primary rp-file';
+      file.innerHTML = 'Open a flight-recorder file (.csv)<input type="file" accept=".csv,text/csv,text/plain" hidden>';
+      file.querySelector('input').onchange = async ev => {
+        const f = ev.target.files[0]; if (!f) return;
+        try { api.close(Sessions.fromBlackbox(await f.text(), Settings.get().cells || 3)); }
+        catch (err) { api.setError(`Can't read that file: ${err.message}`); }
+      };
+      api.body.appendChild(file);
+      const hint = document.createElement('p'); hint.className = 'rp-hint';
+      hint.textContent = 'The file comes from the flight controller: Settings → Bench (USB) → Blackbox → CSV (or type b in its USB menu). Or pick a saved flight:';
+      api.body.appendChild(hint);
+      const ul = document.createElement('div'); ul.className = 'rp-list';
+      if (!list.length) ul.innerHTML = '<p class="rp-hint">No saved flights yet. Record one with REC, or import a blackbox in Settings → Bench.</p>';
+      for (const x of list.slice(0, 40)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'rp-item';
+        const dur = Math.round((x.end - x.start) / 1000);
+        b.innerHTML = `<b></b><span>${new Date(x.start).toLocaleString()} · ${fmtClock(dur)}</span>`;
+        b.querySelector('b').textContent = x.aircraft || x.source || 'Flight';
+        b.onclick = () => api.close(x);
+        ul.appendChild(b);
+      }
+      api.body.appendChild(ul);
+    },
+    buttons: [{ label: 'Cancel', onClick: api => api.close(null) }],
+  });
+  if (pick) startReplay(pick);
+};
+
 // ------------------------------------------------------------------- loop ---
 let lastT = performance.now(), uiCount = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dtS = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   updateSticks(dtS);
-  if (sim && !booting && !paused && !document.hidden) {
+  if (replay.on && !booting) { if (!document.hidden) replayStep(dtS); }
+  else if (sim && !booting && !paused && !document.hidden) {
     acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
@@ -1485,5 +1652,12 @@ function frame(now) {
   if (++uiCount % 2 === 0) updateUi(now);
 }
 
-powerUp().then(() => requestAnimationFrame(frame));
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; } };   // for testing
+powerUp().then(async () => {
+  requestAnimationFrame(frame);
+  const rid = new URLSearchParams(location.search).get('replay');   // from a flight's page: "Replay in 3D"
+  if (rid) {
+    try { const s = (await Sessions.all()).find(x => String(x.id) === rid); if (s) startReplay(s); else UI.toast('That flight is not on this device'); }
+    catch { UI.toast('Could not open that flight'); }
+  }
+});
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay };   // for testing

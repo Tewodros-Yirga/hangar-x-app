@@ -130,8 +130,8 @@ const HX_PROJECTS = (() => {
       ['s5-1', 'Status', ['Serial monitor: type s + Enter.'], 'IMU ok; the optional parts you fitted are found.'],
       ['s5-2', 'IMU mounting', ['Type o: 1 flat, 2 nose lifted 30–45°, 3 left side lifted 30–45°, Enter each time (hold still).', 'Then type i and check: right side down → roll +; nose up → pitch +; nose turning right → yaw rate +.'], 'Saved; i shows the right signs. Any mounting works, even upside down.'],
       ['s5-3', 'Receiver channels', ['Type r. Move each stick and switch.'], 'roll pitch throttle yaw arm mode aux1 status: 1000–2000, centre 1500. MODE: down 1000 / middle 1500 / up 2000. AUX: middle 1000 / up 1500 / down 2000.'],
-      ['s5-4', 'Level calibration', ['On a flat surface: hold BOOT 2–5 s, release (1 beep at 2 s).'], 'One long beep = saved.'],
-      ['s5-5', 'Compass calibration (if fitted)', ['After 5-2. Hold BOOT 5 s+, release (2 beeps at 5 s). Turn the quad slowly in every direction (nose down, each side, upside down), press BOOT.', 'It also finds how the compass is turned. Type c: nose north ≈ 0, east ≈ 90. Set your field\'s declination via set decl_deg (or DECLINATION_DEG).'], 'One long beep = saved; "compass mounting found"; headings right.'],
+      ['s5-4', 'Level calibration', ['On a flat surface: hold BOOT 2–5 s, release (1 beep at 2 s).'], 'Rising beeps ending long = saved (three low beeps = rejected).'],
+      ['s5-5', 'Compass calibration (if fitted)', ['After 5-2. Hold BOOT 5 s+, release (2 beeps at 5 s). Turn the quad slowly in every direction (nose down, each side, upside down), press BOOT.', 'It also finds how the compass is turned. Type c: nose north ≈ 0, east ≈ 90. Set your field\'s declination via set decl_deg (or DECLINATION_DEG).'], 'Rising beeps ending long = saved; "compass mounting found"; headings right.'],
       ['s5-6', 'ESC calibration', ['Battery unplugged. Type e, then y. Plug the battery in, wait for the ESC beeps, press Enter.'], 'ESCs confirm with beeps.'],
       ['s5-7', 'Motor order and direction', ['Type m, then 1–4: each spins slowly for 2 s.', 'Wrong motor: swap ESC signal wires. Wrong direction: swap two of its motor wires.'], 'Each number spins the right motor, the right way (see the motor map).'],
       ['s5-7b', 'Motor vibration check', ['PROPS OFF, battery in. Type vibration, then y (or Bench (USB) → Vibration check).', 'Each motor spins gently for 2 s; the frame shake is measured for each.'], 'No motor clearly higher than the others.'],
@@ -243,7 +243,7 @@ const HX_PROJECTS = (() => {
     ['TX main.cpp', 'STICK_EXPO', '0.3 / 0.3 / 0 / 0.2', 'Softer sticks near the centre (roll, pitch, throttle, yaw). 0 = straight.'],
     ['TX main.cpp', 'BATTERY_CELLS / BATTERY_DIVIDER', '4 / 3.2', '4 × AA with 220k/100k (low 4.6 V / critical 4.4 V: NiMH sits near 1.2 V per cell, so warning lower; brownout below ~4.2 V).'],
     ['FC (flash)', 'Receiver channel order', 'Hangar-X order', 'Only for another brand of PPM receiver: setup command p.'],
-    ['TX / RX / FC', 'BUZZER_IS_PASSIVE', 'false', 'true if a buzzer only clicks.'],
+    ['TX / RX / FC', 'BUZZER_IS_PASSIVE', 'false', 'true if a buzzer only clicks (a passive one then also plays the pitch of each sound).'],
   ];
 
   // ------------------------------------------------------ Troubleshooting ---
@@ -254,6 +254,7 @@ const HX_PROJECTS = (() => {
     ['LoRa link works but weak (low dBm, link % drops)', 'Antenna, power level, or the dividers', 'Antennas straight and away from wires/ESCs; it uses 2 dBm until the first arming, then 10 dBm.'],
     ['Link % low on the bench', 'Power level, power supply, channel', 'Capacitor at the radio; try another channel (0–83); LOW power is normal at 1 m.'],
     ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 5)?'],
+    ['Which beep is which?', 'Every event has its own rhythm (rc-link-new/SOUNDS.md)', 'Rising 3 = power on · double blip = link found · one long = armed · two falling = disarmed · 1/2/3 short = MODE · dah-dit-dah = Return home · 4 fast falling = Land now · di-di-dah = GPS home saved · hi-lo siren = lost model.'],
     ['Quad won\'t arm', 'It says why: transmitter beeps 3 times every 2 s', 'Read WHY on the transmitter status line or the app alert (throttle, AUX, upright, battery, IMU, switch cycle).'],
     ['Short chirp every 2 s while flying', 'The MODE you picked needs a sensor that isn\'t working', 'Position hold needs GPS fix + compass + barometer; Altitude hold needs the barometer. It flies the next mode down meanwhile.'],
     ['FC LED blinks fast at power-up (status light red)', 'IMU not found', 'Check SDA/SCL/VCC/GND (address 0x68/0x69 and MPU-6050/6500 are found automatically).'],

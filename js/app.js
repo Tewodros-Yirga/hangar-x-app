@@ -291,7 +291,18 @@
       else if (low) msg = isPhone ? `Phone battery ${Math.round(f.battery)}%` : `Low battery ${Math.round(f.battery)}%` + (cellV != null ? ` · ${cellV.toFixed(2)} V/cell` : '') + ' · land now';
       else if (now < flashUntil) msg = flashMsg;
       alert.textContent = msg;
-      speak(msg && msg !== flashMsg ? msg : '');
+      // Quad: state callouts ("Armed", "Altitude hold", "Home set", "Link lost"...) come from
+      // Callouts; only the app's own limit warnings are spoken from the banner.
+      if (isQuad && typeof Callouts !== 'undefined') {
+        Callouts.enabled = !!SET.voice;
+        const fc = f.fcFlags || 0;
+        const pc = f.phaseCode ?? 0;
+        Callouts.update({ armed: !!(fc & 1), mode: f.fresh ? f.phase : null, home: f.fresh ? !!(fc & 32) : null,
+          why: ((pc >= 1 && pc <= 8) || pc >= 14) && f.eventCode ? QuadSource.EVENTS[f.eventCode] : '',
+          linkPct: f.linkq, linkLost: link === 'lost' || f.rxFailsafe, battLow: !!(fc & 64), battCrit: !!(fc & 128),
+          volts: f.voltage, warn: f.fresh && QuadSource.WARN_EVENTS.has(f.eventCode) ? f.event : '' });
+        speak(/^(Above altitude|Too far)/.test(msg) ? msg : '');
+      } else speak(msg && msg !== flashMsg ? msg : '');
       alert.classList.toggle('show', !!msg);
       alert.classList.toggle('info', !!msg && msg === flashMsg);
     }
