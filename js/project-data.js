@@ -319,6 +319,13 @@ const HX_PROJECTS = (() => {
       ['rx-alarm', 'Buzzer (5 V active, optional)', 1, 150, 'opt', `${V4}. Lost-model alarm on A2`],
       ['rx-led', 'RGB LED (common cathode) + 2 × 330 Ω', 1, 60, 'opt', `${V4}. Status light on A3 (green) and A4 (red)`],
     ] },
+    { group: 'Plane flight controller (recommended: self-levelling, return home, failsafe glide)', alt: true, items: [
+      ['pfc-esp', 'ESP32 DevKit (the flight controller)', 1, 0, 'opt', 'Same board as the quad FC: flash plane-new, target fc'],
+      ['pfc-imu', 'MPU-6500 / MPU-6050 (GY-521)', 1, 0, 'opt', 'Required for Level / Cruise; flat, near the CG'],
+      ['pfc-baro', 'BMP280 barometer', 1, 0, 'opt', 'Cruise height hold + Return home (optional)'],
+      ['pfc-gps', 'GPS NEO-6M / M8N', 1, 0, 'opt', 'Return home + circling over home (optional)'],
+      ['pfc-res', 'Resistors: 1 kΩ (PPM), 33 kΩ + 10 kΩ (battery)', 1, 0, 'opt', 'PPM 5 V into GPIO 34 through 1 kΩ (+ 2 kΩ to GND)'],
+    ] },
     TX_GROUP,
     LORA_GROUP,
     { group: 'Tools', items: [...PARTS[5].items.slice(0, 4), ['pc-rx', 'Windows PC with VS Code + PlatformIO', 1, 0, 'tool', 'For uploading the Nano (env rx; this Mac can\'t compile AVR)']] },
@@ -350,6 +357,11 @@ const HX_PROJECTS = (() => {
       ['c4-1', 'Motor & 30A ESC (PROPS OFF)', ['Bolt motor 2814 onto the firewall; run its 3 wires inside to the ESC.', 'Unlike the quad, KEEP the ESC red +5V BEC wire intact! Plug ESC signal into D4 (+5 V and GND feed the Nano 5 V rail & servos).'], ''],
       ['c4-2', 'Install the 4 servos & pushrods', ['Aileron servos (L & R) in the wing → Y-harness → D2 (reverse arm direction by flipping servo orientation vs center).', 'Elevator servo → D3; Rudder + nose gear servo → D5. Centre sticks, then tighten pushrod clevises at 90° servo arm.'], 'All 3 surfaces sit flush at trim when sticks are centred.'],
       ['c4-3', 'Mount receiver & balance CG (~29% MAC)', ['Mount Nano + nRF24/LoRa away from thick battery leads (antenna vertical/clear of nose).', 'With the 3S battery strapped inside, lift the plane by your fingertips under the wing at ~28–30% chord back from the leading edge. Slide the battery forward/back until the nose sits level or 2° nose-down.'], 'Plane balances at 25–30% chord without adding dead weight! Never fly tail-heavy.'],
+    ] },
+    { phase: '4b · With the plane flight controller (recommended)', alt: true, steps: [
+      ['c4b-1', 'Flash the plane FC and the PPM receiver', ['Mac: pio run -d plane-new -e fc -t upload (ESP32).', 'Windows: flash the Nano with rc-link-new target rx_ppm (one PPM wire) instead of rx.', 'Wire it as in "With the plane flight controller" (Wiring): servos and ESC on GPIO 25/26/27/23, PPM into GPIO 34 through 1 kΩ, telemetry GPIO 4 → Nano RX0.'], 'Serial monitor (115200) says "Hangar-X plane FC ready".'],
+      ['c4b-2', 'Mounting, level and surface directions (PROPS OFF)', ['Type o: three poses (level, nose up, LEFT wing up) save how the IMU is mounted.', 'Hold BOOT 2-5 s with the plane level: level calibration.', 'Type t: each surface moves once; answer y if it went the asked way, n to reverse it.'], 'MODE Manual: sticks move the surfaces the right way. MODE Level: tilt the plane RIGHT, the right aileron goes DOWN (it fights back).'],
+      ['c4b-3', 'Fly it in the Sim first', ['Sim page → Cessna 172 or DA-40, Power-up: Plane flight controller ticked.', 'Take off in Level, try Cruise, AUX Return home and Circle, then Radio link lost: it should fly home, circle, then glide down.'], 'You know what each switch does before the field.'],
     ] },
     { phase: '5 · Bench checks & failsafe (PROPS OFF)', steps: [
       ['c5-1', 'Check all 4 control directions', ['Roll stick RIGHT → RIGHT aileron UP, LEFT aileron DOWN.', 'Pitch stick BACK (pull towards you) → elevator UP; forward → elevator DOWN.', 'Yaw stick RIGHT → rudder swings RIGHT (and nose wheel turns RIGHT). Flip stick/servo arm or reverse in firmware if backwards.'], 'Every surface moves the exact way a real pilot expects.'],
@@ -387,6 +399,20 @@ const HX_PROJECTS = (() => {
       ['Status light green / red (optional)', 'A3 / A4', 'RGB common cathode, 330 Ω each'],
       ['Power in', '5 V + GND', 'Fed from the ESC BEC (+5 V & GND); no separate flight battery'],
     ] } : WIRING[1],
+    { device: 'With the plane flight controller (ESP32, plane-new target fc)', alt: true, rows: [
+      ['Nano target', 'rx_ppm (NOT rx)', 'The receiver sends one PPM wire to the FC instead of driving the servos'],
+      ['Receiver PPM (Nano D2) → 1 kΩ', 'GPIO 34', '+ 2 kΩ from GPIO 34 to GND (5 V → 3.3 V)'],
+      ['Telemetry out', 'GPIO 4 → Nano D0 (RX0)', 'Mode / height / battery back to the transmitter screen and the app'],
+      ['Aileron servos (Y-lead)', 'GPIO 25', 'Servo + / − from the ESC BEC rail'],
+      ['Elevator servo', 'GPIO 26', ''],
+      ['ESC signal (throttle)', 'GPIO 27', '50 Hz pulses; motor off while disarmed'],
+      ['Rudder + nose wheel servo', 'GPIO 23', ''],
+      ['ESC +5 V BEC', 'ESP32 VIN + Nano 5V + servo rail', 'BEC must give 3 A or more (4 servos + ESP32 + radio)'],
+      ['MPU-6500 / BMP280 SDA / SCL', 'GPIO 21 / GPIO 22', 'MPU flat; measure its mounting with setup o'],
+      ['GPS TX / RX (optional)', 'GPIO 16 / GPIO 17', 'On top, away from the motor wires'],
+      ['Battery divider middle (optional)', 'GPIO 35', '33 kΩ from + , 10 kΩ to GND (3S)'],
+      ['Buzzer + / status light R / G (optional)', 'GPIO 13 / 32 / 33', ''],
+    ] },
     WIRING[2],
     WIRING[3],
     WIRING[4],
@@ -402,6 +428,10 @@ const HX_PROJECTS = (() => {
     ['TX main.cpp', 'BATTERY_CELLS / BATTERY_DIVIDER', '4 / 3.2', '4 × AA with 220k/100k (low 4.6 V / critical 4.4 V). Compare with a multimeter once.'],
     ['Airframe', 'CG balance point', '28–30% wing chord', 'Measure back from leading edge. Slightly nose-heavy (~28%) flies peacefully; tail-heavy crashes.'],
     ['TX / RX', 'BUZZER_IS_PASSIVE', 'false', 'Set true if buzzer only clicks instead of beeping.'],
+    ['Plane FC (set NAME VALUE)', 'roll_p / pitch_p', '12 / 14', 'Self-levelling strength. Wobbles in Level: lower; lazy: raise. Tuned in the simulator: check on the first flights.'],
+    ['Plane FC', 'pitch_trim', '3°', 'Nose-up angle with the sticks centred in Level. Plane slowly climbs: lower it; sinks: raise it.'],
+    ['Plane FC', 'rev_ail / rev_ele / rev_rud', '0', 'Set by the surface check (setup t). In Level, tilt right: the RIGHT aileron must go DOWN.'],
+    ['Plane FC', 'rth_alt_m / circle_r / cruise_thr', '30 m / 35 m / 1620 us', 'Return-home height, circle size and the throttle for automatic flight.'],
   ];
 
   const C_TROUBLE = [

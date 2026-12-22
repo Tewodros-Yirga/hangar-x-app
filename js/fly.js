@@ -397,6 +397,21 @@ let sim = null, st = null, paused = false, speed = 1, acc = 0, booting = false;
 const fault = { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false };
 const track = [];
 
+
+// The MODE / AUX switches mean different things on the quad and on the plane's FC.
+let planeFc = false;
+const SWITCH_LABELS = {
+  quad: { mode: ['Stabilise', 'Alt hold', 'Pos hold'], aux: ['Off', 'Return home', 'Land now'] },
+  plane: { mode: ['Manual', 'Level', 'Cruise'], aux: ['Off', 'Return home', 'Circle'] },
+};
+function syncSwitchLabels() {
+  document.body.classList.toggle('plane-fc', planeFc);
+  const L = SWITCH_LABELS[planeFc ? 'plane' : 'quad'];
+  document.querySelectorAll('[data-mode]').forEach((b, i) => { b.textContent = L.mode[i]; });
+  document.querySelectorAll('[data-aux]').forEach((b, i) => { b.textContent = L.aux[i]; });
+}
+const PLANE_MODES = ['Manual', 'Level', 'Cruise'];
+
 let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
 async function powerUp() {
   const gen = ++powerGen;
@@ -408,7 +423,8 @@ async function powerUp() {
   try {
     const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1,
-                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked });
+                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked,
+                               planeFc: $('hwPlaneFc').checked });
     if (gen !== powerGen) return;                // superseded while loading
     sim = made;
   } catch (e) {
@@ -423,6 +439,9 @@ async function powerUp() {
   applyWind();
   sim.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100);
   setArm(false); pads.thrY = -1;
+  planeFc = aircraft > 0 && $('hwPlaneFc').checked;
+  syncSwitchLabels();
+  if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
   txUi.reset();
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   if (satFor !== `${f.lat},${f.lon},${$('hwSat').checked}`) { satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); }
@@ -1039,6 +1058,18 @@ const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
+  if (aircraft > 0 && planeFc) {
+    if (st.crashed) return '';
+    if (!st.armed) return st.event === 15 ? '<b>Landed itself after the glide</b> · ARM switch off, then on to fly again'
+      : 'Disarmed · MODE <b>Level</b> is easiest · throttle down, flip ARM (Space), full throttle (<b>W</b>), at ~10 m/s pull <b>↓</b> gently';
+    if (st.phase === 14) return `<b>Return home</b> · flying home at a safe height${st.linkLost ? ' (link lost)' : ' · AUX Off gives it back'}`;
+    if (st.phase === 15) return `<b>Circling</b> · ${st.linkLost ? 'over home, waiting for the link (then a motor-off glide down)' : 'holding height · AUX Off gives it back'}`;
+    if (st.phase === 16) return '<b>Link lost · gliding down</b> · motor off, gentle circles, wings level near the ground';
+    if (st.imuFailed) return '<b>IMU failed</b> · flying MANUAL: the sticks move the surfaces directly';
+    if (st.mode === 0) return '<b>Manual</b> · no help: the sticks move the surfaces directly, like flying without a flight controller';
+    if (st.mode === 1) return '<b>Level</b> · let go and the wings level themselves · roll stick = bank angle, pitch stick = climb angle';
+    return `<b>Cruise</b> · holds height and heading with the sticks centred · pitch stick moves the height${st.modeWanted === 2 && !st.baroFitted ? ' (no barometer: works like Level)' : ''}`;
+  }
   if (aircraft > 0) {
     if (st.crashed) return '';
     if (st.linkLost) return '<b>Link lost (failsafe)</b> · real Nano rx firmware cut motor throttle &amp; centred controls';
@@ -1070,7 +1101,7 @@ function updateUi(nowMs = performance.now()) {
   $('rBatt').textContent = num(st.fcVolts, 2);
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
-  const modeTxt = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
+  const modeTxt = aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
   $('rMode').textContent = modeTxt;
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   $('doing').innerHTML = doingText();
@@ -1093,7 +1124,8 @@ function updateUi(nowMs = performance.now()) {
 
   // top bar: phase (as the app shows the real quad), link badge, time
   let phase = QuadSource.SHORT[st.phase] || '';
-  if (st.phase === 0) phase = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? (st.onGround ? 'Takeoff roll' : 'Flying') : 'Ready') : (st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed');
+  if (aircraft > 0 && planeFc && !st.armed) phase = 'Disarmed';
+  if (st.phase === 0 && !(aircraft > 0 && planeFc)) phase = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? (st.onGround ? 'Takeoff roll' : 'Flying') : 'Ready') : (st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed');
   $('phase').textContent = st.crashed ? 'Crashed' : phase;
   const b = $('badge');
   b.textContent = !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`;
@@ -1101,7 +1133,7 @@ function updateUi(nowMs = performance.now()) {
   $('timer').textContent = fmtTime(st.t);
 
   // why (the FC's latest event), as the app would show it
-  const ev = st.event | 0, autoPhase = st.phase >= 1 && st.phase <= 8;   // 9/10 = alt/pos hold: the pilot's own modes
+  const ev = st.event | 0, autoPhase = (st.phase >= 1 && st.phase <= 8) || (st.phase >= 14 && st.phase <= 16);   // 9/10 = alt/pos hold: the pilot's own modes
   let msg = '';
   if (st.imuFailed) msg = 'IMU failed · motors stopped';
   else if (autoPhase) msg = (QuadSource.PHASES[st.phase] || '') + (ev ? ` · ${QuadSource.EVENTS[ev]}` : '');
@@ -1143,7 +1175,7 @@ function updateUi(nowMs = performance.now()) {
   if (cam === 'cockpit') cockpitUi(nowMs);
 
   // console: skip for fixed-wing & throttle to 4 Hz (avoids decoding WASM buffer every frame)
-  if (aircraft === 0 && nowMs - lastConsoleAt >= 250) {
+  if ((aircraft === 0 || planeFc) && nowMs - lastConsoleAt >= 250) {
     lastConsoleAt = nowMs;
     const text = sim.console();
     if (text !== lastConsole) {

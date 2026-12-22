@@ -14,7 +14,10 @@ class QuadSource {
   static F = { ARMED: 1, AUTO: 2, BARO: 4, GPS_FIX: 8, COMPASS: 16, HOME: 32, BATT_LOW: 64, BATT_CRIT: 128 };
   static PHASES = ['Flying', 'Auto-landing · link lost', 'Landing · battery critical', 'Return home · climbing',
                    'Return home · flying home', 'Return home · settling over home', 'Return home · landing', 'IMU FAILED · motors stopped',
-                   'Landing · Land now (AUX)', 'Altitude hold', 'Position hold'];
+                   'Landing · Land now (AUX)', 'Altitude hold', 'Position hold',
+                   // plane flight controller (11-16)
+                   'Manual', 'Level (self-levelling)', 'Cruise (height + heading hold)', 'Return home · flying home',
+                   'Circling', 'Link lost · motor off, circling glide down'];
   // Short versions for the top bar (the long ones go in the alert banner)
   // Why (RcEvent in rc_link.h, same order). Shown with the alert.
   static EVENTS = ['', 'Link lost', 'No signal from the receiver · check its wire / power', 'Battery critical',
@@ -30,7 +33,8 @@ class QuadSource {
                    'Won\'t arm · IMU failed', 'Won\'t arm · arm switch was already on: off, then on'];
   // Events that are warnings while flying (others only explain an automatic phase).
   static WARN_EVENTS = new Set([10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25]);   // + gyro moved and the won't-arm reasons
-  static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED', 'Land now', 'Alt hold', 'Pos hold'];
+  static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED', 'Land now', 'Alt hold', 'Pos hold',
+                  'Manual', 'Level', 'Cruise', 'RTH', 'Circling', 'FS glide'];
 
   static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
@@ -133,6 +137,7 @@ class QuadSource {
       phaseCode: fresh ? phase : null, eventCode: fresh ? (g.event || 0) : null,   // raw codes, for the recording
       alert: !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
            : phase === 7 ? 'IMU failed · motors stopped'
+           : phase >= 14 && phase <= 16 ? QuadSource.PHASES[phase]   // plane: automatic flight
            : phase > 0 && phase < 9 ? QuadSource.PHASES[phase] + (g.event && QuadSource.EVENTS[g.event] && QuadSource.EVENTS[g.event] !== QuadSource.PHASES[phase] ? ' · ' + QuadSource.EVENTS[g.event] : '')
            : (fc & F.BATT_CRIT) ? 'Battery critical · landing soon'
            : QuadSource.WARN_EVENTS.has(g.event) ? QuadSource.EVENTS[g.event]

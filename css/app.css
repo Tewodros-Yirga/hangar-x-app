@@ -1239,6 +1239,7 @@ html.daylight body { font-weight: 500; }
 .fly-craft { margin-left: 4px; background: rgba(14,15,19,.88); border-color: #2f3340; padding: 3px; border-radius: 9px; flex-wrap: nowrap; flex-shrink: 0; }
 .fly-craft .seg-btn { font-size: 13px; padding: 6px 10px; letter-spacing: .5px; white-space: nowrap; }
 .is-plane .quad-only { display: none !important; }
+.is-plane:not(.plane-fc) .fc-only, body:not(.is-plane) .plane-only { display: none !important; }
 .is-plane .fly-faults [data-link="1"] { grid-column: span 2; }
 .fly-page .topbar { gap: 12px; }
 .fly-page .topbar .phase { min-width: 118px; text-align: right; white-space: nowrap; }

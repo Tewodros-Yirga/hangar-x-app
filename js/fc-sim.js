@@ -7,7 +7,8 @@
 // only loads it and passes numbers in and out. One instance = one power-up.
 class FcSim {
   static URL = 'sim/hangarx-fc.wasm';
-  static module = null;
+  static PLANE_URL = 'sim/hangarx-plane.wasm';   // the plane flight controller (plane-new/src/fc)
+  static modules = {};
 
   // Indexes in the state array (sim/wasm/fc_wasm.cpp, hx_state).
   static S = {
@@ -27,13 +28,13 @@ class FcSim {
   static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, BATTERY: 20, RADIO_LOSS: 30 };
   static LINK = { OK: 0, LOST: 1, NO_PPM: 2 };
 
-  static async load() {
-    if (!FcSim.module) {
-      const res = await fetch(FcSim.URL, { cache: 'no-cache' });   // always check for a newer build (offline: the saved copy)
+  static async load(url = FcSim.URL) {
+    if (!FcSim.modules[url]) {
+      const res = await fetch(url, { cache: 'no-cache' });   // always check for a newer build (offline: the saved copy)
       if (!res.ok) throw new Error(`could not load the simulator (${res.status})`);
-      FcSim.module = await WebAssembly.compile(await res.arrayBuffer());
+      FcSim.modules[url] = await WebAssembly.compile(await res.arrayBuffer());
     }
-    return FcSim.module;
+    return FcSim.modules[url];
   }
 
   static mathEnv() {
@@ -43,13 +44,15 @@ class FcSim {
   }
 
   // opts: { baro, gps, compass, battery (sensing), mpu6050, lat, lon, heading, soc, seed,
-  //         realTx (the real transmitter firmware), txCalibrated, txOled }
+  //         realTx (the real transmitter firmware), txCalibrated, txOled,
+  //         planeFc (Cessna/DA-40: the plane flight controller between receiver and servos) }
   static async create(opts = {}) {
     let sim = null;
     const tx = opts.realTx ? await TxSim.create(() => sim.x, opts) : null;
     const env = FcSim.mathEnv();
     env.hxTxRun = now => (tx ? tx.run(now) : 1e18);   // the simulator hands over to the transmitter
-    const inst = await WebAssembly.instantiate(await FcSim.load(), { env });
+    const url = (opts.aircraft || 0) > 0 && opts.planeFc !== false ? FcSim.PLANE_URL : FcSim.URL;
+    const inst = await WebAssembly.instantiate(await FcSim.load(url), { env });
     sim = new FcSim(inst.exports);
     sim.tx = tx;
     sim.begin(opts);

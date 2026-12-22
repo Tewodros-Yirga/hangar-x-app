@@ -44,7 +44,7 @@
       <div class="fly-hud">
         <div class="fly-hud-col">
           <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
-          <div class="fly-fc-mini quad-only">
+          <div class="fly-fc-mini fc-only">
             <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Type h, s, params, set NAME VALUE, defaults, or b (while disarmed)." aria-label="FC USB info">i</button></div>
             <pre class="fly-console" id="console"></pre>
             <form id="cmdForm" class="fly-cmd">
@@ -164,11 +164,11 @@
           </div>
         </div>
         <div class="btns"><button type="button" id="arm" class="wide fly-arm">ARM switch: OFF</button></div>
-        <div class="fly-seg quad-only" role="group" aria-label="MODE switch">
+        <div class="fly-seg fc-only" role="group" aria-label="MODE switch">
           <small>MODE</small>
           <button type="button" data-mode="1000" class="on">Stabilise</button><button type="button" data-mode="1500">Alt hold</button><button type="button" data-mode="2000">Pos hold</button>
         </div>
-        <div class="fly-seg quad-only" role="group" aria-label="AUX switch">
+        <div class="fly-seg fc-only" role="group" aria-label="AUX switch">
           <small>AUX</small>
           <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
         </div>
@@ -214,11 +214,11 @@
         <h3>Faults &amp; Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
         <div class="btns fly-faults">
           <button type="button" data-link="1" title="The radio link drops: the receiver handles failsafe (quad lands/RTH; plane cuts throttle)">Radio link lost</button>
-          <button type="button" data-link="2" class="quad-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
-          <button type="button" data-fault="4" class="quad-only" title="GPS loses its fix">GPS lost</button>
-          <button type="button" data-fault="2" class="quad-only" title="The barometer stops answering">Barometer fails</button>
+          <button type="button" data-link="2" class="fc-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
+          <button type="button" data-fault="4" class="fc-only" title="GPS loses its fix">GPS lost</button>
+          <button type="button" data-fault="2" class="fc-only" title="The barometer stops answering">Barometer fails</button>
           <button type="button" data-fault="3" class="quad-only" title="The compass stops answering">Compass fails</button>
-          <button type="button" data-fault="1" class="quad-only" title="The IMU stops answering">IMU fails</button>
+          <button type="button" data-fault="1" class="fc-only" title="The IMU stops answering">IMU fails</button>
           <button type="button" data-motor="weak" class="quad-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
           <button type="button" data-motor="dead" class="quad-only" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
@@ -246,7 +246,8 @@
           <label><input type="checkbox" id="hwGps" checked> GPS</label>
           <label class="quad-only"><input type="checkbox" id="hwMag" checked> Compass</label>
           <label><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
-          <label class="quad-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+          <label class="fc-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+          <label class="wide plane-only"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
           <label class="wide"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
           <label><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
           <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>
