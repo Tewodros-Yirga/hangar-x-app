@@ -138,11 +138,13 @@ const CockpitPanel = (() => {
     ctx.fillStyle = on ? '#000' : '#4a4d55'; ctx.fillText(text, x, y + 0.5);
     ctx.restore();
   }
+  let flat = false;                                   // drawing a 3D panel texture: fill the whole rectangle
   function panelBg(ctx, w, h, a, b) {
     ctx.clearRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, a); g.addColorStop(1, b);
     ctx.fillStyle = g;
+    if (flat) { ctx.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { ctx.fillStyle = 'rgba(0,0,0,.35)'; const sx = (i % 13 + 0.5) / 13 * w, sy = i < 13 ? 6 : h - 6; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, 7); ctx.fill(); } return; }   // + panel screws
     ctx.beginPath(); ctx.moveTo(0, h * 0.06); ctx.quadraticCurveTo(w / 2, -h * 0.05, w, h * 0.06); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;    // panel seams
@@ -258,12 +260,15 @@ const CockpitPanel = (() => {
     ctx.restore();
   }
 
-  function draw(canvas, kind, d) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = canvas.clientWidth, ch = canvas.clientHeight;
+  // canvas: an on-screen canvas (sized by CSS), or an off-screen one with size {w, h}
+  // (the 3D cockpit's panel texture: drawn edge to edge).
+  function draw(canvas, kind, d, size) {
+    const dpr = size ? 1 : Math.min(2, window.devicePixelRatio || 1), cw = size ? size.w : canvas.clientWidth, ch = size ? size.h : canvas.clientHeight;
     if (!cw || !ch) return;
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    flat = !!size;
     if (kind === 2) da40(ctx, cw, ch, d); else c172(ctx, cw, ch, d);
   }
   return { draw };

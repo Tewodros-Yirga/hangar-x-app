@@ -737,6 +737,88 @@ quad.rotation.order = 'YXZ';
 let hubs = [], discs = [], planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
 let propPhase = 0;
 
+// ------------------------------------------------------------ 3D cockpits ---
+// Built in the model's centimetres around the pilot's eye (left seat), like the real
+// aircraft: instrument panel (live gauges as a texture), glareshield, windshield
+// frame, door frames and side panels, and the controls moving with your sticks.
+// Cessna 172: grey panel with the six-pack + radios, two yokes, centre windshield post.
+// DA-40: G1000 screens, slim bubble-canopy frame (no centre post), centre stick.
+const CK_EYE = { 1: [2.5, 19.6, 18.5], 2: [2.5, 19.2, 17.0] };
+let ck = null;
+function buildCockpit(kind) {
+  const [ex, ey, ez] = CK_EYE[kind], g = new THREE.Group();
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide });
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
+  const rod = (a, b, r, m) => {                          // a cylinder from point a to point b
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), m);
+    o.position.copy(va).add(vb).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
+    g.add(o); return o;
+  };
+  const c172 = kind === 1;
+  const W = 10.6, PH = 4.2, pz = ez + 5.6, top = ey - 0.9, pcy = top - PH / 2;
+  const panelCol = c172 ? 0x3a3d40 : 0x2b2d31, trim = c172 ? 0xc9c1b0 : 0x55585e, dark = 0x15171a;
+  // the panel and its live instruments
+  const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  CockpitPanel.draw(canvas, kind, { tas: 0, alt: 0, vs: 0, hdg: 0, roll: 0, pitch: 0, turn: 0, slip: 0, aoa: 0, rpm: 0, volts: 12.6, amps: 0, thr: 0, failsafe: false, track: [], east: 0, north: 0 }, { w: 1280, h: 508 });
+  tex.needsUpdate = true;
+  const face = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.6 });
+  add(new THREE.PlaneGeometry(W, PH), face, 0, pcy, pz, 0, Math.PI, 0);
+  add(new THREE.BoxGeometry(W + 0.3, PH + 0.5, 0.6), mat(panelCol), 0, pcy, pz + 0.32);
+  // glareshield over the panel, its rounded lip towards you
+  add(new THREE.BoxGeometry(W + 0.5, 0.35, 1.1), mat(dark, { r: 0.95 }), 0, top + 0.15, pz - 0.4);
+  add(new THREE.CylinderGeometry(0.14, 0.14, W + 0.5, 14), mat(dark, { r: 0.95 }), 0, top + 0.1, pz - 0.95, 0, 0, Math.PI / 2);
+  // lower panel (switches, breakers) and the centre pedestal
+  add(new THREE.BoxGeometry(W, 2.6, 0.5), mat(0x2a2c2f), 0, top - PH - 1.4, pz + 0.1);
+  for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i % 3 ? 0xe9e9e9 : 0xd23b3b, { r: 0.5 }), -3.6 + i * 0.9, top - PH - 1.1, pz - 0.25);
+  add(new THREE.BoxGeometry(1.6, 3.2, 3.4), mat(0x2a2c2f), 0, top - PH - 3.0, pz - 1.9);
+  // throttle (black knob, centre) and mixture (red)
+  add(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), mat(0x999999, { m: 0.8, r: 0.3 }), -0.25, top - PH - 0.8, pz - 0.6, Math.PI / 2, 0, 0);
+  add(new THREE.SphereGeometry(0.26, 14, 10), mat(0x111111, { r: 0.4 }), -0.25, top - PH - 0.8, pz - 1.25);
+  add(new THREE.SphereGeometry(0.22, 14, 10), mat(0xb3261e, { r: 0.4 }), 0.45, top - PH - 0.8, pz - 1.15);
+  // side panels below the windows, floor
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.3, 8.4, 11), mat(trim), sx * (W / 2 + 0.4), ey - 4.9, ez + 1.2);   // walls up to the window sill
+  add(new THREE.BoxGeometry(W + 1, 0.3, 11), mat(0x1d1f22), 0, ey - 9.0, ez + 1.2);
+  // windshield frame: A-pillars from the glareshield corners up and back to the roof
+  const frame = mat(c172 ? 0xe3e0d6 : 0x2a2c30, { r: 0.7 });
+  for (const sx of [-1, 1]) rod([sx * (W / 2 + 0.1), top + 0.25, pz - 0.6], [sx * (W / 2 - 0.3), ey + 2.6, ez + 1.2], c172 ? 0.17 : 0.1, frame);
+  if (c172) {
+    rod([0, top + 0.2, pz - 1.6], [0, ey + 2.6, ez + 1.4], 0.07, frame);                         // the centre post
+    add(new THREE.BoxGeometry(W + 1.2, 0.3, 7), mat(trim), 0, ey + 2.75, ez - 2.0);              // headliner (under the high wing)
+    add(new THREE.BoxGeometry(W + 1.2, 0.5, 0.6), frame, 0, ey + 2.6, ez + 1.4);                  // windshield top frame
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.5, 4.8, 0.5), frame, sx * (W / 2 + 0.3), ey + 0.3, ez + 0.6);   // door posts
+    add(new THREE.BoxGeometry(0.3, 0.24, 0.22), mat(0x111111), 0, top + 0.4, pz - 0.9);          // the magnetic compass
+  } else {
+    for (const sx of [-1, 1]) rod([sx * (W / 2), ey - 2.0, ez + 4.2], [sx * (W / 2 - 0.8), ey - 2.0, ez - 4], 0.12, frame);  // canopy rails
+    rod([-W / 2 + 0.6, ey - 2.0, ez - 2.5], [0, ey + 3.1, ez - 2.6], 0.13, frame); rod([0, ey + 3.1, ez - 2.6], [W / 2 - 0.6, ey - 2.0, ez - 2.5], 0.13, frame);   // bow behind you
+  }
+  // the controls
+  const ctrl = [];
+  if (c172) {
+    for (const sx of [ex, -ex]) {
+      const y = new THREE.Group(); y.position.set(sx, pcy - 0.7, pz - 0.5); g.add(y);
+      const col = add(new THREE.CylinderGeometry(0.2, 0.2, 2.2, 10), mat(0x9ea3a8, { m: 0.7, r: 0.35 }), 0, 0, -1.1, Math.PI / 2, 0, 0, y);
+      const hub = new THREE.Group(); hub.position.set(0, 0, -2.2); y.add(hub);
+      const k = mat(0x0d0d0e, { r: 0.55 });
+      add(new THREE.BoxGeometry(3.0, 0.55, 0.45), k, 0, -0.25, 0, 0, 0, 0, hub);
+      for (const hx of [-1, 1]) { add(new THREE.BoxGeometry(0.5, 1.6, 0.5), k, hx * 1.45, 0.35, 0, 0, 0, hx * 0.12, hub); }
+      add(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 18), mat(0x2a2b2e, { r: 0.4 }), 0, -0.1, -0.25, Math.PI / 2, 0, 0, hub);
+      ctrl.push({ y, hub, z0: pz - 0.5 });
+    }
+  } else {
+    const st = new THREE.Group(); st.position.set(ex, ey - 8.8, ez + 3.1); g.add(st);
+    add(new THREE.CylinderGeometry(0.14, 0.18, 3.8, 10), mat(0x1b1c1f, { r: 0.6 }), 0, 1.9, 0, 0, 0, 0, st);
+    add(new THREE.BoxGeometry(0.6, 1.3, 0.7), mat(0x0d0d0e, { r: 0.5 }), 0, 4.2, 0, 0, 0, 0, st);
+    add(new THREE.BoxGeometry(0.2, 0.15, 0.2), mat(0xf1ab15, { r: 0.4 }), 0.05, 4.9, -0.15, 0, 0, 0, st);
+    add(new THREE.CylinderGeometry(0.9, 1.0, 0.25, 20), mat(0x101113), 0, 0.12, 0, 0, 0, 0, st);   // boot
+    ctrl.push({ stick: st });
+  }
+  g.visible = false;
+  return { g, tex, canvas, ctrl, kind };
+}
+
 function loadAircraftModel(kind) {
   body.clear(); hubs = []; discs = [];
   planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
@@ -752,6 +834,14 @@ function loadAircraftModel(kind) {
     }
   });
   body.add(m.root);
+  ck = kind > 0 ? buildCockpit(kind) : null;
+  if (ck) {
+    m.root.add(ck.g);
+    // The RC model carries its battery, ESC, servos and electronics in the cabin: from the
+    // pilot's seat of the full-size aircraft you'd see none of that.
+    ck.inside = [];
+    m.root.traverse(o => { if (/^(Fuselage|Battery|ESC|4 × Micro servos|Flight controller|MPU|Barometer|GPS|Buzzer|Receiver|Motor)/.test(o.userData.partName || '')) ck.inside.push(o); });
+  }
   if (kind === 0) {
     discs = hubs.map(h => {
       const d = new THREE.Mesh(new THREE.CircleGeometry(12.7, 40), new THREE.MeshBasicMaterial({ color: 0xcfd6e0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
@@ -815,7 +905,7 @@ function syncCockpitOverlay() {
   document.body.classList.toggle('cam-cockpit', on);
   if ($('cockpitHud')) $('cockpitHud').hidden = !on;
   if (camera) {
-    const wantNear = on ? 0.02 : 0.1;
+    const wantNear = on ? (aircraft > 0 ? 0.003 : 0.02) : 0.1;
     if (Math.abs(camera.near - wantNear) > 0.001) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   }
 }
@@ -858,6 +948,11 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
     }
   };
   const orbitBy = (dx, dy) => {
+    if (cam === 'cockpit') {                              // turn your head: around, up and down
+      camOff.az = Math.max(-2.6, Math.min(2.6, camOff.az - dx * 0.005));
+      camOff.el = Math.max(-1.1, Math.min(1.15, camOff.el + dy * 0.005));
+      return;
+    }
     ensurePilotLock();
     camOff.az -= dx * 0.006;
     const baseEl = cam === 'top' ? Math.PI / 2 - 0.003 : cam === 'chase' ? Math.atan2(0.9, 2.4) : pilotLock.el0;
@@ -984,13 +1079,13 @@ function draw3d(dtS) {
   _vQuad.set(x, y + 0.1, z);
   const h = yawP * Math.PI / 180;
   liveYaw = h;
+  if (ck) { const inCk = cam === 'cockpit'; if (ck.g.visible !== inCk) { ck.g.visible = inCk; for (const o of ck.inside) o.visible = !inCk; } }
   if (cam === 'cockpit') {
     // True onboard perspective: Cessna/DA-40 inside cockpit behind windshield, Quad nose-mounted FPV
-    if (aircraft === 1) _vEye.set(0, 0.196, 0.185);
-    else if (aircraft === 2) _vEye.set(0, 0.192, 0.170);
+    if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
     else _vEye.set(0, 0.125, 0.155);
-    const headAz = -camOff.az, headEl = -camOff.el;
-    _vLook.set(Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
+    const headAz = -camOff.az, headEl = -camOff.el - (aircraft > 0 ? 0.2 : 0);   // a pilot looks a little down: panel + horizon
+    _vLook.set(_vEye.x + Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
     _vEye.applyQuaternion(quad.quaternion).add(quad.position);
     _vLook.applyQuaternion(quad.quaternion).add(quad.position);
     _vUp.set(0, 1, 0).applyQuaternion(quad.quaternion);
@@ -1203,16 +1298,20 @@ function cockpitUi(nowMs) {
     const thr = Math.max(0, (st.esc3 - 1000) / 1000);
     const g = 9.81, v = Math.max(1, st.tas);
     const coordinated = Math.tan(st.roll * Math.PI / 180) * g / v * 180 / Math.PI;    // the turn rate this bank "should" give
-    CockpitPanel.draw($('ckPanel'), aircraft, {
+    if (!ck) return;
+    CockpitPanel.draw(ck.canvas, aircraft, {
       tas: st.tas, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
-    });
+    }, { w: 1280, h: 508 });
+    ck.tex.needsUpdate = true;
     // the pilot's hands: yoke turns with aileron and moves in/out with elevator; the DA-40 has a stick
     const r = (tx.roll - 1500) / 500, p = (tx.pitch - 1500) / 500;
-    $('ckYokeG').setAttribute('transform', `translate(0 ${(-p * 14).toFixed(1)}) rotate(${(r * 38).toFixed(1)} 130 57) scale(${(1 + p * 0.06).toFixed(3)})`);
-    $('ckStickG').setAttribute('transform', `rotate(${(r * 16).toFixed(1)} 60 200) translate(0 ${(-p * 10).toFixed(1)})`);
+    for (const c of ck.ctrl) {
+      if (c.y) { c.hub.rotation.z = -r * 0.75; c.y.position.z = c.z0 - p * 0.9; }   // turn the yoke; pull it back to climb
+      if (c.stick) { c.stick.rotation.z = -r * 0.32; c.stick.rotation.x = -p * 0.32; }
+    }
   } else {
     const fmtT = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     $('osdTl').textContent = `${num(st.fcVolts, 1)}V  ${Math.round(st.amps || 0)}A`;

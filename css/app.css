@@ -1369,7 +1369,7 @@ html.daylight body { font-weight: 500; }
 .fly-cockpit-hud { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .fly-cockpit-hud svg { width: 100%; height: 100%; display: block; }
 .fly-cockpit-hud .ck-plane, .fly-cockpit-hud .ck-quad { display: none; }
-body.cam-cockpit.is-plane .fly-cockpit-hud .ck-plane { display: block; }
+body.cam-cockpit.is-plane .fly-cockpit-hud .ck-plane { display: none; }   /* planes: a real 3D cockpit now */
 body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 
 /* ---------- TX/RX Live Bench Diagnostics ---------- */
@@ -1732,21 +1732,60 @@ body:has(> .fx-sky) { background: transparent !important; }
   background: conic-gradient(from 0deg, rgba(241,171,21,.95), rgba(241,171,21,0) 60deg, transparent 360deg);
   animation: fxSweep 7s linear infinite; }
 @keyframes fxSweep { to { transform: rotate(360deg); } }
-.fx-route { position: absolute; inset: 0; width: 100%; height: 100%; }
-.fx-route path { stroke: rgba(241,171,21,.16); stroke-width: 1.5; stroke-dasharray: 2 12; stroke-linecap: round; }
-.fx-route circle { fill: none; stroke: rgba(241,171,21,.22); stroke-width: 1.5; }
-.fx-ac path { fill: rgba(241,171,21,.38); }
-.fx-route path.fx-lane { stroke: none; }
-.fx-jet { opacity: var(--jo, .7); }
-.fx-jet path { fill: rgba(244,246,250,.55); stroke: none; }
-.fx-cloud { animation: fxCloud 40s ease-in-out infinite alternate; }
-.fx-cloud:nth-of-type(2) { animation-duration: 55s; }
-@keyframes fxCloud { to { transform: translateX(-60px); } }
+/* circuit board: faint copper traces, pads and an IC, repeated; signals run along a few bus lines */
+.fx-pcb { position: absolute; inset: 0; opacity: .085; }
+.fx-pcb path { fill: none; stroke: #f1ab15; stroke-width: 1.4; stroke-linejoin: round; }
+.fx-pcb path.pin { stroke-width: 2; }
+.fx-pcb .ic { fill: none; stroke: #f1ab15; stroke-width: 1.4; }
+.fx-pcb circle { fill: none; stroke: #f1ab15; stroke-width: 1.4; }
+.fx-pcb circle.via { fill: #f1ab15; stroke: none; }
+.fx-bus { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-bus path { fill: none; stroke: rgba(241,171,21,.13); stroke-width: 1.6; stroke-linejoin: round; }
+.fx-bus path.fx-sig { stroke: #ffd36b; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 26 974; stroke-dashoffset: 1000; opacity: .55;
+  filter: drop-shadow(0 0 4px rgba(241,171,21,.9)); animation: fxSig var(--t, 7s) linear var(--d, 0s) infinite; }
+@keyframes fxSig { to { stroke-dashoffset: 0; } }
+.fx-quiet .fx-sig { display: none; }
+.fx-quiet .fx-pcb { opacity: .06; }
+/* endless traffic: each aircraft is moved by the Web Animations API (js/fx.js) */
+.fx-traffic { position: absolute; inset: 0; }
+.fx-tr { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.fx-tr span { position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); width: var(--s); height: var(--s); }
+.fx-tr svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.fx-tr svg path, .fx-tr svg circle, .fx-tr svg rect { fill: rgba(244,246,250,.6); }
+.fx-prop svg path { fill: rgba(241,171,21,.55); }
+.fx-heli svg > path { fill: rgba(244,246,250,.5); }
+.fx-rotor { transform-origin: 50px 47px; animation: fxRotor .35s linear infinite; }
+.fx-rotor path { fill: none !important; stroke: rgba(244,246,250,.45); stroke-width: 3; }
+@keyframes fxRotor { to { transform: rotate(360deg); } }
+.fx-quad svg circle { fill: none !important; stroke: rgba(241,171,21,.6); stroke-width: 4; }
+.fx-quad svg path.q { fill: none !important; stroke: rgba(244,246,250,.6); stroke-width: 6; }
+.fx-quad svg rect { fill: rgba(244,246,250,.6); }
+/* twin contrails behind the jets, fading out */
+.fx-con { position: absolute; right: calc(var(--s) * .32); top: calc(var(--s) * -.17); width: var(--len); height: calc(var(--s) * .34);
+  border-top: 1.5px solid rgba(255,255,255,.28); border-bottom: 1.5px solid rgba(255,255,255,.28);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 85%); mask: linear-gradient(90deg, transparent, #000 85%); filter: blur(.6px); }
+/* the pilot with a transmitter, bottom left, flying a little model */
+.fx-pilot { position: absolute; left: 14px; bottom: 6px; width: 190px; height: 173px; opacity: .38; }
+.fx-pilot .fx-man path, .fx-pilot .fx-man circle { fill: rgba(244,246,250,.75); }
+.fx-pilot .fx-man .arm { fill: none; stroke: rgba(244,246,250,.75); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.fx-pilot .fx-man .tx { fill: #f1ab15; }
+.fx-pilot .fx-man .ant { fill: none; stroke: #f1ab15; stroke-width: 2; }
+.fx-pilot .fx-orbit { fill: none; stroke: rgba(241,171,21,.35); stroke-width: 1; stroke-dasharray: 2 6; }
+.fx-pilot .fx-model path, .fx-pilot .fx-model circle { fill: #f1ab15; }
+.fx-pilot .fx-model .q { fill: none; stroke: #f1ab15; stroke-width: 8; }
+.fx-pilot .fx-model circle { fill: none; stroke: #f1ab15; stroke-width: 6; }
+.fx-pilot .fx-waves path { fill: none; stroke: #f1ab15; stroke-width: 2; stroke-linecap: round; opacity: 0; animation: fxWave 1.8s ease-out infinite; }
+.fx-pilot .fx-waves path:nth-child(2) { animation-delay: .3s; }
+.fx-pilot .fx-waves path:nth-child(3) { animation-delay: .6s; }
+@keyframes fxWave { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: 0; } }
+.fx-quiet .fx-pilot { opacity: .2; }
+@media (max-width: 700px) { .fx-pilot { width: 120px; height: 109px; } .fx-radar { opacity: .05; } }
 .fx-mark { position: absolute; right: -40px; bottom: -30px; width: 380px; height: 380px; transform: rotate(-32deg); opacity: .035;
   animation: fxFloat 14s ease-in-out infinite; }
 .fx-mark path { fill: none; stroke: #fff; stroke-width: .6; }
 @keyframes fxFloat { 50% { transform: rotate(-30deg) translateY(-12px); } }
 body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .fx-sig, .fx-rotor, .fx-waves path, .fx-sweep, .fx-mark { animation: none !important; } }
 
 /* Boot: a short systems check, once per session */
 .fx-boot { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: radial-gradient(800px 500px at 50% 45%, #15130c, #07080b 70%);
@@ -1807,7 +1846,7 @@ body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
 .proj-toc { box-shadow: 0 -16px 0 4px var(--bg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fx-sky, .fx-boot { display: none !important; }
+  .fx-boot { display: none !important; }
   .modal:not(.modal-left):not(.modal-right) { clip-path: none !important; }
   ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(hx-tab) { animation: none !important; }
 }
@@ -1924,9 +1963,6 @@ body.no-realtx .tx-screen-tag { color: var(--mute); border-color: #333; }
 
 /* ---- Sim cockpit view: the type's instrument panel, yoke/stick, FPV OSD (js/cockpit-panel.js) ---- */
 .fly-cockpit-hud .ck-panel, .fly-cockpit-hud .ck-yoke, .fly-cockpit-hud .ck-stick, .fly-cockpit-hud .ck-osd { display: none; }
-body.cam-cockpit.is-plane .fly-cockpit-hud .ck-panel { display: block; }
-body.cam-cockpit.ac-c172 .fly-cockpit-hud .ck-yoke { display: block; }
-body.cam-cockpit.ac-da40 .fly-cockpit-hud .ck-stick { display: block; }
 body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-osd { display: block; }
 .ck-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 31%; filter: drop-shadow(0 -6px 14px rgba(0,0,0,.55)); }
 .ck-panel canvas { width: 100%; height: 100%; display: block; }
