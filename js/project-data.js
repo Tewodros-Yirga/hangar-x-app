@@ -250,10 +250,11 @@ const HX_PROJECTS = (() => {
   const TROUBLE = [
     ['Transmitter prints "No radio found (nRF24 or LoRa SX127x)"', 'Wiring or power of the radio', 'Check CE/CSN/SPI pins (LoRa: RESET/NSS); add the 100 µF capacitor or adapter board.'],
     ['LoRa fitted but the transmitter says "Radio: nRF24…" or nothing', 'The LoRa chip didn\'t answer at start-up', 'Check NSS → GPIO 5, RESET → GPIO 4, 3.3 V; receiver: the 4 dividers (about 3.3 V on each line) and its 3.3 V from the adapter.'],
-    ['LoRa on both sides, link 0 %', 'Different radios or settings on the two sides', 'Both sides LoRa (not one nRF24)? Same LORA_FREQ_HZ and LORA_SYNC_WORD, same firmware (protocol 5)? Antennas on?'],
+    ['LoRa on both sides, link 0 %', 'Different radios or settings on the two sides', 'Both sides LoRa (not one nRF24)? Same LORA_FREQ_HZ and LORA_SYNC_WORD, same firmware (protocol 6)? Antennas on?'],
     ['LoRa link works but weak (low dBm, link % drops)', 'Antenna, power level, or the dividers', 'Antennas straight and away from wires/ESCs; it uses 2 dBm until the first arming, then 10 dBm.'],
     ['Link % low on the bench', 'Power level, power supply, channel', 'Capacitor at the radio; try another channel (0–83); LOW power is normal at 1 m.'],
-    ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 5)?'],
+    ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 6)?'],
+    ['Transmitter screen says "RX FW v…", light flashes red/yellow, trill + long low beep', 'Transmitter and receiver run different firmware versions (they ignore each other)', 'Reflash the transmitter AND the receiver (and the flight controller) from the same copy of the code; the app shows the same warning.'],
     ['Which beep is which?', 'Every event has its own rhythm (rc-link-new/SOUNDS.md)', 'Rising 3 = power on · double blip = link found · one long = armed · two falling = disarmed · 1/2/3 short = MODE · dah-dit-dah = Return home · 4 fast falling = Land now · di-di-dah = GPS home saved · hi-lo siren = lost model.'],
     ['Quad won\'t arm', 'It says why: transmitter beeps 3 times every 2 s', 'Read WHY on the transmitter status line or the app alert (throttle, AUX, upright, battery, IMU, switch cycle).'],
     ['Short chirp every 2 s while flying', 'The MODE you picked needs a sensor that isn\'t working', 'Position hold needs GPS fix + compass + barometer; Altitude hold needs the barometer. It flies the next mode down meanwhile.'],

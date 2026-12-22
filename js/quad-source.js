@@ -137,7 +137,8 @@ class QuadSource {
       phase: phaseText,
       event: fresh ? (QuadSource.EVENTS[g.event] ?? '') : '',
       phaseCode: fresh ? phase : null, eventCode: fresh ? (g.event || 0) : null,   // raw codes, for the recording
-      alert: !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
+      alert: (ackFlags & 0x80) ? 'Receiver firmware doesn\'t match the transmitter · reflash both with the same version'   // HX_BLE_VER_MISMATCH
+           : !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
            : phase === 7 ? 'IMU failed · motors stopped'
            : phase >= 14 && phase <= 16 ? QuadSource.PHASES[phase]   // plane: automatic flight
            : phase > 0 && phase < 9 ? QuadSource.PHASES[phase] + (g.event && QuadSource.EVENTS[g.event] && QuadSource.EVENTS[g.event] !== QuadSource.PHASES[phase] ? ' · ' + QuadSource.EVENTS[g.event] : '')
@@ -146,6 +147,7 @@ class QuadSource {
            : (!(fc & F.ARMED) && g.event) ? 'Last: ' + QuadSource.EVENTS[g.event]
            : null,
       rxFailsafe: !!(ackFlags & 1),
+      versionMismatch: !!(ackFlags & 0x80),
     };
   }
 }
