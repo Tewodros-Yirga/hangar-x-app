@@ -46,6 +46,8 @@ function loraModule(g, x, y, z) {
   add(g, new THREE.BoxGeometry(1.4, 0.22, 1.3), mat(COL.metal, { r: 0.25, m: 0.9 }), x, y + 0.16, z);
   for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.08, 0.06, 1.5), mat(COL.gold, { r: 0.3, m: 0.8 }), x + sx * 0.82, y + 0.03, z);
 }
+// Name a mesh so the 3D inspector can say what it is when a part is taken apart
+const piece = (m, name) => { m.userData.pieceName = name; return m; };
 function circlePath(cx, cy, r) { const p = new THREE.Path(); p.absarc(cx, cy, r, 0, Math.PI * 2, true); return p; }
 // Extrude a shape drawn in plan view (x, z) upwards by h; bottom at y = 0.
 function slab(shape, h, bevel = 0) {
@@ -195,11 +197,11 @@ function buildQuad(opts = {}) {
   const fc = M.part('Flight controller: ESP32 on perfboard', 18);
   const yT = yTop + 0.2;
   for (const [x, z] of [[2.6, 2.6], [-2.6, 2.6], [2.6, -2.6], [-2.6, -2.6]])
-    add(fc, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 10), mat(COL.metal, { m: 0.9, r: 0.3 }), x, yT + 0.45, z);
-  add(fc, new THREE.BoxGeometry(6.2, 0.16, 6.2), mat(0x3d5a3a, { r: 0.6 }), 0, yT + 0.95, 0);
-  add(fc, new THREE.BoxGeometry(2.8, 0.16, 5.2), mat(COL.pcbBlack, { r: 0.5 }), 1.4, yT + 1.35, 0.3);
-  add(fc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.55, 1.6);     // ESP32 shield can
-  add(fc, new THREE.BoxGeometry(1.6, 0.05, 0.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 1.4, yT + 1.44, 2.7);      // PCB antenna
+    piece(add(fc, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 10), mat(COL.metal, { m: 0.9, r: 0.3 }), x, yT + 0.45, z), 'M3 nylon standoff (soft mount)');
+  piece(add(fc, new THREE.BoxGeometry(6.2, 0.16, 6.2), mat(0x3d5a3a, { r: 0.6 }), 0, yT + 0.95, 0), 'Perfboard (wiring + headers)');
+  piece(add(fc, new THREE.BoxGeometry(2.8, 0.16, 5.2), mat(COL.pcbBlack, { r: 0.5 }), 1.4, yT + 1.35, 0.3), 'ESP32 DevKit board');
+  piece(add(fc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.55, 1.6), 'ESP32-WROOM module (shield can)');
+  piece(add(fc, new THREE.BoxGeometry(1.6, 0.05, 0.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 1.4, yT + 1.44, 2.7), 'PCB antenna');
   const mpu = M.part('MPU-6050 (centre, on foam)', 3);
   add(mpu, new THREE.BoxGeometry(1.6, 0.3, 1.0), mat(0xd9d4c4, { r: 0.9 }), -1.6, yT + 1.15, 0);              // foam pad
   add(mpu, new THREE.BoxGeometry(1.6, 0.12, 2.1), mat(COL.pcbBlue, { r: 0.4 }), -1.6, yT + 1.36, 0);
@@ -225,16 +227,16 @@ function buildQuad(opts = {}) {
   if (opts.radio === 'lora') {
     // LoRa alternative: Ra-01 on a small board with the 4 dividers (1k + 2k), spring antenna standing up
     const rx = M.part('Receiver: Arduino Nano + LoRa Ra-01 + dividers', 14);
-    add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
-    add(rx, new THREE.BoxGeometry(2.2, 0.12, 3.0), mat(0x3a2f1e, { r: 0.6 }), -3.8, yT + 0.1, 3.1);        // perfboard
+    piece(add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6), 'Arduino Nano (receiver firmware, PPM out on D2)');
+    piece(add(rx, new THREE.BoxGeometry(2.2, 0.12, 3.0), mat(0x3a2f1e, { r: 0.6 }), -3.8, yT + 0.1, 3.1), 'Perfboard with the 1k/2k dividers');
     loraModule(rx, -3.8, yT + 0.22, 3.6);
     for (let i = 0; i < 4; i++) add(rx, new THREE.CylinderGeometry(0.09, 0.09, 0.6, 10), mat(0xd9b77e, { r: 0.5 }), -4.5 + i * 0.45, yT + 0.25, 2.3, 0, 0, Math.PI / 2);
     add(rx, springGeo(0.28, 3.2, 14), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), -3.0, yT + 0.4, 4.2);
   } else {
     const rx = M.part('Receiver: Arduino Nano + nRF24', 12);
-    add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6);
-    add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0);
-    add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35);
+    piece(add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6), 'Arduino Nano (receiver firmware, PPM out on D2)');
+    piece(add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0), 'nRF24L01 radio module');
+    piece(add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35), '2.4 GHz antenna');
   }
 
   // GPS + compass on a folding mast at the back
@@ -253,16 +255,28 @@ function buildQuad(opts = {}) {
 // Lying on a table, face up; the near side (+z) is where your hands are.
 function buildTransmitter(opts = {}) {
   const M = newModel(), H = 3.4;
-  const shell = (() => {                                  // plan view: body with two grips towards you
-    const s = new THREE.Shape();
-    s.moveTo(-8.5, -5.2); s.lineTo(8.5, -5.2); s.quadraticCurveTo(10.2, -5.2, 10.2, -3.2);
-    s.lineTo(10.2, 3.4); s.quadraticCurveTo(10.2, 6.6, 7.6, 7.2); s.quadraticCurveTo(5.6, 7.6, 4.4, 5.8);
-    s.lineTo(-4.4, 5.8); s.quadraticCurveTo(-5.6, 7.6, -7.6, 7.2); s.quadraticCurveTo(-10.2, 6.6, -10.2, 3.4);
-    s.lineTo(-10.2, -3.2); s.quadraticCurveTo(-10.2, -5.2, -8.5, -5.2);
-    return s;
-  })();
-  const body = M.part('Case (old toy transmitter case or printed)', 120);
-  add(body, slab(shell, H, 0.6), mat(0x3b4354, { r: 0.48 }), 0, 0, 0);
+  // Plan view outline: body with two grips towards you. k scales it (k < 1 = the inner wall line).
+  const outline = (t, k = 1) => {
+    const P = (x, z) => [x * k, z * k + (1 - k) * 1.0];
+    t.moveTo(...P(-8.5, -5.2)); t.lineTo(...P(8.5, -5.2)); t.quadraticCurveTo(...P(10.2, -5.2), ...P(10.2, -3.2));
+    t.lineTo(...P(10.2, 3.4)); t.quadraticCurveTo(...P(10.2, 6.6), ...P(7.6, 7.2)); t.quadraticCurveTo(...P(5.6, 7.6), ...P(4.4, 5.8));
+    t.lineTo(...P(-4.4, 5.8)); t.quadraticCurveTo(...P(-5.6, 7.6), ...P(-7.6, 7.2)); t.quadraticCurveTo(...P(-10.2, 6.6), ...P(-10.2, 3.4));
+    t.lineTo(...P(-10.2, -3.2)); t.quadraticCurveTo(...P(-10.2, -5.2), ...P(-8.5, -5.2));
+    return t;
+  };
+  const shell = outline(new THREE.Shape());
+  const ring = () => { const r = outline(new THREE.Shape()); r.holes.push(outline(new THREE.Path(), 0.9)); return r; };
+  const caseM = mat(0x3b4354, { r: 0.48 }), yJoin = 1.9;
+  // The case is two halves, like the real one: a tray holding the electronics and a lid carrying the controls.
+  // Explode lifts the lid (and everything mounted on it) straight up, so you can see inside.
+  const lift = g => { g.userData.explode = { dir: [0, 1, 0], mul: 1.7 }; return g; };
+  const tray = M.part('Case bottom (tray)', 70);
+  tray.userData.explode = { dir: [0, -1, 0], mul: 0.25 };
+  add(tray, slab(shell, 0.4, 0.2), caseM, 0, 0, 0);
+  add(tray, slab(ring(), yJoin - 0.4), caseM, 0, 0.4, 0);
+  const body = lift(M.part('Case top (lid with the controls)', 50));
+  add(body, slab(ring(), H - yJoin), caseM, 0, yJoin, 0);
+  add(body, slab(shell, 0.5, 0.1), caseM, 0, H, 0);
   const face = roundedRect(15.8, 8.4, 1.6);
   add(body, slab(face, 0.14), mat(0x4e586d, { r: 0.4 }), 0, H + 0.6, -0.4);
   const logo = decal('HANGAR-X', 5.4, 1.1); logo.position.set(0, H + 0.76, -3.6); body.add(logo);
@@ -270,7 +284,7 @@ function buildTransmitter(opts = {}) {
   // Gimbals: bezel ring, dark well, rubber boot, metal shaft, knurled end
   const yF = H + 0.74;
   for (const [sx, name] of [[1, 'Left stick: throttle / yaw'], [-1, 'Right stick: roll / pitch']]) {
-    const g = M.part(name, 18);
+    const g = lift(M.part(name, 18));
     const cx = sx * 5.0, cz = 0.4;
     add(g, new THREE.TorusGeometry(2.25, 0.22, 12, 48), mat(COL.steel, { r: 0.25, m: 0.85 }), cx, yF + 0.05, cz, Math.PI / 2, 0, 0);
     add(g, new THREE.CylinderGeometry(2.1, 2.1, 0.12, 40), mat(COL.rubber, { r: 0.75 }), cx, yF - 0.02, cz);
@@ -282,7 +296,7 @@ function buildTransmitter(opts = {}) {
 
   // Toggle switches on the far shoulders
   for (const [x, name, cap] of [[7.2, 'Arm switch', COL.red], [-7.2, 'Mode switch (3-pos)', COL.white], [-5.6, 'Aux switch (3-pos)', COL.yellow]]) {
-    const s = M.part(name, 3);
+    const s = lift(M.part(name, 3));
     add(s, new THREE.CylinderGeometry(0.45, 0.45, 0.25, 6), mat(COL.metal, { r: 0.3, m: 0.9 }), x, H + 0.72, -4.2);
     add(s, new THREE.CylinderGeometry(0.12, 0.16, 1.5, 10), mat(COL.metal, { r: 0.2, m: 1 }), x, H + 1.5, -4.45, -0.35, 0, 0);
     add(s, new THREE.SphereGeometry(0.25, 14, 10), mat(cap, { r: 0.4 }), x, H + 2.2, -4.72);
@@ -291,13 +305,13 @@ function buildTransmitter(opts = {}) {
   // Antenna at the back right
   if (opts.radio === 'lora') {
     // LoRa alternative: the Ra-01's 433 MHz spring antenna, out through the case in a clear sleeve
-    const ant = M.part('LoRa 433 MHz spring antenna', 2);
+    const ant = lift(M.part('LoRa 433 MHz spring antenna', 2));
     add(ant, new THREE.CylinderGeometry(0.55, 0.6, 0.5, 20), mat(COL.char, { r: 0.45 }), -8.4, H + 0.85, -4.6);
     add(ant, springGeo(0.3, 4.2, 18, 0.06), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), -8.4, H + 1.1, -4.6);
     add(ant, new THREE.CylinderGeometry(0.48, 0.48, 4.4, 20, 1, true), mat(0xbfd6ea, { r: 0.1, extra: { transparent: true, opacity: 0.28, side: THREE.DoubleSide } }), -8.4, H + 3.2, -4.6);
     const tag = decal('433', 1.0, 0.45, { fg: '#7dd3fc', font: 'bold 90px Rajdhani, sans-serif' }); tag.position.set(-8.4, H + 1.12, -4.6); ant.add(tag);
   } else {
-    const ant = M.part('nRF24 PA+LNA antenna', 8);
+    const ant = lift(M.part('nRF24 PA+LNA antenna', 8));
     add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.45 }), -8.4, H + 0.9, -4.6);
     const stick = new THREE.Group(); stick.position.set(-8.4, H + 1.3, -4.6); stick.rotation.set(-0.35, 0, 0.18); ant.add(stick);
     add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x2f3644, { r: 0.38 }), 0, 4.8, 0);
@@ -305,21 +319,50 @@ function buildTransmitter(opts = {}) {
   }
 
   // Power slider, status LED, speaker grille (buzzer), optional OLED screen
-  const pw = M.part('Power switch', 2);
+  const pw = lift(M.part('Power switch', 2));
   add(pw, new THREE.BoxGeometry(2.0, 0.08, 0.7), mat(0x222834), 0, yF + 0.0, 2.6);
   add(pw, new THREE.BoxGeometry(0.7, 0.35, 0.5), mat(COL.yellow, { r: 0.4 }), -0.4, yF + 0.17, 2.6);
-  const led = M.part('Status LED + buzzer', 2);
+  const led = lift(M.part('Status LED + buzzer', 2));
   add(led, new THREE.SphereGeometry(0.22, 14, 10), mat(0x34d36a, { r: 0.3, extra: { emissive: 0x1a9c45 } }), 1.6, yF + 0.1, 2.6);
   for (let i = 0; i < 4; i++) add(led, new THREE.BoxGeometry(1.6, 0.05, 0.12), mat(0x222834), 0, yF + 0.02, -2.5 + i * 0.32);
-  const txOled = M.part('OLED 0.96" I²C (optional)', 3);
+  const txOled = lift(M.part('OLED 0.96" I²C (optional)', 3));
   add(txOled, new THREE.BoxGeometry(2.9, 0.14, 2.2), mat(COL.pcbBlue, { r: 0.4 }), 0, yF + 0.08, 0.2);
   add(txOled, new THREE.BoxGeometry(2.6, 0.10, 1.5), mat(0x162033, { r: 0.25 }), 0, yF + 0.18, 0.2);
   const tscr = decal('TX 99%  RX 99%', 2.4, 1.2, { fg: '#7ee6ff', bg: '#091420', font: 'bold 64px ui-monospace, monospace' });
   tscr.position.set(0, yF + 0.24, 0.2); txOled.add(tscr);
 
-  // Inside (not visible): electronics and battery
-  M.part(opts.radio === 'lora' ? 'ESP32 + LoRa Ra-01 + adapter (inside)' : 'ESP32 + nRF24 + adapter (inside)', 24);
-  M.part('4×AA batteries (inside, 4.8–6 V)', 95);
+  // Inside the tray: ESP32 DevKit, radio on its 3.3 V adapter, 4×AA holder, wiring.
+  // Each piece is named, so a part taken apart (Explode with it selected) says what you're looking at.
+  const yIn = 0.4;
+  const esp = M.part('ESP32 DevKit (inside)', 10);
+  esp.userData.explode = { dir: [0, 1, 0], mul: 0.9 };
+  piece(add(esp, new THREE.BoxGeometry(5.2, 0.16, 2.8), mat(COL.pcbBlack, { r: 0.5 }), 2.6, yIn + 1.1, -2.6), 'ESP32 DevKit board');
+  piece(add(esp, new THREE.BoxGeometry(1.8, 0.32, 1.6), mat(COL.metal, { r: 0.3, m: 0.9 }), 3.9, yIn + 1.35, -2.6), 'ESP32-WROOM module (shield can)');
+  piece(add(esp, new THREE.BoxGeometry(0.6, 0.05, 1.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 5.0, yIn + 1.22, -2.6), 'PCB antenna (Bluetooth to the app)');
+  piece(add(esp, new THREE.BoxGeometry(0.8, 0.3, 0.9), mat(COL.metal, { r: 0.3, m: 0.9 }), 0.15, yIn + 1.33, -2.6), 'USB port (upload + bench test)');
+  for (const z of [-3.85, -1.35]) piece(add(esp, new THREE.BoxGeometry(4.8, 0.85, 0.25), mat(COL.black, { r: 0.6 }), 2.6, yIn + 0.6, z), 'Pin headers (2 × 15)');
+  const rad = M.part(opts.radio === 'lora' ? 'LoRa Ra-01 + 3.3 V adapter (inside)' : 'nRF24 PA+LNA + 3.3 V adapter (inside)', 8);
+  rad.userData.explode = { dir: [0, 1, 0], mul: 1.15 };
+  piece(add(rad, new THREE.BoxGeometry(2.6, 0.16, 2.4), mat(COL.pcbBlack, { r: 0.5 }), -6.6, yIn + 0.9, -2.8), 'nRF adapter board (3.3 V regulator)');
+  piece(add(rad, new THREE.BoxGeometry(0.7, 0.25, 0.5), mat(COL.black, { r: 0.5 }), -6.0, yIn + 1.08, -2.0), 'AMS1117 3.3 V regulator');
+  piece(add(rad, new THREE.CylinderGeometry(0.35, 0.35, 0.7, 16), mat(0x1d2330, { r: 0.4 }), -7.5, yIn + 1.33, -1.9), 'C1 100 µF capacitor');
+  if (opts.radio === 'lora') loraModule(rad, -6.6, yIn + 1.1, -3.1);
+  else {
+    piece(add(rad, new THREE.BoxGeometry(1.6, 0.14, 4.0), mat(COL.pcbGreen, { r: 0.45 }), -6.6, yIn + 1.1, -3.4), 'nRF24L01 PA+LNA module');
+    piece(add(rad, new THREE.BoxGeometry(0.9, 0.2, 1.1), mat(COL.metal, { r: 0.3, m: 0.9 }), -6.6, yIn + 1.27, -3.2), 'PA+LNA amplifier (shield)');
+    piece(add(rad, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12), mat(COL.gold, { m: 0.8, r: 0.3 }), -7.6, yIn + 1.2, -4.6, Math.PI / 2, 0, 0), 'SMA antenna connector');
+  }
+  const bat = M.part('4×AA battery holder (inside, 4.8–6 V)', 95);
+  bat.userData.explode = { dir: [0, 1, 0], mul: 0.45 };
+  piece(add(bat, new THREE.BoxGeometry(5.6, 0.25, 6.0), mat(0x1b1f27, { r: 0.7 }), 0, yIn + 0.12, 2.5), 'Battery holder (4×AA, series)');
+  for (let i = 0; i < 4; i++) {
+    const z = 0.35 + i * 1.45;
+    piece(add(bat, new THREE.CylinderGeometry(0.7, 0.7, 4.9, 24), mat(i % 2 ? 0x2f6b3f : 0x2a5f87, { r: 0.35, m: 0.3 }), 0, yIn + 0.95, z, 0, 0, Math.PI / 2), `AA cell ${i + 1}`);
+    piece(add(bat, new THREE.CylinderGeometry(0.3, 0.3, 0.15, 14), mat(COL.metal, { r: 0.25, m: 0.95 }), (i % 2 ? -1 : 1) * 2.5, yIn + 0.95, z, 0, 0, Math.PI / 2), 'Cell + terminal');
+  }
+  const wire = pts => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 24, 0.09, 8);
+  piece(add(bat, wire([[2.6, yIn + 0.5, 0.3], [3.2, yIn + 1.6, -0.4], [2.0, yIn + 1.5, -1.3]]), mat(COL.red, { r: 0.5 })), 'Battery + to power switch / VIN');
+  piece(add(bat, wire([[2.8, yIn + 0.5, 0.5], [3.6, yIn + 1.4, -0.4], [2.6, yIn + 1.3, -1.3]]), mat(0x15181e, { r: 0.5 })), 'Battery − to GND');
   return M;
 }
 

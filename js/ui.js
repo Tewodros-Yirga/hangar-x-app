@@ -178,6 +178,7 @@ const UI = (() => {
     let t = document.getElementById('ui-toast');
     if (!t) { t = el('div', 'ui-toast'); t.id = 'ui-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.add('show');
+    t.style.setProperty('--ms', `${ms}ms`); t.classList.remove('fx-tick'); void t.offsetWidth; t.classList.add('fx-tick');
     clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
   }
 

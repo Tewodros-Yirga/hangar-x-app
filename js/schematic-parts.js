@@ -337,6 +337,8 @@ function hxFc() {
     W(pm, '5V', esp, 'VIN', 'power'), W(pm, 'GND', esp, 'GND', 'ground'),
     W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
     W(baro, 'VCC', esp, '3V3', 'power'), W(baro, 'GND', esp, 'GND_2', 'ground'), W(baro, 'SDA', esp, '21', 'sda'), W(baro, 'SCL', esp, '22', 'scl'),
+    W(baro, 'CSB', esp, '3V3', 'power'), W(baro, 'SDO', esp, 'GND_2', 'ground'),   // I2C mode, address 0x76
+    W(mpu, 'AD0', esp, 'GND_2', 'ground'),                                        // address 0x68
     W(gps, 'VCC', pm, '5V', 'power'), W(gps, 'GND', esp, 'GND_2', 'ground'), W(gps, 'TX', esp, '16', 'data'), W(gps, 'RX', esp, '17', 'data'),
     W(gps, 'SDA', esp, '18', 'sda'), W(gps, 'SCL', esp, '19', 'scl'),   // compass on its own I2C bus
     W(rx, 'PPM', rp1, '1'), W(rp1, '2', esp, '34'), W(rp2, '1', esp, '34'), W(rp2, '2', rx, 'GND', 'ground'),
@@ -496,7 +498,7 @@ function hxPlane() {
   const rud = P('servo', 98, 68, { label: 'Rudder + nose (9g)' });
   const buz = P('buzzer', 10, 36, { label: 'Alarm buzzer (opt)' }, 180);
   const led = P('rgbled', 10, 52, { label: 'Status light' }), slg = P('resistor', 26, 52, { label: 'R3', value: '330' }), slr = P('resistor', 26, 56, { label: 'R4', value: '330' });
-  const rad = P('custom', 10, 72, { label: 'nRF24 / LoRa', left: '', right: 'D7, D8, SPI, 5V, GND' });
+  const rad = P('custom', 10, 70, { label: 'nRF24 + 3.3V adapter (Page 3)', left: '', right: 'CE, CSN, SCK, MOSI, MISO, 5V, GND' });
   const parts = [bat, conn, esc, mot, nano, ailL, ailR, ele, rud, buz, led, slg, slr, rad];
   const wires = [
     W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
@@ -508,6 +510,7 @@ function hxPlane() {
     ...[ailL, ailR, ele, rud].flatMap(s => [W(nano, '5V', s, '+', 'power'), W(s, '-', nano, 'GND_2', 'ground')]),
     W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
     W(nano, 'A3', slg, '1'), W(slg, '2', led, 'G'), W(nano, 'A4', slr, '1'), W(slr, '2', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
+    W(rad, 'CE', nano, 'D7'), W(rad, 'CSN', nano, 'D8'), W(rad, 'SCK', nano, 'D13', 'data'), W(rad, 'MOSI', nano, 'D11', 'data'), W(rad, 'MISO', nano, 'D12', 'data'),
     W(rad, '5V', nano, '5V', 'power'), W(rad, 'GND', nano, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Motor, ESC BEC & Servos', author: 'Tewodros', page: 'Page 1 of 3' },
@@ -524,7 +527,7 @@ function hxRxPlane() {
   const nrf = P('nrf24', 98, 28, { label: 'nRF24L01' });
   const adp = P('ams1117', 98, 54, { label: 'nRF adapter 3.3V' });
   const cap = P('capacitor', 112, 24, { label: 'C1', value: '100uF' });
-  const hdr = P('custom', 100, 66, { label: 'Servos & ESC (5V BEC)', left: 'D2 AIL, D3 ELE, D4 ESC, D5 RUD, 5V, GND', right: '' });
+  const hdr = P('custom', 100, 68, { label: 'Servos & ESC (5V BEC)', left: 'D2 AIL, D3 ELE, D4 ESC, D5 RUD, D6 ARM, D9 MODE, A0 AUX, A1 LINK, 5V, GND', right: '' });
   const buz = P('buzzer', 30, 36, { label: 'Alarm buzzer (optional)' }, 180);
   const rl = P('resistor', 40, 48, { label: 'R3', value: '330' }), rr = P('resistor', 40, 52, { label: 'R4', value: '330' }), led = P('rgbled', 26, 48, { label: 'Status light' });
   const parts = [nano, nrf, adp, cap, hdr, buz, rl, rr, led];
@@ -532,7 +535,8 @@ function hxRxPlane() {
     W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
     W(adp, 'VIN', nano, '5V', 'power'), W(adp, 'GND', nano, 'GND_2', 'ground'), W(adp, 'VOUT', nrf, 'VCC', 'power'), W(nrf, 'GND', nano, 'GND_2', 'ground'),
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
-    W(nano, 'D2', hdr, 'D2 AIL'), W(nano, 'D3', hdr, 'D3 ELE'), W(nano, 'D4', hdr, 'D4 ESC'), W(nano, 'D5', hdr, 'D5 RUD'),
+    W(nano, 'D2', hdr, 'D2_AIL'), W(nano, 'D3', hdr, 'D3_ELE'), W(nano, 'D4', hdr, 'D4_ESC'), W(nano, 'D5', hdr, 'D5_RUD'),
+    W(nano, 'D6', hdr, 'D6_ARM'), W(nano, 'D9', hdr, 'D9_MODE'), W(nano, 'A0', hdr, 'A0_AUX'), W(nano, 'A1', hdr, 'A1_LINK'),
     W(hdr, '5V', nano, '5V', 'power'), W(hdr, 'GND', nano, 'GND_2', 'ground'),
     W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
@@ -545,7 +549,7 @@ function hxRxPlane() {
 }
 function hxRxPlaneLora() {
   const sch = hxRxPlane();
-  sch.parts.find(p => p.kind === 'custom').y = 74;
+  Object.assign(sch.parts.find(p => p.kind === 'custom'), { x: 124, y: 62 });   // right, under the LoRa module: clear of the dividers and title block
   return addNanoLoraDividers(sch, 122, 18, 'Receiver (LoRa PWM)', 'Alt 3b', sch.notes.slice(0, 2));
 }
 

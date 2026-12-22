@@ -463,10 +463,9 @@ main.pb > * + * { margin-top: 12px; }
   #cGps .mapbox { aspect-ratio: 16 / 10; }
   .side .big { font-size: 34px; }
 }
-@media (min-width: 901px) {
-  .side { grid-template-areas: "batt sig" "gps gps" "src src"; }
-  #cBatt { grid-area: batt; } #cSig { grid-area: sig; } #cGps { grid-area: gps; } .side .simctl { grid-area: src; }
-}
+/* Battery and Signal side by side, map under them (phones too) */
+.side { grid-template-areas: "batt sig" "gps gps" "src src"; }
+#cBatt { grid-area: batt; } #cSig { grid-area: sig; } #cGps { grid-area: gps; } .side .simctl { grid-area: src; }
 /* Top bar never wraps: drop the least important items as space runs out */
 .topbar { flex-wrap: nowrap; }
 @media (max-width: 1250px) { .topbar .aircraft { display: none; } }
@@ -1233,8 +1232,8 @@ html.daylight body { font-weight: 500; }
 .proj-phase.is-alt > summary .need-alt { margin-left: 8px; font-size: 11px; }
 .proj-h4.is-alt { color: #7dd3fc; }
 .proj-h4.is-alt::after { content: ' · alternative'; color: #9fb0c8; font-weight: 500; }
-.proj-alt-head { margin: 18px 0 8px; color: #7dd3fc; font-size: 14px; letter-spacing: .02em; }
-.proj-alt-head small { color: #9fb0c8; font-weight: 400; margin-left: 6px; }
+.proj-alt-head { margin: 18px 0 8px; color: var(--y); font-size: 14px; letter-spacing: .02em; }
+.proj-alt-head small { color: var(--mute); font-weight: 400; margin-left: 6px; }
 
 /* ---------- Sim: the real flight code in a simulated world (fly.html) ---------- */
 .fly-craft { margin-left: 4px; background: rgba(14,15,19,.88); border-color: #2f3340; padding: 3px; border-radius: 9px; flex-wrap: nowrap; flex-shrink: 0; }
@@ -1806,3 +1805,43 @@ body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
   ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(hx-tab) { animation: none !important; }
 }
 @media print { .fx-sky, .fx-boot, .fx-ping { display: none !important; } }
+
+/* Scroll reveal (js/fx.js adds .fx-rv only to panels that start below the fold) */
+.fx-rv { opacity: 0; transform: translateY(16px); }
+.fx-rv.in { opacity: 1; transform: none; transition: opacity .45s var(--rv-d, 0ms) ease, transform .55s var(--rv-d, 0ms) cubic-bezier(.22,1,.36,1); }
+@media print { .fx-rv { opacity: 1 !important; transform: none !important; } }
+
+/* Toast: HUD strip with a yellow edge and a line that drains while it shows */
+.ui-toast { background: rgba(12,14,19,.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #f3f4f6;
+  border: 1px solid rgba(241,171,21,.45); border-left: 3px solid var(--y); border-radius: 10px; padding: 11px 18px 13px 16px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.55), 0 0 22px rgba(241,171,21,.12); overflow: hidden; max-width: min(560px, calc(100vw - 28px));
+  transform: translate(-50%, 24px) scale(.97); transition: opacity .22s ease, transform .32s cubic-bezier(.22,1,.36,1); }
+.ui-toast.show { transform: translate(-50%, 0) scale(1); }
+.ui-toast::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--y); transform-origin: left; transform: scaleX(0); }
+.ui-toast.fx-tick::after { animation: fxDrain var(--ms, 2500ms) linear both; }
+@keyframes fxDrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Boot: a small attitude indicator rolls and pitches to level (sky blue / earth brown: instrument colours) */
+.fx-boot-ai { position: relative; width: 92px; height: 92px; margin: 0 auto 16px; border-radius: 50%; overflow: hidden;
+  border: 2px solid #2b2e38; box-shadow: 0 0 0 3px #0b0c10, 0 0 26px rgba(241,171,21,.18); }
+.fx-boot-ball { position: absolute; inset: -30%; animation: fxLevel 1s cubic-bezier(.22,1,.36,1) both; }
+.fx-boot-ball { background: linear-gradient(180deg, #2f7fd8 0%, #1e63b4 50%, #8a5a2b 50%, #6b4220 100%); }
+.fx-boot-ball i { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: #fff; }
+.fx-boot-ai svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-boot-ai path { fill: none; stroke: var(--y); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.fx-boot-ai circle { fill: var(--y); }
+@keyframes fxLevel { from { transform: rotate(-38deg) translateY(16px); } 60% { transform: rotate(6deg) translateY(-3px); } to { transform: none; } }
+
+/* Install button: a light sheen passes over on hover (primary buttons already have one) */
+.install-btn { position: relative; overflow: hidden; }
+.install-btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-18deg); opacity: 0; }
+.install-btn:hover::after { animation: fxShine .7s ease; }
+@keyframes fxShine { from { left: -60%; opacity: 1; } to { left: 130%; opacity: 1; } }
+
+/* Main tabs: the underline grows in from the centre on hover */
+.tabs a { position: relative; }
+.tabs a:not(.active)::before { content: ""; position: absolute; left: 50%; right: 50%; bottom: 6px; height: 2px; background: rgba(241,171,21,.6); transition: left .22s ease, right .22s ease; }
+.tabs a:not(.active):hover::before { left: 18%; right: 18%; }
+
+@media (prefers-reduced-motion: reduce) { .fx-rv { opacity: 1 !important; transform: none !important; } .ui-toast::after { display: none; } }

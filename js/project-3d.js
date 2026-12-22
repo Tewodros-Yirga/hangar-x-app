@@ -54,10 +54,11 @@ modal.innerHTML = `
     <button type="button" class="btn primary sm" id="p3dClose">Close ✕</button>
   </div>
   <div class="p3d-stage" id="p3dStage"></div>
-  <div class="p3d-hint" aria-hidden="true">Drag to orbit · Scroll to zoom · Click part to inspect · <b>R</b> reset · <b>E</b> explode · <b>S</b> spin</div>
+  <div class="p3d-hint" aria-hidden="true">Drag to orbit · Scroll to zoom · Click a part, then <b>Take apart</b> · <b>E</b> explode · <b>R</b> reset · <b>S</b> spin</div>
   <div class="p3d-part-card" id="p3dPartCard" hidden>
     <b id="p3dPartName"></b>
     <span id="p3dPartWeight"></span>
+    <button type="button" class="btn sm" id="p3dPartApart" title="Take this part apart (E)">Take apart</button>
     <button type="button" class="sv-tip-x" id="p3dPartClear" aria-label="Clear selection">×</button>
   </div>`;
 document.body.appendChild(modal);
@@ -96,6 +97,9 @@ const controls = renderer ? new OrbitControls(camera, renderer.domElement) : nul
 if (controls) { controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49; }
 
 let model = null, activeKey = null, baseParts = [], selectedPart = null, origEmissive = [];
+// Two-level explode: nothing selected = the whole model comes apart into its parts;
+// a part selected = that part comes apart into its pieces and everything else fades back.
+let globalAmt = 0, subAmt = 0, dimmed = [], tween = 0, spread = 26;   // spread: how far parts travel, from the model's size
 const buildModel = (k, opts) => k === 'hxtx' ? buildTransmitter(opts)
   : k === 'hxc172' ? buildCessna(opts)
   : k === 'hxda40' ? buildDa40(opts)
@@ -104,9 +108,82 @@ const buildModel = (k, opts) => k === 'hxtx' ? buildTransmitter(opts)
 function clearSelection() {
   if (selectedPart) {
     origEmissive.forEach(({ mat, em }) => { if (mat && mat.emissive) mat.emissive.copy(em); });
+    const was = baseParts.find(b => b.obj === selectedPart);
+    if (was && subAmt > 0) was.kids.forEach(k => k.c.position.copy(k.pos));   // put its pieces back
   }
-  selectedPart = null; origEmissive = [];
+  if (camHome) { glideCamera(camHome.t, camHome.d); camHome = null; }
+  selectedPart = null; origEmissive = []; subAmt = 0;
+  setDim(false);
   $('p3dPartCard').hidden = true;
+  syncSlider();
+}
+
+// Fade every part except the selected one (focus while it is taken apart)
+function setDim(on) {
+  if (on && dimmed.length) return;                          // already faded
+  dimmed.forEach(({ m, t, o, d }) => { m.transparent = t; m.opacity = o; m.depthWrite = d; m.needsUpdate = true; });
+  dimmed = [];
+  if (!on || !model) return;
+  const seen = new Set();
+  model.root.traverse(o => {
+    if (!o.isMesh || !o.material || seen.has(o.material)) return;
+    let n = o; while (n && !n.userData.partName) n = n.parent;
+    if (n === selectedPart) return;
+    seen.add(o.material);
+    dimmed.push({ m: o.material, t: o.material.transparent, o: o.material.opacity, d: o.material.depthWrite });
+    o.material.transparent = true; o.material.opacity = Math.min(o.material.opacity, 0.12); o.material.depthWrite = false; o.material.needsUpdate = true;
+  });
+}
+
+// The slider shows whatever it is acting on: the selected part, or the whole model
+function syncSlider() {
+  const v = selectedPart ? subAmt : globalAmt;
+  const ex = $('p3dExplode'); if (ex) ex.value = String(v);
+  const pct = $('p3dExpPct'); if (pct) pct.textContent = `${Math.round(v * 100)}%`;
+  const lab = document.querySelector('.p3d-exp span');
+  if (lab) lab.textContent = selectedPart ? 'Take apart' : 'Explode';
+}
+
+// Camera glide: to a point at a distance, eased
+let camTween = 0, camHome = null;
+function glideCamera(target, dist, ms = 520) {
+  if (!controls) return;
+  cancelAnimationFrame(camTween);
+  const t0 = performance.now(), fromT = controls.target.clone(), fromP = camera.position.clone();
+  const dirv = fromP.clone().sub(fromT).normalize(), toP = target.clone().addScaledVector(dirv, dist);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    controls.target.lerpVectors(fromT, target, e);
+    camera.position.lerpVectors(fromP, toP, e);
+    if (k < 1) camTween = requestAnimationFrame(step);
+  };
+  camTween = requestAnimationFrame(step);
+}
+// Close in on the selected part while it comes apart; back out when it's put together
+function focusPart(on) {
+  if (!controls || !selectedPart) return;
+  if (on && !camHome) {
+    camHome = { t: controls.target.clone(), d: camera.position.distanceTo(controls.target) };
+    const box = new THREE.Box3().setFromObject(selectedPart);
+    const size = box.getSize(new THREE.Vector3()).length();
+    glideCamera(box.getCenter(new THREE.Vector3()), Math.max(18, size * 3 + 10));   // room for the pieces spreading out
+  } else if (!on && camHome) {
+    glideCamera(camHome.t, camHome.d);
+    camHome = null;
+  }
+}
+
+// Smoothly move the current target (part or whole model) to amount b
+function animateExplode(b) {
+  if (selectedPart) focusPart(b > 0.02);
+  cancelAnimationFrame(tween);
+  const a = selectedPart ? subAmt : globalAmt, t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / 420), e = 1 - Math.pow(1 - k, 3);
+    applyExplode(a + (b - a) * e);
+    if (k < 1) tween = requestAnimationFrame(step);
+  };
+  tween = requestAnimationFrame(step);
 }
 
 function disposeModel() {
@@ -124,6 +201,7 @@ function disposeModel() {
 
 function frameModel(dir, w = 640, h = 480) {
   if (!model || !renderer) return;
+  cancelAnimationFrame(camTween); camHome = null;
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
@@ -139,9 +217,26 @@ function frameModel(dir, w = 640, h = 480) {
 
 function applyExplode(amt) {
   if (!baseParts.length || !model) return;
-  baseParts.forEach(({ obj, pos, dir }) => {
-    obj.position.copy(pos).addScaledVector(dir, amt * 26);
-  });
+  const sel = selectedPart && baseParts.find(b => b.obj === selectedPart);
+  const before = Math.max(globalAmt, subAmt);
+  if (sel) {
+    subAmt = amt;
+    if (sel.kids.length > 1) sel.kids.forEach(k => k.c.position.copy(k.pos).addScaledVector(k.dir, amt * k.dist));
+    setDim(amt > 0.02);
+    // Taken apart: show the pieces in their real colours; together: the selection glow
+    origEmissive.forEach(({ mat, em }) => { if (mat.emissive) amt > 0.02 ? mat.emissive.copy(em) : mat.emissive.setHex(0x6b4700); });
+  } else {
+    globalAmt = amt;
+    baseParts.forEach(({ obj, pos, dir, mul }) => obj.position.copy(pos).addScaledVector(dir, amt * spread * mul));
+  }
+  amt = Math.max(globalAmt, subAmt);
+  // Motor numbers and spin arrows belong to the assembled model: hide them while it's apart
+  model.root.traverse(o => { if (o.userData.helper) o.visible = helpers && amt < 0.04; });
+  // Pull the camera back as things spread out (keeps the user's own zoom ratio)
+  if (controls && !sel) {
+    const k = (1 + 0.5 * amt) / (1 + 0.5 * before);
+    if (Math.abs(k - 1) > 1e-4) camera.position.sub(controls.target).multiplyScalar(k).add(controls.target);
+  }
   // Keep every exploded part strictly above the ground disc (no clipping underneath!)
   model.root.position.y = 0;
   model.root.updateMatrixWorld(true);
@@ -157,8 +252,7 @@ function applyExplode(amt) {
   }
   studioPad.material.opacity = Math.max(0.28, 1 - amt * 0.65);
   grid.material.opacity = Math.max(0.22, 0.55 - amt * 0.25);
-  const pctEl = $('p3dExpPct');
-  if (pctEl) pctEl.textContent = `${Math.round(amt * 100)}%`;
+  syncSlider();
   if (controls) {
     controls.maxPolarAngle = amt > 0.05 ? Math.PI * 0.82 : Math.PI * 0.49;
     controls.update();
@@ -174,12 +268,24 @@ function loadIntoScene(k, opts = { radio, xray }) {
   scene.add(model.root);
   // Capture part groups for smooth Explode / Disintegrate slider
   const ctr = new THREE.Box3().setFromObject(model.root).getCenter(new THREE.Vector3());
+  globalAmt = 0; subAmt = 0;
+  spread = Math.max(8, new THREE.Box3().setFromObject(model.root).getSize(new THREE.Vector3()).length() * 0.42);
   baseParts = model.root.children.filter(c => c.userData.partName).map(obj => {
-    const pb = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
-    const dir = pb.sub(ctr);
-    if (dir.lengthSq() < 0.01) dir.set(0, 1, 0);
-    else dir.normalize();
-    return { obj, pos: obj.position.clone(), dir };
+    const box = new THREE.Box3().setFromObject(obj);
+    const pc = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 1;
+    const hint = obj.userData.explode;
+    const dir = hint ? new THREE.Vector3(...hint.dir).normalize() : pc.clone().sub(ctr);
+    if (!hint) { if (dir.lengthSq() < 0.01) dir.set(0, 1, 0); else dir.normalize(); }
+    // Its pieces: each moves out from the part's centre, further the further out it sits
+    const kids = obj.children.filter(c => c.isMesh || c.isGroup).map(c => {
+      const kb = new THREE.Box3().setFromObject(c);
+      const off = kb.isEmpty() ? new THREE.Vector3() : kb.getCenter(new THREE.Vector3()).sub(pc);
+      const d = off.length();
+      const kdir = d < 0.05 ? new THREE.Vector3(0, 1, 0) : off.clone().normalize();
+      kdir.y += 0.35; kdir.normalize();                        // a little lift so pieces clear each other
+      return { c, pos: c.position.clone(), dir: kdir, dist: Math.max(2.5, size * 0.55) + d * 1.4 };
+    });
+    return { obj, pos: obj.position.clone(), dir, mul: hint?.mul ?? 1, kids };
   });
 }
 
@@ -215,14 +321,13 @@ function openInspector(k) {
   $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40');
   $('p3dXray').classList.toggle('on', xray);
   $('p3dLabels').hidden = (k === 'hxtx');
-  $('p3dExplode').value = '0';
-  if ($('p3dExpPct')) $('p3dExpPct').textContent = '0%';
   if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
   $('p3dSpin')?.classList.remove('on');
   studioPad.material.opacity = 1;
   grid.material.opacity = 0.55;
   if (controls) controls.maxPolarAngle = Math.PI * 0.49;
   loadIntoScene(k, { radio, xray });
+  syncSlider();
   const w = Math.max(300, stage.clientWidth), h = Math.max(240, stage.clientHeight);
   const dir = k === 'hxtx' ? new THREE.Vector3(0.35, 1.05, 1.2)
             : (k === 'hxc172' || k === 'hxda40') ? new THREE.Vector3(0.95, 0.48, 1.05)
@@ -258,13 +363,18 @@ if (renderer) {
     raycaster.setFromCamera(pointer, camera);
     const meshes = [];
     model.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.helper && !o.parent?.userData?.helper) meshes.push(o); });
-    const hits = raycaster.intersectObjects(meshes, false);
-    clearSelection();
-    if (!hits.length) return;
+    const hits = raycaster.intersectObjects(meshes.filter(m => !(selectedPart && subAmt > 0.02) || isIn(m, selectedPart)), false);
+    if (!hits.length) { clearSelection(); return; }
     let node = hits[0].object;
     while (node && !node.userData.partName && node.parent) node = node.parent;
-    if (!node || !node.userData.partName) return;
+    if (!node || !node.userData.partName) { clearSelection(); return; }
+    if (node === selectedPart) {                               // same part again: name the piece
+      $('p3dPartWeight').textContent = hits[0].object.userData.pieceName || ($('p3dPartWeight').dataset.mass || '');
+      return;
+    }
+    clearSelection();
     selectedPart = node;
+    syncSlider();
     node.traverse(o => {
       if (o.isMesh && o.material && o.material.emissive && !origEmissive.some(e => e.mat === o.material)) {   // shared materials: save once
         origEmissive.push({ mat: o.material, em: o.material.emissive.clone() });
@@ -272,10 +382,16 @@ if (renderer) {
       }
     });
     $('p3dPartName').textContent = node.userData.partName;
-    $('p3dPartWeight').textContent = node.userData.massG ? `~${node.userData.massG} g typical` : '';
+    const sel = baseParts.find(b => b.obj === node);
+    const mass = node.userData.massG ? `~${node.userData.massG} g typical` : '';
+    $('p3dPartWeight').dataset.mass = mass;
+    $('p3dPartWeight').textContent = mass;
+    $('p3dPartApart').hidden = !(sel && sel.kids.length > 1);
     $('p3dPartCard').hidden = false;
   });
 }
+
+function isIn(o, part) { while (o) { if (o === part) return true; o = o.parent; } return false; }
 
 let rafId = 0;
 const tick = () => { rafId = requestAnimationFrame(tick); if (!modal.hidden && controls && renderer) { controls.update(); renderer.render(scene, camera); } };
@@ -297,8 +413,9 @@ host.addEventListener('click', e => {
 });
 
 $('p3dClose').onclick = closeInspector;
-$('p3dPartClear').onclick = clearSelection;
-$('p3dExplode').oninput = e => applyExplode(+e.target.value);
+$('p3dPartClear').onclick = () => { clearSelection(); applyExplode(globalAmt); };
+$('p3dPartApart').onclick = () => animateExplode(subAmt > 0.2 ? 0 : 0.8);
+$('p3dExplode').oninput = e => { if (selectedPart) focusPart(+e.target.value > 0.02); applyExplode(+e.target.value); };
 const toggleSpin = () => {
   if (!controls) return;
   controls.autoRotate = !controls.autoRotate;
@@ -321,7 +438,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') closeInspector();
   else if (k === 's') toggleSpin();
-  else if (k === 'e') { const ex = $('p3dExplode'); const next = +ex.value > 0.2 ? 0 : 0.75; ex.value = String(next); applyExplode(next); }
+  else if (k === 'e') { const cur = selectedPart ? subAmt : globalAmt; animateExplode(cur > 0.2 ? 0 : (selectedPart ? 0.8 : 0.75)); }
   else if (k === 'l' && !$('p3dLabels').hidden) $('p3dLabels').click();
   else if (k === 'x' && !$('p3dXray').hidden) $('p3dXray').click();
   else if (k === 'r') { const st = $('p3dStage'); frameModel(new THREE.Vector3(...VIEWS.iso), Math.max(300, st.clientWidth), Math.max(240, st.clientHeight)); }
@@ -337,4 +454,17 @@ window.addEventListener('resize', () => {
 
 // Initial crisp 2-up thumbnails
 refreshThumbs();
-window.__p3d = { openInspector, closeInspector, applyExplode, get craftKey() { return craftKey; } };
+// Testing / automation: select a part by (the start of) its name, like a click would
+function selectByName(name) {
+  const b = baseParts.find(p => p.obj.userData.partName.startsWith(name));
+  if (!b) return false;
+  clearSelection();
+  selectedPart = b.obj;
+  b.obj.traverse(o => { if (o.isMesh && o.material?.emissive && !origEmissive.some(e => e.mat === o.material)) { origEmissive.push({ mat: o.material, em: o.material.emissive.clone() }); o.material.emissive.setHex(0x6b4700); } });
+  $('p3dPartName').textContent = b.obj.userData.partName;
+  $('p3dPartApart').hidden = b.kids.length < 2;
+  $('p3dPartCard').hidden = false;
+  syncSlider();
+  return true;
+}
+window.__p3d = { openInspector, closeInspector, applyExplode, animateExplode, selectByName, parts: () => baseParts.map(b => b.obj.userData.partName), get craftKey() { return craftKey; } };

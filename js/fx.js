@@ -47,6 +47,7 @@
     const checks = ['POWER', 'IMU', 'RADIO LINK', 'GPS', 'TELEMETRY'];
     boot.innerHTML = `
       <div class="fx-boot-box">
+        <div class="fx-boot-ai"><div class="fx-boot-ball"><i></i></div><svg viewBox="0 0 100 100"><path d="M22 50h18l6 6M78 50H60l-6 6" /><circle cx="50" cy="50" r="2.6" /></svg></div>
         <div class="fx-boot-horizon"><i></i></div>
         <div class="fx-boot-name">HANGAR<b>-X</b></div>
         <div class="fx-boot-sub">SYSTEMS CHECK</div>
@@ -60,6 +61,57 @@
   }
 
   if (reduce) return;
+
+  // ---------- Panels rise in as they scroll into view; dashboard numbers count up ----------
+  // Only what the page shows in its first moments: content re-drawn later (a ticked
+  // box, a new value) just changes, it doesn't replay the effect.
+  const REVEAL = '.card, .hub-card, .proj-device, .kpi, .pcard, .proj-sheet, .proj-panel, .bitem';
+  const counted = new WeakSet();
+  const countUp = el => {
+    if (counted.has(el)) return;
+    counted.add(el);
+    const text = el.textContent, m = text.match(/\d[\d,]*(\.\d+)?/);
+    if (!m) return;
+    const target = parseFloat(m[0].replace(/,/g, '')), dec = m[1] ? m[1].length - 1 : 0, comma = m[0].includes(',');
+    if (!(target > 0)) return;
+    const fmt = v => comma ? v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec);
+    const t0 = performance.now(), dur = 700;
+    let last = text;
+    const step = now => {
+      if (el.textContent !== last) return;                 // the app changed it meanwhile: leave it
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      last = text.slice(0, m.index) + fmt(target * e) + text.slice(m.index + m[0].length);
+      el.textContent = k < 1 ? last : text;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const seen0 = new WeakSet();
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    let i = 0;
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      io.unobserve(en.target);
+      en.target.style.setProperty('--rv-d', `${Math.min(i++, 6) * 45}ms`);
+      en.target.classList.add('in');
+      en.target.querySelectorAll('.kpi-value').forEach(countUp);
+      if (en.target.matches('.kpi-value')) countUp(en.target);
+    }
+  }, { rootMargin: '0px 0px -40px 0px' }) : null;
+  const scan = () => {
+    if (!io) return;
+    const H = innerHeight;
+    for (const el of document.querySelectorAll(REVEAL)) {
+      if (seen0.has(el) || el.closest('.modal, .modal-backdrop, .proj-drawer-back, .p3d-modal, .fly-page') || el.parentElement?.closest('.fx-rv')) continue;
+      seen0.add(el);
+      const r = el.getBoundingClientRect();
+      if (!r.width) continue;                                 // hidden right now
+      if (r.top < H - 20) { el.querySelectorAll('.kpi-value').forEach(countUp); continue; }   // already on screen
+      el.classList.add('fx-rv');
+      io.observe(el);
+    }
+  };
+  if (!busy) { setTimeout(scan, 250); setTimeout(scan, 1400); }
 
   // ---------- Radar ping where a control is pressed ----------
   const TAP = 'button, .btn, a[href], [role="button"], .seg-btn, summary, label.toggle';
