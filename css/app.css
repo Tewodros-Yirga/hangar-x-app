@@ -2104,3 +2104,17 @@ body.replaying .fly-pad, body.replaying #alert { opacity: .25; pointer-events: n
 .rp-item:hover, .rp-item:focus-visible { border-color: var(--y); }
 .rp-item span { color: #9ea2aa; font-size: 12px; }
 @media (max-width: 760px) { .fly-replay { width: calc(100% - 20px); bottom: 8px; } .fly-replay .rp-why { display: none; } }
+
+/* more pilots in the backdrop, each flying their own model (behind the glass panels) */
+.fx-crowd { position: absolute; bottom: 0; width: 150px; height: 175px; transform: translateX(-50%) scale(var(--sc, 1)); transform-origin: 50% 100%; opacity: .7; }
+.fx-crowd .fx-pilot { width: 100%; height: 100%; opacity: 1; filter: none; }
+@media (max-width: 700px) { .fx-crowd { display: none; } .fx-crowd:nth-of-type(odd) { display: block; width: 90px; height: 105px; } }
+
+/* Live map: home as a glowing target with a pulse */
+.home-glow { position: relative; width: 22px; height: 22px; }
+.home-glow i { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(241,171,21,.8); box-shadow: 0 0 10px rgba(241,171,21,.7); animation: hxHomePulse 1.8s ease-out infinite; }
+.home-glow i + i { animation-delay: .9s; }
+.home-glow .home { position: relative; box-shadow: 0 0 12px rgba(241,171,21,.8); }
+@keyframes hxHomePulse { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .home-glow i { animation: none; opacity: .5; } }
+.fly-read em.fuel { font-style: normal; color: var(--y); font-weight: 700; margin-left: 4px; }

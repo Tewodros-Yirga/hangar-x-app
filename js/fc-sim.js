@@ -21,7 +21,7 @@ class FcSim {
     soc: 47, amps: 48, mah: 49, thrNow: 50, rcThr: 51, homeLat: 52, homeLon: 53, lat0: 54, lon0: 55,
     tlmFlags: 56, tlmFrames: 57, windN: 58, windE: 59, gyroMoved: 60, baroFitted: 61, magFitted: 62, gpsFitted: 63,
     rxQuality: 64, rxFailsafe: 65, rxLedRed: 66, rxLedGreen: 67, rxBuzzer: 68, txAckPct: 69, rxChannel: 70, radioLoss: 71,
-    aircraft: 72, tas: 73, aoa: 74,
+    aircraft: 72, tas: 73, aoa: 74, planeHomeM: 75, fuel: 76,
   };
   static KEYS = Object.keys(FcSim.S);
   static DEC = new TextDecoder();
@@ -85,7 +85,7 @@ class FcSim {
   landResult() { return this.cstr(this.x.hx_land_result()); }
 
   state(out = {}) {
-    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 75);
+    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 77);
     const keys = FcSim.KEYS, idx = FcSim.S;
     for (let i = 0; i < keys.length; i++) out[keys[i]] = a[idx[keys[i]]];
     return out;
@@ -188,11 +188,17 @@ class TxSim {
   console() { return this.cstr(this.x.tx_console()); }
   clearConsole() { this.x.tx_console_clear(); }
   // The status screen: [{ big, x, y, text }] as the firmware drew it (baseline y, 128x64).
+  // Text lines of the screen ("0|1 x y text"; 1 = the big font).
   oledPage() {
     return this.cstr(this.x.tx_oled()).split('\n').filter(Boolean).map(l => {
-      const m = /^(\d) (-?\d+) (-?\d+) ?(.*)$/.exec(l);
+      const m = /^([01]) (-?\d+) (-?\d+) ?(.*)$/.exec(l);
       return m ? { big: m[1] === '1', x: +m[2], y: +m[3], text: m[4] } : null;
     }).filter(Boolean);
+  }
+  // Frames / filled boxes of the screen ("2|3 x y w h": the sticks page's bars).
+  oledRects() {
+    return this.cstr(this.x.tx_oled()).split('\n').map(l => /^([23]) (-?\d+) (-?\d+) (\d+) (\d+)$/.exec(l)).filter(Boolean)
+      .map(m => ({ fill: m[1] === '3', x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
   }
   oledCount() { return this.x.tx_oled_pages(); }
   blePages() { return { n: this.x.tx_ble_pages(), p0: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(0), 20).slice(), p1: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(1), 17).slice() }; }

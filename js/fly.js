@@ -714,21 +714,45 @@ const sock = new THREE.Group();
   const arm = new THREE.Group(); arm.position.y = 2.95; arm.add(cone); sock.add(arm); sock.userData.arm = arm;
   sock.position.set(9, 0, 12); scene.add(sock);
 }
-// The path flown (last ~60 s), so return-home and position hold are easy to judge
+// The path flown (last ~60 s), so return-home and position hold are easy to judge:
+// a line that fades out with age, plus breadcrumb dots every 0.1 s.
 const TRAIL_N = 600;
 const trailGeo = new THREE.BufferGeometry();
 trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 3), 3));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 4), 4));
 trailGeo.setDrawRange(0, 0);
-const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.8 }));
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
 trail.frustumCulled = false; scene.add(trail);
+const crumbs = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
+crumbs.frustumCulled = false; scene.add(crumbs);
 let trailN = 0, trailT = -1;
 function addTrail(x, y, z) {
-  const a = trailGeo.attributes.position.array;
+  const a = trailGeo.attributes.position.array, c = trailGeo.attributes.color.array;
   if (trailN === TRAIL_N) { a.copyWithin(0, 3); trailN--; }
   a[trailN * 3] = x; a[trailN * 3 + 1] = y; a[trailN * 3 + 2] = z; trailN++;
-  trailGeo.setDrawRange(0, trailN); trailGeo.attributes.position.needsUpdate = true;
+  for (let i = 0; i < trailN; i++) {                  // newest bright yellow, oldest faded to nothing
+    const k = (i + 1) / trailN;
+    c[i * 4] = 0.95; c[i * 4 + 1] = 0.67 + 0.25 * k * k; c[i * 4 + 2] = 0.08 + 0.4 * k * k * k; c[i * 4 + 3] = k * k * 0.9;
+  }
+  trailGeo.setDrawRange(0, trailN);
+  trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
 }
 function clearTrail() { trailN = 0; trailT = -1; trailGeo.setDrawRange(0, 0); }
+
+// The saved home (where the flight controller will come back to): a glowing target
+// ring with a pulse and a faint beam, only once the FC has a home.
+const homeRing = new THREE.Group(); homeRing.visible = false; scene.add(homeRing);
+const homeGlow = (r0, r1, op) => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 64), new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.04; homeRing.add(m); return m;
+};
+homeGlow(1.45, 1.6, 0.85); homeGlow(1.6, 2.1, 0.18);
+const homePulse = homeGlow(1.5, 1.62, 0.6);
+{
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 14, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  beam.position.y = 7; homeRing.add(beam);
+}
 
 const quad = new THREE.Group(), body = new THREE.Group();
 body.scale.setScalar(0.01);                                  // models are built in cm
@@ -1074,6 +1098,14 @@ function draw3d(dtS) {
   shadow.material.opacity = Math.max(0.08, 0.45 - y * 0.02);
   shadow.scale.setScalar(1 + y * 0.03);
   if (st.armed && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x, y + 0.05, z); }
+  homeRing.visible = !!st.hasHome;
+  if (homeRing.visible) {
+    let hn = 0, he = 0;                               // home in the sim's metres (north/east of where it powered up)
+    if (!replay.on && st.homeLat && st.lat0) { hn = (st.homeLat - st.lat0) * 111320; he = (st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180); }
+    homeRing.position.set(-he, 0, hn);
+    const ph = (performance.now() % 1800) / 1800;
+    homePulse.scale.setScalar(1 + ph * 1.6); homePulse.material.opacity = 0.6 * (1 - ph);
+  }
   // windsock: towards where the wind blows (world x = west)
   const wn = st.windN, we = st.windE, ws = Math.hypot(wn, we), arm = sock.userData.arm;
   arm.rotation.set(0, Math.atan2(-wn, -we), -Math.max(0, 1 - ws / 6) * 1.2);   // local +x -> (east, north) of the wind (world x = west)
@@ -1196,6 +1228,7 @@ function updateUi(nowMs = performance.now()) {
   $('rGs').textContent = num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE));
   $('rHome').textContent = aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--');
   $('rBatt').textContent = num(st.fcVolts, 2);
+  $('rFuel').textContent = Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '';
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
   const modeTxt = aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
@@ -1349,9 +1382,15 @@ const txUi = {
   },
   // 1-bit page drawn with the firmware's own U8g2 bitmap fonts (js/oled-font.js): the
   // same pixels the real 128x64 OLED shows; top 16 rows yellow like the two-colour panels.
-  drawOled(lines) {
+  drawOled(lines, rects = []) {
     const c = $('txOled'); if (!c) return;
     const px = new Uint8Array(128 * 64), F = window.OLED_FONT;
+    for (const r of rects) {                           // drawBox (filled) / drawFrame (outline), e.g. the Sticks page bars
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+        if (x < 0 || x > 127 || y < 0 || y > 63) continue;
+        if (r.fill || y === r.y || y === r.y + r.h - 1 || x === r.x || x === r.x + r.w - 1) px[y * 128 + x] = 1;
+      }
+    }
     for (const l of lines) {
       const font = F && (l.big ? F.big : F.small);
       let x = l.x;
@@ -1382,7 +1421,7 @@ const txUi = {
     if (!t) return;
     const s = t.state(this.s || (this.s = {}));
     const n = t.oledCount();
-    if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage()); }
+    if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage(), t.oledRects ? t.oledRects() : []); }
     const r = s.red > 0, g = s.green > 0;
     $('txLed').className = `fly-led ${r && g ? 'yellow' : r ? 'red' : g ? 'green' : ''}`;
     $('txArmLed').classList.toggle('on', s.led > 0);

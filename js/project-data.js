@@ -59,7 +59,7 @@ const HX_PROJECTS = (() => {
       ['tx-buzz', 'Buzzer', 1, 0, 'own', 'From the old toy transmitter'],
       ['tx-npn', 'NPN transistor S8050 / 2N2222 + 1 kΩ (buzzer driver)', 1, 0, 'req', 'GPIO 27 → 1 kΩ → base, emitter → GND, collector → buzzer −; buzzer + → 3.3 V. Not needed with a 3-pin buzzer module'],
       ['tx-led', 'RGB LED (common cathode) + 2 × 330 Ω', 1, 0, 'opt', 'Optional status light: green / yellow / red'],
-      ['tx-oled', 'OLED 0.96" SSD1306 I²C (or 1.3" SH1106)', 1, 0, 'opt', 'Optional screen in your hands: link, both batteries, mode, why'],
+      ['tx-oled', 'OLED 0.96" SSD1306 I²C (or 1.3" SH1106)', 1, 0, 'opt', 'Optional screen in your hands: link, both batteries, mode, why; short BOOT press = next of 5 pages (link, flight, sticks, timers)'],
       ['tx-aa', '4 × AA battery holder + 4 × AA batteries', 1, 0, 'req', 'Alkaline or NiMH rechargeable (4.8–6.0 V); old toy transmitter may already have the holder'],
       ['r-tx', 'Resistors 220 kΩ + 100 kΩ + capacitor 100 nF', 1, 0, 'req', 'Transmitter 4×AA monitor on GPIO 35 (220k/100k divides 6.4 V to 2.0 V; 100 nF steadies ADC)'],
       ['case', 'Case', 1, 0, 'own', 'The old toy transmitter case'],

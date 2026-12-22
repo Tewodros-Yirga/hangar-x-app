@@ -28,7 +28,8 @@ const MapView = (() => {
     for (const layer of [satellite, street]) layer.on('tileload', () => { loads++; if (online !== true) setOnline(true); });
     setTimeout(() => { if (!loads) setOnline(false); }, 6000);
 
-    path = L.polyline([], { color: '#f1ab15', weight: 3, opacity: 0.9 }).addTo(map);
+    // the flight path fades with age: 5 pieces, oldest faintest
+    path = [0.12, 0.25, 0.42, 0.65, 0.95].map(o => L.polyline([], { color: '#f1ab15', weight: 3, opacity: o, interactive: false }).addTo(map));
     homeLine = L.polyline([], { color: '#ffffff', weight: 1.5, opacity: 0.7, dashArray: '4 6', interactive: false }).addTo(map);
     layers = [satellite, street];
     plane = L.marker([9.0, 38.75], {
@@ -55,7 +56,7 @@ const MapView = (() => {
     if (!map || !posLL) return;
     if (homeLL && !home) {
       home = L.marker(homeLL, {
-        icon: L.divIcon({ className: 'home-icon', html: '<div class="home">H</div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+        icon: L.divIcon({ className: 'home-icon', html: '<div class="home-glow"><i></i><i></i><div class="home">H</div></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
         interactive: false, keyboard: false,
       }).addTo(map);
       // The distance limit from Settings, as a ring around home
@@ -69,12 +70,16 @@ const MapView = (() => {
     if (el) el.firstChild.style.transform = `rotate(${heading}deg)`;
 
     const now = performance.now();
-    if (now - lastPath > 250) { path.setLatLngs(trackLL); lastPath = now; }
+    if (now - lastPath > 250) {
+      const n = trackLL.length, P = path.length;
+      path.forEach((pl, i) => pl.setLatLngs(trackLL.slice(Math.floor(n * i / P), Math.min(n, Math.floor(n * (i + 1) / P) + 1))));
+      lastPath = now;
+    }
     if (follow && now - lastPan > 500) { map.panTo(posLL, { animate: true, duration: 0.4 }); lastPan = now; }
   }
 
   function reset() {
-    if (path) path.setLatLngs([]);
+    if (path) path.forEach(pl => pl.setLatLngs([]));
     if (homeLine) homeLine.setLatLngs([]);
     if (ring) { map.removeLayer(ring); ring = null; }
     if (home) { map.removeLayer(home); home = null; }

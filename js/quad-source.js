@@ -95,7 +95,7 @@ class QuadSource {
     const page = dv.getUint8(0);
     if (page === 1 && dv.byteLength >= 16) {
       st.p1 = { lat: dv.getInt32(1, true) / 1e7, lon: dv.getInt32(5, true) / 1e7, sats: dv.getUint8(9),
-                hdop: dv.getUint8(10) === 255 ? null : dv.getUint8(10) / 10, gs: dv.getUint16(11, true) / 100,
+                fuel: dv.getUint8(10) === 255 ? null : dv.getUint8(10), gs: dv.getUint16(11, true) / 100,   // fuel gauge % (protocol 6; was HDOP)
                 home: dv.getUint16(13, true) === 65535 ? null : dv.getUint16(13, true),
                 ageS: dv.getUint8(15) === 255 ? null : dv.getUint8(15) / 10,
                 event: dv.byteLength >= 17 ? dv.getUint8(16) : 0 };
@@ -119,7 +119,9 @@ class QuadSource {
       speedType: 'GS',
       altitude: (fc & F.BARO) ? dv.getInt16(12, true) / 10 * 3.28084 : 0,
       vs: (fc & F.BARO) ? dv.getInt16(14, true) / 100 * 196.85 : 0,   // m/s -> ft/min
-      battery: perCell == null ? null : Math.max(0, Math.min(100, (perCell - 3.3) / 0.9 * 100)),   // rough: 3.3 V empty, 4.2 V full
+      // the flight controller's fuel gauge (sag-compensated) when it sends one, else a rough guess from the volts
+      battery: g.fuel != null && battV > 0 ? g.fuel : perCell == null ? null : Math.max(0, Math.min(100, (perCell - 3.3) / 0.9 * 100)),
+      fuel: g.fuel != null && battV > 0 ? g.fuel : null,
       voltage: battV > 0 ? battV : null,
       sats: g.sats ?? 0,
       acc: null,

@@ -22,12 +22,14 @@
   // Aircraft types in the backdrop traffic: shape, size range (px), seconds per
   // crossing, contrails, how often it shows up.
   const TYPES = [
-    { k: 'jet', d: JET, size: [34, 74], dur: [22, 40], trail: 2, w: 5 },
+    { k: 'jet huge', d: JET, size: [170, 360], dur: [26, 42], trail: 2, w: 2 },
+    { k: 'jet big', d: JET, size: [80, 150], dur: [22, 36], trail: 2, w: 4 },
+    { k: 'jet', d: JET, size: [36, 74], dur: [22, 40], trail: 2, w: 5 },
     { k: 'jet hi', d: JET, size: [10, 22], dur: [40, 70], trail: 2, w: 6 },
     { k: 'biz', d: BIZ, size: [22, 40], dur: [18, 30], trail: 2, w: 2 },
-    { k: 'prop', d: PLANE, size: [16, 34], dur: [34, 56], trail: 0, w: 4 },
+    { k: 'prop', d: PLANE, size: [16, 70], dur: [30, 56], trail: 0, w: 4 },
     { k: 'prop low', d: LOW, size: [20, 32], dur: [30, 48], trail: 0, w: 3 },
-    { k: 'heli', d: HELI_BODY, size: [24, 34], dur: [44, 64], trail: 0, w: 1, rotor: true },
+    { k: 'heli', d: HELI_BODY, size: [24, 80], dur: [44, 64], trail: 0, w: 1, rotor: true },
     { k: 'quad', size: [16, 24], dur: [40, 60], trail: 0, w: 1, quad: true },
   ];
   const pickType = () => { let r = Math.random() * TYPES.reduce((a, t) => a + t.w, 0); for (const t of TYPES) if ((r -= t.w) < 0) return t; return TYPES[0]; };
@@ -54,21 +56,21 @@
 
   // A small pilot with a transmitter, flying a little model above them.
   const pilotKind = /project-q/.test(location.pathname) ? 'quad' : 'plane';
-  const PILOT = `<svg class="fx-pilot" viewBox="0 0 240 280">
-      <defs>
+  const pilotSvg = (kind, n = 0, dur = 10) => `<svg class="fx-pilot" viewBox="0 0 240 280">
+      ${n ? '' : `<defs>
         <radialGradient id="fxSkin" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#f3d6bb" /><stop offset=".6" stop-color="#c99872" /><stop offset="1" stop-color="#7d553a" /></radialGradient>
         <linearGradient id="fxJacket" x1="0" x2="1"><stop offset="0" stop-color="#4b515c" /><stop offset=".45" stop-color="#2b3038" /><stop offset="1" stop-color="#121418" /></linearGradient>
         <linearGradient id="fxPants" x1="0" x2="1"><stop offset="0" stop-color="#3a3e46" /><stop offset="1" stop-color="#101216" /></linearGradient>
         <linearGradient id="fxCap" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffd56a" /><stop offset=".55" stop-color="#f1ab15" /><stop offset="1" stop-color="#8f6207" /></linearGradient>
         <linearGradient id="fxTxBox" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#454952" /><stop offset="1" stop-color="#0e0f12" /></linearGradient>
         <radialGradient id="fxShadow"><stop offset="0" stop-color="#000" stop-opacity=".55" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
-      </defs>
+      </defs>`}
       <path class="fx-orbit" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" />
-      <path id="fxOrbit" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" fill="none" />
-      <g class="fx-model">${pilotKind === 'quad'
+      <path id="fxOrbit${n}" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" fill="none" />
+      <g class="fx-model">${kind === 'quad'
         ? '<g transform="translate(-11 -11) scale(.22)"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /></g>'
         : `<g transform="rotate(90) translate(-13 -13) scale(.26)"><path d="${PLANE}" /></g>`}
-        <animateMotion dur="10s" repeatCount="indefinite" rotate="auto"><mpath href="#fxOrbit" /></animateMotion></g>
+        <animateMotion dur="${dur}s" repeatCount="indefinite" rotate="auto"><mpath href="#fxOrbit${n}" /></animateMotion></g>
       <g class="fx-waves"><path d="M150 104q9 -9 2 -19" /><path d="M156 110q16 -16 3 -33" /><path d="M162 116q23 -23 4 -47" /></g>
       <g class="fx-man">
         <ellipse cx="120" cy="268" rx="58" ry="8" fill="url(#fxShadow)" />
@@ -93,6 +95,7 @@
         <ellipse class="fx-thumb l" cx="108" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" /><ellipse class="fx-thumb r" cx="132" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" />
       </g>
     </svg>`;
+  const PILOT = pilotSvg(pilotKind);
 
   // ---------- Ambient backdrop: circuit board, radar, endless air traffic, the pilot ----------
   {
@@ -107,7 +110,8 @@
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <div class="fx-traffic"></div>
       <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>
-`;
+      ${busy ? '' : [['22%', .8, 'plane', 13], ['47%', .62, 'quad', 8], ['71%', .95, 'plane', 15], ['90%', .7, 'quad', 9]]
+        .map(([x, sc, k, d], i) => `<div class="fx-crowd" style="left:${x};--sc:${sc}">${pilotSvg(k, i + 1, d)}</div>`).join('')}`;
     body.prepend(fx);
     // The pilot stays in view above the page (dimmed, click-through), not behind the panels.
     const pilotBox = document.createElement('div');
@@ -115,17 +119,16 @@
     pilotBox.setAttribute('aria-hidden', 'true');
     pilotBox.innerHTML = PILOT;
     body.appendChild(pilotBox);
-    const pilotSvg = pilotBox.querySelector('.fx-pilot');
+    const pilotEls = [...document.querySelectorAll('.fx-pilot')];
     document.addEventListener('visibilitychange', () => {
-      if (!pilotSvg.pauseAnimations) return;
-      document.hidden ? pilotSvg.pauseAnimations() : pilotSvg.unpauseAnimations();
+      for (const p of pilotEls) if (p.pauseAnimations) document.hidden ? p.pauseAnimations() : p.unpauseAnimations();
     });
-    if (reduce) pilotSvg.pauseAnimations?.();
+    if (reduce) for (const p of pilotEls) p.pauseAnimations?.();
 
     // Endless traffic: a new aircraft every few seconds on a random line across the
     // screen, a few already under way when the page opens. Compositor-only motion.
     const sky = fx.querySelector('.fx-traffic');
-    const MAX = busy ? 16 : 60;
+    const MAX = busy ? 18 : 40;
     let live = 0;
     const launch = (progress = 0) => {
       if (document.hidden || live >= MAX) return;
@@ -139,7 +142,7 @@
       const el = document.createElement('div');
       el.className = `fx-tr fx-${t.k.split(' ')[0]}`;
       el.style.setProperty('--s', `${size.toFixed(0)}px`);
-      el.style.opacity = (0.75 - far * 0.35).toFixed(2);
+      el.style.opacity = (t.k === 'jet huge' ? rnd(0.32, 0.5) : 0.75 - far * 0.35).toFixed(2);   // a huge one = flying low and close over you
       el.innerHTML = (t.trail ? `<i class="fx-con" style="--len:${(size * rnd(5, 9)).toFixed(0)}px"></i>` : '') + `<span style="transform:rotate(90deg)">${shape(t)}</span>`;
       sky.appendChild(el); live++;
       const dur = rnd(...t.dur) * 1000;
@@ -151,8 +154,8 @@
       a.onfinish = () => { el.remove(); live--; };
     };
     if (!reduce) {
-      for (let i = 0; i < (busy ? 10 : 42); i++) launch(rnd(0.05, 0.95));
-      const next = () => { launch(); setTimeout(next, rnd(busy ? 1800 : 450, busy ? 3500 : 1000)); };
+      for (let i = 0; i < (busy ? 12 : 30); i++) launch(rnd(0.05, 0.95));
+      const next = () => { launch(); setTimeout(next, rnd(busy ? 1500 : 500, busy ? 3000 : 1100)); };
       setTimeout(next, 1500);
     }
   }

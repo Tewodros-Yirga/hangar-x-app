@@ -58,7 +58,7 @@
           <div><small>VS</small><b id="rVs">--</b><i>m/s</i></div>
           <div><small id="lGs">GS</small><b id="rGs">--</b><i>m/s</i></div>
           <div><small id="lHome">HOME</small><b id="rHome">--</b><i id="uHome">m</i></div>
-          <div><small>BATT</small><b id="rBatt">--</b><i>V</i></div>
+          <div><small>BATT</small><b id="rBatt">--</b><i>V <em id="rFuel" class="fuel" title="Fuel: estimated charge left (voltage corrected for load)"></em></i></div>
           <div><small>MODE</small><b id="rMode">--</b></div>
         </div>
         <div class="fly-motors" id="motorsBox" aria-label="Motor and servo outputs">
@@ -190,7 +190,7 @@
           <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
         </div>
         <div class="btns tx-tools" id="txTools">
-          <button type="button" id="txBoot" class="tx-boot" title="The ESP32's BOOT button. Hold it 2 s to calibrate the sticks.">BOOT <small>hold 2 s</small></button>
+          <button type="button" id="txBoot" class="tx-boot" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>tap page · hold cal</small></button>
           <button type="button" id="txSerialBtn" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
         </div>
         <div class="tx-serial" id="txSerial" hidden>

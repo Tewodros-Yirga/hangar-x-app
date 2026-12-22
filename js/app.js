@@ -222,6 +222,7 @@
       const hasBatt = f.battery != null;             // the quad may have no battery sensing fitted
       const low = hasBatt && (f.battery <= LOW_BATTERY || (cellV != null && cellV < SET.lowCellV));
       $('batt').textContent = hasBatt ? Math.round(f.battery) : '--';
+      $('battUnit').textContent = f.fuel != null ? '% fuel' : '%';   // the FC's fuel gauge: sag-compensated, steadier than raw volts
       $('volt').textContent = f.voltage != null ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
         : isQuad ? 'Not measured on the quad' : 'Phone battery';
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
