@@ -20,7 +20,7 @@
 
   // ---------- Content ----------
   const DEVICES = isC ? [
-    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx (same TX as Project-Q)', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
+    { name: 'Transmitter (same as Project-Q)', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx · one transmitter for every aircraft', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
@@ -33,17 +33,17 @@
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps) + BLE bridge (HangarX-TX)'],
         ['hw',   'First bench test'],
       ] },
-    { name: 'Receiver (PWM)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx', links: [['Schematic', 'schematic.html?example=hxrxplane'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxplanelora']],
+    { name: 'Receiver (same as Project-Q)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm · one receiver for every aircraft', links: [['Schematic', 'schematic.html?example=hxrx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxlora'], ['Without an FC: PWM receiver', 'schematic.html?example=hxrxplane']],
       features: [
         ['done', 'Accepts only valid packets (link ID, protocol 5 CRC, range)'],
-        ['sim',  'Two-stage failsafe: hold 250 ms, then cuts throttle to 1000 us & centres controls'],
-        ['done', '8 direct Servo/ESC PWM outputs on Timer1 (D2 aileron, D3 elev, D4 ESC, D5 rud)'],
-        ['done', 'Throttle forced low while disarmed (written before Servo.attach)'],
+        ['sim',  'Two-stage failsafe: holds 250 ms, then tells the flight controller "link lost" (it flies home / glides)'],
+        ['sim',  'PPM on D2 to the plane flight controller (one wire), exactly like the quad'],
+        ['sim',  'Relays the flight controller\'s telemetry (RX0) to the transmitter in every reply'],
         ['done', 'Lost-model alarm: buzzer (A2) + RGB status light (A3/A4) + radio self-recovery'],
-        ['done', 'Link quality sent back to the transmitter in every ACK'],
-        ['hw',   'Upload env rx from Windows & servo throw check'],
+        ['done', 'No re-flashing between the quad and the planes'],
+        ['hw',   'Upload env rx_ppm from Windows'],
       ] },
-    { name: 'Plane flight controller (recommended)', sub: 'ESP32 + MPU-6500 (+ BMP280, GPS) · plane-new, target fc · same board as the quad FC', links: [],
+    { name: 'Plane flight controller', sub: 'ESP32 + MPU-6500 (+ BMP280, GPS) · plane-new, target fc · same board as the quad FC', links: [['Schematic', 'schematic.html?example=hxplanefc'], ['Fly it in the Sim', 'fly.html?aircraft=1']],
       features: [
         ['sim',  'Modes on the MODE switch: Manual (sticks straight to the surfaces), Level (self-levelling), Cruise (holds height + heading)'],
         ['sim',  'AUX: Return home (GPS + barometer) and Circle here; AUX off gives control back'],
@@ -55,11 +55,11 @@
         ['done', 'Telemetry to the transmitter screen and the app (Manual / Level / Cruise / RTH / Circling / FS glide)'],
         ['hw',   'Bench check: surface directions (t), Level mode fights a tilt the right way, then first flight in Level'],
       ] },
-    { name: 'Cessna 172 airframe', sub: 'Foam board · 2814 motor · 30A ESC BEC · 4 × 9 g servos', links: [['3D model (Cessna)', 'design.html?example=hxc172'], ['3D model (DA-40)', 'design.html?example=hxda40'], ['Schematic', 'schematic.html?example=hxplane']],
+    { name: 'Cessna 172 airframe', sub: 'Foam board · 2814 motor · 30A ESC BEC · 4 × 9 g servos', links: [['3D model (Cessna)', 'design.html?example=hxc172'], ['3D model (DA-40)', 'design.html?example=hxda40'], ['Schematic', 'schematic.html?example=hxplanefc']],
       features: [
         ['done', 'High cambered wing (2.5° dihedral) + struts for self-stabilizing trainer flight'],
-        ['done', 'Tricycle landing gear with steerable nose wheel linked to rudder (D5)'],
-        ['done', 'ESC 30A red +5 V BEC powers the Arduino Nano and all 4 micro servos directly'],
+        ['done', 'Tricycle landing gear with steerable nose wheel linked to the rudder servo'],
+        ['done', 'ESC 30A red +5 V BEC powers the flight controller, the receiver and all 4 micro servos'],
         ['done', 'Flies without a flight controller too (receiver straight to the servos, target rx)'],
         ['done', '3S 2200 mAh battery slide-bay sets CG cleanly at ~28–30% wing chord'],
         ['hw',   'Cut airframe, balance CG & first maiden glide/flight'],
@@ -420,22 +420,26 @@
   el(mk, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead' });
 
   if (isC) {
-    const app = node(svg, 380, 14, 215, 84, 'Companion app', ['Live link %, TX battery, 3D/CG'], 'sim', { tag: 'TX (Bluetooth)' });
-    const tx  = node(svg, 10, 142, 205, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA', 'Sticks, arm, failsafe glide', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
-    const rx  = node(svg, 380, 142, 215, 134, 'Receiver (PWM)', ['Arduino Nano (target rx)', 'Failsafe: motor cut, glide', 'Alarm (A2) + RGB LED (A3/A4)'], 'done');
-    const pw  = node(svg, 705, 142, 285, 134, 'Cessna airframe', ['ESC 30A (5V BEC -> Nano + servos)', '2814 Motor (D4) · 4× Servos (D2/D3/D5)', '3S 2200 mAh LiPo at ~29% MAC CG'], 'hw', { tag: 'To build' });
+    // The same transmitter and receiver as the quad; the plane's flight controller sits between them and the servos.
+    const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, telemetry, Sim'], 'sim', { tag: 'TX (Bluetooth)' });
+    const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Same TX for every aircraft', 'MODE: Manual/Level/Cruise', '4×AA (4.8–6 V) → VIN'], 'sim');
+    const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24 (rx_ppm)', 'Same as the quad', 'Alarm + RGB status light'], 'done');
+    const fc  = node(svg, 665, 142, 205, 134, 'Plane flight controller', ['ESP32 · same board as quad', 'Level / Cruise / RTH / Circle', 'Link lost: home, then glide'], 'sim');
+    const es  = node(svg, 895, 142, 100, 134, 'Airframe', ['ESC 30A BEC', '4 × servo', '2814 motor'], 'hw', { tag: 'To build' });
     arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', 'or LoRa 50/s']);
-    arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality %'], { dy: 30 });
-    arrow(svg, rx.x + rx.w, rx.cy - 18, pw.x, pw.cy - 18, 'PWM · D2–D5', { dy: -12 });
-    arrow(svg, pw.x, pw.cy + 20, rx.x + rx.w, pw.cy + 20, '5 V BEC power', { dy: 24 });
+    arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
+    arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
+    arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
+    arrow(svg, fc.x + fc.w, fc.cy, es.x, es.cy, 'servos + ESC', { dy: -75 });
     arrow(svg, tx.cx, tx.y, app.x, app.cy, 'Bluetooth', { dx: -30, dy: -6 });
-    const C_CH = [['CH1 · D2', 'Left + right ailerons', 'done'], ['CH2 · D3', 'Elevator (pitch)', 'done'],
-                  ['CH3 · D4', 'ESC throttle + 5V BEC', 'done'], ['CH4 · D5', 'Rudder + nose steer', 'done'],
-                  ['CH5–CH7', 'D6 arm · D9 mode · A0 aux', 'done']];
-    C_CH.forEach(([t, l, st], i) => {
-      const n = node(svg, 110 + i * 165, 330, 152, 84, t, [l], st, { tag: 'PWM 50 Hz' });
-      el(svg, 'line', { x1: n.cx, y1: n.y, x2: rx.x + 24 + i * 42, y2: rx.y + rx.h, class: 'dg-edge thin' });
+    const S = [['IMU', 'MPU-6500/6050', 'required', 'sim'], ['Barometer', 'BMP280', 'optional', 'sim'], ['GPS', 'NEO-6M', 'optional', 'sim'],
+               ['Battery sense', '33k / 10k + 100nF', 'optional', 'sim'], ['Status light', 'RGB LED (32/33)', 'optional', 'done'], ['Buzzer', 'GPIO 13', 'optional', 'done']];
+    S.forEach(([t, l, req, st], i) => {
+      const n = node(svg, 224 + i * 129, 330, 123, 84, t, [l], st, { optional: req === 'optional', tag: req === 'required' ? 'Required' : 'Optional' });
+      el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 25 + i * 31, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
     });
+    el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Without the flight controller, the receiver');
+    el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'can drive the servos (target rx): alternative.');
   } else {
     const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Quad (Bluetooth)' });
     const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
@@ -465,7 +469,7 @@
   el(m2, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead yellow' });
   if (isC) {
     // Top view of Cessna: wing, fuselage, prop, tail, CG mark and PWM channels
-    el(mm, 'text', { x: 160, y: 18, class: 'mm-label', 'text-anchor': 'middle' }, 'NOSE / PROP (D4)');
+    el(mm, 'text', { x: 160, y: 18, class: 'mm-label', 'text-anchor': 'middle' }, 'NOSE / PROP (ESC: GPIO 27)');
     el(mm, 'line', { x1: 120, y1: 32, x2: 200, y2: 32, stroke: '#f1ab15', 'stroke-width': 4, 'stroke-linecap': 'round' });
     el(mm, 'path', { d: 'M148,46 L172,46 L167,252 L153,252 Z', class: 'mm-body' });
     el(mm, 'rect', { x: 24, y: 88, width: 272, height: 52, rx: 6, class: 'mm-body' }); // main wing
@@ -477,9 +481,9 @@
     el(mm, 'line', { x1: 24, y1: 103, x2: 296, y2: 103, stroke: '#34d399', 'stroke-width': 2, 'stroke-dasharray': '5 4' });
     el(mm, 'circle', { cx: 160, cy: 103, r: 6, fill: '#34d399' });
     el(mm, 'text', { x: 160, y: 80, class: 'mm-dir', 'text-anchor': 'middle' }, 'CG ~29% CHORD');
-    el(mm, 'text', { x: 70, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'L AIL (D2)');
-    el(mm, 'text', { x: 250, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'R AIL (D2)');
-    el(mm, 'text', { x: 160, y: 280, class: 'mm-dir', 'text-anchor': 'middle' }, 'ELE (D3) · RUD (D5)');
+    el(mm, 'text', { x: 70, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'L AIL (GPIO 25)');
+    el(mm, 'text', { x: 250, y: 156, class: 'mm-dir', 'text-anchor': 'middle' }, 'R AIL (GPIO 25)');
+    el(mm, 'text', { x: 160, y: 280, class: 'mm-dir', 'text-anchor': 'middle' }, 'ELE (26) · RUD (23)');
   } else {
     const C = [160, 160], M = [[1, 240, 80, 'ccw'], [2, 240, 240, 'cw'], [3, 80, 240, 'ccw'], [4, 80, 80, 'cw']];
     for (const [, x, y] of M) el(mm, 'line', { x1: C[0], y1: C[1], x2: x, y2: y, class: 'mm-arm' });
@@ -512,16 +516,16 @@
       wire([[460, 56], [560, 56]], 'motor'); wire([[460, 72], [560, 72]], 'motor'); wire([[460, 88], [560, 88]], 'motor');
       box(20, 40, 120, 64, 'LiPo 3S', ['11.1 V · 2200+'], 'bat');
       box(178, 52, 68, 40, 'XT60', null);
-      box(290, 32, 170, 84, 'ESC 30A + BEC', ['KEEP +5 V BEC wire', 'feeds Nano & servos'], 'pdb');
+      box(290, 32, 170, 84, 'ESC 30A + BEC', ['KEEP +5 V BEC wire', 'feeds FC, receiver, servos'], 'pdb');
       el(pv, 'circle', { cx: 590, cy: 72, r: 28, class: 'pw-motor' });
       el(pv, 'text', { x: 590, y: 76, class: 'pw-mnum', 'text-anchor': 'middle' }, '2814');
       wire([[375, 116], [375, 198], [150, 198], [150, 240]], 'v5');
       wire([[375, 198], [530, 198], [530, 240]], 'v5');
       el(pv, 'circle', { cx: 375, cy: 198, r: 4, class: 'pw-node v5' });
       tag(386, 188, '5 V BEC', 'v5');
-      box(50, 240, 210, 72, 'Nano receiver (rx)', ['5 V in · nRF adapter + 100uF', 'D2–D5 PWM signals out'], 'fc');
-      box(430, 240, 260, 72, '4 × Micro servos (9g)', ['L/R Ail (D2) · Ele (D3) · Rud (D5)', '+5 V & GND from BEC'], 'sens');
-      tag(50, 355, 'Keep ESC red +5 V wire connected! All grounds joined together.', 'note');
+      box(50, 240, 210, 72, 'Plane FC + receiver', ['ESP32 VIN · Nano 5 V (rx_ppm)', 'GPIO 25/26/27/23 signals out'], 'fc');
+      box(430, 240, 260, 72, '4 × Micro servos (9g)', ['Ail (25) · Ele (26) · Rud (23)', '+5 V & GND from BEC'], 'sens');
+      tag(50, 355, 'Keep ESC red +5 V wire connected (BEC 3 A+)! All grounds joined together.', 'note');
       return;
     }
     const res = (x, y, label) => {                          // vertical resistor zig-zag from y to y+34

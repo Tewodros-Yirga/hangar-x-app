@@ -17,7 +17,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 4;   // 4: transmitter layout fix (SW4 / buzzer)
+const EXAMPLE_VER = 5;   // 5: plane flight controller sheet; one receiver for quad + plane
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,

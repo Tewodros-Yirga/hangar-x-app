@@ -82,15 +82,21 @@
       I('Toggle switches, 3-position ON-OFF-ON', 'Radio', 2, 0, 1, { note: 'MODE and AUX switches (flight modes, Return home / Land now) · price unknown' }),
       I('Old toy transmitter (case, switches, buzzer)', 'Radio', 1, 0, 3, { status: 'own', note: 'Parts bin for the DIY transmitter' }),
     ] },
-    hxcessna: { label: 'Hangar-X Cessna 172 + DIY radio', items: () => [
+    hxcessna: { label: 'Hangar-X Cessna 172 / DA-40 + flight controller + DIY radio', items: () => [
       I('Foam board sheets (5 mm poster / XPS)', 'Airframe', 4, 0, 1, { mass: 180, note: 'Price local: stationery / craft shop' }),
       I('Hot glue, bamboo skewers, packing tape, control horns, pushrods', 'Airframe', 1, 0, 1, { mass: 45 }),
       I('Piano wire + wheels for tricycle landing gear (2.5 mm main + steerable nose)', 'Airframe', 1, 0, 2, { mass: 36 }),
       I('Brushless motor 2814 (~1400 KV) + prop adapter', 'Motors & ESC', 1, 3000, 1, { mass: 70 }),
-      I('ESC 30A (with 5 V BEC -> powers Nano + servos)', 'Motors & ESC', 1, 2000, 1, { mass: 28 }),
+      I('ESC 30A (with 5 V BEC ≥ 3 A -> powers FC, receiver, servos)', 'Motors & ESC', 1, 2000, 1, { mass: 28 }),
       I('Propellers 9×6 or 10×4.5 + spinner', 'Motors & ESC', 2, 2000, 1, { note: `${SEEN} · price per listing; buy spares`, mass: 16 }),
       I('Micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 'Electronics', 4, 750, 1, { mass: 36 }),
-      I('Servo Y-harness (or split soldered header for D2 ailerons)', 'Electronics', 1, 0, 1, { mass: 5 }),
+      I('Servo Y-harness (both ailerons on FC GPIO 25)', 'Electronics', 1, 0, 1, { mass: 5 }),
+      // Plane flight controller (plane-new, target fc): the quad's FC board
+      I('ESP32 DevKit (plane flight controller)', 'Electronics', 1, 2500, 1, { mass: 10, note: 'Same price as the transmitter\'s ESP32 seen at Vector 4' }),
+      I('MPU-6500 / MPU-6050 (GY-521)', 'Electronics', 1, 0, 1, { mass: 3, note: 'Required for Level / Cruise · price unknown' }),
+      I('Resistors 1k + 2k (PPM), 33k + 10k + 100 nF (battery), perfboard + servo headers', 'Electronics', 1, 0, 1, { note: 'price unknown' }),
+      I('BMP280 barometer (optional)', 'Electronics', 1, 0, 2, { mass: 2, note: 'Cruise height hold + Return home · price unknown' }),
+      I('GPS NEO-6M (optional)', 'Electronics', 1, 0, 3, { mass: 12, note: 'Return home + circling over home · price unknown' }),
       I('LiPo 3S 11.1 V 2200–3300 mAh, XT60', 'Power', 1, 15500, 1, { note: 'Seen: 3300 mAh at Br 15,500 (out of stock); 2200 mAh is lighter if stocked', mass: 185 }),
       I('Balance charger (IMAX B3 or B6)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (out of stock)` }),
       I('LiPo safety bag (optional)', 'Tools & charging', 1, 0, 2, { note: 'Charging and storage · price unknown' }),
@@ -98,11 +104,11 @@
       I('nRF24L01 PA+LNA (transmitter)', 'Radio', 1, 1250, 1, { note: `${SEEN} (out of stock)` }),
       I('nRF24L01 (receiver)', 'Radio', 1, 1250, 1),
       I('nRF24 adapter board (3.3 V regulator) + 100 µF cap', 'Radio', 2, 515, 1, { note: 'One TX + one RX (Br 500 adapter + Br 15 cap)' }),
-      I('Arduino Nano (receiver, target rx)', 'Radio', 1, 1750, 1, { mass: 7 }),
+      I('Arduino Nano (receiver, rx_ppm: the same as the quad\'s)', 'Radio', 1, 1750, 1, { mass: 7 }),
       I('2 × joystick modules (or reuse from old toy TX)', 'Radio', 2, 750, 2, { note: 'Or reuse old toy TX sticks' }),
       I('4 × AA battery holder + 4 × AA batteries (transmitter)', 'Radio', 1, 250, 1, { note: 'Holder Br 250 at Vector 4; AA batteries local' }),
       I('Switches (arm, 2× 3-pos mode/aux, power) + 220k/100k/100nF divider', 'Radio', 1, 780, 1),
-      I('Buzzer + RGB LED + 2× 330 Ω (alarm + status on TX/RX, optional)', 'Radio', 2, 210, 3),
+      I('Buzzer + RGB LED + 2× 330 Ω (alarm + status on TX / RX / FC, optional)', 'Radio', 3, 210, 3),
       I('OLED 0.96" SSD1306 I²C screen on transmitter (optional)', 'Radio', 1, 950, 3),
     ] },
     blank: { label: 'Blank list', items: () => [] },
@@ -112,7 +118,9 @@
   const KEY = 'hangarx.plans';
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-  const make = (name, t) => ({ id: uid('b'), name, template: t, created: Date.now(), monthly: 0, items: TEMPLATES[t].items() });
+  const EXAMPLE_VER = 2;   // 2: Project-C plane flight controller; one receiver for every aircraft
+  const make = (name, t) => ({ id: uid('b'), name, template: t, created: Date.now(), monthly: 0, items: TEMPLATES[t].items(), templateVer: EXAMPLE_VER });
+  let staleExample = null;
   if (!state || !Array.isArray(state.list) || !state.list.length) { const p = make('RC plane', 'plane'); state = { list: [p], currentId: p.id }; }
   let plan = state.list.find(p => p.id === state.currentId) || state.list[0];
   // Example-project links (project.html): ?example=<template> opens that plan, creating it once.
@@ -121,6 +129,7 @@
     if (ex && TEMPLATES[ex]) {
       let p = state.list.find(x => x.example === ex);
       if (!p) { p = make(TEMPLATES[ex].label, ex); p.example = ex; state.list.unshift(p); }
+      else if ((p.templateVer || 1) < EXAMPLE_VER) staleExample = p;
       plan = p; state.currentId = p.id;
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
       window.history.replaceState(null, '', location.pathname);
@@ -551,5 +560,16 @@
   };
 
   render();
+  if (staleExample) (async () => {
+    const p = staleExample;
+    const ok = await UI.confirm({
+      title: 'Newer Hangar-X parts list available',
+      message: 'This saved example list is from an earlier version (it now includes the plane flight controller, and one receiver for every aircraft). Update it? Your ticks, statuses and prices on it would be replaced.',
+      confirmText: 'Update list',
+    });
+    p.templateVer = EXAMPLE_VER;
+    if (ok) { p.items = TEMPLATES[p.example].items(); p.name = TEMPLATES[p.example].label; UI.toast('Updated to the latest list'); }
+    save(); render();
+  })();
   window.__plan = { get plan() { return plan; }, order, totals, render };   // for testing
 })();

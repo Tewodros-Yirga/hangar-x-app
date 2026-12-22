@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v71';
+const VERSION = 'hx-v72';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -16,7 +16,7 @@ const ASSETS = [
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/settings.js',
   'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/anim.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/fly.js', 'sim/hangarx-fc.wasm', 'sim/hangarx-tx.wasm', 'sim/hangarx-plane.wasm',
   'project-q/schematic-flight-controller.svg', 'project-q/schematic-transmitter.svg', 'project-q/schematic-receiver.svg', 'project-q/schematic-transmitter-lora.svg', 'project-q/schematic-receiver-lora.svg',
-  'project-c/schematic-plane-avionics.svg', 'project-c/schematic-transmitter.svg', 'project-c/schematic-receiver.svg', 'project-c/schematic-transmitter-lora.svg', 'project-c/schematic-receiver-lora.svg',
+  'project-c/schematic-flight-controller.svg', 'project-c/schematic-transmitter.svg', 'project-c/schematic-receiver.svg', 'project-c/schematic-transmitter-lora.svg', 'project-c/schematic-receiver-lora.svg', 'project-c/schematic-no-fc-servos.svg', 'project-c/schematic-receiver-pwm.svg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',

@@ -271,13 +271,13 @@ const SIM_INFO = {
   faults: {
     title: 'Faults & Weather Simulation',
     sections: [
-      { items: ['Radio link lost: verifies real Nano failsafe (quad lands/RTH; plane cuts motor & centres surfaces).', 'Radio interference % drops real RF packets across hopping channels.', 'Wind & gusts use the same 3D atmosphere model for quad and fixed-wing aerodynamics.'] },
+      { items: ['Radio link lost: the real receiver flags it to the flight controller (quad lands / flies home; plane flies home and circles, then glides down with the motor off).', 'Radio interference % drops real RF packets across hopping channels.', 'Wind & gusts use the same 3D atmosphere model for quad and fixed-wing aerodynamics.'] },
     ],
   },
   sim: {
     title: 'About the Hangar-X Simulator',
     sections: [
-      { items: ['F450 Quad runs the exact ESP32 flight-controller firmware compiled to WebAssembly, fed by the real Nano PPM receiver firmware.', 'Cessna 172 & DA-40 run 6-DOF aerodynamics + tricycle landing gear fed by the real Nano PWM receiver failsafe logic.', 'Physics are plausible for learning and logic testing — always bench-check real hardware carefully.'] },
+      { items: ['F450 Quad runs the exact ESP32 flight-controller firmware compiled to WebAssembly, fed by the real Nano PPM receiver firmware.', 'Cessna 172 & DA-40 run 6-DOF aerodynamics + tricycle landing gear, flown by the real plane flight controller (plane-new) through the same receiver and transmitter as the quad (untick Plane flight controller to fly them receiver-direct).', 'Physics are plausible for learning and logic testing — always bench-check real hardware carefully.'] },
     ],
   },
 };
@@ -1072,7 +1072,7 @@ function doingText() {
   }
   if (aircraft > 0) {
     if (st.crashed) return '';
-    if (st.linkLost) return '<b>Link lost (failsafe)</b> · real Nano rx firmware cut motor throttle &amp; centred controls';
+    if (st.linkLost) return '<b>Link lost (failsafe)</b> · no flight controller: the receiver cut the motor and centred the controls';
     if (!st.armed) return 'Disarmed · throttle down, flip ARM (Space), push <b>W</b> to accelerate down the runway, pull <b>↓</b> gently past ~9 m/s';
     if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near 10 m/s to climb`;
     return `<b>Airborne (${aircraft === 2 ? 'DA-40' : 'Cessna 172'})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;

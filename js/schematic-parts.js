@@ -400,11 +400,11 @@ function hxTx() {
     notes: ['Firmware: rc-link-new, target tx. Stick pots on ESP32 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = stick calibration (hold 2 s).',
             'Power: 4×AA (4.8–6.0 V) via SW4 feeds ESP32 VIN and the nRF24 adapter board (+ C1 100uF at radio). Switch SW4 OFF when plugging USB.',
             'Switches close to GND. R1/R2 (220k/100k) + C2 (100nF) = 4×AA monitor on GPIO35 (no divider? 10k to GND).',
-            'SW2 mode (3-pos): 26 = Position hold, middle = Altitude hold, 13 = Stabilise.',
-            'SW3 aux (3-pos): 16 = Return home, middle = off, 17 = Land now. OLED (14/15) + RGB LED (21/22) optional.'] };
+            'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Altitude hold / Stabilise; plane Cruise / Level / Manual.',
+            'SW3 aux (3-pos) 16 / middle / 17: Return home / off / Land now (plane: Circle). Same transmitter for every aircraft.'] };
 }
 
-// RC link receiver (firmware rc-link-new, target rx_ppm for the quad / rx for a plane)
+// RC link receiver (firmware rc-link-new, target rx_ppm): the same for the quad and the planes
 function hxRx() {
   const nano = P('arduino_nano', 60, 30, { label: 'Arduino Nano receiver' });
   const nrf = P('nrf24', 98, 30, { label: 'nRF24L01' });
@@ -425,8 +425,8 @@ function hxRx() {
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
-    notes: ['Firmware: rc-link-new. rx_ppm: PPM on D2 to the flight controller (shown). rx: 8 PWM outputs for a plane:',
-            'D2 roll, D3 pitch, D4 throttle (ESC), D5 yaw, D6 arm, D9 mode, A0 aux1, A1 link status.',
+    notes: ['Firmware: rc-link-new, target rx_ppm. The SAME receiver for the quad and the planes: PPM on D2 to their flight controller.',
+            'Moving it between aircraft needs no re-flashing. (Plane without a flight controller only: target rx, 8 PWM outputs: alternative sheet.)',
             'R1/R2 drop the 5 V PPM to 3.3 V for the ESP32. nRF24 powered through the adapter + C1 100uF (same setup as TX).',
             'FC telemetry (GPIO4) into RX0: unplug it while uploading over USB. Optional: 3.3V->5V level shifter if telemetry fails.',
             'Status light (A3 green, A4 red, 330 Ω) and buzzer (A2) are optional. Uploaded from Windows (Mac cannot run AVR compiler).'] };
@@ -513,12 +513,60 @@ function hxPlane() {
     W(rad, 'CE', nano, 'D7'), W(rad, 'CSN', nano, 'D8'), W(rad, 'SCK', nano, 'D13', 'data'), W(rad, 'MOSI', nano, 'D11', 'data'), W(rad, 'MISO', nano, 'D12', 'data'),
     W(rad, '5V', nano, '5V', 'power'), W(rad, 'GND', nano, 'GND', 'ground'),
   ];
-  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Motor, ESC BEC & Servos', author: 'Tewodros', page: 'Page 1 of 3' },
-    notes: ['Firmware: rc-link-new, target rx (8 PWM servo/ESC outputs; no flight controller). Failsafe cuts throttle, centres controls for glide.',
+  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Without a flight controller (alternative)', author: 'Tewodros', page: 'Alt 1b' },
+    notes: ['ALTERNATIVE (no self-levelling, no return home): receiver flashed with target rx (8 PWM outputs) drives the servos directly.',
             'Unlike the quadcopter, KEEP the ESC red +5V BEC wire connected: it powers the Nano (5V pin) and all four 9 g servos.',
             'CH1 (D2) drives both aileron servos via a Y-harness; CH2 (D3) elevator; CH3 (D4) throttle ESC; CH4 (D5) rudder + nose wheel.',
             'Radio module + 3.3 V adapter + 100 uF capacitor (and 1k/2k SPI dividers if using LoRa) are shown in full on Page 3 / Alt 3b.',
             'Swap any two of the 3 motor wires (A/B/C) if the prop spins backwards. Check CG at ~29% wing chord with battery inside.'] };
+}
+
+// Plane (Project-C): ESP32 flight controller (firmware plane-new, target fc). Same
+// board and pins as the quad's FC; the four outputs drive servos + the ESC, and the
+// receiver is the SAME one as the quad (rx_ppm), so one transmitter + receiver fly both.
+function hxPlaneFc() {
+  const esp = P('esp32', 56, 30, { label: 'ESP32 flight controller' }, 180);
+  const mpu = P('mpu6050', 22, 50, { label: 'MPU-6500/6050 (required)' });
+  const baro = P('bmp280', 22, 62, { label: 'BMP280 (optional)' });
+  const gps = P('gps', 22, 26, { label: 'GPS NEO-6M (optional)' }, 180);
+  const rx = P('custom', 30, 76, { label: 'Receiver: same as the quad (rx_ppm)', left: '', right: 'PPM, 5V, GND, TLM' });
+  const rp1 = P('resistor', 58, 77, { label: 'R1', value: '1k' }), rp2 = P('resistor', 66, 82, { label: 'R2', value: '2k' }, 90);
+  const rb1 = P('resistor', 112, 80, { label: 'R3', value: '33k' }), rb2 = P('resistor', 122, 84, { label: 'R4', value: '10k' }, 90);
+  const cbat = P('capacitor', 104, 86, { label: 'C1', value: '100nF' });
+  const buz = P('buzzer', 2, 32, { label: 'Buzzer (optional)' }, 180);
+  const sl = P('rgbled', 2, 56, { label: 'Status light' }), slr = P('resistor', 14, 56, { label: 'R5', value: '330' }), slg = P('resistor', 14, 60, { label: 'R6', value: '330' });
+  const bat = P('lipo', 52, 4, { label: 'LiPo 3S 11.1V', note: '2200-3300 mAh, 25C+' });
+  const conn = P('xt60', 84, 5);
+  const esc = P('esc', 98, 4, { label: 'ESC 30A', note: '5V BEC: FC, RX, servos' });
+  const mot = P('motor', 128, 6, { label: 'Motor 2814', spin: 'cw' });
+  const ailL = P('servo', 96, 30, { label: 'Left aileron (9g)' }), ailR = P('servo', 96, 41, { label: 'Right aileron (9g)' });
+  const ele = P('servo', 96, 52, { label: 'Elevator (9g)' }), rud = P('servo', 96, 63, { label: 'Rudder + nose wheel (9g)' });
+  const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, cbat, buz, sl, slr, slg, bat, conn, esc, mot, ailL, ailR, ele, rud];
+  const wires = [
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', esc, '+', 'power', 'high'), W(conn, 'out-', esc, '-', 'ground', 'high'),
+    W(esc, 'A', mot, 'A', 'motor', 'high'), W(esc, 'B', mot, 'B', 'motor', 'high'), W(esc, 'C', mot, 'C', 'motor', 'high'),
+    W(esc, '5V', esp, 'VIN', 'power'), W(esc, 'GND', esp, 'GND', 'ground'), W(esp, '27', esc, 'SIG'),
+    W(esp, '25', ailL, 'SIG'), W(esp, '25', ailR, 'SIG'), W(esp, '26', ele, 'SIG'), W(esp, '23', rud, 'SIG'),
+    ...[ailL, ailR, ele, rud].flatMap(sv => [W(esc, '5V', sv, '+', 'power'), W(sv, '-', esp, 'GND', 'ground')]),
+    W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
+    W(mpu, 'AD0', esp, 'GND_2', 'ground'),
+    W(baro, 'VCC', esp, '3V3', 'power'), W(baro, 'GND', esp, 'GND_2', 'ground'), W(baro, 'SDA', esp, '21', 'sda'), W(baro, 'SCL', esp, '22', 'scl'),
+    W(baro, 'CSB', esp, '3V3', 'power'), W(baro, 'SDO', esp, 'GND_2', 'ground'),
+    W(gps, 'VCC', esc, '5V', 'power'), W(gps, 'GND', esp, 'GND_2', 'ground'), W(gps, 'TX', esp, '16', 'data'), W(gps, 'RX', esp, '17', 'data'),
+    W(rx, 'PPM', rp1, '1'), W(rp1, '2', esp, '34'), W(rp2, '1', esp, '34'), W(rp2, '2', rx, 'GND', 'ground'),
+    W(rx, '5V', esc, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'), W(esp, '4', rx, 'TLM', 'data'),
+    W(conn, 'out+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', conn, 'out-', 'ground'),
+    W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', conn, 'out-', 'ground'),
+    W(buz, '+', esp, '13'), W(buz, '-', esp, 'GND_2', 'ground'),
+    W(esp, '32', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '33', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X Cessna 172 / DA-40', title: 'Flight controller & servos', author: 'Tewodros', page: 'Page 1 of 3' },
+    notes: ['Firmware: plane-new, target fc. Same ESP32 board and pins as the quad FC. Receiver + transmitter: the SAME as the quad (pages 2-3).',
+            'GPIO25 both ailerons (Y-lead), 26 elevator, 27 ESC (50 Hz), 23 rudder + nose wheel. MODE: Manual / Level / Cruise; AUX: Return home / Circle.',
+            'KEEP the ESC red +5V BEC wire: it feeds ESP32 VIN, the receiver and all 4 servos. Use a BEC of 3 A or more.',
+            'R1/R2 drop PPM 5 V->3.3 V. R3/R4 + C1 = 3S monitor on GPIO35. GPIO4 -> receiver RX0 telemetry. GPS (16/17) + baro = Return home.',
+            'Before flying: setup o (IMU mounting), BOOT 2-5 s level, t (surface directions). Check every pin against your boards.'] };
 }
 
 // Plane receiver sheet (target rx: direct PWM headers instead of FC PPM divider)
@@ -541,7 +589,7 @@ function hxRxPlane() {
     W(buz, '+', nano, 'A2'), W(buz, '-', nano, 'GND', 'ground'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
-  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Receiver (PWM outputs)', author: 'Tewodros', page: 'Page 3 of 3' },
+  return { parts, wires, meta: { project: 'Hangar-X Cessna 172', title: 'Receiver, PWM outputs (alternative)', author: 'Tewodros', page: 'Alt 3c' },
     notes: ['Firmware: rc-link-new, target rx (8 PWM servo outputs; no PPM divider needed). Extra channels: D6 ARM, D9 MODE, A0 AUX1.',
             'ESC BEC +5V feeds both the servo power rail and Nano 5V. nRF24 is powered from 5V via the 3.3V adapter + C1 100uF.',
             'Failsafe (after 250 ms lost link): cuts throttle to 1000 us, disarms, centres surfaces to glide (tune RC_FAILSAFE_US for circling).',
@@ -558,10 +606,11 @@ export const SCHEMATIC_TEMPLATES = {
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
   rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
   hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: hxFc },
-  hxplane: { label: 'Hangar-X Cessna: Motor, ESC BEC & Servos', build: hxPlane },
+  hxplanefc: { label: 'Hangar-X plane: ESP32 flight controller, ESC & servos', build: hxPlaneFc },
+  hxplane: { label: 'Hangar-X plane without a flight controller (receiver to servos)', build: hxPlane },
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: hxTx },
-  hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24)', build: hxRx },
-  hxrxplane: { label: 'Hangar-X RC receiver, plane PWM (Nano + nRF24)', build: hxRxPlane },
+  hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: hxRx },
+  hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: hxRxPlane },
   hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: hxTxLora },
   hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: hxRxLora },
   hxrxplanelora: { label: 'Hangar-X RC receiver, plane PWM + LoRa (Nano + Ra-01)', build: hxRxPlaneLora },

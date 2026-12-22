@@ -870,13 +870,38 @@ function buildPlane(kind, opts = {}) {
   rr.position.copy(rodR).add(rodRT).multiplyScalar(0.5);
   rr.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rodRT.clone().sub(rodR).normalize());
 
+  // Plane flight controller (plane-new, target fc): the quad's FC board, in the cabin
+  // at the CG; IMU flat on foam; GPS on top where it sees the sky.
+  const fcY = yThrust - 1.6, fcZ = isC ? 9.0 : 8.0;
+  const pfc = M.part('Flight controller: ESP32 on perfboard (plane-new fc)', 18);
+  pfc.userData.explode = { dir: [0.6, 1, 0], mul: 0.9 };
+  piece(add(pfc, new THREE.BoxGeometry(3.4, 0.16, 6.0), mat(0x1f5f3a, { r: 0.55 }), 0, fcY, fcZ), 'Perfboard (servo headers on the back edge)');
+  piece(add(pfc, new THREE.BoxGeometry(2.8, 0.16, 5.2), mat(COL.pcbBlack, { r: 0.5 }), 0, fcY + 0.3, fcZ + 0.2), 'ESP32 DevKit board');
+  piece(add(pfc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, fcY + 0.5, fcZ + 1.5), 'ESP32-WROOM module (shield can)');
+  for (let i = 0; i < 4; i++)                                  // servo / ESC headers: GPIO 25, 26, 27, 23
+    piece(add(pfc, new THREE.BoxGeometry(0.75, 0.9, 0.3), mat(COL.black, { r: 0.6 }), -1.2 + i * 0.8, fcY + 0.5, fcZ - 2.8), ['Header GPIO 25: ailerons', 'Header GPIO 26: elevator', 'Header GPIO 27: ESC', 'Header GPIO 23: rudder'][i]);
+  const pimu = M.part('MPU-6500 (flat at the CG, on foam)', 3);
+  pimu.userData.explode = { dir: [-0.6, 1, 0], mul: 0.9 };
+  piece(add(pimu, new THREE.BoxGeometry(1.6, 0.35, 1.6), mat(0xf2f2f2, { r: 0.8 }), 0, fcY - 0.05, fcZ + 4.0), 'Foam pad');
+  piece(add(pimu, new THREE.BoxGeometry(1.5, 0.12, 2.0), mat(0x2a6fd6, { r: 0.45 }), 0, fcY + 0.2, fcZ + 4.0), 'MPU-6500 / GY-521 board');
+  const pbaro = M.part('Barometer BMP280 (under foam)', 2);
+  piece(add(pbaro, new THREE.BoxGeometry(1.1, 0.5, 1.1), mat(0xf2f2f2, { r: 0.9 }), 1.6, fcY + 0.1, fcZ + 4.0), 'Foam (keeps prop wash off)');
+  const pgps = M.part('GPS NEO-6M (on top, sees the sky)', 12);
+  pgps.userData.explode = { dir: [0, 1, 0], mul: 1.2 };
+  const gy = isC ? wingRefY + 0.9 : yThrust + 3.6, gz = isC ? wingRefZ - 9 : -3;
+  piece(add(pgps, new THREE.BoxGeometry(2.6, 0.5, 2.6), mat(0x1b1d22, { r: 0.6 }), 0, gy, gz), 'GPS module');
+  piece(add(pgps, new THREE.BoxGeometry(1.8, 0.25, 1.8), mat(0xc8a24a, { r: 0.35, m: 0.6 }), 0, gy + 0.38, gz), 'Ceramic patch antenna');
+  const psig = M.part('Buzzer + status light', 2);
+  piece(add(psig, new THREE.CylinderGeometry(0.5, 0.5, 0.5, 14), mat(COL.black, { r: 0.6 }), -1.9, fcY + 0.3, fcZ - 1.0), 'Buzzer (GPIO 13)');
+  piece(add(psig, new THREE.SphereGeometry(0.3, 12, 8), mat(0x22c55e, { extra: { emissive: 0x22c55e, emissiveIntensity: 0.8 } }), 1.9, fcY + 0.4, fcZ - 1.0), 'Status light (GPIO 32/33)');
+
   if (opts.radio === 'lora') {
-    const rx = M.part('Receiver: Arduino Nano (rx PWM) + LoRa Ra-01 + dividers', 14);
+    const rx = M.part('Receiver (same as the quad): Arduino Nano + LoRa Ra-01 + dividers', 14);
     add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0);
     loraModule(rx, 0, yThrust - 0.2, 0.2);
     add(rx, springGeo(0.28, 3.8, 16), mat(0xd7dbe3, { r: 0.25, m: 0.9 }), 0.6, yThrust, -0.4);
   } else {
-    const rx = M.part('Receiver: Arduino Nano (rx PWM) + nRF24 + adapter', 12);
+    const rx = M.part('Receiver (same as the quad): Arduino Nano + nRF24 + adapter', 12);
     add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0);
     add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yThrust - 0.2, 0.4);
     add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yThrust + 2.8, -0.8, -0.3, 0, 0);
@@ -884,10 +909,10 @@ function buildPlane(kind, opts = {}) {
 
   // Labels (control surfaces & CG)
   for (const [txt, x, y, z, col] of [
-    ['AIL (D2)', -36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'], ['AIL (D2)', 36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'],
-    ['ELE (D3)', 0, (isC ? yThrust + 1.4 : yThrust + 16.0) + 3.2, -37.5, '#7dd3fc'],
-    ['RUD (D5)', 0, yThrust + 18.5, -39.5, '#c4b5fd'],
-    ['THR (D4)', 0, yThrust + 6.5, 36.5, '#6ee7b7'],
+    ['AIL (GPIO 25)', -36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'], ['AIL (GPIO 25)', 36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'],
+    ['ELE (26)', 0, (isC ? yThrust + 1.4 : yThrust + 16.0) + 3.2, -37.5, '#7dd3fc'],
+    ['RUD (23)', 0, yThrust + 18.5, -39.5, '#c4b5fd'],
+    ['ESC (27)', 0, yThrust + 6.5, 36.5, '#6ee7b7'],
     ['CG ~29% MAC', 0, wingRefY + 4.8, 10.5, '#f1ab15'],
   ]) {
     const sp = textSprite(txt, { fg: col, w: 320, font: 'bold 42px Rajdhani, sans-serif' });

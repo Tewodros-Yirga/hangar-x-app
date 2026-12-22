@@ -296,52 +296,51 @@ const HX_PROJECTS = (() => {
     { group: 'Airframe: Cessna 172 (foam board)', items: [
       ['foamboard', 'Foam board sheets (5 mm poster / XPS foam board)', 4, 0, 'req', 'Cut fuselage cabin, ~1 m cambered high wing, wing struts & tail (or DA-40 low-wing)'],
       ['pushrods', 'Control horns, pushrods (music wire), hinges, hot glue & tape', 1, 0, 'req', 'Ailerons, elevator, rudder hinges + slop-free pushrods'],
-      ['gear-tri', 'Tricycle landing gear (2.5 mm wire + 3 wheels)', 1, 0, 'req', 'Steerable nose wheel links to the rudder servo (D5)'],
+      ['gear-tri', 'Tricycle landing gear (2.5 mm wire + 3 wheels)', 1, 0, 'req', 'Steerable nose wheel links to the rudder servo'],
       ['foam', 'Wooden motor firewall & Velcro battery strap', 1, 0, 'req', 'Glue plywood firewall firmly to the nose before flying'],
     ] },
     { group: 'Motor, ESC BEC & servos', items: [
       ['motor2814', 'Brushless motor 2814 (~1400 KV) + prop adapter', 1, 3000, 'req', `${V4} · check shaft & mount holes match firewall`],
       ['esc-bec', 'ESC 30 A with built-in 5 V BEC', 1, 2000, 'req', `${V4}. KEEP the red +5V wire connected: it powers the receiver and all 4 servos`],
       ['prop-plane', 'Propeller 9×6 or 10×4.5 + spinner', 2, 2000, 'req', `${V4} (price per listing; match to your motor KV). Buy spares`],
-      ['servos', 'Micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 4, 750, 'req', `${V4}. Plug straight into D2 (aileron Y), D3 (elevator), D5 (rudder)`],
-      ['aileron-y', 'Servo Y-harness (or split header)', 1, 0, 'req', 'Joins left and right wing aileron servos onto channel 1 (D2)'],
+      ['servos', 'Micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 4, 750, 'req', `${V4}. Plug into the flight controller: aileron Y → GPIO 25, elevator 26, rudder 23 (+/− from the BEC rail)`],
+      ['aileron-y', 'Servo Y-harness (or split header)', 1, 0, 'req', 'Joins left and right aileron servos onto one FC output (GPIO 25)'],
       ['lipo2200', 'LiPo 3S 11.1 V, 2200–3300 mAh, 25 C+, XT60', 1, 15500, 'req', `${V4} (3300 mAh price; 2200 mAh is lighter if stocked locally). Slide inside cabin to balance CG`],
       ['xt60', 'XT60 connector pair', 1, 300, 'req', `${V4} · battery to ESC`],
       ['charger', 'LiPo balance charger (IMAX B3 or B6)', 1, 2000, 'req', `${V4}: B3 Br 2,000, B6 V2 Br 11,500 (both were out of stock)`],
       ['lipobag', 'LiPo safety bag', 1, 0, 'opt', 'Charge and store the pack in it'],
     ] },
-    { group: 'Receiver (inside fuselage · PWM outputs)', items: [
-      ['nano', 'Arduino Nano', 1, 1750, 'req', `${V4}. Flash rc-link-new target rx (8 PWM outputs, NOT rx_ppm)`],
+    { group: 'Receiver (same as Project-Q: one receiver for every aircraft)', items: [
+      ['nano', 'Arduino Nano', 1, 1750, 'req', `${V4}. Flash rc-link-new target rx_ppm: the SAME firmware as the quad's receiver`],
       ['rx-nrf', 'nRF24L01 module', 1, 1250, 'req', `${V4} · short whip/PCB antenna clear of carbon & battery wires`],
       ['rx-adp', 'nRF24 adapter board (3.3 V regulator)', 1, 500, 'req', `${V4}. The Nano's own 3.3 V pin is too weak for the radio`],
       ['rx-cap', 'Capacitor 100 µF (electrolytic, ≥ 6.3 V)', 1, 15, 'req', `${V4}. Across the nRF24 adapter VOUT/GND at the radio`],
-      ['perf', 'Perfboard, 3-pin servo headers, jumper wires', 1, 900, 'req', 'Each servo header: Signal pin (D2/D3/D5/D4) + common +5V BEC bus + GND'],
+      ['perf', 'Perfboard, 3-pin servo headers, jumper wires', 1, 900, 'req', 'Servo header block on the FC board: signals from GPIO 25/26/23 + ESC on 27, common +5 V BEC rail + GND'],
       ['rx-alarm', 'Buzzer (5 V active, optional)', 1, 150, 'opt', `${V4}. Lost-model alarm on A2`],
       ['rx-led', 'RGB LED (common cathode) + 2 × 330 Ω', 1, 60, 'opt', `${V4}. Status light on A3 (green) and A4 (red)`],
     ] },
-    { group: 'Plane flight controller (recommended: self-levelling, return home, failsafe glide)', alt: true, items: [
-      ['pfc-esp', 'ESP32 DevKit (the flight controller)', 1, 0, 'opt', 'Same board as the quad FC: flash plane-new, target fc'],
-      ['pfc-imu', 'MPU-6500 / MPU-6050 (GY-521)', 1, 0, 'opt', 'Required for Level / Cruise; flat, near the CG'],
-      ['pfc-baro', 'BMP280 barometer', 1, 0, 'opt', 'Cruise height hold + Return home (optional)'],
-      ['pfc-gps', 'GPS NEO-6M / M8N', 1, 0, 'opt', 'Return home + circling over home (optional)'],
-      ['pfc-res', 'Resistors: 1 kΩ (PPM), 33 kΩ + 10 kΩ (battery)', 1, 0, 'opt', 'PPM 5 V into GPIO 34 through 1 kΩ (+ 2 kΩ to GND)'],
+    { group: 'Plane flight controller (self-levelling, return home, failsafe glide)', items: [
+      ['pfc-esp', 'ESP32 DevKit (30-pin, ESP32-WROOM-32)', 1, 0, 'req', 'Same board as the quad FC: flash plane-new, target fc. Price: check (not on the V4 list)'],
+      ['pfc-imu', 'MPU-6500 / MPU-6050 (GY-521)', 1, 0, 'req', 'Required for Level / Cruise: mount flat near the CG on soft foam tape'],
+      ['pfc-res', 'Resistors 1 kΩ + 2 kΩ (PPM), 33 kΩ + 10 kΩ + 100 nF (battery)', 1, 0, 'req', 'PPM 5 V → 3.3 V into GPIO 34; 3S battery reading on GPIO 35'],
+      ['pfc-baro', 'BMP280 barometer (GY-BMP280)', 1, 0, 'opt', 'Cruise height hold + Return home'],
+      ['pfc-gps', 'GPS NEO-6M (or M8N)', 1, 0, 'opt', 'Return home + circling over home; without it a link loss glides down at once'],
+      ['pfc-buzz', 'Buzzer (active) + RGB LED + 2 × 330 Ω', 1, 0, 'opt', 'Warnings, lost-model beeper and status light'],
     ] },
     TX_GROUP,
     LORA_GROUP,
-    { group: 'Tools', items: [...PARTS[5].items.slice(0, 4), ['pc-rx', 'Windows PC with VS Code + PlatformIO', 1, 0, 'tool', 'For uploading the Nano (env rx; this Mac can\'t compile AVR)']] },
+    { group: 'Tools', items: [...PARTS[5].items.slice(0, 4), ['pc-rx', 'Windows PC with VS Code + PlatformIO', 1, 0, 'tool', 'For uploading the Nano (env rx_ppm; this Mac can\'t compile AVR)']] },
   ];
 
   const C_STEPS = [
     { phase: '0 · Before you start', steps: [
-      ['c0-1', 'Software', ['VS Code + PlatformIO on the Mac and Windows PC.', 'Open hangar-x.code-workspace: rc-link-new handles BOTH the transmitter (tx) and Cessna receiver (rx).'], 'Both projects build cleanly.'],
+      ['c0-1', 'Software', ['VS Code + PlatformIO on the Mac and Windows PC.', 'Open hangar-x.code-workspace: rc-link-new = the transmitter (tx) and the receiver (rx_ppm), the same for every aircraft; plane-new = the plane flight controller (fc).'], 'All three build cleanly.'],
       ['c0-2', 'Propeller safety', ['Keep the propeller OFF the motor until Phase 7 (First flight).', 'A 2814 motor on 3S starts fast and can cut fingers or pull the plane off the bench.'], ''],
     ] },
     STEPS[1],
-    { phase: '2 · Receiver (plane PWM build)', steps: [
-      ['c2-1', 'Radio & power rail', ['nRF24: CE → D7, CSN → D8, SCK → D13, MOSI → D11, MISO → D12.', 'VCC through the nRF24 3.3 V adapter (VIN from Nano 5V) + 100 µF across VOUT/GND.', 'Solder a shared 3-row servo header block (+5 V rail, GND rail, and signal pins D2, D3, D4, D5).'], ''],
-      ['c2-2', 'Alarm & status light (optional)', ['Buzzer + → A2, − → GND.', 'RGB status LED (common cathode): green → 330 Ω → A3, red → 330 Ω → A4, common → GND.'], ''],
-      ['c2-3', 'Upload target rx from Windows', ['rc-link-new, build target rx (the 8-channel PWM plane target, NOT rx_ppm).', 'Unplug servo/ESC plugs before USB upload so servos don\'t pull USB 5 V down.'], 'Nano prints nothing in flight (RX_DEBUG 0), LED blinks yellow waiting for TX.'],
-      ['c2-4', 'First radio link test', ['Power transmitter on 4×AA and receiver from USB.', 'Set RX_DEBUG 1 temporarily (38400 baud) if you want serial numbers; set back to 0 after.'], 'Transmitter shows link 9x %, LED turns green. TX off → receiver beeps & flashes red.'],
+    { phase: '2 · Receiver (the same as Project-Q)', steps: [
+      ['c2-1', 'Already built for the quad?', ['Then you\'re done: the same receiver (rx_ppm) flies the planes. No re-flashing.'], ''],
+      ['c2-2', 'Otherwise: build it once', ['nRF24: CE → D7, CSN → D8, SCK → D13, MOSI → D11, MISO → D12, through the 3.3 V adapter + 100 µF.', 'Buzzer + → A2; status light green → 330 Ω → A3, red → 330 Ω → A4.', 'Upload rc-link-new, target rx_ppm, from Windows (unplug the telemetry wire on D0 for the upload).'], 'Transmitter shows link 9x %. TX off → the receiver beeps and flashes red.'],
     ] },
     { phase: '2b · Alternative: LoRa radio (instead of the nRF24s)', alt: true, steps: [
       STEPS[3].steps[0], STEPS[3].steps[1], STEPS[3].steps[2], STEPS[3].steps[3],
@@ -351,22 +350,22 @@ const HX_PROJECTS = (() => {
       ['c3-1', 'Print & cut 1:1 foam-board sheets', ['Open Sketch → Cut plans… (or the C172 / DA-40 template links at the top) and download Tiled PDF at 100 % for A4/Letter.', 'Verify the 100 mm calibration bar with a ruler, tape sheets together, and trace onto 5 mm foam board.'], 'Every part matches true scale before cutting.'],
       ['c3-2', 'Cut & glue fuselage + hardwood firewall', ['Glue the foam-board fuselage sides, cabin windshield frame, bottom & nose bay (or DA-40 pod + slender tailboom).', 'Epoxy/hot-glue the 3 mm plywood motor firewall squarely into the nose (~1–2° right/down thrust angle helps counter torque).'], ''],
       ['c3-3', 'Build the cambered wing & hinges', ['Fold/crease the 108 cm Cessna cambered airfoil wing (1.8° dihedral + NACA 2412 ribs) or 114 cm tapered DA-40 wing + winglets, gluing the spar in the 25% slot.', 'Bevel and tape-hinge ailerons/flaps, glue control horns on the underside, and mount struts.'], ''],
-      ['c3-4', 'Tail surfaces & tricycle landing gear', ['Mount vertical fin + rudder and horizontal stabilizer + elevator square to the wing.', 'Install main 2.5 mm wire gear slightly behind CG and steerable nose gear coupled to rudder servo D5.'], 'Wing & tail sit straight with zero twist.'],
+      ['c3-4', 'Tail surfaces & tricycle landing gear', ['Mount vertical fin + rudder and horizontal stabilizer + elevator square to the wing.', 'Install main 2.5 mm wire gear slightly behind CG and steerable nose gear coupled to the rudder servo.'], 'Wing & tail sit straight with zero twist.'],
     ] },
     { phase: '4 · Install motor, ESC BEC & servos', steps: [
-      ['c4-1', 'Motor & 30A ESC (PROPS OFF)', ['Bolt motor 2814 onto the firewall; run its 3 wires inside to the ESC.', 'Unlike the quad, KEEP the ESC red +5V BEC wire intact! Plug ESC signal into D4 (+5 V and GND feed the Nano 5 V rail & servos).'], ''],
-      ['c4-2', 'Install the 4 servos & pushrods', ['Aileron servos (L & R) in the wing → Y-harness → D2 (reverse arm direction by flipping servo orientation vs center).', 'Elevator servo → D3; Rudder + nose gear servo → D5. Centre sticks, then tighten pushrod clevises at 90° servo arm.'], 'All 3 surfaces sit flush at trim when sticks are centred.'],
-      ['c4-3', 'Mount receiver & balance CG (~29% MAC)', ['Mount Nano + nRF24/LoRa away from thick battery leads (antenna vertical/clear of nose).', 'With the 3S battery strapped inside, lift the plane by your fingertips under the wing at ~28–30% chord back from the leading edge. Slide the battery forward/back until the nose sits level or 2° nose-down.'], 'Plane balances at 25–30% chord without adding dead weight! Never fly tail-heavy.'],
+      ['c4-1', 'Motor & 30A ESC (PROPS OFF)', ['Bolt motor 2814 onto the firewall; run its 3 wires inside to the ESC.', 'Unlike the quad, KEEP the ESC red +5V BEC wire intact! ESC signal → flight controller GPIO 27; the BEC +5 V and GND feed the FC, the receiver and the servos.'], ''],
+      ['c4-2', 'Install the 4 servos & pushrods', ['Aileron servos (L & R) in the wing → Y-harness → FC GPIO 25 (reverse arm direction by flipping servo orientation vs center).', 'Elevator servo → GPIO 26; rudder + nose gear servo → GPIO 23. Centre sticks, then tighten pushrod clevises at 90° servo arm.'], 'All 3 surfaces sit flush at trim when sticks are centred.'],
+      ['c4-3', 'Mount FC + receiver & balance CG (~29% MAC)', ['Flight controller with its IMU flat near the CG on foam tape; receiver (Nano + nRF24/LoRa) away from thick battery leads, antenna clear.', 'With the 3S battery strapped inside, lift the plane by your fingertips under the wing at ~28–30% chord back from the leading edge. Slide the battery forward/back until the nose sits level or 2° nose-down.'], 'Plane balances at 25–30% chord without adding dead weight! Never fly tail-heavy.'],
     ] },
-    { phase: '4b · With the plane flight controller (recommended)', alt: true, steps: [
-      ['c4b-1', 'Flash the plane FC and the PPM receiver', ['Mac: pio run -d plane-new -e fc -t upload (ESP32).', 'Windows: flash the Nano with rc-link-new target rx_ppm (one PPM wire) instead of rx.', 'Wire it as in "With the plane flight controller" (Wiring): servos and ESC on GPIO 25/26/27/23, PPM into GPIO 34 through 1 kΩ, telemetry GPIO 4 → Nano RX0.'], 'Serial monitor (115200) says "Hangar-X plane FC ready".'],
+    { phase: '4b · Flight controller setup (PROPS OFF)', steps: [
+      ['c4b-1', 'Flash and wire the flight controller', ['Mac: pio run -d plane-new -e fc -t upload (ESP32).', 'Wiring table: servos and ESC on GPIO 25/26/27/23, receiver PPM into GPIO 34 through 1 kΩ (+ 2 kΩ to GND), telemetry GPIO 4 → Nano RX0.'], 'Serial monitor (115200) says "Hangar-X plane FC ready".'],
       ['c4b-2', 'Mounting, level and surface directions (PROPS OFF)', ['Type o: three poses (level, nose up, LEFT wing up) save how the IMU is mounted.', 'Hold BOOT 2-5 s with the plane level: level calibration.', 'Type t: each surface moves once; answer y if it went the asked way, n to reverse it.'], 'MODE Manual: sticks move the surfaces the right way. MODE Level: tilt the plane RIGHT, the right aileron goes DOWN (it fights back).'],
       ['c4b-3', 'Fly it in the Sim first', ['Sim page → Cessna 172 or DA-40, Power-up: Plane flight controller ticked.', 'Take off in Level, try Cruise, AUX Return home and Circle, then Radio link lost: it should fly home, circle, then glide down.'], 'You know what each switch does before the field.'],
     ] },
     { phase: '5 · Bench checks & failsafe (PROPS OFF)', steps: [
-      ['c5-1', 'Check all 4 control directions', ['Roll stick RIGHT → RIGHT aileron UP, LEFT aileron DOWN.', 'Pitch stick BACK (pull towards you) → elevator UP; forward → elevator DOWN.', 'Yaw stick RIGHT → rudder swings RIGHT (and nose wheel turns RIGHT). Flip stick/servo arm or reverse in firmware if backwards.'], 'Every surface moves the exact way a real pilot expects.'],
+      ['c5-1', 'Check all 4 control directions (MODE Manual)', ['Roll stick RIGHT → RIGHT aileron UP, LEFT aileron DOWN.', 'Pitch stick BACK (pull towards you) → elevator UP; forward → elevator DOWN.', 'Yaw stick RIGHT → rudder swings RIGHT (and nose wheel turns RIGHT). Wrong way? FC setup t reverses it (no re-flashing).', 'Then MODE Level: tilt the plane right, the right aileron goes DOWN (it fights back).'], 'Every surface moves the exact way a real pilot expects.'],
       ['c5-2', 'Throttle arming & ESC range check', ['With TX throttle down & ARM OFF, plug in 3S LiPo: motor must stay completely silent (disarmed).', 'Wait until arm switch is ON and throttle slowly raised before motor spins. Swap any two motor wires if it spins backwards (looking from cockpit, puller prop sucks air backwards).'], 'Throttle locked low while disarmed; motor blows air smoothly aft.'],
-      ['c5-3', 'Failsafe glide test (PROPS OFF)', ['Arm and advance throttle to ~30%, hold gentle bank.', 'Switch the transmitter OFF: within ~250 ms the receiver cuts motor to idle/stop (1000 us) and centres the surfaces (or gentle bank if tuned in RC_FAILSAFE_US).'], 'Motor cuts immediately on TX loss; receiver alarm beeps.'],
+      ['c5-3', 'Failsafe test (PROPS OFF)', ['On the ground, armed, throttle at ~30%: switch the transmitter OFF.', 'Not flown yet, so the flight controller just disarms (motor off). In the air it would fly home and circle (GPS) or glide down in circles with the motor off: try that in the Sim.'], 'Motor stops on TX loss; receiver alarm beeps; the TX screen says LINK LOST.'],
     ] },
     { phase: '6 · Simulator hardware check & field range walk', steps: [
       ['c6-0', 'Fly the Sim with your real TX/RX over USB (PROPS OFF)', ['Open Sim → choose Cessna 172 or DA-40 → under Real radio (USB test), plug in your flashed Nano RX (Connect RX · 38400) with TX running on batteries.', 'Verify every stick, switch, runway takeoff roll, climb and TX failsafe works over the real RF air link before putting a prop on.'], 'Physical TX & RX fly the simulated plane smoothly over real RF.'],
@@ -374,33 +373,14 @@ const HX_PROJECTS = (() => {
       ['c6-2', 'Pre-flight control walk-around', ['Install propeller tightly with adapter/spinner nut, check balanced.', 'Confirm CG mark (~29% MAC), hatch latch, antenna clear, 3S battery >= 11.8 V and TX 4×AA >= 5.2 V.'], ''],
     ] },
     { phase: '7 · First flights (calm morning, wide grass field)', steps: [
-      ['c7-1', 'Taxi & launch into wind', ['Stand facing into any breeze. Arm at low throttle; check aileron/elevator/rudder directions one last time.', 'Smoothly advance throttle to 75–100%: steer gently with rudder on the runway until it lifts off, or give a firm level hand launch straight into wind (never throw steeply nose-up).'], 'Clean climb without steep bank or stall.'],
-      ['c7-2', 'Climb, trim & glide test', ['Climb to 25–30 m at 60–75% throttle and cut power briefly to glide: it should settle softly straight/gently nose-down.', 'Adjust pushrod clevises after landing so it flies hands-off level at cruise throttle.'], ''],
+      ['c7-1', 'Taxi & launch into wind (MODE Level)', ['Stand facing into any breeze. MODE Level, AUX off. Arm at low throttle; check aileron/elevator/rudder directions one last time.', 'Smoothly advance throttle to 75–100%: steer gently with rudder on the runway until it lifts off, or give a firm level hand launch straight into wind (never throw steeply nose-up).'], 'Clean climb without steep bank or stall.'],
+      ['c7-2', 'Climb, let go, try the modes', ['Climb to 25–30 m. Let go of the sticks: in Level the wings level themselves. Wobbles? Land and lower roll_p / pitch_p (set NAME VALUE).', 'Try Cruise (holds height + heading), then AUX Return home and Circle high up; AUX off takes it back. Manual only once you\'re comfortable.'], ''],
       ['c7-3', 'Landing approach', ['Reduce throttle to ~25–35% on final, glide over grass, cut throttle just above the ground and flare gently with elevator until main wheels touch first. Flip ARM OFF after touchdown.'], 'Smooth touchdown on main gear, zero damage.'],
     ] },
   ];
 
   const C_WIRING = [
-    { device: 'Airframe servos, ESC & Nano PWM outputs (target rx)', rows: [
-      ['ESC 30A signal (throttle)', 'Nano D4', 'CH3 throttle (starts at 1000 us / off at boot & disarm)'],
-      ['ESC red +5 V BEC wire', 'Nano 5V + servo + rail', 'KEEP CONNECTED: powers Nano and all 4 servos (unlike the quad!)'],
-      ['ESC 3-phase wires (A/B/C)', 'Motor 2814', 'Swap any 2 wires if prop spins the wrong way'],
-      ['Aileron servos (L & R via Y-lead)', 'Nano D2', 'CH1 roll · power +5 V / GND from ESC BEC rail'],
-      ['Elevator servo', 'Nano D3', 'CH2 pitch'],
-      ['Rudder + nose steering servo', 'Nano D5', 'CH4 yaw'],
-      ['Arm / Mode / Aux1 spares', 'Nano D6 / D9 / A0', 'CH5–CH7 PWM outputs available for flaps, lights or retracts'],
-      ['Link status pin', 'Nano A1', 'CH8: 1000 us OK / 2000 us failsafe'],
-    ] },
-    WIRING[1].device ? { device: 'Receiver radio & alarm (Arduino Nano)', rows: [
-      ['nRF24 CE / CSN', 'D7 / D8', ''],
-      ['nRF24 SCK / MOSI / MISO', 'D13 / D11 / D12', ''],
-      ['nRF24 VCC / GND', 'Adapter board VOUT / GND', 'Adapter VIN from 5 V BEC rail + 100 µF cap across radio'],
-      ['Alarm buzzer + (optional)', 'A2', '− to GND · beeps if signal lost'],
-      ['Status light green / red (optional)', 'A3 / A4', 'RGB common cathode, 330 Ω each'],
-      ['Power in', '5 V + GND', 'Fed from the ESC BEC (+5 V & GND); no separate flight battery'],
-    ] } : WIRING[1],
-    { device: 'With the plane flight controller (ESP32, plane-new target fc)', alt: true, rows: [
-      ['Nano target', 'rx_ppm (NOT rx)', 'The receiver sends one PPM wire to the FC instead of driving the servos'],
+    { device: 'Plane flight controller (ESP32, plane-new target fc)', rows: [
       ['Receiver PPM (Nano D2) → 1 kΩ', 'GPIO 34', '+ 2 kΩ from GPIO 34 to GND (5 V → 3.3 V)'],
       ['Telemetry out', 'GPIO 4 → Nano D0 (RX0)', 'Mode / height / battery back to the transmitter screen and the app'],
       ['Aileron servos (Y-lead)', 'GPIO 25', 'Servo + / − from the ESC BEC rail'],
@@ -413,14 +393,24 @@ const HX_PROJECTS = (() => {
       ['Battery divider middle (optional)', 'GPIO 35', '33 kΩ from + , 10 kΩ to GND (3S)'],
       ['Buzzer + / status light R / G (optional)', 'GPIO 13 / 32 / 33', ''],
     ] },
+    WIRING[1],
     WIRING[2],
     WIRING[3],
     WIRING[4],
+    { device: 'Alternative without a flight controller: receiver (target rx) straight to the servos', alt: true, rows: [
+      ['ESC 30A signal (throttle)', 'Nano D4', 'CH3 throttle (starts at 1000 us / off at boot & disarm)'],
+      ['ESC red +5 V BEC wire', 'Nano 5V + servo + rail', 'KEEP CONNECTED: powers Nano and all 4 servos (unlike the quad!)'],
+      ['ESC 3-phase wires (A/B/C)', 'Motor 2814', 'Swap any 2 wires if prop spins the wrong way'],
+      ['Aileron servos (L & R via Y-lead)', 'Nano D2', 'CH1 roll · power +5 V / GND from ESC BEC rail'],
+      ['Elevator servo', 'Nano D3', 'CH2 pitch'],
+      ['Rudder + nose steering servo', 'Nano D5', 'CH4 yaw'],
+      ['Arm / Mode / Aux1 spares', 'Nano D6 / D9 / A0', 'CH5–CH7 PWM outputs available for flaps, lights or retracts'],
+      ['Link status pin', 'Nano A1', 'CH8: 1000 us OK / 2000 us failsafe'],
+    ] },
   ];
 
   const C_SETTINGS = [
-    ['rc_link.h', 'RC_FAILSAFE_US', 'roll 1500, pitch 1500, thr 1000', 'Failsafe when rx loses TX for > 250 ms. Set roll ~1550 for a gentle circling glide instead of flying away straight.'],
-    ['platformio.ini', 'build target', 'rx (NOT rx_ppm)', 'Plane build outputs 8 direct Servo/ESC PWM channels on D2..D5, D6/D9/A0/A1.'],
+    ['Receiver', 'build target', 'rx_ppm (same as the quad)', 'One receiver for every aircraft: link loss is flagged to the flight controller, which flies home or glides.'],
     ['rc_link.h', 'RC_PA_BENCH / RC_PA_FLIGHT', 'LOW / HIGH', 'Automatic: LOW until the first arming, then HIGH until power-off (MAX 3 for longest range).'],
     ['rc_hop.h', 'RC_HOP_TABLE', '16 channels, 2403–2478 MHz', 'Run TX band scan (serial s, disarmed): swap channels only if 4+ hop channels are busy.'],
     ['rc_lora.h', 'LORA_FREQ_HZ / LORA_POWER_FLIGHT_DBM', '433.92 MHz / 10 dBm', 'Optional LoRa modules (Ra-01/Ra-02): check legal band, solder 17 cm wire / spring before powering.'],
@@ -435,9 +425,11 @@ const HX_PROJECTS = (() => {
   ];
 
   const C_TROUBLE = [
-    ['Servos twitch or Nano resets when sticks move fast', 'ESC BEC overloaded or loose 5 V wire', 'Check BEC is >= 2–3 A and servo pushrods move freely without binding/stalling at full travel.'],
+    ['Servos twitch or the FC / Nano resets when sticks move fast', 'ESC BEC overloaded or loose 5 V wire', 'BEC of 3 A or more (4 servos + ESP32 + radio); pushrods free, no binding at full travel.'],
+    ['In Level the plane rolls the WRONG way (or fights you)', 'Servo reversed or IMU mounting not measured', 'Setup menu t (surface directions) and o (IMU mounting). Tilt right in Level: right aileron must go DOWN.'],
+    ['Plane FC won\'t arm', 'IMU mounting not measured, AUX not off, or throttle up', 'Type s in the FC serial monitor: it says why. Mounting: setup o.'],
     ['Aileron, elevator, or rudder moves the wrong way', 'Servo geometry or channel sense', 'Flip the servo horn 180°, swap aileron side slots, or check TX stick calibration (step 1-6).'],
-    ['Motor won\'t spin when raising throttle', 'Arm switch OFF, throttle wasn\'t at bottom, or ESC needs endpoint calibration', 'Turn ARM ON with throttle at 0; check ESC plug on D4. Power cycle with TX throttle low -> ON.'],
+    ['Motor won\'t spin when raising throttle', 'Arm switch OFF, throttle wasn\'t at bottom, or ESC needs endpoint calibration', 'Turn ARM ON with throttle at 0 and AUX off; check the ESC plug on FC GPIO 27. FC serial says why it won\'t arm.'],
     ['Prop blows air forwards instead of backwards', 'Two of the three motor wires swapped', 'Unplug battery, swap any two wires between the 30A ESC and the 2814 motor.'],
     ['Plane pitches violently up then stalls on launch', 'Tail-heavy CG (battery too far back)', 'NEVER fly tail-heavy: slide the 3S battery forward until the plane sits level/slightly nose-down at ~29% chord.'],
     ['Transmitter prints "No radio found (nRF24 or LoRa SX127x)"', 'Wiring or 3.3 V power of the radio', 'Check CE/CSN/SPI pins; fit nRF adapter + 100 µF capacitor across VCC/GND.'],
