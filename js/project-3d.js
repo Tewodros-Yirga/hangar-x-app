@@ -44,6 +44,7 @@ modal.setAttribute('aria-modal', 'true');
 modal.innerHTML = `
   <div class="p3d-mbar">
     <b id="p3dTitle">3D Inspector</b>
+    <button type="button" class="btn sm p3d-solder" id="p3dSolder" title="Build this board on perfboard, one step at a time">🔧 <span>Solder it step by step</span></button>
     <div class="seg"><button type="button" class="seg-btn" data-mview="iso">3D</button><button type="button" class="seg-btn" data-mview="top">Top</button><button type="button" class="seg-btn" data-mview="front">Front</button><button type="button" class="seg-btn" data-mview="behind">Behind</button></div>
     <label class="p3d-exp"><span>Explode</span><input type="range" id="p3dExplode" min="0" max="1" step="0.02" value="0"><em id="p3dExpPct">0%</em></label>
     <button type="button" class="btn sm" id="p3dSpin" title="Toggle turntable (S)">Spin</button>
@@ -321,6 +322,7 @@ function openInspector(k) {
   $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40');
   $('p3dXray').classList.toggle('on', xray);
   $('p3dLabels').hidden = (k === 'hxtx');
+  $('p3dSolder').querySelector('span').textContent = k === 'hxtx' ? 'Solder it step by step' : 'Solder the receiver step by step';
   if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
   $('p3dSpin')?.classList.remove('on');
   studioPad.material.opacity = 1;
@@ -413,6 +415,16 @@ host.addEventListener('click', e => {
 });
 
 $('p3dClose').onclick = closeInspector;
+// Soldering guide: the transmitter board from the transmitter, the receiver board from an aircraft
+if (!document.querySelector('link[data-solder-css]')) {
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/solder.css'; l.dataset.solderCss = '1'; document.head.appendChild(l);
+}
+$('p3dSolder').onclick = async () => {
+  const btn = $('p3dSolder'); btn.disabled = true;
+  try { const m = await import('./solder-guide.js'); m.openSolderGuide(activeKey === 'hxtx' ? 'tx' : 'rx'); }
+  catch (err) { console.error(err); if (typeof UI !== 'undefined') UI.toast('Could not open the soldering guide'); }
+  finally { btn.disabled = false; }
+};
 $('p3dPartClear').onclick = () => { clearSelection(); applyExplode(globalAmt); };
 $('p3dPartApart').onclick = () => animateExplode(subAmt > 0.2 ? 0 : 0.8);
 $('p3dExplode').oninput = e => { if (selectedPart) focusPart(+e.target.value > 0.02); applyExplode(+e.target.value); };

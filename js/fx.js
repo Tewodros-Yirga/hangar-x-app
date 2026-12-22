@@ -19,24 +19,52 @@
   const BIZ = 'M50 8C52 8 53 13 53 20L53 44 80 56 80 61 53 56 53 74 63 84 63 88 50 86 37 88 37 84 47 74 47 56 20 61 20 56 47 44 47 20C47 13 48 8 50 8Z';
   const LOW = 'M50 10C53 10 54 15 54 24L54 40 92 42 92 48 54 50 53 76 51 78 64 78 64 83 36 83 36 78 49 78 47 76 46 50 8 48 8 42 46 40 46 24C46 15 47 10 50 10Z';
   const HELI_BODY = 'M50 30C56 30 58 38 58 46 58 56 54 62 51 64L51 92 58 92 58 95 42 95 42 92 49 92 49 64C46 62 42 56 42 46 42 38 44 30 50 30Z';
-  // Aircraft types in the backdrop traffic: shape, size range (px), seconds per
-  // crossing, contrails, how often it shows up.
+  // Rotor discs for the copters: a faint disc plus a spinning blade (counter-rotating pairs).
+  const rotor = (x, y, r, rev) => `<g class="fx-rot${rev ? ' rev' : ''}" style="transform-origin:${x}px ${y}px"><circle class="disc" cx="${x}" cy="${y}" r="${r}" /><path class="bl" d="M${x - r} ${y}H${x + r}" /></g>`;
+  const ring = (n, R, r, a0 = 0) => Array.from({ length: n }, (_, i) => {
+    const a = a0 + i * 2 * Math.PI / n, x = +(50 + Math.cos(a) * R).toFixed(1), y = +(50 + Math.sin(a) * R).toFixed(1);
+    return { x, y, r, rev: i % 2 };
+  });
+  const multi = (pts, hub, arm = 5) => `<svg viewBox="0 0 100 100">${pts.map(p => `<path class="arm" style="stroke-width:${arm}" d="M50 50L${p.x} ${p.y}" />`).join('')}${hub}${pts.map(p => rotor(p.x, p.y, p.r, p.rev)).join('')}</svg>`;
+  const COPTER = {
+    quad: () => multi(ring(4, 36, 16, Math.PI / 4), '<rect class="hub" x="40" y="40" width="20" height="20" rx="4" />', 6),
+    hex: () => multi(ring(6, 37, 12, -Math.PI / 2), '<circle class="hub" cx="50" cy="50" r="12" />'),
+    octo: () => multi(ring(8, 39, 9.5, -Math.PI / 2), '<circle class="hub" cx="50" cy="50" r="13" />', 4),
+    racer: () => multi([{ x: 24, y: 22, r: 14, rev: 0 }, { x: 76, y: 22, r: 14, rev: 1 }, { x: 24, y: 78, r: 14, rev: 1 }, { x: 76, y: 78, r: 14, rev: 0 }],
+      '<rect class="hub" x="42" y="26" width="16" height="48" rx="5" />', 5),
+    heli: () => `<svg viewBox="0 0 100 100"><path class="body" d="${HELI_BODY}" />${rotor(50, 47, 44, 0)}${rotor(53, 93, 6, 1)}</svg>`,
+    coax: () => `<svg viewBox="0 0 100 100"><path class="body" d="M50 26C58 26 61 36 61 48 61 60 56 70 50 72 44 70 39 60 39 48 39 36 42 26 50 26Z" />${rotor(50, 46, 42, 0)}${rotor(50, 46, 38, 1)}</svg>`,
+    tandem: () => `<svg viewBox="0 0 100 100"><rect class="body" x="42" y="12" width="16" height="78" rx="8" /><path class="body" d="M58 30h7v30h-7z" />${rotor(50, 24, 30, 0)}${rotor(50, 78, 30, 1)}</svg>`,
+  };
+  // Aircraft types in the traffic: shape, size range (px), seconds per crossing,
+  // contrails, how often it shows up. Sizes run from specks at cruise height to
+  // extra-large airliners sweeping low over the screen.
   const TYPES = [
+    { k: 'jet xl', d: JET, size: [380, 560], dur: [30, 46], trail: 2, w: 1 },
     { k: 'jet huge', d: JET, size: [170, 360], dur: [26, 42], trail: 2, w: 2 },
     { k: 'jet big', d: JET, size: [80, 150], dur: [22, 36], trail: 2, w: 4 },
     { k: 'jet', d: JET, size: [36, 74], dur: [22, 40], trail: 2, w: 5 },
     { k: 'jet hi', d: JET, size: [10, 22], dur: [40, 70], trail: 2, w: 6 },
+    { k: 'jet tiny', d: JET, size: [5, 10], dur: [60, 95], trail: 2, w: 3 },
     { k: 'biz', d: BIZ, size: [22, 40], dur: [18, 30], trail: 2, w: 2 },
     { k: 'prop', d: PLANE, size: [16, 70], dur: [30, 56], trail: 0, w: 4 },
     { k: 'prop low', d: LOW, size: [20, 32], dur: [30, 48], trail: 0, w: 3 },
-    { k: 'heli', d: HELI_BODY, size: [24, 80], dur: [44, 64], trail: 0, w: 1, rotor: true },
-    { k: 'quad', size: [16, 24], dur: [40, 60], trail: 0, w: 1, quad: true },
+    { k: 'heli', size: [26, 96], dur: [44, 64], trail: 0, w: 2, copter: 'heli' },
+    { k: 'heli coax', size: [22, 60], dur: [44, 64], trail: 0, w: 1, copter: 'coax' },
+    { k: 'heli tandem', size: [44, 120], dur: [48, 70], trail: 0, w: 1, copter: 'tandem' },
+    { k: 'multi quad', size: [14, 44], dur: [40, 60], trail: 0, w: 2, copter: 'quad' },
+    { k: 'multi hex', size: [18, 54], dur: [42, 62], trail: 0, w: 1, copter: 'hex' },
+    { k: 'multi octo', size: [24, 64], dur: [46, 66], trail: 0, w: 1, copter: 'octo' },
+    { k: 'multi racer', size: [10, 24], dur: [12, 20], trail: 0, w: 1, copter: 'racer' },
   ];
-  const pickType = () => { let r = Math.random() * TYPES.reduce((a, t) => a + t.w, 0); for (const t of TYPES) if ((r -= t.w) < 0) return t; return TYPES[0]; };
+  const pickType = (maxSize = 1e9) => {
+    const pool = TYPES.filter(t => t.size[0] <= maxSize);
+    let r = Math.random() * pool.reduce((a, t) => a + t.w, 0);
+    for (const t of pool) if ((r -= t.w) < 0) return t;
+    return pool[0];
+  };
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const shape = t => t.quad
-    ? '<svg viewBox="0 0 100 100"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /><rect x="40" y="40" width="20" height="20" rx="4" /></svg>'
-    : `<svg viewBox="0 0 100 100"><path d="${t.d}" />${t.rotor ? '<g class="fx-rotor"><path d="M50 8L50 92M8 50L92 50" /></g>' : ''}</svg>`;
+  const shape = t => t.copter ? COPTER[t.copter]() : `<svg viewBox="0 0 100 100"><path d="${t.d}" /></svg>`;
 
   // A faint printed-circuit board: one generated tile repeated over the page.
   const pcbTile = (() => {
@@ -52,10 +80,17 @@
   })();
   // Signals running along a few long traces.
   const BUS = ['M-20 210H380L430 260H760L800 220H1180L1230 270H1620', 'M-20 690H260L320 630H640L690 680H1040L1090 630H1620',
-    'M300 -20V140L350 190V420', 'M1310 920V760L1260 710V470', 'M-20 430H140L190 480H470'];
+    'M300 -20V140L350 190V420', 'M1310 920V760L1260 710V470', 'M-20 430H140L190 480H470',
+    'M1620 120H1380L1330 70H980L940 110H700', 'M820 920V820L870 770H1180L1220 810H1620', 'M560 -20V60L610 110H900L950 160V330', 'M-20 820H180L230 770H520'];
 
   // A small pilot with a transmitter, flying a little model above them.
-  const pilotKind = /project-q/.test(location.pathname) ? 'quad' : 'plane';
+  const MODEL = {
+    plane: `<g transform="rotate(90) translate(-13 -13) scale(.26)"><path d="${PLANE}" /></g>`,
+    quad: '<g transform="translate(-11 -11) scale(.22)"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /></g>',
+    hex: `<g transform="translate(-12 -12) scale(.24)">${ring(6, 37, 12).map(p => `<path class="q" d="M50 50L${p.x} ${p.y}" /><circle cx="${p.x}" cy="${p.y}" r="12" />`).join('')}</g>`,
+    heli: `<g transform="rotate(90) translate(-14 -14) scale(.28)"><path d="${HELI_BODY}" /><path class="q" d="M10 47H90M50 7V87" /></g>`,
+    jet: `<g transform="rotate(90) translate(-12 -12) scale(.24)"><path d="${JET}" /></g>`,
+  };
   const pilotSvg = (kind, n = 0, dur = 10) => `<svg class="fx-pilot" viewBox="0 0 240 280">
       ${n ? '' : `<defs>
         <radialGradient id="fxSkin" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#f3d6bb" /><stop offset=".6" stop-color="#c99872" /><stop offset="1" stop-color="#7d553a" /></radialGradient>
@@ -67,9 +102,7 @@
       </defs>`}
       <path class="fx-orbit" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" />
       <path id="fxOrbit${n}" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" fill="none" />
-      <g class="fx-model">${kind === 'quad'
-        ? '<g transform="translate(-11 -11) scale(.22)"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /></g>'
-        : `<g transform="rotate(90) translate(-13 -13) scale(.26)"><path d="${PLANE}" /></g>`}
+      <g class="fx-model">${MODEL[kind] || MODEL.plane}
         <animateMotion dur="${dur}s" repeatCount="indefinite" rotate="auto"><mpath href="#fxOrbit${n}" /></animateMotion></g>
       <g class="fx-waves"><path d="M150 104q9 -9 2 -19" /><path d="M156 110q16 -16 3 -33" /><path d="M162 116q23 -23 4 -47" /></g>
       <g class="fx-man">
@@ -95,9 +128,12 @@
         <ellipse class="fx-thumb l" cx="108" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" /><ellipse class="fx-thumb r" cx="132" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" />
       </g>
     </svg>`;
-  const PILOT = pilotSvg(pilotKind);
 
-  // ---------- Ambient backdrop: circuit board, radar, endless air traffic, the pilot ----------
+  // ---------- Ambient backdrop: circuit board, radar, endless air traffic, pilots ----------
+  // Two layers: .fx-sky sits behind the page; .fx-front floats ABOVE the panels
+  // (click-through, dimmer than the content) so aircraft and pilots are never
+  // hidden by a panel. The simulator page gets the back layer only.
+  const fly = body.classList.contains('fly-page');
   {
     const fx = document.createElement('div');
     fx.className = 'fx-sky' + (busy ? ' fx-quiet' : '');
@@ -105,34 +141,64 @@
     fx.innerHTML = `
       <svg class="fx-pcb" width="100%" height="100%"><defs>${pcbTile}</defs><rect width="100%" height="100%" fill="url(#fxPcb)" /></svg>
       <svg class="fx-bus" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        ${BUS.map((d, i) => `<path d="${d}" /><path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.7).toFixed(1)}s;--t:${(6 + i * 1.3).toFixed(1)}s" />`).join('')}
+        ${BUS.map((d, i) => `<path d="${d}" /><path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`).join('')}
       </svg>
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <div class="fx-traffic"></div>
-      <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>
-      ${busy ? '' : [['22%', .8, 'plane', 13], ['47%', .62, 'quad', 8], ['71%', .95, 'plane', 15], ['90%', .7, 'quad', 9]]
-        .map(([x, sc, k, d], i) => `<div class="fx-crowd" style="left:${x};--sc:${sc}">${pilotSvg(k, i + 1, d)}</div>`).join('')}`;
+      <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>`;
     body.prepend(fx);
-    // The pilot stays in view above the page (dimmed, click-through), not behind the panels.
-    const pilotBox = document.createElement('div');
-    pilotBox.className = 'fx-pilot-layer' + (busy ? ' fx-quiet' : '');
-    pilotBox.setAttribute('aria-hidden', 'true');
-    pilotBox.innerHTML = PILOT;
-    body.appendChild(pilotBox);
+
+    let front = null, frontSky = null;
+    if (!fly) {
+      front = document.createElement('div');
+      front.className = 'fx-front fx-pilot-layer' + (busy ? ' fx-quiet' : '');
+      front.setAttribute('aria-hidden', 'true');
+      front.innerHTML = '<div class="fx-traffic"></div>';
+      frontSky = front.firstChild;
+      body.appendChild(front);
+
+      // Pilots at random spots round the edges (never over the middle of the page),
+      // different sizes = different distances, each flying their own model.
+      const W = innerWidth, H = innerHeight, phone = W < 700;
+      const n = busy ? 2 : phone ? 3 : 5;
+      const pageBias = /project-q/.test(location.pathname) ? ['quad', 'hex', 'quad'] : /project-c/.test(location.pathname) ? ['plane', 'plane', 'jet'] : [];
+      const kinds = [...pageBias, 'plane', 'quad', 'heli', 'hex', 'jet'].slice(0, Math.max(n, 5)).sort(() => Math.random() - 0.5);
+      const spots = [];
+      for (let i = 0, tries = 0; i < n && tries < 400; tries++) {
+        const sc = busy ? rnd(0.42, 0.6) : phone ? rnd(0.42, 0.62) : rnd(0.5, 1.05);
+        const w = 150 * sc, h = 175 * sc;
+        // left band, right band, or along the bottom
+        const zone = Math.random();
+        let x, y;
+        if (zone < 0.38) { x = rnd(4, Math.max(8, W * 0.16 - w)); y = rnd(70, H - h - 4); }
+        else if (zone < 0.76) { x = rnd(Math.min(W * 0.84, W - w - 8), W - w - 4); y = rnd(70, H - h - 4); }
+        else { x = rnd(4, W - w - 4); y = H - h - rnd(2, 40); }
+        if (spots.some(o => Math.abs(o.x - x) < (o.w + w) * 0.62 && Math.abs(o.y - y) < (o.h + h) * 0.62)) continue;
+        spots.push({ x, y, w, h, sc });
+        i++;
+      }
+      front.insertAdjacentHTML('beforeend', spots.map((o, i) => {
+        const op = busy ? 0.2 : 0.2 + (o.sc - 0.42) * 0.3;          // nearer = a little stronger
+        return `<div class="fx-crowd" style="left:${o.x.toFixed(0)}px;top:${o.y.toFixed(0)}px;width:${o.w.toFixed(0)}px;height:${o.h.toFixed(0)}px;opacity:${op.toFixed(2)};${Math.random() < 0.5 ? '--flip:-1' : ''}">${pilotSvg(kinds[i % kinds.length], i, rnd(7, 15).toFixed(1))}</div>`;
+      }).join(''));
+    }
     const pilotEls = [...document.querySelectorAll('.fx-pilot')];
     document.addEventListener('visibilitychange', () => {
       for (const p of pilotEls) if (p.pauseAnimations) document.hidden ? p.pauseAnimations() : p.unpauseAnimations();
     });
     if (reduce) for (const p of pilotEls) p.pauseAnimations?.();
 
-    // Endless traffic: a new aircraft every few seconds on a random line across the
-    // screen, a few already under way when the page opens. Compositor-only motion.
+    // Endless traffic: a new aircraft every second or so on a random line across the
+    // screen, many already under way when the page opens. Compositor-only motion.
     const sky = fx.querySelector('.fx-traffic');
-    const MAX = busy ? 18 : 40;
-    let live = 0;
-    const launch = (progress = 0) => {
-      if (document.hidden || live >= MAX) return;
-      const t = pickType(), W = innerWidth, H = innerHeight;
+    // No traffic over working surfaces: the live instruments and the editors' canvases.
+    const live0 = /(?:\/|index\.html)$/.test(location.pathname);
+    const MAX = busy ? 16 : 44, MAX_F = fly || busy || live0 ? 0 : 9;
+    let live = 0, liveF = 0;
+    const launch = (progress = 0, top = false) => {
+      if (document.hidden) return;
+      if (top ? liveF >= MAX_F : live >= MAX) return;
+      const t = pickType(top ? 150 : 1e9), W = innerWidth, H = innerHeight;
       const size = rnd(...t.size), far = (t.size[1] - size) / (t.size[1] - t.size[0] || 1);
       // enter on one edge, leave on another (mostly across, not along an edge)
       const ang = rnd(0, Math.PI * 2), cx = W / 2 + rnd(-W, W) * 0.3, cy = H / 2 + rnd(-H, H) * 0.3;
@@ -140,24 +206,92 @@
       const x0 = cx - Math.cos(ang) * R, y0 = cy - Math.sin(ang) * R, x1 = cx + Math.cos(ang) * R, y1 = cy + Math.sin(ang) * R;
       const deg = ang * 180 / Math.PI;
       const el = document.createElement('div');
-      el.className = `fx-tr fx-${t.k.split(' ')[0]}`;
+      el.className = `fx-tr fx-${t.k.split(' ')[0]}${t.copter ? ' fx-cop' : ''}`;
       el.style.setProperty('--s', `${size.toFixed(0)}px`);
-      el.style.opacity = (t.k === 'jet huge' ? rnd(0.32, 0.5) : 0.75 - far * 0.35).toFixed(2);   // a huge one = flying low and close over you
+      let op = t.k === 'jet xl' ? rnd(0.22, 0.34) : t.k === 'jet huge' ? rnd(0.32, 0.5) : 0.78 - far * 0.35;   // a huge one = flying low and close over you
+      if (top) op = Math.min(0.34, Math.max(0.16, op * 0.42));
+      el.style.opacity = op.toFixed(2);
       el.innerHTML = (t.trail ? `<i class="fx-con" style="--len:${(size * rnd(5, 9)).toFixed(0)}px"></i>` : '') + `<span style="transform:rotate(90deg)">${shape(t)}</span>`;
-      sky.appendChild(el); live++;
-      const dur = rnd(...t.dur) * 1000;
+      (top ? frontSky : sky).appendChild(el);
+      top ? liveF++ : live++;
+      const dur = rnd(...t.dur) * 1000 * (top ? 0.85 : 1);
       const a = el.animate([
         { transform: `translate(${x0}px, ${y0}px) rotate(${deg}deg)` },
-        { transform: `translate(${x1}px, ${y1}px) rotate(${deg + (t.k === 'heli' || t.quad ? 0 : rnd(-6, 6))}deg)` },
+        { transform: `translate(${x1}px, ${y1}px) rotate(${deg + (t.copter ? 0 : rnd(-6, 6))}deg)` },
       ], { duration: dur, easing: 'linear' });
       if (progress) a.currentTime = dur * progress;
-      a.onfinish = () => { el.remove(); live--; };
+      a.onfinish = () => { el.remove(); top ? liveF-- : live--; };
     };
     if (!reduce) {
-      for (let i = 0; i < (busy ? 12 : 30); i++) launch(rnd(0.05, 0.95));
-      const next = () => { launch(); setTimeout(next, rnd(busy ? 1500 : 500, busy ? 3000 : 1100)); };
+      for (let i = 0; i < (busy ? 12 : 34); i++) launch(rnd(0.05, 0.95));
+      if (MAX_F) for (let i = 0; i < 5; i++) launch(rnd(0.1, 0.9), true);
+      const next = () => { launch(); setTimeout(next, rnd(busy ? 1500 : 450, busy ? 3000 : 1000)); };
+      const nextF = () => { launch(0, true); setTimeout(nextF, rnd(busy ? 5000 : 1800, busy ? 9000 : 3800)); };
       setTimeout(next, 1500);
+      if (MAX_F) setTimeout(nextF, 2500);
     }
+  }
+
+  // ---------- Popups arrive by air ----------
+  // A centre popup is delivered by a small plane that flies across its middle line
+  // (the panel unfolds from that line behind it); a side panel is towed in by a
+  // copter riding its leading edge, which then lifts away. Pure decoration.
+  if (!reduce) {
+    const courier = (html, cls) => {
+      const c = document.createElement('div');
+      c.className = 'fx-courier ' + cls;
+      c.setAttribute('aria-hidden', 'true');
+      c.innerHTML = html;
+      body.appendChild(c);
+      return c;
+    };
+    const deliver = (back, panel, dir) => {
+      if (!panel || back.dataset.fxDelivered === '1') return;
+      back.dataset.fxDelivered = '1';
+      const W = innerWidth;
+      if (dir === 'center') {
+        back.classList.add('fx-deliver');
+        const y = panel.offsetTop + panel.offsetHeight / 2;
+        const ltr = Math.random() < 0.5, k = Math.random() < 0.7 ? 'plane' : 'copter';
+        const c = courier(`<i class="fx-con" style="--s:40px;--len:240px"></i><span>${k === 'plane' ? `<svg viewBox="0 0 100 100"><path d="${JET}" /></svg>` : COPTER.quad()}</span>`, 'fx-cr-' + k);
+        const x0 = ltr ? -90 : W + 90, x1 = ltr ? W + 90 : -90, rot = ltr ? 0 : 180;
+        c.animate([
+          { transform: `translate(${x0}px, ${y + 26}px) rotate(${rot}deg)`, opacity: 0 },
+          { transform: `translate(${(x0 + x1) / 2}px, ${y}px) rotate(${rot}deg)`, opacity: 1, offset: 0.5 },
+          { transform: `translate(${x1}px, ${y - 30}px) rotate(${rot + (ltr ? -8 : 8)}deg)`, opacity: 0 },
+        ], { duration: 680, easing: 'cubic-bezier(.45,.05,.4,1)' }).onfinish = () => c.remove();
+        setTimeout(() => back.classList.remove('fx-deliver'), 900);
+      } else {
+        const left = dir === 'left', w = panel.offsetWidth, y = Math.max(70, panel.offsetTop + 46);
+        const c = courier(`<span>${COPTER[Math.random() < 0.5 ? 'hex' : 'quad']()}</span><i class="fx-tether"></i>`, 'fx-cr-copter fx-cr-tow');
+        const edgeFrom = left ? -40 : W + 40, edgeTo = left ? w : W - w;
+        c.animate([
+          { transform: `translate(${edgeFrom}px, ${y}px)`, opacity: 0, easing: 'cubic-bezier(.16,1,.3,1)' },
+          { transform: `translate(${edgeTo}px, ${y}px)`, opacity: 1, offset: 0.58, easing: 'cubic-bezier(.5,0,.75,0)' },
+          { transform: `translate(${edgeTo + (left ? 50 : -50)}px, ${y - 140}px) scale(.7)`, opacity: 0 },
+        ], { duration: 760 }).onfinish = () => c.remove();
+      }
+    };
+    const dirOf = back => back.classList.contains('modal-dir-left') || back.classList.contains('dir-left') ? 'left'
+      : back.classList.contains('modal-dir-right') || back.classList.contains('dir-right') ? 'right' : 'center';
+    const watchDrawer = back => {
+      new MutationObserver(() => {
+        if (back.classList.contains('open')) deliver(back, back.querySelector('.proj-drawer'), dirOf(back));
+        else delete back.dataset.fxDelivered;
+      }).observe(back, { attributes: true, attributeFilter: ['class'] });
+    };
+    new MutationObserver(list => {
+      for (const m of list) for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.classList.contains('modal-backdrop')) {
+          // added now, opened on the next frame: get ready before the panel moves
+          const dir = dirOf(n);
+          if (dir === 'center') n.classList.add('fx-deliver');
+          requestAnimationFrame(() => deliver(n, n.querySelector('.modal'), dir));
+        } else if (n.classList.contains('proj-drawer-back')) watchDrawer(n);
+      }
+    }).observe(body, { childList: true });
+    document.querySelectorAll('.proj-drawer-back').forEach(watchDrawer);
   }
 
   // ---------- Boot screen: once per browser session ----------

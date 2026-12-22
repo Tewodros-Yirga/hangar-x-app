@@ -2118,3 +2118,66 @@ body.replaying .fly-pad, body.replaying #alert { opacity: .25; pointer-events: n
 @keyframes hxHomePulse { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .home-glow i { animation: none; opacity: .5; } }
 .fly-read em.fuel { font-style: normal; color: var(--y); font-weight: 700; margin-left: 4px; }
+
+/* =====================================================================
+   FX round 4 (js/fx.js): traffic + pilots above the panels (dimmed,
+   click-through), copters, brighter circuit board, popups delivered by air
+   ===================================================================== */
+/* circuit board: clearly visible copper, brighter buses and signals */
+.fx-pcb { opacity: .17; }
+.fx-pcb path, .fx-pcb .ic, .fx-pcb circle { stroke-width: 1.6; }
+.fx-pcb circle.via { fill: #ffc94d; }
+.fx-bus path { stroke: rgba(241,171,21,.3); stroke-width: 1.8; }
+.fx-bus path.fx-sig { opacity: .95; stroke-width: 2.6; stroke-dasharray: 34 966; }
+.fx-quiet .fx-pcb { opacity: .1; }
+.fx-quiet .fx-bus path { stroke: rgba(241,171,21,.18); }
+@media (max-width: 700px) { .fx-pcb { opacity: .14; } }
+
+/* the layer above the page: never blocks a click, always dimmer than the content */
+.fx-front { position: fixed; inset: 0; left: 0; bottom: 0; z-index: 2100; pointer-events: none; overflow: hidden; contain: strict; }
+.fx-front .fx-traffic { position: absolute; inset: 0; }
+.fx-front .fx-crowd { position: absolute; bottom: auto; transform: scaleX(var(--flip, 1)); transform-origin: 50% 50%; display: block !important; animation: fxCrowdIn .9s cubic-bezier(.22,1,.36,1) both; }
+.fx-front .fx-crowd .fx-pilot { width: 100%; height: 100%; opacity: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.55)); }
+@keyframes fxCrowdIn { from { opacity: 0; translate: 0 14px; } }
+body.tab-hidden .fx-front * { animation-play-state: paused !important; }
+@media print { .fx-front { display: none !important; } }
+
+/* copters: arms, hub, faint rotor discs with spinning blades (counter-rotating pairs) */
+.fx-tr svg .arm, .fx-courier svg .arm { fill: none !important; stroke: rgba(244,246,250,.62); stroke-linecap: round; }
+.fx-tr svg .hub, .fx-tr svg .body { fill: rgba(244,246,250,.62); }
+.fx-tr svg .disc, .fx-courier svg .disc { fill: rgba(241,171,21,.1) !important; stroke: rgba(241,171,21,.55); stroke-width: 1.4; }
+.fx-tr svg .bl, .fx-courier svg .bl { fill: none !important; stroke: rgba(244,246,250,.75); stroke-width: 2.4; stroke-linecap: round; }
+.fx-rot { animation: fxRotor .22s linear infinite; }
+.fx-rot.rev { animation-direction: reverse; }
+.fx-heli .fx-rot { animation-duration: .38s; }
+.fx-multi .hub { fill: rgba(241,171,21,.7) !important; }
+@media (prefers-reduced-motion: reduce) { .fx-rot { animation: none !important; } }
+
+/* popups and drawers keep the sky moving behind them: lighter veil, light blur */
+.modal-backdrop { background: rgba(4,7,14,.46); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+.proj-drawer-back { background: rgba(4,7,14,.46); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+/* side panels fly in with a little overshoot */
+.modal.modal-left, .modal.modal-right, .proj-drawer-back.dir-left .proj-drawer, .proj-drawer-back.dir-right .proj-drawer {
+  transition: transform .44s cubic-bezier(.16,1,.3,1), opacity .2s ease; }
+.modal.modal-left::after, .modal.modal-right::after { transition: none; }
+/* a centre popup waits for its delivery plane, then unfolds from its flight line */
+.modal-backdrop.fx-deliver .modal:not(.modal-left):not(.modal-right) { transition-delay: .2s, .18s, .2s; }
+.proj-drawer-back.dir-center.fx-deliver .proj-drawer { transition: transform .38s .2s cubic-bezier(.22,1,.36,1), opacity .22s .18s ease; }
+
+/* the courier: a small plane or copter above everything, click-through */
+.fx-courier { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 9400; pointer-events: none; will-change: transform; }
+.fx-courier span { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; filter: drop-shadow(0 0 8px rgba(241,171,21,.7)); }
+.fx-courier.fx-cr-plane span { transform: rotate(90deg); }
+.fx-courier svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.fx-courier.fx-cr-plane svg path { fill: #f1ab15; }
+.fx-courier.fx-cr-copter svg .hub { fill: #f1ab15; }
+.fx-courier.fx-cr-copter svg .arm { stroke: #fff; }
+.fx-courier .fx-con { right: 14px; top: -7px; height: 14px; border-color: rgba(241,171,21,.7); }
+.fx-cr-tow span { width: 54px; height: 54px; left: -27px; top: -27px; }
+.fx-tether { position: absolute; left: -1px; top: 18px; width: 2px; height: 34px; background: linear-gradient(#f1ab15, rgba(241,171,21,0)); }
+
+/* small life: section headings get a short yellow bar as they reveal */
+.fx-rv.in > :is(h2, h3):first-of-type { background: linear-gradient(var(--y), var(--y)) no-repeat 0 100% / 28px 2px; padding-bottom: 4px;
+  animation: fxBar .6s .2s cubic-bezier(.22,1,.36,1) both; }
+@keyframes fxBar { from { background-size: 0 2px; } }
+@media (prefers-reduced-motion: reduce) { .fx-courier { display: none !important; } }

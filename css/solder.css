@@ -1,0 +1,55 @@
+/* Soldering guide (js/solder-guide.js): full-screen 3D board + step card. Brand: black / white / #f1ab15 */
+.sg-modal { position: fixed; inset: 0; z-index: 3700; display: grid; grid-template-rows: auto 1fr; background: #07090d; color: #f3f3f3; }
+.sg-modal[hidden] { display: none; }
+.sg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: rgba(10,12,16,.96); border-bottom: 1px solid rgba(241,171,21,.5); }
+.sg-title { font: 700 18px var(--display, system-ui); letter-spacing: 1px; text-transform: uppercase; color: #f1ab15; }
+.sg-bar .spacer { flex: 1; }
+.sg-check { font: 600 12.5px system-ui, sans-serif; }
+.sg-check .ok { color: #f1ab15; }
+.sg-check .bad { color: #ff6b5b; cursor: help; }
+.sg-stage { position: relative; min-height: 0; overflow: hidden; }
+.sg-stage canvas { display: block; touch-action: none; }
+.sg-pick { position: absolute; top: 12px; left: 12px; max-width: min(360px, 70vw); padding: 9px 12px; border-radius: 8px; font: 13px/1.45 system-ui, sans-serif;
+  background: rgba(0,0,0,.82); border: 1px solid rgba(241,171,21,.6); box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+.sg-pick b { color: #f1ab15; }
+.sg-card { position: absolute; right: 16px; bottom: 16px; width: min(430px, calc(100vw - 32px)); max-height: min(62vh, 560px); overflow: auto; padding: 14px 16px 12px;
+  border-radius: 12px; background: rgba(8,10,14,.92); border: 1px solid rgba(241,171,21,.45); box-shadow: 0 12px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);
+  backdrop-filter: blur(6px); animation: sg-in .35s ease both; }
+@keyframes sg-in { from { opacity: 0; transform: translateY(12px); } }
+.sg-progress { height: 3px; border-radius: 2px; background: rgba(255,255,255,.08); margin-bottom: 10px; overflow: hidden; }
+.sg-progress i { display: block; height: 100%; background: #f1ab15; transition: width .35s ease; box-shadow: 0 0 8px #f1ab15; }
+.sg-head { display: flex; justify-content: space-between; align-items: center; font: 700 11px system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; }
+.sg-phase { color: #111; background: #f1ab15; padding: 2px 8px; border-radius: 4px; }
+.sg-count { color: rgba(255,255,255,.6); }
+.sg-card h3 { margin: 9px 0 6px; font: 700 19px var(--display, system-ui); letter-spacing: .4px; color: #fff; }
+.sg-text { font: 14px/1.5 system-ui, sans-serif; color: rgba(255,255,255,.88); }
+.sg-text b { color: #f1ab15; }
+.sg-list { margin: 8px 0 0; padding-left: 18px; }
+.sg-list li { margin: 3px 0; }
+.sg-sw { display: inline-block; width: 22px; height: 6px; border-radius: 3px; background: var(--c); margin-right: 6px; vertical-align: middle; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+.sg-donewhen { margin-top: 10px; padding: 7px 10px; border-left: 3px solid #f1ab15; background: rgba(241,171,21,.08); font: 13px/1.45 system-ui, sans-serif; color: rgba(255,255,255,.85); }
+.sg-donewhen:empty { display: none; }
+.sg-esp { margin-top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font: 13px system-ui, sans-serif; }
+.sg-esp[hidden] { display: none; }
+.sg-nav { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.sg-nav .sg-steps-btn { margin-right: auto; margin-left: auto; }
+.sg-listpanel { position: absolute; left: 16px; top: 64px; bottom: 16px; width: min(320px, calc(100vw - 32px)); overflow: auto; padding: 8px; border-radius: 12px;
+  background: rgba(8,10,14,.95); border: 1px solid rgba(241,171,21,.4); z-index: 2; }
+.sg-listpanel[hidden] { display: none; }
+.sg-lp-phase { font: 700 11px system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: #f1ab15; margin: 10px 6px 4px; }
+.sg-lp-step { display: flex; gap: 8px; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: rgba(255,255,255,.8); font: 13px/1.35 system-ui, sans-serif; cursor: pointer; }
+.sg-lp-step span { flex: 0 0 26px; color: rgba(255,255,255,.4); font-variant-numeric: tabular-nums; }
+.sg-lp-step:hover { background: rgba(255,255,255,.06); }
+.sg-lp-step.done { color: rgba(255,255,255,.5); }
+.sg-lp-step.done span::before { content: '✓ '; color: #f1ab15; }
+.sg-lp-step.on { background: rgba(241,171,21,.16); color: #fff; outline: 1px solid rgba(241,171,21,.6); }
+/* the button in the 3D inspector's top bar */
+.p3d-solder { margin-inline: auto; border-color: #f1ab15 !important; color: #111 !important; background: linear-gradient(180deg, #ffc23d, #f1ab15) !important; font-weight: 700; box-shadow: 0 0 14px rgba(241,171,21,.35); }
+.p3d-solder:hover { box-shadow: 0 0 22px rgba(241,171,21,.6); }
+@media (max-width: 640px) {
+  .sg-card { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 50vh; padding: 12px; }
+  .sg-card h3 { font-size: 17px; }
+  .sg-check { order: 9; width: 100%; }
+  .sg-title { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .sg-card { animation: none; } .sg-progress i { transition: none; } }

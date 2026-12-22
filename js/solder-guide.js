@@ -1,0 +1,1048 @@
+// solder-guide.js — 3D step-by-step soldering guide for the Hangar-X transmitter and
+// receiver on perfboard. Opened from the 3D inspector's "Solder it step by step" button.
+//
+// Only the PLACEMENT of the parts is written by hand below (which hole each pin goes in).
+// Every connection is taken from the project schematic (SCHEMATIC_TEMPLATES) and checked:
+// every wired schematic pin has a hole or a harness wire, no hole is used twice, no
+// two different connections meet. Wires are generated per connection (shortest tree),
+// so the board can only be wired the way the schematic says.
+import * as THREE from 'three';
+import { OrbitControls } from '../vendor/three/OrbitControls.js';
+import { SCHEMATIC_TEMPLATES, wiringNets } from './schematic-parts.js';
+
+const PITCH = 2.54, BT = 1.6, TOP = BT / 2, BOT = -BT / 2, MARGIN = 4;
+const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+// Holes are written column-row, e.g. K-26 (a plain 'R2' would read like the resistor R2)
+const parseHole = s => { const m = /^([A-Z])-?(\d+)$/.exec(s); return { c: LET.indexOf(m[1]), r: +m[2] }; };
+const holeName = (c, r) => `${LET[c]}-${r}`;
+const normBoard = b => { b.parts.forEach(p => p.pins.forEach(pin => { const h = parseHole(pin.hole); pin.hole = holeName(h.c, h.r); })); return b; };
+const STORE = 'hangarx.solder';
+const loadState = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+const saveState = o => { try { localStorage.setItem(STORE, JSON.stringify({ ...loadState(), ...o })); } catch { /* storage full or blocked */ } };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- resistor colour code
+const COLOURS = [['black', '#151515'], ['brown', '#5a3210'], ['red', '#d42a1e'], ['orange', '#f07a12'], ['yellow', '#f2d21b'],
+  ['green', '#2f9e44'], ['blue', '#2563c9'], ['violet', '#8b3fc6'], ['grey', '#8a8f98'], ['white', '#f4f4f4']];
+function bandsOf(value) {
+  const m = /^([\d.]+)\s*([kKM]?)/.exec(String(value)); if (!m) return null;
+  const ohms = Math.round(+m[1] * (m[2] === 'M' ? 1e6 : /k/i.test(m[2]) ? 1e3 : 1));
+  const s = String(ohms), d = [+s[0], +(s[1] || 0)], exp = s.length - 2;
+  return [d[0], d[1], Math.max(0, exp)];
+}
+const bandWords = v => { const b = bandsOf(v); return b ? `${b.map(i => COLOURS[i][0]).join('-')}-gold` : ''; };
+
+// ---------------------------------------------------------------- part placement helpers
+// A part: { ref, kind, label (schematic label), pins: [{ n, hole, s: [[label, pin]…] }], h (height mm), … }
+const two = (kind, ref, a, b, extra = {}) => ({ ref, kind, label: ref, pins: [{ n: '1', hole: a, s: [[ref, '1']] }, { n: '2', hole: b, s: [[ref, '2']] }], ...extra });
+const res = (ref, a, b) => two('res', ref, a, b, { h: 2.5 });
+const ceramic = (ref, a, b) => two('ceramic', ref, a, b, { h: 6 });
+function elco(ref, plus, minus) { return { ref, kind: 'elco', label: ref, h: 11.5, pins: [{ n: '+', hole: plus, s: [[ref, '1']] }, { n: '−', hole: minus, s: [[ref, '2']] }] }; }
+function npn(ref, e) {
+  const { c, r } = parseHole(e);
+  return { ref, kind: 'npn', label: ref, h: 5, pins: ['E', 'B', 'C'].map((n, i) => ({ n, hole: holeName(c + i, r), s: [[ref, n]] })) };
+}
+function rgb(label, first) {
+  const { c, r } = parseHole(first);
+  return { ref: 'LED1', kind: 'rgb', label, h: 8.6, pins: ['R', 'GND', 'G', 'B'].map((n, i) => ({ n, hole: holeName(c + i, r), s: n === 'B' ? [] : [[label, n]] })) };
+}
+function buzzer(label, plus, minus) { return { ref: 'BZ1', kind: 'buzzer', label, h: 9.5, pins: [{ n: '+', hole: plus, s: [[label, '+']] }, { n: '−', hole: minus, s: [[label, '-']] }] }; }
+// Male pin header (vertical strip, row down) for an off-board plug: pins: [[name, [label, pin] | null]]
+function header(ref, title, first, pins) {
+  const { c, r } = parseHole(first);
+  return { ref, kind: 'male', label: ref, title, h: 2.5, pins: pins.map(([n, s], i) => ({ n, hole: holeName(c, r + i), s: s ? [s] : [] })) };
+}
+const ESP_L = ['EN', 'VP/36', 'VN/39', '34', '35', '32', '33', '25', '26', '27', '14', '12', '13', 'GND', 'VIN'];
+const ESP_R = ['23', '22', 'TX0', 'RX0', '21', '19', '18', '5', '17', '16', '4', '2', '15', 'GND', '3V3'];
+// ESP32 DevKit V1 (30-pin) in two 15-pin female headers, antenna toward row 1, USB at the far edge
+function esp32(label, first, gap) {
+  const { c, r } = parseHole(first);
+  const id = (n, side) => n === 'GND' ? (side ? 'GND_2' : 'GND') : n;
+  const pins = [...ESP_L.map((n, i) => ({ n, hole: holeName(c, r + i), s: [[label, id(n, 0)]] })),
+                ...ESP_R.map((n, i) => ({ n, hole: holeName(c + gap, r + i), s: [[label, id(n, 1)]] }))];
+  return { ref: 'U1', kind: 'esp32', label, h: 8.5, gap, pins, at: { c, r } };
+}
+// Arduino Nano turned round (USB at the far edge): the board's left column carries its right-hand pins
+const NANO_L = ['D13', '3V3', 'REF', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', '5V', 'RST', 'GND', 'VIN'];
+const NANO_R = ['D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'GND', 'RST', 'RX0', 'TX1'];
+function nano(label, first) {
+  const { c, r } = parseHole(first);
+  const id = (n, side) => (n === 'GND' || n === 'RST') && side ? `${n}_2` : n;
+  const pins = [...NANO_R.map((n, i) => ({ n, hole: holeName(c, r + 14 - i), s: [[label, id(n, 1)]] })),
+                ...NANO_L.map((n, i) => ({ n, hole: holeName(c + 6, r + 14 - i), s: [[label, id(n, 0)]] }))];
+  return { ref: 'U1', kind: 'nano', label, h: 8.5, pins, at: { c, r } };
+}
+// nRF24 socket adapter: 1×8 header row VCC GND CE CSN SCK MOSI MISO IRQ, radio plugged on top
+function adapter(adp, nrf, first) {
+  const { c, r } = parseHole(first);
+  const map = { VCC: [[adp, 'VIN']], GND: [[adp, 'GND'], [nrf, 'GND']], CE: [[nrf, 'CE']], CSN: [[nrf, 'CSN']], SCK: [[nrf, 'SCK']], MOSI: [[nrf, 'MOSI']], MISO: [[nrf, 'MISO']], IRQ: [] };
+  return { ref: 'U2', kind: 'adapter', label: adp, h: 8.5, pins: Object.keys(map).map((n, i) => ({ n, hole: holeName(c + i, r), s: map[n] })), at: { c, r } };
+}
+
+// ---------------------------------------------------------------- the two boards
+const C1_MOVE = 'The schematic puts C1 on the radio\'s 3.3 V side, but the adapter board hides that side (it already has its own small capacitors there). On your board C1 goes across the adapter\'s VCC and GND input pins instead: it still catches the AA batteries\' dips when the radio transmits.';
+function txBoard(gap) {
+  const ESP = 'ESP32 transmitter', NRF = 'nRF24L01 (PA+LNA)', ADP = 'nRF adapter 3.3V';
+  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)', BAT = '4×AA battery pack';
+  return {
+    key: 'tx', title: 'Transmitter', template: 'hxtx', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'rc-link-new, target tx',
+    parts: [
+      res('R1', 'B2', 'F2'), res('R2', 'B4', 'F4'), res('R3', 'B6', 'F6'), res('R4', 'B8', 'F8'), res('R5', 'B10', 'F10'),
+      ceramic('C2', 'H3', 'I3'), npn('Q1', 'H10'), rgb('Status light', 'H7'),
+      header('J5', 'Power in', 'W8', [['+6V', ['SW4', '2']], ['GND', [BAT, '-']]]),
+      header('J4', 'OLED screen', 'W12', [['GND', [OLED, 'GND']], ['VCC', [OLED, 'VCC']], ['SCL', [OLED, 'SCL']], ['SDA', [OLED, 'SDA']]]),
+      header('J1', 'Left stick', 'W18', [['GND', [L, 'X1_GND']], ['3V3', [L, 'X3_3V3']], ['YAW', [L, 'X2_OUT']], ['THR', [L, 'Y2_OUT']]]),
+      header('J2', 'Right stick', 'W23', [['GND', [R, 'X1_GND']], ['3V3', [R, 'X3_3V3']], ['ROLL', [R, 'X2_OUT']], ['PITCH', [R, 'Y2_OUT']]]),
+      header('J3', 'Switches', 'T18', [['GND', ['SW1', '2']], ['ARM', ['SW1', '1']], ['MODE↑', ['SW2 mode', 'A']], ['MODE↓', ['SW2 mode', 'B']], ['AUX↑', ['SW3 aux', 'A']], ['AUX↓', ['SW3 aux', 'B']]]),
+      esp32(ESP, 'B16', gap), adapter(ADP, NRF, 'Q2'),
+      buzzer('Buzzer', 'N9', 'Q9'), elco('C1', 'Q4', 'R4'),
+    ],
+    moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
+    internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
+    off: [
+      { id: 'bat', label: BAT, model: 'aa', at: [112, -30], name: '4×AA battery holder',
+        wires: [['+', ['SW4', '1'], 'red'], ['-', ['J5', 'GND'], 'black']] },
+      { id: 'psw', label: 'SW4', model: 'toggle', at: [68, -36], name: 'Power switch (SW4)',
+        wires: [['2', ['J5', '+6V'], 'red']] },
+      { id: 'oled', label: OLED, model: 'oled', at: [70, -10], name: 'OLED screen 0.96″ (I²C)',
+        wires: [['GND', ['J4', 'GND'], 'black'], ['VCC', ['J4', 'VCC'], 'red'], ['SCL', ['J4', 'SCL'], 'white'], ['SDA', ['J4', 'SDA'], 'green']] },
+      { id: 'ls', label: L, model: 'stick', at: [74, 16], name: 'Left stick (yaw / throttle)',
+        wires: [['X1_GND', [L, 'Y1_GND'], 'black', 1], ['X3_3V3', [L, 'Y3_3V3'], 'red', 1],
+                ['X1_GND', ['J1', 'GND'], 'black'], ['X3_3V3', ['J1', '3V3'], 'red'], ['X2_OUT', ['J1', 'YAW'], 'yellow'], ['Y2_OUT', ['J1', 'THR'], 'yellow']] },
+      { id: 'rs', label: R, model: 'stick', at: [74, 42], name: 'Right stick (roll / pitch)',
+        wires: [['X1_GND', [R, 'Y1_GND'], 'black', 1], ['X3_3V3', [R, 'Y3_3V3'], 'red', 1],
+                ['X1_GND', ['J2', 'GND'], 'black'], ['X3_3V3', ['J2', '3V3'], 'red'], ['X2_OUT', ['J2', 'ROLL'], 'yellow'], ['Y2_OUT', ['J2', 'PITCH'], 'yellow']] },
+      { id: 'sw1', label: 'SW1', model: 'toggle', at: [8, 66], name: 'ARM switch (SW1, 2-position)',
+        wires: [['1', ['J3', 'ARM'], 'white'], ['2', ['SW2 mode', 'COM'], 'black', 1]] },
+      { id: 'sw2', label: 'SW2 mode', model: 'toggle3', at: [30, 66], name: 'MODE switch (SW2, 3-position)',
+        wires: [['A', ['J3', 'MODE↑'], 'white'], ['B', ['J3', 'MODE↓'], 'white'], ['COM', ['SW3 aux', 'COM'], 'black', 1]] },
+      { id: 'sw3', label: 'SW3 aux', model: 'toggle3', at: [52, 66], name: 'AUX switch (SW3, 3-position)',
+        wires: [['A', ['J3', 'AUX↑'], 'white'], ['B', ['J3', 'AUX↓'], 'white'], ['COM', ['J3', 'GND'], 'black']] },
+    ],
+    plug: { module: 'ESP32 DevKit', usb: 'the board edge past row 30' },
+  };
+}
+function rxBoard() {
+  const NANO = 'Arduino Nano receiver', NRF = 'nRF24L01', ADP = 'nRF adapter 3.3V', FC = 'Flight controller (PPM=GPIO34, TLM=GPIO4)';
+  return {
+    key: 'rx', title: 'Receiver', template: 'hxrx', cols: 18, rows: 24, size: '5 × 7 cm (18 × 24 holes)', firmware: 'rc-link-new, target rx_ppm',
+    parts: [
+      res('R3', 'B2', 'F2'), res('R4', 'B4', 'F4'), res('R5', 'J7', 'N7'), res('R1', 'J17', 'N17'), res('R2', 'J19', 'N19'),
+      npn('Q1', 'J9'), rgb('Status light', 'B7'),
+      header('J1', 'To the flight controller', 'P16', [['PPM', [FC, 'PPM']], ['5V', [FC, '5V']], ['GND', [FC, 'GND']], ['TLM', [FC, 'TLM']]]),
+      nano(NANO, 'B10'), adapter(ADP, NRF, 'J2'),
+      buzzer('Alarm buzzer (optional)', 'J13', 'M13'), elco('C1', 'J4', 'K4'),
+    ],
+    moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
+    internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
+    off: [
+      { id: 'fc', label: null, model: 'plug4', at: [52, 10], name: '4-wire cable to the flight controller',
+        wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
+    ],
+    plug: { module: 'Arduino Nano', usb: 'the board edge past row 24' },
+  };
+}
+
+// ---------------------------------------------------------------- connections from the schematic
+function netsFor(board) {
+  const sch = SCHEMATIC_TEMPLATES[board.template].build();
+  const byLabel = new Map(); sch.parts.forEach(p => { if (!byLabel.has(p.props.label)) byLabel.set(p.props.label, p); });
+  const key = (label, pin) => { const p = byLabel.get(label); return p ? `${p.id}|${pin}` : null; };
+  // Same as checkWiring: a part's same-name pins (GND, GND_2) and its ground pins are one connection
+  const extra = [];
+  const nm = pin => pin.replace(/_\d+$/, '').toUpperCase();
+  for (const p of sch.parts) {
+    const used = [...new Set(sch.wires.flatMap(w => [w.a, w.b]).filter(e => e.part === p.id).map(e => e.pin))];
+    const g = new Map();
+    for (const pin of used) { const n = nm(pin), k = (n === 'GND' || (/-$/.test(n) && p.kind !== 'buzzer')) ? 'GND' : n; if (!g.has(k)) g.set(k, []); g.get(k).push(pin); }
+    for (const pins of g.values()) for (let i = 1; i < pins.length; i++) extra.push({ a: { part: p.id, pin: pins[0] }, b: { part: p.id, pin: pins[i] } });
+  }
+  const nets = wiringNets({ wires: [...sch.wires, ...extra] });
+  const netOf = new Map();
+  nets.forEach((n, i) => n.forEach(e => netOf.set(`${e.part}|${e.pin}`, i)));
+  const problems = [];
+  for (const mv of board.moves || []) {
+    const a = key(...mv.pin), b = key(...mv.to);
+    if (a == null || b == null || !netOf.has(b)) { problems.push(`Move ${mv.pin.join(' ')}: unknown pin`); continue; }
+    netOf.set(a, netOf.get(b));
+  }
+  // Net names: rails from the schematic's supply symbols, else the board pin's name
+  const netName = new Map();
+  for (const w of sch.wires) if (w.net) { const k = `${w.a.part}|${w.a.pin}`; if (netOf.has(k)) netName.set(netOf.get(k), w.net); }
+  const netType = new Map();
+  for (const w of sch.wires) { const i = netOf.get(`${w.a.part}|${w.a.pin}`); if (i != null && !netType.has(i)) netType.set(i, w.type || 'signal'); }
+  const size = new Map(); for (const [, i] of netOf) size.set(i, (size.get(i) || 0) + 1);
+  return { sch, byLabel, key, netOf, netName, netType, size, problems };
+}
+
+// Check the layout against the schematic and build the connection list
+function analyse(board) {
+  const N = netsFor(board), problems = [...N.problems];
+  const pinNet = s => { const k = N.key(...s); if (k == null) { problems.push(`Unknown schematic pin: ${s.join(' · ')}`); return null; } return N.netOf.has(k) ? N.netOf.get(k) : -1 - problems.length; };
+  const covered = new Set();
+  const holes = new Map();             // hole -> { part, pin }
+  for (const part of board.parts) for (const pin of part.pins) {
+    const h = parseHole(pin.hole);
+    if (h.c < 0 || h.c >= board.cols || h.r < 1 || h.r > board.rows) problems.push(`${part.ref} ${pin.n}: hole ${pin.hole} is off the board`);
+    if (holes.has(pin.hole)) problems.push(`Hole ${pin.hole} used twice (${holes.get(pin.hole).part.ref} and ${part.ref})`);
+    holes.set(pin.hole, { part, pin });
+    const nets = [...new Set(pin.s.map(pinNet))];
+    if (nets.length > 1) problems.push(`${part.ref} ${pin.n} joins two different connections`);
+    pin.net = pin.s.length ? nets[0] : null;
+    pin.s.forEach(s => { const k = N.key(...s); if (k) covered.add(k); });
+  }
+  const hdr = new Map(board.parts.filter(p => p.kind === 'male').map(p => [p.ref, p]));
+  for (const o of board.off) for (const w of o.wires) {
+    const a = [o.label, w[0]], b = w[1];
+    const an = o.label ? pinNet(a) : null;
+    let bn;
+    if (hdr.has(b[0])) { const p = hdr.get(b[0]).pins.find(x => x.n === b[1]); if (!p) { problems.push(`Header pin ${b.join('.')} missing`); continue; } bn = p.net; }
+    else { bn = pinNet(b); const k = N.key(...b); if (k) covered.add(k); }
+    if (o.label) { const k = N.key(...a); if (k) covered.add(k); if (an !== bn) problems.push(`Harness ${o.name}: ${w[0]} → ${b.join(' ')} joins two different connections`); }
+  }
+  for (const s of board.internal || []) { const k = N.key(...s); if (k) covered.add(k); }
+  // Every schematic pin that is wired to something must be somewhere on the real board
+  for (const [k, i] of N.netOf) if (N.size.get(i) > 1 && !covered.has(k)) {
+    const [pid, pin] = k.split('|'); const p = N.sch.parts.find(x => x.id === pid);
+    problems.push(`Not built: ${p?.props.label || pid} pin ${pin}`);
+  }
+  // Connections: on-board holes of each net -> shortest tree of wires
+  const byNet = new Map();
+  for (const part of board.parts) for (const pin of part.pins) if (pin.net != null && pin.net >= 0) {
+    if (!byNet.has(pin.net)) byNet.set(pin.net, []);
+    byNet.get(pin.net).push({ part, pin, ...parseHole(pin.hole) });
+  }
+  const links = [];
+  for (const [net, pts] of byNet) {
+    if (pts.length < 2) continue;
+    const inTree = [pts[0]], rest = pts.slice(1);
+    while (rest.length) {
+      let best = null;
+      for (const a of inTree) for (const b of rest) {
+        const d = Math.abs(a.c - b.c) + Math.abs(a.r - b.r);
+        // pins of the same part that are joined inside it (two GND pins on the DevKit) still get a wire: better grounding
+        if (!best || d < best.d) best = { a, b, d };
+      }
+      links.push({ net, a: best.a, b: best.b, d: best.d });
+      inTree.push(best.b); rest.splice(rest.indexOf(best.b), 1);
+    }
+  }
+  return { N, problems, links, holes, connections: links.length + board.off.reduce((s, o) => s + o.wires.length, 0) };
+}
+
+// ---------------------------------------------------------------- words
+function pinWords(part, pin) {
+  switch (part.kind) {
+    case 'esp32': return /^\d+$/.test(pin.n) ? `ESP32 GPIO ${pin.n}` : /^V[PN]\/(\d+)$/.test(pin.n) ? `ESP32 GPIO ${pin.n.split('/')[1]} (${pin.n.split('/')[0]})` : `ESP32 ${pin.n}`;
+    case 'nano': return `Nano ${pin.n}`;
+    case 'adapter': return `radio adapter ${pin.n}`;
+    case 'male': return `${part.ref} ${pin.n}`;
+    case 'rgb': return `LED ${pin.n === 'GND' ? 'GND (long leg)' : pin.n}`;
+    case 'npn': return `Q1 ${({ E: 'emitter', B: 'base', C: 'collector' })[pin.n]}`;
+    case 'buzzer': return `buzzer ${pin.n}`;
+    case 'elco': return `C1 ${pin.n}`;
+    default: return `${part.ref}`;
+  }
+}
+const WIRE_COLOURS = { black: 0x1a1a1a, red: 0xd93025, orange: 0xf08a24, yellow: 0xf1c21b, green: 0x2fa84f, white: 0xeeeeee, blue: 0x2f6fde, purple: 0x8e44d0, brown: 0x8a5a2b, grey: 0x9aa0a8 };
+function wireColour(A, net, link) {
+  const name = A.N.netName.get(net), type = A.N.netType.get(net);
+  if (name === 'GND' || type === 'ground') return 'black';
+  if (name === '3V3') return 'orange';
+  if (type === 'power') return 'red';
+  if (type === 'sda') return 'green';
+  if (type === 'scl') return 'white';
+  if (type === 'data') return 'blue';
+  if (type === 'sense') return 'yellow';
+  const kinds = [link.a.part.kind, link.b.part.kind];
+  if (kinds.includes('adapter')) return 'blue';
+  if (kinds.includes('male')) return 'white';
+  return 'purple';
+}
+const netLabel = (A, net, link) => A.N.netName.get(net)
+  || [link.a, link.b].map(e => e.part.kind === 'esp32' || e.part.kind === 'nano' ? pinWords(e.part, e.pin) : null).find(Boolean)
+  || `${pinWords(link.a.part, link.a.pin)} line`;
+
+// ---------------------------------------------------------------- steps
+function makeSteps(board, A, gap) {
+  const steps = [];
+  const P = ref => board.parts.find(p => p.ref === ref);
+  const tools = 'Soldering iron (330–350 °C), thin solder with flux, flux pen, side cutters, wire strippers, multimeter with a beep (continuity) mode, solid-core wire (24 AWG) in several colours, tape or Blu-Tack to hold parts.';
+  steps.push({ phase: 'Prepare', title: `${board.title} board: what you need`, view: 'top', frame: 'all',
+    text: `A ${board.size} perfboard with a copper pad round every hole. Columns are letters (A at the left), rows are numbers (1 at the far edge). Holes in this guide are written column-row, like <b>K-26</b> (column K, row 26).<br><br><b>Tools:</b> ${tools}`,
+    done: 'Everything is on the desk, the iron is hot and its tip is shiny.' });
+  if (board.key === 'tx') steps.push({ phase: 'Prepare', title: 'Measure your ESP32', view: 'top', frame: 'esp', espCheck: true,
+    text: `Hold the ESP32 above the perfboard and count the holes from one pin row to the other. Most 30-pin DevKit V1 boards are <b>9 holes</b> (22.9 mm), some are 10 (25.4 mm). Pick yours: the whole layout moves to match.<br><br>Check its pins read <b>EN, VP, VN, 34, 35…</b> down one side and <b>23, 22, TX0, RX0…</b> down the other. A 38-pin board has a different order: don't use this layout with it.`,
+    done: 'The highlighted holes line up with your ESP32\'s pins.' });
+  steps.push({ phase: 'Prepare', title: 'Check the modules\' labels', view: 'top', frame: 'all',
+    text: board.key === 'tx'
+      ? 'Look at the labels printed on your boards and compare: <b>radio adapter</b> pins in a row VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>OLED</b> GND, VCC, SCL, SDA. If yours differ, follow your board\'s labels for those wires, not the positions here.'
+      : 'Look at the labels printed on your boards and compare: <b>radio adapter</b> pins in a row VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>Nano</b> D12, D11 … D2, GND, RST, RX0, TX1 down one side. If yours differ, follow your board\'s labels.',
+    done: 'Labels match, or you have noted the differences.' });
+
+  // Place lowest parts first so the board can lie flat while you solder
+  const order = ['res', 'ceramic', 'npn', 'rgb', 'male', 'esp32', 'nano', 'adapter', 'buzzer', 'elco'];
+  const placed = board.parts.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const values = ref => A.N.byLabel.get(ref)?.props.value || '';
+  for (const part of placed) {
+    const hs = part.pins.map(p => p.hole), span = `${hs[0]}–${hs[hs.length - 1]}`;
+    let title, text, done = 'Shiny cone-shaped joints, no solder touching the next pad. Leftover legs cut short.';
+    switch (part.kind) {
+      case 'res': { const v = values(part.ref); title = `${part.ref}: ${v}Ω resistor`;
+        text = `Colour bands <b>${bandWords(v)}</b>. Bend both legs down 4 holes apart and push them through <b>${hs[0]}</b> and <b>${hs[1]}</b> (either way round). Flip the board, solder both legs, cut the leftover wire.`; break; }
+      case 'ceramic': title = `${part.ref}: 100 nF capacitor`;
+        text = `Small disc marked <b>104</b>. Legs in <b>${hs[0]}</b> and <b>${hs[1]}</b>, either way round. Solder and trim.`; break;
+      case 'npn': title = 'Q1: NPN transistor (buzzer driver)';
+        text = `S8050 or 2N2222, three legs. <b>Flat side with the writing facing row ${board.rows}</b>, legs <b>E-B-C</b> into <b>${hs.join(', ')}</b> (left to right from the flat side). Leave it 3–4 mm above the board so the heat doesn't reach it.`; break;
+      case 'rgb': title = 'Status light: RGB LED';
+        text = `Common-cathode RGB LED. The <b>longest leg is GND</b>: it goes in <b>${part.pins[1].hole}</b>. The single leg beside it goes in <b>${part.pins[0].hole}</b> (red), the other two in <b>${part.pins[2].hole}</b> (green) and <b>${part.pins[3].hole}</b> (blue, not used).`; break;
+      case 'male': title = `${part.ref}: ${part.pins.length}-pin header (${part.title})`;
+        text = `Male pin header, <b>${part.pins.length} pins</b>, short pins down into <b>${span}</b>. Solder ONE pin, check it stands straight, then solder the rest. Pins top to bottom: ${part.pins.map(p => `<b>${esc(p.n)}</b>`).join(' · ')}.`;
+        done = 'The header stands straight; a plug slides on without force.'; break;
+      case 'esp32': title = 'Sockets for the ESP32';
+        text = `Two <b>15-pin female headers</b>: one in <b>${hs[0]}–${hs[14]}</b>, one in <b>${hs[15]}–${hs[29]}</b>. <b>Tip:</b> plug the ESP32 into both headers first and solder them like that: they then line up exactly. Take the ESP32 out again before wiring.`;
+        done = 'The ESP32 plugs in and out without bending pins.'; break;
+      case 'nano': title = 'Sockets for the Arduino Nano';
+        text = `Two <b>15-pin female headers</b>, 6 holes apart: <b>${hs[0]}–${hs[14]}</b> and <b>${hs[15]}–${hs[29]}</b>. <b>Tip:</b> plug the Nano into both headers first and solder them like that. Take it out again before wiring.`;
+        done = 'The Nano plugs in and out without bending pins.'; break;
+      case 'adapter': title = 'Socket for the radio adapter';
+        text = `One <b>8-pin female header</b> in <b>${span}</b>: the adapter board\'s row of pins (VCC, GND, CE, CSN, SCK, MOSI, MISO, IRQ) plugs in here, with the radio module pointing away over the board edge.`;
+        done = 'The adapter plugs in and sits level.'; break;
+      case 'buzzer': title = 'Buzzer (active, 5 V)';
+        text = `Long leg = <b>+</b> (also marked + on top) in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Leave the paper seal on until the board is finished.`; break;
+      case 'elco': title = 'C1: 100 µF capacitor';
+        text = `Electrolytic capacitor: <b>the way round matters</b>. Long leg (+) in <b>${part.pins[0].hole}</b>, the side with the stripe (−) in <b>${part.pins[1].hole}</b>. Backwards it can pop.${board.moves?.length ? `<br><br><i>Note:</i> ${esc(board.moves[0].why)}` : ''}`; break;
+    }
+    steps.push({ phase: 'Place & solder', title, text, done, view: 'top', place: part.ref, holes: hs, focus: hs });
+  }
+
+  // Wires on the solder side
+  const netOrder = n => (A.N.netName.get(n) === 'GND' ? 0 : A.N.netType.get(n) === 'power' || A.N.netName.get(n) ? 1 : 2);
+  const links = A.links.slice().sort((x, y) => netOrder(x.net) - netOrder(y.net) || x.net - y.net);
+  steps.push({ phase: 'Wire', title: 'Flip the board: wiring side', view: 'bottom', frame: 'all',
+    text: 'All wires go on the copper side, from joint to joint. Strip about 3 mm, tin the end, lay it on the joint and touch it with the iron. Keep wires flat and short; insulated wires may cross each other.<br><br>Seen from this side, <b>column A is on the right</b>.',
+    done: 'Board flipped, copper side up.' });
+  links.forEach((ln, i) => {
+    ln.colour = wireColour(A, ln.net, ln);
+    const a = `${pinWords(ln.a.part, ln.a.pin)} (<b>${ln.a.pin.hole}</b>)`, b = `${pinWords(ln.b.part, ln.b.pin)} (<b>${ln.b.pin.hole}</b>)`;
+    const bridge = ln.d === 1;
+    const len = Math.max(2, Math.round((ln.d * PITCH + 8) / 5) * 0.5);
+    steps.push({ phase: 'Wire', title: `${bridge ? 'Bridge' : 'Wire'} ${i + 1} of ${links.length}: ${esc(netLabel(A, ln.net, ln))}`, view: 'bottom', link: ln, holes: [ln.a.pin.hole, ln.b.pin.hole], focus: [ln.a.pin.hole, ln.b.pin.hole],
+      text: bridge
+        ? `${a} and ${b} are next to each other: join their two pads with a blob of solder (or bend one leg over to the other pad).`
+        : `<span class="sg-sw" style="--c:#${WIRE_COLOURS[ln.colour].toString(16).padStart(6, '0')}"></span><b>${ln.colour}</b> wire, about <b>${len} cm</b>: from ${a} to ${b}.`,
+      done: 'Multimeter beep between the two holes.' });
+  });
+
+  // Checks before anything expensive is plugged in
+  const espLike = board.parts.find(p => p.kind === 'esp32' || p.kind === 'nano');
+  const pinHole = (part, n) => part?.pins.find(p => p.n === n)?.hole;
+  const gnd = pinHole(espLike, 'GND');
+  const sup = board.key === 'tx' ? pinHole(espLike, '3V3') : pinHole(espLike, '5V');
+  const vin = board.key === 'tx' ? pinHole(P('J5'), '+6V') : pinHole(P('J1'), '5V');
+  steps.push({ phase: 'Check', title: `${board.key === 'tx' ? '3V3' : '5V'} is not shorted to GND`, view: 'bottom', holes: [sup, gnd], focus: [sup, gnd],
+    text: `Nothing plugged in yet. Multimeter on beep: probes on <b>${sup}</b> and <b>${gnd}</b>. It must <b>NOT</b> beep. (A beep = a solder blob or wire joining the supply to ground: find it before going on.)`, done: 'Silence.' });
+  steps.push({ phase: 'Check', title: 'Power in is not shorted to GND', view: 'bottom', holes: [vin, gnd], focus: [vin, gnd],
+    text: `Probes on <b>${vin}</b> and <b>${gnd}</b>: must <b>NOT</b> beep.`, done: 'Silence.' });
+  steps.push({ phase: 'Check', title: 'No bridges between neighbouring pins', view: 'bottom', frame: 'all',
+    text: `Look along both rows of the ${espLike.kind === 'esp32' ? 'ESP32' : 'Nano'} socket and the radio socket with a light behind the board. Beep any two neighbouring pins that look close: they must not beep (except two GND pins).`, done: 'No accidental bridges.' });
+
+  // Off-board parts: harness
+  for (const o of board.off) {
+    const lines = o.wires.map(w => {
+      const to = Array.isArray(w[1]) && P(w[1][0]) ? `<b>${w[1][0]} ${esc(w[1][1])}</b>` : `${esc(w[1][0])} <b>${esc(w[1][1])}</b>`;
+      return `<li><span class="sg-sw" style="--c:#${WIRE_COLOURS[w[2]].toString(16).padStart(6, '0')}"></span>${o.label ? `<b>${esc(w[0])}</b>` : esc(w[0])} → ${to}${w[3] ? ' (short link at the part)' : ''}</li>`;
+    }).join('');
+    const extra = o.model === 'stick' ? 'Each stick has two 3-pin pots. Link the two GND ends and the two 3V3 ends right at the stick, then run 4 wires to its header. Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
+      : o.model === 'oled' ? 'Use a 4-wire female-to-female jumper cable: the OLED\'s pins line up with J4 one-to-one.'
+      : o.model === 'aa' ? 'Red lead (+) goes to the power switch, black (−) straight to J5 GND. Leave the batteries OUT for now.'
+      : o.model === 'plug4' ? 'A 4-wire cable with a female plug for J1; the other end goes to the flight controller (PPM → GPIO 34 side, TLM → GPIO 4). Unplug TLM while uploading to the Nano.'
+      : /toggle/.test(o.model) ? 'Solder the wires to the switch lugs, then slide heat-shrink over each joint. The middle lug is COM on a 3-position switch.' : '';
+    steps.push({ phase: 'Harness', title: o.name, view: 'top', off: o.id, frame: 'off',
+      text: `${extra}<ul class="sg-list">${lines}</ul>`, done: 'Tug each wire gently: none comes loose; heat-shrink over the joints.' });
+  }
+
+  // Modules in, first power
+  if (board.key === 'tx') {
+    steps.push({ phase: 'Finish', title: 'Plug in the ESP32 and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins[0].hole], focus: [P('U1').pins[0].hole],
+      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module onto the adapter, adapter into its socket, antenna screwed on (never power the PA+LNA radio without its antenna). Plug the OLED, sticks, switches and power leads onto J1–J5: black wire = GND pin every time.`,
+      done: 'Everything seated, nothing bent.' });
+    steps.push({ phase: 'Finish', title: 'First power: USB only', view: 'top', plug: true, frame: 'all',
+      text: `Power switch <b>OFF</b>, no batteries. Plug in USB and upload <b>${board.firmware}</b> from the Mac. Open the serial monitor at 115200: it reports the radio and the screen it found. The OLED shows the start screen, the status light lights up. Then calibrate the sticks: hold BOOT 2 s.`,
+      done: 'Serial says the radio was found; the OLED works; sticks move the numbers.' });
+  } else {
+    steps.push({ phase: 'Finish', title: 'Plug in the Nano and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins.find(p => p.n === 'D13').hole], focus: [P('U1').pins.find(p => p.n === 'D13').hole],
+      text: `Nano into its sockets with <b>D13 at ${P('U1').pins.find(p => p.n === 'D13').hole}</b> and the USB port over ${board.plug.usb}. Radio module onto the adapter, adapter into its socket.`,
+      done: 'Everything seated, nothing bent.' });
+    steps.push({ phase: 'Finish', title: 'First power: USB only', view: 'top', plug: true, frame: 'all',
+      text: `Flight-controller cable unplugged. Upload <b>${board.firmware}</b> from the Windows PC. Serial at 115200 says which radio it found; the status light blinks while it waits for the transmitter. Switch the transmitter on: the light turns green.`,
+      done: 'Green light with the transmitter on; red/yellow and the alarm when it\'s off.' });
+  }
+  return steps;
+}
+
+// ---------------------------------------------------------------- 3D: materials & helpers
+const std = (color, rough = 0.6, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
+const MAT = {
+  black: std(0x141518, 0.55), plastic: std(0x1b1c20, 0.7), gold: std(0xd6b04c, 0.32, 1), tin: std(0xc9ced6, 0.22, 1),
+  lead: std(0xb9bec6, 0.35, 0.9), resBody: std(0xdcc79e, 0.55), elco: std(0x1c3f8c, 0.45), elcoTop: std(0xaab0b8, 0.3, 0.9),
+  ceramic: std(0xc98a2e, 0.5), led: std(0xf4f4f4, 0.08, 0, { transparent: true, opacity: 0.55 }), shield: std(0xb8bdc4, 0.28, 0.95),
+  pcbBlack: std(0x16181c, 0.5), pcbBlue: std(0x1c4fae, 0.5), pcbGreen: std(0x1f6a3a, 0.55), ant: std(0x111111, 0.6), chip: std(0x0e0f12, 0.4),
+  hl: std(0xf1ab15, 0.4, 0, { emissive: 0xf1ab15, emissiveIntensity: 0.9 }),
+};
+const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+const cyl = (r, h, m, seg = 20) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+function canvasTex(w, h, draw, scale = 8) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  const g = c.getContext('2d'); g.scale(scale, scale); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// A box with a printed top face
+function printedBox(w, h, d, side, drawTop) {
+  const top = new THREE.MeshStandardMaterial({ map: canvasTex(w, d, drawTop), roughness: side.roughness, metalness: side.metalness });
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, top, side, side, side]);
+}
+function tube(points, radius, mat, seg = 64) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, seg, radius, 8, false), mat);
+}
+// Path with rounded corners through points (for bottom-side wires)
+function roundedPath(pts, r = 1.2) {
+  const path = new THREE.CurvePath();
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const start = i === 0 ? a : a.clone().add(b.clone().sub(a).setLength(Math.min(r, a.distanceTo(b) / 2)));
+    const end = i === pts.length - 2 ? b : b.clone().add(a.clone().sub(b).setLength(Math.min(r, a.distanceTo(b) / 2)));
+    if (start.distanceTo(end) > 1e-3) path.add(new THREE.LineCurve3(start, end));
+    if (i < pts.length - 2) {
+      const c = pts[i + 2], next = b.clone().add(c.clone().sub(b).setLength(Math.min(r, b.distanceTo(c) / 2)));
+      if (end.distanceTo(next) > 1e-3) path.add(new THREE.QuadraticBezierCurve3(end, b.clone(), next));
+    }
+  }
+  return path;
+}
+function textSprite(text, { color = '#111', bg = '#f1ab15', size = 3.2 } = {}) {
+  const pad = 10, fs = 40, c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = `700 ${fs}px Rajdhani, system-ui, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + pad * 2; c.width = w; c.height = fs + pad * 1.6;
+  g.font = `700 ${fs}px Rajdhani, system-ui, sans-serif`;
+  g.fillStyle = bg; const r = 12; g.beginPath(); g.roundRect(0, 0, c.width, c.height, r); g.fill();
+  g.fillStyle = color; g.textBaseline = 'middle'; g.fillText(text, pad, c.height / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  s.scale.set(size * c.width / c.height, size, 1); s.renderOrder = 10; return s;
+}
+
+// ---------------------------------------------------------------- 3D: the board
+function boardGeom(board) {
+  const W = (board.cols - 1) * PITCH + 2 * MARGIN, D = (board.rows - 1) * PITCH + 2 * MARGIN;
+  const pos = h => { const { c, r } = typeof h === 'string' ? parseHole(h) : h; return new THREE.Vector3((c - (board.cols - 1) / 2) * PITCH, 0, (r - 1 - (board.rows - 1) / 2) * PITCH); };
+  return { W, D, pos };
+}
+function buildBoardMesh(board, G) {
+  const S = 12, { W, D } = G;
+  const draw = bottom => (g) => {
+    g.fillStyle = '#1f6a3a'; g.fillRect(0, 0, W, D);
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 0.3; g.strokeRect(0.6, 0.6, W - 1.2, D - 1.2);
+    for (let c = 0; c < board.cols; c++) for (let r = 1; r <= board.rows; r++) {
+      const x = MARGIN + c * PITCH, z = bottom ? D - (MARGIN + (r - 1) * PITCH) : MARGIN + (r - 1) * PITCH;
+      g.fillStyle = '#c9ced6'; g.beginPath(); g.arc(x, z, 0.95, 0, 7); g.fill();
+      g.fillStyle = '#0b0c0e'; g.beginPath(); g.arc(x, z, 0.5, 0, 7); g.fill();
+    }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '700 1.7px Rajdhani, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const label = (t, x, z) => { g.save(); g.translate(x, z); if (bottom) g.rotate(Math.PI); g.fillText(t, 0, 0); g.restore(); };
+    for (let c = 0; c < board.cols; c++) {
+      const x = MARGIN + c * PITCH;
+      label(LET[c], x, bottom ? D - 1.6 : 1.6); label(LET[c], x, bottom ? 1.6 : D - 1.6);
+    }
+    for (let r = 1; r <= board.rows; r += (r < 2 ? 1 : 1)) {
+      const z = bottom ? D - (MARGIN + (r - 1) * PITCH) : MARGIN + (r - 1) * PITCH;
+      if (r === 1 || r % 2 === 0 || r === board.rows) { label(String(r), 1.6, z); label(String(r), W - 1.6, z); }
+    }
+  };
+  const g = new THREE.Group();
+  const edge = std(0x2a5a36, 0.6);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, BT * 0.98, D), edge); g.add(body);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: canvasTex(W, D, draw(false), S), roughness: 0.55, metalness: 0.15 }));
+  top.rotation.x = -Math.PI / 2; top.position.y = TOP; g.add(top);
+  const bot = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: canvasTex(W, D, draw(true), S), roughness: 0.55, metalness: 0.15 }));
+  bot.rotation.x = Math.PI / 2; bot.position.y = BOT; g.add(bot);
+  top.userData.surface = 'top'; bot.userData.surface = 'bottom';
+  return g;
+}
+
+// ---------------------------------------------------------------- 3D: parts on the board
+function legs(points, m = MAT.lead) { return tube(points, 0.3, m, 24); }
+function solderJoint() { const j = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.1, 16), MAT.tin); j.rotation.x = Math.PI; j.position.y = BOT - 0.5; return j; }
+function partModel(part, G, opts = {}) {
+  const g = new THREE.Group(); g.userData.ref = part.ref;
+  const P = part.pins.map(p => G.pos(p.hole));
+  const mid = P.reduce((a, b) => a.clone().add(b), new THREE.Vector3()).multiplyScalar(1 / P.length);
+  const leg = (p, top) => legs([new THREE.Vector3(p.x, top, p.z), new THREE.Vector3(p.x, TOP, p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)]);
+  switch (part.kind) {
+    case 'res': {
+      const a = P[0], b = P[1], len = a.distanceTo(b), dir = b.clone().sub(a).normalize(), y = TOP + 1.35;
+      const body = cyl(1.15, Math.min(6.4, len - 2.4), MAT.resBody, 18); body.rotation.z = Math.PI / 2;
+      const holder = new THREE.Group(); holder.position.set(mid.x, y, mid.z); holder.rotation.y = -Math.atan2(dir.z, dir.x); holder.add(body);
+      const bandsC = bandsOf(part.value || ''), xs = [-2.2, -1.3, -0.4, 2.2];
+      [...(bandsC || [1, 0, 2]), 'gold'].forEach((bi, i) => {
+        const m = std(bi === 'gold' ? 0xc9a24a : new THREE.Color(COLOURS[bi][1]).getHex(), 0.45, bi === 'gold' ? 0.8 : 0);
+        const band = cyl(1.2, 0.45, m, 18); band.rotation.z = Math.PI / 2; band.position.x = xs[i]; holder.add(band);
+      });
+      g.add(holder);
+      const half = Math.min(6.4, len - 2.4) / 2;
+      for (const [p, s] of [[a, -1], [b, 1]]) {
+        const end = mid.clone().add(dir.clone().multiplyScalar(s * half));
+        g.add(legs([new THREE.Vector3(end.x, y, end.z), new THREE.Vector3(p.x - dir.x * s * 0.6, y, p.z - dir.z * s * 0.6), new THREE.Vector3(p.x, y - 0.8, p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)]));
+      }
+      break;
+    }
+    case 'ceramic': {
+      const disc = cyl(2.4, 1.3, MAT.ceramic, 24); disc.rotation.x = Math.PI / 2; disc.position.set(mid.x, TOP + 4.2, mid.z);
+      const dir = P[1].clone().sub(P[0]); disc.rotation.z = 0; disc.rotation.y = Math.atan2(dir.x, dir.z) + Math.PI / 2; g.add(disc);
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.4), new THREE.MeshBasicMaterial({ map: canvasTex(2.6, 1.4, (c) => { c.fillStyle = '#6b3d0b'; c.font = '700 1.1px sans-serif'; c.textAlign = 'center'; c.fillText('104', 1.3, 1.05); }, 40), transparent: true }));
+      lab.position.set(0, 0.66, 0); lab.rotation.x = -Math.PI / 2; disc.add(lab);
+      P.forEach(p => g.add(leg(p, TOP + 2.4)));
+      break;
+    }
+    case 'npn': {
+      // TO-92: flat face toward +z (row numbers increasing)
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 4.6, 24, 1, false, Math.PI / 2, Math.PI), MAT.chip);
+      body.position.set(mid.x, TOP + 4.6, mid.z); g.add(body);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshStandardMaterial({ map: canvasTex(4.6, 4.6, (c) => {
+        c.fillStyle = '#0e0f12'; c.fillRect(0, 0, 4.6, 4.6); c.fillStyle = '#cfd3da'; c.font = '700 0.9px sans-serif'; c.textAlign = 'center'; c.fillText('S8050', 2.3, 1.9); c.fillText('E B C', 2.3, 3.2);
+      }, 40), roughness: 0.5 }));
+      face.position.set(mid.x, TOP + 4.6, mid.z + 0.01); g.add(face);
+      P.forEach(p => g.add(leg(p, TOP + 2.4)));
+      break;
+    }
+    case 'rgb': {
+      const y = TOP + 3.6;
+      const rim = cyl(2.9, 1, MAT.led, 24); rim.position.set(mid.x, y, mid.z); g.add(rim);
+      const dome = new THREE.Mesh(new THREE.CapsuleGeometry(2.5, 4.4, 8, 20), MAT.led); dome.position.set(mid.x, y + 3.2, mid.z); g.add(dome);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), std(0xff5a3c, 0.4, 0, { emissive: 0x401008 })); glow.position.set(mid.x, y + 2.5, mid.z); g.add(glow);
+      P.forEach((p, i) => g.add(legs([new THREE.Vector3(mid.x + (i - 1.5) * 0.9, y, mid.z), new THREE.Vector3(p.x, TOP + (i === 1 ? 1.2 : 1.6), p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)])));
+      break;
+    }
+    case 'buzzer': {
+      const b = cyl(6, 9.5, MAT.chip, 36); b.position.set(mid.x, TOP + 4.75, mid.z); g.add(b);
+      const seal = new THREE.Mesh(new THREE.CircleGeometry(4.2, 32), new THREE.MeshStandardMaterial({ map: canvasTex(8.4, 8.4, (c) => {
+        c.fillStyle = '#f2f2f2'; c.beginPath(); c.arc(4.2, 4.2, 4.2, 0, 7); c.fill(); c.fillStyle = '#222'; c.font = '700 0.9px sans-serif'; c.textAlign = 'center';
+        c.fillText('REMOVE SEAL', 4.2, 3.6); c.fillText('AFTER WASHING', 4.2, 4.8); c.font = '700 1.8px sans-serif'; c.fillText('+', 1.6, 4.9);
+      }, 30), roughness: 0.8 }));
+      seal.rotation.x = -Math.PI / 2; seal.position.set(mid.x, TOP + 9.52, mid.z); g.add(seal);
+      P.forEach(p => g.add(leg(p, TOP + 0.5)));
+      break;
+    }
+    case 'elco': {
+      const b = cyl(3.15, 11, MAT.elco, 28); b.position.set(mid.x, TOP + 5.7, mid.z); g.add(b);
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(3.17, 3.17, 10.6, 28, 1, true, 0, 1.1), std(0xdcdfe4, 0.5, 0, { side: THREE.DoubleSide }));
+      const toMinus = P[1].clone().sub(mid); stripe.rotation.y = Math.atan2(toMinus.x, toMinus.z) - 0.55 - Math.PI / 2;
+      stripe.position.copy(b.position); g.add(stripe);
+      const top = cyl(3.05, 0.2, MAT.elcoTop, 28); top.position.set(mid.x, TOP + 11.25, mid.z); g.add(top);
+      P.forEach(p => g.add(leg(p, TOP + 0.4)));
+      break;
+    }
+    case 'male': {
+      P.forEach(p => {
+        const base = box(2.5, 2.5, 2.5, MAT.plastic); base.position.set(p.x, TOP + 1.25, p.z); g.add(base);
+        const pin = box(0.64, 11.6, 0.64, MAT.gold); pin.position.set(p.x, TOP + 2.5 + 6 - 5.8 + 0.3 - 3, p.z); pin.position.y = TOP + 2.8; g.add(pin);
+      });
+      const lab = textSprite(`${part.ref} ${part.title}`, { size: 2.2, bg: 'rgba(0,0,0,.75)', color: '#f1ab15' });
+      lab.position.set(P[0].x + 7, TOP + 4, (P[0].z + P[P.length - 1].z) / 2); lab.userData.partLabel = true; g.add(lab); g.userData.label = lab;
+      break;
+    }
+    case 'esp32': case 'nano': case 'adapter': {
+      // female header strips
+      const rows = part.kind === 'adapter' ? [P] : [P.slice(0, 15), P.slice(15)];
+      for (const rowPts of rows) {
+        const a = rowPts[0], b = rowPts[rowPts.length - 1], len = a.distanceTo(b) + 2.5, m = a.clone().add(b).multiplyScalar(0.5);
+        const along = Math.abs(b.x - a.x) > Math.abs(b.z - a.z);
+        const strip = printedBox(along ? len : 2.5, 8.5, along ? 2.5 : len, MAT.plastic, (c, w, d) => {
+          c.fillStyle = '#1b1c20'; c.fillRect(0, 0, w, d); c.fillStyle = '#050505';
+          for (let i = 0; i < rowPts.length; i++) { const t = 1.25 + i * PITCH; c.fillRect(along ? t - 0.5 : 0.75, along ? 0.75 : t - 0.5, 1, 1); }
+        });
+        strip.position.set(m.x, TOP + 4.25, m.z); g.add(strip);
+      }
+      P.forEach(p => g.add(legs([new THREE.Vector3(p.x, TOP + 1, p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)], MAT.gold)));
+      break;
+    }
+  }
+  // solder joints under every pin (shown once the part is soldered)
+  const joints = new THREE.Group(); joints.userData.joints = true;
+  P.forEach(p => { const j = solderJoint(); j.position.x = p.x; j.position.z = p.z; joints.add(j); });
+  g.add(joints);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.userData.part = part.ref; } });
+  return g;
+}
+
+// ---------------------------------------------------------------- 3D: modules (plugged in at the end)
+function espModule(part, G, gap) {
+  const g = new THREE.Group(), p0 = G.pos(part.pins[0].hole), p14 = G.pos(part.pins[14].hole);
+  const W = gap * PITCH + 5.6, L = 51.5, y = TOP + 8.5 + 2.5;
+  const cx = p0.x + gap * PITCH / 2, cz = (p0.z + p14.z) / 2 - 1.2;
+  const pcb = printedBox(W, 1.6, L, MAT.pcbBlack, (c, w, d) => {
+    c.fillStyle = '#16181c'; c.fillRect(0, 0, w, d);
+    c.fillStyle = '#e8e8e8'; c.font = '700 1.25px sans-serif'; c.textBaseline = 'middle';
+    const z0 = d / 2 + 1.2 - 7 * PITCH;
+    ESP_L.forEach((n, i) => { c.textAlign = 'left'; c.fillText(n.replace('/', ' '), 3.2, z0 + i * PITCH); });
+    ESP_R.forEach((n, i) => { c.textAlign = 'right'; c.fillText(n, w - 3.2, z0 + i * PITCH); });
+    for (let i = 0; i < 15; i++) for (const x of [2.8 - 2.8 + (w - gap * PITCH) / 2, (w + gap * PITCH) / 2]) { c.fillStyle = '#c9a85a'; c.beginPath(); c.arc(x, z0 + i * PITCH, 0.85, 0, 7); c.fill(); }
+    c.fillStyle = '#f1ab15'; c.font = '700 1.6px sans-serif'; c.textAlign = 'center'; c.fillText('ESP32 DEVKIT V1', w / 2, d - 9);
+  });
+  pcb.position.set(cx, y + 0.8, cz); g.add(pcb);
+  const mod = box(18, 0.8, 25.5, MAT.pcbBlack); mod.position.set(cx, y + 2, cz - L / 2 + 12.75); g.add(mod);
+  const can = printedBox(16, 2.6, 17.5, MAT.shield, (c, w, d) => {
+    const gr = c.createLinearGradient(0, 0, w, d); gr.addColorStop(0, '#d7dbe0'); gr.addColorStop(1, '#a9aeb5'); c.fillStyle = gr; c.fillRect(0, 0, w, d);
+    c.fillStyle = '#3a3d42'; c.font = '700 1.6px sans-serif'; c.textAlign = 'center'; c.fillText('ESP-WROOM-32', w / 2, 6); c.font = '1.1px sans-serif'; c.fillText('Espressif', w / 2, 8.5); c.fillText('FCC ID 2AC7Z-ESPWROOM32', w / 2, 10.5);
+  });
+  can.position.set(cx, y + 3.7, cz - L / 2 + 16.5); g.add(can);
+  const antenna = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), new THREE.MeshStandardMaterial({ map: canvasTex(16, 6, (c) => {
+    c.fillStyle = '#16181c'; c.fillRect(0, 0, 16, 6); c.strokeStyle = '#c9a85a'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(1, 5);
+    for (let i = 0; i < 7; i++) { c.lineTo(1 + i * 2, 1); c.lineTo(2 + i * 2, 1); c.lineTo(2 + i * 2, 5); c.lineTo(3 + i * 2, 5); } c.stroke();
+  }, 20) }));
+  antenna.rotation.x = -Math.PI / 2; antenna.position.set(cx, y + 2.42, cz - L / 2 + 3.5); g.add(antenna);
+  const usb = box(7.6, 2.8, 5.6, MAT.shield); usb.position.set(cx, y + 2.9, cz + L / 2 - 2.2); g.add(usb);
+  for (const dx of [-7.5, 7.5]) { const btn = box(3.6, 1.6, 3, MAT.shield), cap = cyl(0.9, 0.8, MAT.black, 12); btn.position.set(cx + dx, y + 2.4, cz + L / 2 - 5); cap.position.set(cx + dx, y + 3.4, cz + L / 2 - 5); g.add(btn, cap); }
+  const chip = box(5, 1, 5, MAT.chip); chip.position.set(cx, y + 2.1, cz + L / 2 - 13); g.add(chip);
+  const reg = box(6.5, 1.6, 3.5, MAT.chip); reg.position.set(cx - 5, y + 2.4, cz + L / 2 - 20); g.add(reg);
+  part.pins.forEach(pp => { const p = G.pos(pp.hole); const pin = box(0.64, 9, 0.64, MAT.gold); pin.position.set(p.x, y - 3.5, p.z); g.add(pin); });
+  return g;
+}
+function nanoModule(part, G) {
+  const g = new THREE.Group(), pts = part.pins.map(p => G.pos(p.hole));
+  const cx = (pts[0].x + pts[15].x) / 2, cz = pts.reduce((s, p) => s + p.z, 0) / pts.length + 1.5;
+  const y = TOP + 8.5 + 2.5;
+  const pcb = printedBox(18.5, 1.6, 45, MAT.pcbBlue, (c, w, d) => {
+    c.fillStyle = '#1c4fae'; c.fillRect(0, 0, w, d); c.fillStyle = '#eef2ff'; c.font = '700 1.15px sans-serif'; c.textBaseline = 'middle';
+    const z0 = d / 2 - 1.5 - 7 * PITCH;
+    NANO_R.slice().reverse().forEach((n, i) => { c.textAlign = 'left'; c.fillText(n, 3, z0 + i * PITCH); });
+    NANO_L.slice().reverse().forEach((n, i) => { c.textAlign = 'right'; c.fillText(n, w - 3, z0 + i * PITCH); });
+    c.fillStyle = '#f1ab15'; c.textAlign = 'center'; c.font = '700 1.6px sans-serif'; c.fillText('NANO', w / 2, 6);
+  });
+  pcb.position.set(cx, y + 0.8, cz); g.add(pcb);
+  const mcu = printedBox(7.2, 1.1, 7.2, MAT.chip, (c, w, d) => { c.fillStyle = '#0e0f12'; c.fillRect(0, 0, w, d); c.fillStyle = '#c8ccd2'; c.font = '0.8px sans-serif'; c.textAlign = 'center'; c.fillText('ATMEGA328P', w / 2, d / 2); });
+  mcu.rotation.y = Math.PI / 4; mcu.position.set(cx, y + 2.15, cz - 3); g.add(mcu);
+  const usb = box(7.8, 3.9, 9.2, MAT.shield); usb.position.set(cx, y + 3.5, cz + 22.5 - 3.2); g.add(usb);
+  const ch = box(4, 1, 6, MAT.chip); ch.position.set(cx, y + 2.1, cz + 9); g.add(ch);
+  const btn = box(3, 1.5, 3, MAT.shield); btn.position.set(cx, y + 2.4, cz + 3.5); g.add(btn);
+  pts.forEach(p => { const pin = box(0.64, 9, 0.64, MAT.gold); pin.position.set(p.x, y - 3.5, p.z); g.add(pin); });
+  return g;
+}
+function adapterModule(part, G) {
+  const g = new THREE.Group(), pts = part.pins.map(p => G.pos(p.hole));
+  const cx = (pts[0].x + pts[7].x) / 2, z0 = pts[0].z, y = TOP + 8.5;
+  // adapter board stands on its pin row and lies over the edge, away from the board (toward -z)
+  const pcb = printedBox(26, 1.6, 20, MAT.pcbBlack, (c, w, d) => {
+    c.fillStyle = '#16181c'; c.fillRect(0, 0, w, d); c.fillStyle = '#ddd'; c.font = '700 1.1px sans-serif'; c.textAlign = 'center';
+    ['VCC', 'GND', 'CE', 'CSN', 'SCK', 'MO', 'MI', 'IRQ'].forEach((n, i) => c.fillText(n, w / 2 - 3.5 * PITCH + i * PITCH, d - 1.2));
+  });
+  pcb.position.set(cx, y + 3.2, z0 - 8); g.add(pcb);
+  const sock = box(10.4, 8.5, 5.4, MAT.plastic); sock.position.set(cx + 4, y + 8.3, z0 - 12); g.add(sock);
+  const reg = box(6.5, 1.6, 3.5, MAT.chip); reg.position.set(cx - 7, y + 4.8, z0 - 6); g.add(reg);
+  // radio module (PA+LNA) plugged on top, sticking out over the edge
+  const mod = printedBox(16, 1.2, 41, MAT.pcbBlack, (c, w, d) => { c.fillStyle = '#111'; c.fillRect(0, 0, w, d); c.fillStyle = '#c9a85a'; c.font = '700 1.3px sans-serif'; c.textAlign = 'center'; c.fillText('nRF24L01+PA+LNA', w / 2, d - 3); });
+  mod.position.set(cx + 4, y + 13.2, z0 - 25); g.add(mod);
+  const shield = box(11, 2.4, 13, MAT.shield); shield.position.set(cx + 4, y + 15, z0 - 22); g.add(shield);
+  const sma = cyl(2.2, 8, MAT.gold, 16); sma.rotation.x = Math.PI / 2; sma.position.set(cx + 4, y + 14.5, z0 - 48); g.add(sma);
+  const ant = cyl(3.6, 108, MAT.ant, 16); ant.position.set(cx + 4, y + 14.5 + 54, z0 - 52); g.add(ant);
+  pts.forEach(p => { const pin = box(0.64, 10, 0.64, MAT.gold); pin.position.set(p.x, y + 1, p.z); g.add(pin); });
+  return g;
+}
+
+// ---------------------------------------------------------------- 3D: off-board parts (return { obj, pins: {name: Vector3 local} })
+function offModel(kind) {
+  const g = new THREE.Group(), pins = {};
+  const pinAt = (n, x, y, z) => { pins[n] = new THREE.Vector3(x, y, z); const p = box(0.64, 4, 0.64, MAT.gold); p.position.set(x, y - 2, z); g.add(p); };
+  switch (kind) {
+    case 'oled': {
+      const pcb = printedBox(27, 1.6, 27.5, MAT.pcbBlue, (c, w, d) => { c.fillStyle = '#1c4fae'; c.fillRect(0, 0, w, d); c.fillStyle = '#fff'; c.font = '700 1.3px sans-serif'; c.textAlign = 'center'; ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => c.fillText(n, w / 2 + (i - 1.5) * PITCH, 4.2)); });
+      pcb.position.y = 0.8; g.add(pcb);
+      const scr = printedBox(26, 1.4, 19, MAT.black, (c, w, d) => {
+        c.fillStyle = '#05070a'; c.fillRect(0, 0, w, d); c.fillStyle = '#f1c21b'; c.font = '700 2.2px monospace'; c.fillText('HANGAR-X TX', 2, 4.6);
+        c.fillStyle = '#5cc8ff'; c.font = '1.8px monospace'; c.fillText('disarmed', 2, 8.5); c.fillText('link TX 100% RX 100%', 2, 11.5); c.fillText('Ready  GPS 12', 2, 14.5);
+      });
+      scr.position.set(0, 2.3, 2.5); g.add(scr);
+      ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => pinAt(n, (i - 1.5) * PITCH, 6, -12));
+      break;
+    }
+    case 'stick': {
+      const base = box(16, 9, 16, std(0x30343b, 0.6)); base.position.y = 4.5; g.add(base);
+      const frame = box(17, 1, 17, MAT.shield); frame.position.y = 9.5; g.add(frame);
+      const stick = cyl(1.4, 14, MAT.black, 12); stick.position.y = 16; stick.rotation.x = 0.18; g.add(stick);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(4.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), std(0x2a2c31, 0.8)); cap.position.set(0, 22.5, 1.3); g.add(cap);
+      ['X1_GND', 'X2_OUT', 'X3_3V3'].forEach((n, i) => pinAt(n, -9.5, 3, (i - 1) * 2.5));
+      ['Y1_GND', 'Y2_OUT', 'Y3_3V3'].forEach((n, i) => pinAt(n, 9.5, 3, (i - 1) * 2.5));
+      break;
+    }
+    case 'toggle': case 'toggle3': {
+      const body = box(8, 10, 13, std(0x2b4f9c, 0.5)); body.position.y = 5; g.add(body);
+      const bush = cyl(3, 7, MAT.shield, 20); bush.position.y = 13.5; g.add(bush);
+      const lever = cyl(1, 11, MAT.shield, 12); lever.position.set(0, 21, 1.5); lever.rotation.x = 0.35; g.add(lever);
+      const names = kind === 'toggle3' ? ['A', 'COM', 'B'] : ['1', '2'];
+      names.forEach((n, i) => pinAt(n, 0, -0.5, (i - (names.length - 1) / 2) * 4.7));
+      break;
+    }
+    case 'aa': {
+      const holder = box(58, 15, 62, std(0x141414, 0.7)); holder.position.y = 7.5; g.add(holder);
+      for (let i = 0; i < 4; i++) { const cell = cyl(7, 50, std(i % 2 ? 0xe8b923 : 0x1f1f1f, 0.4, 0.2), 24); cell.rotation.x = Math.PI / 2; cell.position.set(-21.75 + i * 14.5, 12, 0); g.add(cell); }
+      pins['+'] = new THREE.Vector3(-20, 8, -31); pins['-'] = new THREE.Vector3(-14, 8, -31);
+      break;
+    }
+    case 'plug4': {
+      const hous = box(10.4, 2.6, 14, MAT.plastic); hous.position.y = 1.3; g.add(hous);
+      const lab = textSprite('to flight controller', { size: 2.6, bg: 'rgba(0,0,0,.75)', color: '#f1ab15' }); lab.position.set(0, 6, 10); g.add(lab);
+      ['PPM', '5V', 'GND', 'TLM'].forEach((n, i) => { pins[n] = new THREE.Vector3((i - 1.5) * PITCH, 1.3, -7); });
+      break;
+    }
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { obj: g, pins };
+}
+
+// ---------------------------------------------------------------- the guide UI
+let ui = null;
+export function openSolderGuide(which = 'tx') {
+  if (ui) { ui.show(which); return; }
+  ui = createUi(); ui.show(which);
+}
+
+function createUi() {
+  if (!document.querySelector('link[data-solder-css]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/solder.css'; l.dataset.solderCss = '1'; document.head.appendChild(l);
+  }
+  const root = document.createElement('div');
+  root.className = 'sg-modal'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Soldering guide');
+  root.innerHTML = `
+    <div class="sg-bar">
+      <b class="sg-title">Solder it step by step</b>
+      <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button></div>
+      <span class="sg-check" id="sgCheck"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm" id="sgFlip" title="Flip the board (F)">Flip ⟲</button>
+      <button type="button" class="btn sm" id="sgDone" title="Show the finished board">Finished</button>
+      <button type="button" class="btn primary sm" id="sgClose">Close ✕</button>
+    </div>
+    <div class="sg-stage" id="sgStage"><div class="sg-pick" id="sgPick" hidden></div></div>
+    <div class="sg-card" id="sgCard">
+      <div class="sg-progress"><i id="sgBar"></i></div>
+      <div class="sg-head"><span class="sg-phase" id="sgPhase"></span><span class="sg-count" id="sgCount"></span></div>
+      <h3 id="sgStepTitle"></h3>
+      <div class="sg-text" id="sgText"></div>
+      <div class="sg-esp" id="sgEsp" hidden>Pin rows <button type="button" class="seg-btn" data-gap="9">9 holes apart</button><button type="button" class="seg-btn" data-gap="10">10 holes apart</button></div>
+      <div class="sg-donewhen" id="sgDoneWhen"></div>
+      <div class="sg-nav"><button type="button" class="btn" id="sgBack">← Back</button><button type="button" class="btn sm sg-steps-btn" id="sgList">All steps</button><button type="button" class="btn primary" id="sgNext">Next →</button></div>
+    </div>
+    <div class="sg-listpanel" id="sgListPanel" hidden></div>`;
+  document.body.appendChild(root);
+  const $ = id => root.querySelector('#' + id);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  $('sgStage').appendChild(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d1016);
+  scene.fog = new THREE.Fog(0x0d1016, 400, 900);
+  const camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
+  scene.add(new THREE.HemisphereLight(0xf3f6ff, 0x2a3040, 1.3));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(60, 160, 90); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 500 }); sun.shadow.bias = -0.0005; scene.add(sun);
+  const warm = new THREE.DirectionalLight(0xffd58a, 0.7); warm.position.set(-90, 60, -80); scene.add(warm);
+  const under = new THREE.DirectionalLight(0xbcd3ff, 0.6); under.position.set(0, -120, 40); scene.add(under);
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), std(0x1a2a24, 0.95)); mat.rotation.x = -Math.PI / 2; mat.position.y = -42; mat.receiveShadow = true; scene.add(mat);
+  const matGrid = new THREE.GridHelper(1200, 120, 0x3a5a4a, 0x24382f); matGrid.position.y = -41.9; scene.add(matGrid);
+  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.screenSpacePanning = true;
+
+  let board, A, G, steps, idx = 0, boardKey = 'tx', espGap = loadState().espGap || 9, finished = false;
+  let world = null, boardGroup = null, partObjs = new Map(), wireObjs = [], offObjs = new Map(), harness = [], modules = [], marks = null, flip = 0, flipTo = 0;
+
+  function build() {
+    if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); }); }
+    board = normBoard(boardKey === 'tx' ? txBoard(espGap) : rxBoard());
+    A = analyse(board); G = boardGeom(board);
+    board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
+    steps = makeSteps(board, A, espGap);
+    world = new THREE.Group(); scene.add(world);
+    boardGroup = new THREE.Group(); world.add(boardGroup);
+    const pcb = buildBoardMesh(board, G); pcb.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); boardGroup.add(pcb);
+    partObjs = new Map();
+    for (const part of board.parts) { const o = partModel(part, G); boardGroup.add(o); partObjs.set(part.ref, o); }
+    // wires on the solder side
+    wireObjs = A.links.map((ln, i) => {
+      const a = G.pos(ln.a.pin.hole), b = G.pos(ln.b.pin.hole);
+      const col = WIRE_COLOURS[ln.colour || wireColour(A, ln.net, ln)];
+      if (ln.d === 1) {
+        const blob = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, a.distanceTo(b), 6, 12), MAT.tin);
+        blob.position.set((a.x + b.x) / 2, BOT - 0.55, (a.z + b.z) / 2); blob.rotation.z = Math.abs(a.x - b.x) > 0.1 ? Math.PI / 2 : 0; blob.rotation.x = Math.abs(a.z - b.z) > 0.1 ? Math.PI / 2 : 0;
+        return blob;
+      }
+      const lift = BOT - 1.1 - (i % 6) * 0.5;
+      const corner = (i % 2) ? new THREE.Vector3(a.x, lift, b.z) : new THREE.Vector3(b.x, lift, a.z);
+      const pts = [new THREE.Vector3(a.x, BOT - 0.4, a.z), new THREE.Vector3(a.x, lift, a.z), corner, new THREE.Vector3(b.x, lift, b.z), new THREE.Vector3(b.x, BOT - 0.4, b.z)]
+        .filter((p, k, arr) => k === 0 || p.distanceTo(arr[k - 1]) > 0.05);
+      const m = std(col, 0.5);
+      const w = new THREE.Mesh(new THREE.TubeGeometry(roundedPath(pts, 1.4), 48, 0.5, 8, false), m);
+      w.castShadow = true; return w;
+    });
+    wireObjs.forEach(w => boardGroup.add(w));
+    // modules
+    modules = [];
+    const u1 = board.parts.find(p => p.ref === 'U1'), u2 = board.parts.find(p => p.ref === 'U2');
+    modules.push(u1.kind === 'esp32' ? espModule(u1, G, espGap) : nanoModule(u1, G), adapterModule(u2, G));
+    modules.forEach(m => { m.traverse(o => { if (o.isMesh) o.castShadow = true; }); boardGroup.add(m); });
+    // off-board parts + harness (top side)
+    offObjs = new Map(); harness = [];
+    const hdr = new Map(board.parts.filter(p => p.kind === 'male').map(p => [p.ref, p]));
+    const pinWorld = new Map();
+    for (const o of board.off) {
+      const m = offModel(o.model); m.obj.position.set(o.at[0], 0, o.at[1]); boardGroup.add(m.obj);
+      const lab = textSprite(o.name, { size: 2.6, bg: 'rgba(0,0,0,.7)', color: '#f1ab15' }); lab.position.set(0, 30, 0); m.obj.add(lab);
+      offObjs.set(o.id, m.obj);
+      for (const [n, v] of Object.entries(m.pins)) pinWorld.set(`${o.label}|${n}`, v.clone().add(m.obj.position));
+    }
+    for (const o of board.off) {
+      const wires = new THREE.Group(); wires.userData.off = o.id;
+      for (const w of o.wires) {
+        const a = pinWorld.get(`${o.label}|${w[0]}`);
+        let b;
+        if (hdr.has(w[1][0])) { const hp = hdr.get(w[1][0]).pins.find(p => p.n === w[1][1]); b = G.pos(hp.hole); b.y = TOP + 8; }
+        else b = pinWorld.get(`${w[1][0]}|${w[1][1]}`);
+        if (!a || !b) continue;
+        const midP = a.clone().add(b).multiplyScalar(0.5); midP.y = Math.max(a.y, b.y) + (w[3] ? 3 : 10);
+        const pts = [a, a.clone().add(new THREE.Vector3(0, 4, 0)), midP, b.clone().add(new THREE.Vector3(0, 6, 0)), b];
+        const t = tube(pts, 0.55, std(WIRE_COLOURS[w[2]], 0.5)); t.castShadow = true; wires.add(t);
+        if (hdr.has(w[1][0])) { const plug = box(2.5, 6, 2.5, MAT.plastic); plug.position.set(b.x, TOP + 8, b.z); wires.add(plug); }
+      }
+      boardGroup.add(wires); harness.push(wires);
+    }
+    marks = new THREE.Group(); boardGroup.add(marks);
+    // a soft glow pad under the board
+    $('sgCheck').innerHTML = A.problems.length
+      ? `<span class="bad">⚠ ${A.problems.length} layout problem${A.problems.length > 1 ? 's' : ''}</span>`
+      : `<span class="ok">✓ Checked against the schematic · ${A.connections} connections</span>`;
+    $('sgCheck').title = A.problems.length ? A.problems.join('\n') : 'Every wired pin of the schematic is placed, no hole is used twice and no two connections meet.';
+    root.querySelectorAll('[data-board]').forEach(b => b.classList.toggle('on', b.dataset.board === boardKey));
+    $('sgList').textContent = `All ${steps.length} steps`;
+  }
+
+  // ---------- step display
+  const placedUpTo = i => { const s = new Set(); for (let k = 0; k <= i; k++) if (steps[k].place) s.add(steps[k].place); return s; };
+  function apply() {
+    const st = steps[idx], showAll = finished;
+    const placed = showAll ? new Set(board.parts.map(p => p.ref)) : placedUpTo(idx);
+    const wiredUpTo = showAll ? Infinity : steps.slice(0, idx + 1).filter(s => s.link).length;
+    for (const [ref, o] of partObjs) {
+      const on = placed.has(ref), cur = st.place === ref && !showAll;
+      o.visible = on;
+      const joints = o.children.find(c => c.userData.joints);
+      if (joints) joints.visible = on;
+      o.traverse(m => { if (m.isMesh && m.material && !m.userData.joints) m.userData.cur = cur; });
+    }
+    let wi = 0;
+    A.links.forEach((ln, i) => { wireObjs[i].visible = false; });
+    const order = steps.filter(s => s.link).map(s => s.link);
+    order.forEach((ln, k) => { const i = A.links.indexOf(ln); wireObjs[i].visible = k < wiredUpTo; if (st.link === ln && !showAll) wi = i; });
+    const harnessDone = new Set(steps.slice(0, idx + 1).filter(s => s.off).map(s => s.off));
+    const anyTop = st.view === 'top' || showAll;
+    for (const [id, o] of offObjs) o.visible = (showAll || harnessDone.has(id) || st.off === id) && anyTop && (showAll || st.phase === 'Harness' || st.phase === 'Finish');
+    harness.forEach(h => { h.visible = (showAll || harnessDone.has(h.userData.off)) && anyTop && (showAll || st.phase === 'Harness' || st.phase === 'Finish'); });
+    modules.forEach(m => { m.visible = showAll || !!st.plug; });
+    // highlight current part / wire
+    highlight = { part: st.place && !showAll ? partObjs.get(st.place) : null, wire: st.link && !showAll ? wireObjs[A.links.indexOf(st.link)] : null };
+    // hole marks + labels
+    marks.clear();
+    if (!showAll && st.holes) {
+      const bottom = st.view === 'bottom';
+      st.holes.forEach((h, k) => {
+        if (!h) return;
+        const p = G.pos(h);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 28), new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false }));
+        ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, bottom ? BOT - 0.08 : TOP + 0.08, p.z); ring.renderOrder = 9; marks.add(ring);
+        // Few holes: label each, stacked so neighbours don't overlap. Long rows: just the two ends.
+        const n = st.holes.length, show = n <= 4 || k === 0 || k === n - 1;
+        if (show) {
+          const hp = holeInfo(h), lift = n <= 4 ? k * 4 : (k ? 4 : 0);
+          const lab = textSprite(hp ? `${h} · ${hp}` : h, { size: 2.6 });
+          lab.position.set(p.x, bottom ? BOT - 7 - lift : TOP + 14 + lift, p.z); marks.add(lab);
+        }
+      });
+    }
+    flipTo = (showAll ? 0 : st.view === 'bottom') ? 1 : 0;
+    syncLabels();
+    // card
+    $('sgPhase').textContent = showAll ? 'Finished board' : st.phase;
+    $('sgCount').textContent = showAll ? '' : `Step ${idx + 1} of ${steps.length}`;
+    $('sgStepTitle').innerHTML = showAll ? `${board.title}: the finished board` : st.title;
+    $('sgText').innerHTML = showAll ? `All parts, ${A.links.length} wires on the solder side and ${board.off.length} off-board parts. Drag to look around; <b>Flip</b> shows the copper side. Tap any pin to see what it connects to.` : st.text;
+    $('sgDoneWhen').innerHTML = showAll || !st.done ? '' : `<b>Done when:</b> ${st.done}`;
+    $('sgEsp').hidden = !st.espCheck || showAll;
+    root.querySelectorAll('[data-gap]').forEach(b => b.classList.toggle('on', +b.dataset.gap === espGap));
+    $('sgBack').disabled = idx === 0 && !showAll;
+    $('sgNext').textContent = showAll ? 'Back to steps' : idx === steps.length - 1 ? 'Finish ✓' : 'Next →';
+    $('sgBar').style.width = `${showAll ? 100 : ((idx + 1) / steps.length) * 100}%`;
+    $('sgDone').classList.toggle('on', showAll);
+    saveState({ [boardKey]: idx, espGap });
+    frameStep(st, showAll);
+    renderList();
+    requestAnimationFrame(resize);
+  }
+  let highlight = {};
+  function syncLabels() { for (const o of partObjs.values()) if (o.userData.label) o.userData.label.visible = !flipTo; }
+  function holeInfo(h) {
+    const e = A.holes.get(h); if (!e) return '';
+    return pinWords(e.part, e.pin);
+  }
+
+  // ---------- camera
+  let camAnim = null;
+  function worldPointsFor(st, showAll) {
+    const pts = [];
+    const add = v => pts.push(v);
+    const flipNow = flipTo ? -1 : 1;
+    const w = v => new THREE.Vector3(v.x * flipNow, v.y * flipNow, v.z);
+    if (!showAll && st.focus && st.focus.filter(Boolean).length) st.focus.filter(Boolean).forEach(h => { const p = G.pos(h); add(w(p)); });
+    else if (!showAll && st.frame === 'esp') board.parts.find(p => p.ref === 'U1').pins.forEach(pp => add(w(G.pos(pp.hole))));
+    else if (!showAll && st.frame === 'off' && st.off) {
+      const o = offObjs.get(st.off); const b = new THREE.Box3().setFromObject(o);
+      const hdrPts = board.off.find(x => x.id === st.off).wires.map(wr => board.parts.find(p => p.ref === wr[1][0])?.pins.find(p => p.n === wr[1][1])).filter(Boolean);
+      add(b.min.clone()); add(b.max.clone()); hdrPts.forEach(p => add(w(G.pos(p.hole))));
+    } else {
+      add(new THREE.Vector3(-G.W / 2, 0, -G.D / 2)); add(new THREE.Vector3(G.W / 2, 0, G.D / 2));
+      if (showAll || st.phase === 'Finish') for (const o of offObjs.values()) { const b = new THREE.Box3().setFromObject(o); add(b.min); add(b.max); }
+    }
+    return pts;
+  }
+  function frameStep(st, showAll) {
+    const pts = worldPointsFor(st, showAll);
+    const box3 = new THREE.Box3().setFromPoints(pts);
+    const c = box3.getCenter(new THREE.Vector3()), size = Math.max(48, box3.getSize(new THREE.Vector3()).length());
+    const dist = size * 0.95 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.78 + 34;
+    const dir = new THREE.Vector3(0.12, 1, 0.62).normalize();
+    const to = c.clone().add(dir.multiplyScalar(dist));
+    camAnim = { t0: performance.now(), from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo: c };
+  }
+
+  // ---------- loop
+  let raf = 0, last = performance.now();
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // flip the board around its long axis
+    flip += (flipTo - flip) * Math.min(1, dt * 5);
+    boardGroup.rotation.z = flip * Math.PI;
+    boardGroup.position.y = Math.sin(flip * Math.PI) * 30;
+    if (camAnim) {
+      const k = Math.min(1, (now - camAnim.t0) / 750), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      camera.position.lerpVectors(camAnim.from, camAnim.to, e); controls.target.lerpVectors(camAnim.tFrom, camAnim.tTo, e);
+      if (k >= 1) camAnim = null;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    if (highlight.part) highlight.part.traverse(m => { if (m.isMesh && m.material?.emissive && !m.userData.hlMat) { m.userData.hlMat = m.material; m.material = m.material.clone(); } if (m.userData.hlMat) { m.material.emissive.setHex(0xf1ab15); m.material.emissiveIntensity = 0.15 + pulse * 0.5; } });
+    for (const [, o] of partObjs) if (o !== highlight.part) o.traverse(m => { if (m.userData.hlMat) { m.material.dispose(); m.material = m.userData.hlMat; delete m.userData.hlMat; } });
+    wireObjs.forEach(w => { if (w.material.emissive) { const on = w === highlight.wire; w.material.emissive.setHex(on ? 0xf1ab15 : 0x000000); w.material.emissiveIntensity = on ? 0.25 + pulse * 0.6 : 0; } });
+    marks.children.forEach(m => { if (m.geometry?.type === 'RingGeometry') { const s = 1 + pulse * 0.35; m.scale.set(s, s, s); } });
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  function resize() {
+    const r = $('sgStage').getBoundingClientRect();
+    renderer.setSize(Math.max(200, r.width), Math.max(200, r.height), false);
+    renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
+    camera.aspect = Math.max(200, r.width) / Math.max(200, r.height);
+    // Keep the work clear of the step card: shift the picture left (wide screens) or up (phones)
+    const card = $('sgCard').getBoundingClientRect(), W = Math.max(200, r.width), Hh = Math.max(200, r.height);
+    if (W > 640) camera.setViewOffset(W, Hh, Math.min(card.width / 2, W * 0.25), 0, W, Hh);
+    else camera.setViewOffset(W, Hh, 0, Math.min(card.height / 2, Hh * 0.28), W, Hh);
+    camera.updateProjectionMatrix();
+  }
+
+  // ---------- tap a pin / part
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(boardGroup.children, true).filter(h => h.object.visible && isVisible(h.object));
+    const pick = $('sgPick');
+    if (!hits.length) { pick.hidden = true; return; }
+    const hit = hits[0];
+    const local = boardGroup.worldToLocal(hit.point.clone());
+    const c = Math.round(local.x / PITCH + (board.cols - 1) / 2), rr = Math.round(local.z / PITCH + (board.rows - 1) / 2) + 1;
+    const near = c >= 0 && c < board.cols && rr >= 1 && rr <= board.rows && Math.hypot(local.x - (c - (board.cols - 1) / 2) * PITCH, local.z - (rr - 1 - (board.rows - 1) / 2) * PITCH) < 1.3;
+    let html = '';
+    const h = near ? holeName(c, rr) : null, info = h ? A.holes.get(h) : null;
+    if (info) {
+      const others = A.links.filter(l => l.a.pin === info.pin || l.b.pin === info.pin).map(l => (l.a.pin === info.pin ? l.b : l.a)).map(x => `${pinWords(x.part, x.pin)} (${x.pin.hole})`);
+      const harnessTo = board.off.flatMap(o => o.wires.filter(w => w[1][0] === info.part.ref && w[1][1] === info.pin.n).map(w => `${o.name}: ${w[0]}`));
+      html = `<b>${h}</b> · ${pinWords(info.part, info.pin)}${others.length || harnessTo.length ? `<br>→ ${[...others, ...harnessTo].join('<br>→ ')}` : '<br><i>not connected</i>'}`;
+    } else if (hit.object.userData.part) {
+      const part = board.parts.find(p => p.ref === hit.object.userData.part);
+      html = `<b>${part.ref}</b> · ${esc(part.kind === 'male' ? part.title : part.label)}<br>holes ${part.pins[0].hole}–${part.pins[part.pins.length - 1].hole}`;
+    } else if (h) html = `<b>${h}</b> · free hole`;
+    if (!html) { pick.hidden = true; return; }
+    pick.innerHTML = html; pick.hidden = false;
+  });
+  const isVisible = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
+
+  // ---------- step list
+  function renderList() {
+    const panel = $('sgListPanel'); if (panel.hidden) return;
+    let phase = '', html = '';
+    steps.forEach((s, i) => {
+      if (s.phase !== phase) { phase = s.phase; html += `<div class="sg-lp-phase">${esc(phase)}</div>`; }
+      html += `<button type="button" class="sg-lp-step${i === idx ? ' on' : ''}${i < idx ? ' done' : ''}" data-step="${i}"><span>${i + 1}</span>${s.title.replace(/<[^>]+>/g, '')}</button>`;
+    });
+    panel.innerHTML = html;
+    panel.querySelector('.on')?.scrollIntoView({ block: 'center' });
+  }
+  $('sgList').onclick = () => { const p = $('sgListPanel'); p.hidden = !p.hidden; renderList(); };
+  $('sgListPanel').onclick = e => { const b = e.target.closest('[data-step]'); if (!b) return; idx = +b.dataset.step; finished = false; $('sgListPanel').hidden = true; apply(); };
+
+  // ---------- controls
+  const go = d => {
+    if (finished) { finished = false; apply(); return; }
+    if (d > 0 && idx === steps.length - 1) { finished = true; apply(); return; }
+    idx = Math.max(0, Math.min(steps.length - 1, idx + d)); $('sgPick').hidden = true; apply();
+  };
+  $('sgNext').onclick = () => go(1); $('sgBack').onclick = () => go(-1);
+  $('sgFlip').onclick = () => { flipTo = flipTo ? 0 : 1; syncLabels(); frameStep(steps[idx], finished); };
+  $('sgDone').onclick = () => { finished = !finished; apply(); };
+  $('sgClose').onclick = () => hide();
+  root.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { if (b.dataset.board === boardKey) return; boardKey = b.dataset.board; finished = false; build(); idx = Math.min(loadState()[boardKey] || 0, steps.length - 1); apply(); });
+  root.querySelectorAll('[data-gap]').forEach(b => b.onclick = () => { espGap = +b.dataset.gap; saveState({ espGap }); const keep = idx; build(); idx = keep; apply(); });
+  const onKey = e => {
+    if (root.hidden || e.target.closest?.('input, textarea')) return;
+    if (e.key === 'ArrowRight') { go(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { go(-1); e.preventDefault(); }
+    else if (e.key === 'Escape') { e.stopImmediatePropagation(); hide(); }
+    else if (e.key === 'f' || e.key === 'F') $('sgFlip').click();
+  };
+  document.addEventListener('keydown', onKey, true);
+  const ro = new ResizeObserver(resize); ro.observe($('sgStage'));
+
+  function show(which) {
+    root.hidden = false; document.body.classList.add('modal-open', 'sg-open');
+    if (which !== boardKey || !board) { boardKey = which; build(); }
+    idx = Math.min(loadState()[boardKey] || 0, steps.length - 1); finished = false;
+    resize();
+    camera.position.set(0, 260, 200); controls.target.set(0, 0, 0);
+    apply();
+    last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  }
+  function hide() {
+    root.hidden = true; cancelAnimationFrame(raf); raf = 0;
+    document.body.classList.remove('sg-open');
+    if (!document.querySelector('.p3d-modal:not([hidden]), .modal-backdrop, .proj-drawer-back.open')) document.body.classList.remove('modal-open');
+  }
+  window.__solder = { get A() { return A; }, get steps() { return steps; }, get board() { return board; }, go: i => { idx = i; finished = false; apply(); }, get idx() { return idx; } };
+  return { show, hide };
+}
+
+// For tests: analyse both boards without any 3D
+export function checkLayouts(gap = 9) {
+  return [txBoard(gap), rxBoard()].map(normBoard).map(b => { const A = analyse(b); return { board: b.key, problems: A.problems, wires: A.links.length, connections: A.connections }; });
+}
