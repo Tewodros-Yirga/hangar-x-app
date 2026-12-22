@@ -193,6 +193,10 @@
   // ---------- Motors chart (blackbox flights): throttle, M1-M4, battery ----------
   const hasMotors = rows.length > 1 && rows[0].m1 != null;
   $('motorBox').hidden = !hasMotors;
+  if (session.servos) {                                  // plane recorder: the four outputs are surfaces + ESC
+    const names = ['Throttle', 'Aileron', 'Elevator', 'ESC', 'Rudder'];
+    $('motorBox').querySelectorAll('.motor-legend span').forEach((sp, i) => { if (names[i]) sp.lastChild.textContent = names[i]; });
+  }
   function drawMotors(t) {
     drawScaled($('chart2'), (c, w, h) => {
       c.clearRect(0, 0, w, h); c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);

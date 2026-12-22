@@ -52,7 +52,7 @@ const HX_PROJECTS = (() => {
       ['tx-nrf', 'nRF24L01 PA+LNA (with antenna)', 1, 0, 'req', 'The long-range version'],
       ['tx-adp', 'nRF24 adapter board (3.3 V regulator)', 1, 0, 'req', 'Used on both TX and RX: feeds the PA+LNA radio a dedicated 3.3 V from 4×AA'],
       ['tx-cap', 'Capacitor 100 µF', 1, 0, 'req', 'Across the nRF24 power pins'],
-      ['sticks', 'Two 2-axis stick assemblies (or joystick modules)', 2, 0, 'own', 'From the old toy transmitter if they work; joystick modules otherwise'],
+      ['sticks', 'Two 2-axis thumbsticks RJ1313T-55JB (5 kΩ, ±30°)', 2, 0, 'own', 'You have them. Left = throttle/yaw: the throttle axis stays where you leave it (no centring spring). Pins 1 GND, 2 wiper → ADC, 3 → 3.3 V. Calibrate once (BOOT 2 s)'],
       ['switches', 'Toggle switch, 2-position (arm)', 1, 0, 'req', 'ON-OFF, small panel toggle'],
       ['switches3', 'Toggle switches, 3-position ON-OFF-ON (mode, aux)', 2, 0, 'req', 'SPDT with a centre-off position, 3 pins'],
       ['pwr-sw', 'Power switch (slide or toggle)', 1, 0, 'req', 'Between 4×AA + and ESP32 VIN / nRF24 adapter'],

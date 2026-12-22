@@ -127,7 +127,7 @@
       const have = new Set((await Sessions.all()).map(s => String(s.id)));
       const fresh = incoming.filter(validSession).filter(s => !have.has(String(s.id)))
         .map(s => ({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
-                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20) }));
+                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true }));
       if (!fresh.length) { UI.toast('Nothing new to import (duplicates or invalid)', 4000); return; }
       const ok = await UI.confirm({ title: `Import ${fresh.length} flight(s)?`,
         message: incoming.length - fresh.length ? `${incoming.length - fresh.length} will be skipped (already here or invalid).` : 'They will be added to your log.',
@@ -168,7 +168,7 @@
       if (!ok) return;
       for (const k of keys) localStorage.setItem(k, data.stores[k]);
       for (const s of flights) await Sessions.add({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
-        aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20) });
+        aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true });
       UI.toast('Restored. Reloading…', 2500, { icon: 'check' }); setTimeout(() => location.reload(), 900);
     } catch (err) { UI.toast(`Restore failed: ${err.message}`, 4500); }
   };

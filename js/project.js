@@ -52,6 +52,7 @@
         ['sim',  'Arming rules (throttle down, AUX off, upright, mounting measured); surfaces always work for pre-flight checks'],
         ['sim',  'Turn-corrected horizon (speed x turn rate), IMU failure falls back to Manual'],
         ['done', 'Setup menu over USB: o IMU mounting, t surface directions, params / set, BOOT level calibration'],
+        ['sim',  'Flight recorder: the last ~60 s of every flight (attitude, outputs, height, GPS track); setup b → Bench (USB) → flight log replay'],
         ['done', 'Telemetry to the transmitter screen and the app (Manual / Level / Cruise / RTH / Circling / FS glide)'],
         ['hw',   'Bench check: surface directions (t), Level mode fights a tilt the right way, then first flight in Level'],
       ] },

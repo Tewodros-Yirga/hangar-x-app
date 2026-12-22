@@ -75,7 +75,7 @@
       I('nRF24L01 (receiver)', 'Radio', 1, 0, 1, { mass: 6 }),
       I('nRF24 adapter board (3.3 V regulator) + 100 µF cap', 'Radio', 2, 0, 1, { note: 'One on the transmitter and one on the receiver · price unknown' }),
       I('Arduino Nano (receiver)', 'Radio', 1, 0, 1, { mass: 7 }),
-      I('Joystick modules', 'Radio', 2, 0, 2, { note: 'Or the stick assembly from the old toy transmitter · price unknown' }),
+      I('2 × thumbsticks RJ1313T-55JB (5 kΩ)', 'Radio', 2, 0, 2, { status: 'own', note: 'You have them: left throttle axis stays put (no centring spring)' }),
       I('4 × AA battery holder + 4 × AA batteries (transmitter)', 'Radio', 1, 0, 1, { note: 'Alkaline or NiMH (4.8–6.0 V); old toy case may already have the holder · price unknown' }),
       I('Power switch, slide or toggle (transmitter)', 'Radio', 1, 0, 1, { note: 'Between 4×AA + and ESP32 VIN / nRF24 adapter · price unknown' }),
       I('Toggle switch, 2-position (Arm)', 'Radio', 1, 0, 1, { note: 'Or reuse from old toy transmitter · price unknown' }),
@@ -105,7 +105,7 @@
       I('nRF24L01 (receiver)', 'Radio', 1, 1250, 1),
       I('nRF24 adapter board (3.3 V regulator) + 100 µF cap', 'Radio', 2, 515, 1, { note: 'One TX + one RX (Br 500 adapter + Br 15 cap)' }),
       I('Arduino Nano (receiver, rx_ppm: the same as the quad\'s)', 'Radio', 1, 1750, 1, { mass: 7 }),
-      I('2 × joystick modules (or reuse from old toy TX)', 'Radio', 2, 750, 2, { note: 'Or reuse old toy TX sticks' }),
+      I('2 × thumbsticks RJ1313T-55JB (5 kΩ)', 'Radio', 2, 750, 2, { status: 'own', note: 'You have them: left throttle axis stays put (no centring spring)' }),
       I('4 × AA battery holder + 4 × AA batteries (transmitter)', 'Radio', 1, 250, 1, { note: 'Holder Br 250 at Vector 4; AA batteries local' }),
       I('Switches (arm, 2× 3-pos mode/aux, power) + 220k/100k/100nF divider', 'Radio', 1, 780, 1),
       I('Buzzer + RGB LED + 2× 330 Ω (alarm + status on TX / RX / FC, optional)', 'Radio', 3, 210, 3),
@@ -118,7 +118,7 @@
   const KEY = 'hangarx.plans';
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-  const EXAMPLE_VER = 2;   // 2: Project-C plane flight controller; one receiver for every aircraft
+  const EXAMPLE_VER = 3;   // 2: Project-C plane flight controller, one receiver for every aircraft; 3: your thumbsticks (owned)
   const make = (name, t) => ({ id: uid('b'), name, template: t, created: Date.now(), monthly: 0, items: TEMPLATES[t].items(), templateVer: EXAMPLE_VER });
   let staleExample = null;
   if (!state || !Array.isArray(state.list) || !state.list.length) { const p = make('RC plane', 'plane'); state = { list: [p], currentId: p.id }; }
@@ -564,7 +564,7 @@
     const p = staleExample;
     const ok = await UI.confirm({
       title: 'Newer Hangar-X parts list available',
-      message: 'This saved example list is from an earlier version (it now includes the plane flight controller, and one receiver for every aircraft). Update it? Your ticks, statuses and prices on it would be replaced.',
+      message: 'This saved example list is from an earlier version (now: the plane flight controller, one receiver for every aircraft, your thumbsticks marked as owned). Update it? Your ticks, statuses and prices on it would be replaced.',
       confirmText: 'Update list',
     });
     p.templateVer = EXAMPLE_VER;

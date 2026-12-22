@@ -136,21 +136,29 @@
 
   // ---------- Blackbox ----------
   // The flight controller's CSV -> a flight-log recording (replay, charts, score).
+  // The flight recorder's CSV (quad: blackbox.h; plane: plane_blackbox.h, the same
+  // columns plus heading, gs_mps, lat, lon, sats, mode; m1-m4 = aileron, elevator, ESC, rudder).
   function blackboxToSession(csv, cells) {
     const [head, ...rows] = csv.trim().split(/\r?\n/); const col = head.split(',');
     const k = n => col.indexOf(n);
+    const plane = k('gs_mps') >= 0;
     const frames = rows.map(r => r.split(',').map(Number)).filter(v => v.length === col.length).map(v => {
       const volts = v[k('batt_v')], pct = volts > 0 ? Math.max(0, Math.min(100, (volts / cells - 3.3) / 0.9 * 100)) : null;
-      // Sessions.FIELDS: t pitch roll heading airspeed altitude vs battery sats rssi lat lon acc
-      return [Math.round(v[k('t_s')] * 1000), v[k('pitch')], v[k('roll')], 0, 0, v[k('alt_m')] * 3.28084, v[k('vs_mps')] * 196.85, pct, 0, null, 0, 0, null,
-              null, k('event') >= 0 ? v[k('event')] : null,
-              // blackbox extras for the replay's motor chart (us, volts)
+      const lat = plane && v[k('lat')] ? v[k('lat')] : 0, lon = plane && v[k('lon')] ? v[k('lon')] : 0;
+      // Sessions.FIELDS: t pitch roll heading airspeed altitude vs battery sats rssi lat lon acc phase event
+      return [Math.round(v[k('t_s')] * 1000), v[k('pitch')], v[k('roll')],
+              plane ? v[k('heading')] : 0, plane ? v[k('gs_mps')] * 1.94384 : 0,    // GPS speed, knots
+              v[k('alt_m')] * 3.28084, v[k('vs_mps')] * 196.85, pct,
+              plane ? v[k('sats')] : 0, null, lat, lon, null,
+              plane ? v[k('phase')] : null, k('event') >= 0 ? v[k('event')] : null,
+              // recorder extras for the replay's output chart (us, volts)
               v[k('throttle')], v[k('m1')], v[k('m2')], v[k('m3')], v[k('m4')], volts || null];
     });
     if (frames.length < 2) throw new Error('too short to replay');
     const t0 = frames[0][0]; for (const f of frames) f[0] -= t0;   // the ring may start mid-flight: replay from 0
     const end = Date.now(), start = end - frames[frames.length - 1][0];
-    return { id: end, start, end, aircraft: 'Quad (blackbox)', source: 'quad', fields: [...Sessions.FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts'], frames };
+    return { id: end, start, end, aircraft: plane ? 'Plane (flight recorder)' : 'Quad (blackbox)', source: plane ? 'plane' : 'quad',
+             servos: plane, fields: [...Sessions.FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts'], frames };
   }
   window.__benchTest = { blackboxToSession };
   async function fetchBlackbox() {
