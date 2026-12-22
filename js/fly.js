@@ -15,7 +15,9 @@ if (aircraft < 0 || !Number.isFinite(aircraft)) aircraft = 0;
 
 // ------------------------------------------------------------ transmitter ---
 const tx = { roll: 1500, pitch: 1500, thr: 1000, yaw: 1500, arm: 1000, mode: 1000, aux: 1000 };
-const pads = { thrY: -1, yawX: 0, pitchY: 0, rollX: 0 };      // -1..1 (thrY: -1 = bottom)
+const pads = { thrY: -1, yawX: 0, pitchY: 0, rollX: 0 };
+const padSm = { yawX: 0, pitchY: 0, rollX: 0 };                 // the pads, smoothed
+const kbStick = { roll: 0, pitch: 0, yaw: 0 };                  // where the keyboard "thumb" has the stick      // -1..1 (thrY: -1 = bottom)
 const keys = new Set();
 let gamepadActive = false;
 
@@ -117,6 +119,11 @@ const usbRadio = {
     let port;
     try { port = await navigator.serial.requestPort(); }
     catch { return; }
+    if (sim?.tx) {                                   // your real radio takes over: the virtual transmitter is switched off
+      $('hwRealTx').checked = false;
+      await powerUp();
+      UI.toast('Using your real radio: the simulated transmitter is switched off (Power-up).', 4000);
+    }
     try {
       await port.open({ baudRate: role === 'rx' ? 38400 : 115200 });
       usbRadio.port = port;
@@ -245,7 +252,9 @@ for (const b of document.querySelectorAll('[data-tlm-test]')) b.onclick = () => 
 const SIM_INFO = {
   tx: {
     title: 'Transmitter & Controls',
+    message: 'With “Real transmitter firmware” on (Power-up), the transmitter is the real ESP32 code from rc-link-new/src/tx, unchanged, running beside the real receiver and flight controller. Your sticks turn its pots, the buttons flip its switches, and everything you see on it (screen, lights, beeps, link %) is decided by that code.',
     sections: [
+      { heading: 'Real firmware', items: ['Arming: switch on with the throttle at the bottom and AUX off. Already on at power-up = ARM BLOCKED until you switch it off.', 'BOOT: hold 2 s to calibrate the sticks (3 steps, shown on its screen). Untick “TX sticks calibrated” to try it from scratch.', 'USB serial: its status line every second; type s for a band scan (disarmed).', 'Faults: “TX throttle wire breaks” and the TX batteries slider test its own safety checks.'] },
       { heading: 'Keyboard', items: ['W / S: Throttle (hold Shift for faster)', 'A / D: Yaw (quad) or Rudder (planes)', '↑ / ↓: Pitch / Elevator · ← / →: Roll / Aileron', 'Space: ARM switch · 1/2/3: Mode · H: RTH · L: Land · O: AUX off', 'C: Cycle camera (Pilot → Chase → Cockpit/FPV → Top) · V: Center view'] },
       { heading: 'Mouse / Touch', items: ['Drag scene to orbit around aircraft (or turn head inside Cockpit/FPV)', 'Shift-drag or right-drag to pan across the map like Google Maps', 'Scroll wheel / pinch to zoom · double-click to reset view'] },
     ],
@@ -295,13 +304,30 @@ function updateSticks(dtS) {
   const thrRate = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.9 : 0.3;
   if (keys.has('KeyW')) pads.thrY = Math.min(1, pads.thrY + dtS * thrRate);
   if (keys.has('KeyS')) pads.thrY = Math.max(-1, pads.thrY - dtS * thrRate);
+  // Keys = a thumb on the stick: holding a key pushes it gradually, letting go eases it
+  // back to centre (a real stick springs back in ~0.15 s, your thumb is slower going out).
+  // Planes get smaller deflections: on a real trainer you fly with small inputs.
+  // Shift = full deflection.
   const k = (a, b) => (keys.has(a) ? -1 : 0) + (keys.has(b) ? 1 : 0);
-  let yaw = pads.yawX, roll = pads.rollX, pitch = pads.pitchY, thrY = pads.thrY;
-  if (keys.size) {
-    yaw = k('KeyA', 'KeyD') * 0.6 || yaw;
-    roll = k('ArrowLeft', 'ArrowRight') * 0.5 || roll;
-    pitch = k('ArrowDown', 'ArrowUp') * 0.5 || pitch;
-  }
+  const big = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const plane = aircraft > 0;
+  const lim = big ? 1 : plane ? { roll: 0.42, pitch: 0.32, yaw: 0.55 } : { roll: 0.5, pitch: 0.5, yaw: 0.6 };
+  const ease = (cur, target, max) => {
+    const out = target !== 0, rate = out ? (plane ? 1.6 : 2.6) : 5;   // stick travel per second
+    const goal = target * (typeof max === 'number' ? max : 1);
+    const d = goal - cur, step = rate * dtS;
+    return Math.abs(d) <= step ? goal : cur + Math.sign(d) * step;
+  };
+  kbStick.roll = ease(kbStick.roll, k('ArrowLeft', 'ArrowRight'), big ? 1 : lim.roll);
+  kbStick.pitch = ease(kbStick.pitch, k('ArrowDown', 'ArrowUp'), big ? 1 : lim.pitch);
+  kbStick.yaw = ease(kbStick.yaw, k('KeyA', 'KeyD'), big ? 1 : lim.yaw);
+  // Touch pads: the drawn stick follows your finger closely but not instantly (no step jumps).
+  const f = 1 - Math.exp(-dtS * 18);
+  for (const a of ['rollX', 'pitchY', 'yawX']) padSm[a] += (pads[a] - padSm[a]) * f;
+  let yaw = padSm.yawX, roll = padSm.rollX, pitch = padSm.pitchY, thrY = pads.thrY;
+  if (kbStick.roll) roll = kbStick.roll;
+  if (kbStick.pitch) pitch = kbStick.pitch;
+  if (kbStick.yaw) yaw = kbStick.yaw;
   const g = readGamepad();
   if (g) ({ thrY, yawX: yaw, rollX: roll, pitchY: pitch } = g);
   const us = v => Math.round(1500 + 500 * Math.max(-1, Math.min(1, v)));
@@ -376,15 +402,19 @@ async function powerUp() {
   const gen = ++powerGen;
   booting = true;
   $('phase').textContent = 'Powering up…';
+  $('bootingWhat').textContent = `flight controller · receiver${$('hwRealTx').checked ? ' · transmitter' : ''}`;
+  $('booting').hidden = false;
   const f = SET.field || { lat: 9, lon: 38.75 };
   try {
     const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
-                               battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1 });
+                               battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1,
+                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked });
     if (gen !== powerGen) return;                // superseded while loading
     sim = made;
   } catch (e) {
     if (gen !== powerGen) return;
     $('phase').textContent = 'Simulator failed';
+    $('booting').hidden = true;
     UI.toast(`The simulator could not start: ${e.message}`, 6000);
     booting = false; return;
   }
@@ -393,10 +423,12 @@ async function powerUp() {
   applyWind();
   sim.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100);
   setArm(false); pads.thrY = -1;
+  txUi.reset();
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   if (satFor !== `${f.lat},${f.lon},${$('hwSat').checked}`) { satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); }
   st = sim.state();
   booting = false;
+  setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
 $('power').onclick = () => { if (rec.on) stopRec(); powerUp(); };
 $('hwSat').onchange = () => { const f = SET.field || { lat: 9, lon: 38.75 }; satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); };
@@ -459,6 +491,7 @@ function resetControls() {
   setArm(false);
   seg('aux', document.querySelector('[data-aux="1000"]'));
   pads.thrY = -1; pads.yawX = pads.rollX = pads.pitchY = 0;
+  Object.assign(padSm, { yawX: 0, pitchY: 0, rollX: 0 }); Object.assign(kbStick, { roll: 0, pitch: 0, yaw: 0 });
   fault.link = 0; sim.link(0);
   for (const b of document.querySelectorAll('.fly-faults button.on')) b.classList.remove('on');
   for (const id of [FcSim.FAULT.IMU, FcSim.FAULT.BARO, FcSim.FAULT.COMPASS, FcSim.FAULT.GPS]) sim.fault(id, 0);
@@ -709,6 +742,8 @@ function loadAircraftModel(kind) {
   padGroup.visible = kind === 0;
   runway.visible = kind > 0;
   document.body.classList.toggle('is-plane', kind > 0);
+  document.body.classList.toggle('ac-c172', kind === 1);
+  document.body.classList.toggle('ac-da40', kind === 2);
   $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
@@ -897,7 +932,8 @@ function draw3d(dtS) {
     }
     if (planeCtrls.propDisc) {
       planeCtrls.propDisc.visible = blur;
-      planeCtrls.propDisc.material.opacity = 0.08 + 0.30 * Math.min(1, fThr);
+      // from the cockpit a spinning prop is only a faint shimmer
+      planeCtrls.propDisc.material.opacity = cam === 'cockpit' ? 0.025 + 0.04 * Math.min(1, fThr) : 0.08 + 0.30 * Math.min(1, fThr);
     }
     const ailCmd = (st.esc1 - 1500) / 500, eleCmd = (st.esc2 - 1500) / 500, rudCmd = (st.esc4 - 1500) / 500;
     if (planeCtrls.ailL) planeCtrls.ailL.rotation.x = -ailCmd * 0.38;
@@ -1103,6 +1139,8 @@ function updateUi(nowMs = performance.now()) {
     $('mapHint').textContent = st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted';
   }
   usbRadio.updateBenchUi();
+  txUi.update(nowMs);
+  if (cam === 'cockpit') cockpitUi(nowMs);
 
   // console: skip for fixed-wing & throttle to 4 Hz (avoids decoding WASM buffer every frame)
   if (aircraft === 0 && nowMs - lastConsoleAt >= 250) {
@@ -1117,6 +1155,174 @@ function updateUi(nowMs = performance.now()) {
   }
 }
 
+
+
+// ------------------------------------------------------- cockpit view panel ---
+// Planes: the type's real panel (C172 six-pack + yoke, DA-40 G1000 + stick), drawn ~30x/s.
+// Quad: an FPV on-screen display (what an FPV goggle shows).
+let ckAt = 0, ckHdg = null, ckTurn = 0;
+function cockpitUi(nowMs) {
+  if (nowMs - ckAt < 33) return;
+  const dt = (nowMs - ckAt) / 1000; ckAt = nowMs;
+  const hdg = ((st.yaw % 360) + 360) % 360;
+  if (ckHdg != null && dt < 0.5) { let d = hdg - ckHdg; if (d > 180) d -= 360; if (d < -180) d += 360; ckTurn += (d / dt - ckTurn) * Math.min(1, dt * 4); }
+  ckHdg = hdg;
+  if (aircraft > 0) {
+    const thr = Math.max(0, (st.esc3 - 1000) / 1000);
+    const g = 9.81, v = Math.max(1, st.tas);
+    const coordinated = Math.tan(st.roll * Math.PI / 180) * g / v * 180 / Math.PI;    // the turn rate this bank "should" give
+    CockpitPanel.draw($('ckPanel'), aircraft, {
+      tas: st.tas, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
+      hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
+      rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
+      failsafe: !!st.linkLost, track, east: st.east, north: st.north,
+    });
+    // the pilot's hands: yoke turns with aileron and moves in/out with elevator; the DA-40 has a stick
+    const r = (tx.roll - 1500) / 500, p = (tx.pitch - 1500) / 500;
+    $('ckYokeG').setAttribute('transform', `translate(0 ${(-p * 14).toFixed(1)}) rotate(${(r * 38).toFixed(1)} 130 57) scale(${(1 + p * 0.06).toFixed(3)})`);
+    $('ckStickG').setAttribute('transform', `rotate(${(r * 16).toFixed(1)} 60 200) translate(0 ${(-p * 10).toFixed(1)})`);
+  } else {
+    const fmtT = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    $('osdTl').textContent = `${num(st.fcVolts, 1)}V  ${Math.round(st.amps || 0)}A`;
+    $('osdTr').textContent = `LQ ${Math.round(st.rxQuality)}%${st.linkLost ? ' FAILSAFE' : ''}`;
+    $('osdBl').textContent = `${st.armed ? 'ARMED' : 'DISARMED'} ${fmtT(st.t)}`;
+    $('osdBr').textContent = `${num(st.baroH, 1)}m  ${num(Math.hypot(st.vN, st.vE) * 3.6, 0)}km/h  ${String(Math.round(hdg)).padStart(3, '0')}°`;
+  }
+}
+
+// ------------------------------------------------ the real transmitter's face ---
+// Its screen, lights and buzzer exactly as the firmware sets them (sim/tx_sim.cpp).
+const txUi = {
+  lastPage: -1, lastStep: 0, lastConsole: '', at: 0,
+  boot: false, packV: 5.6, broken: 255,
+  oled: null, img: null, scratch: null,
+  reset() {
+    this.lastPage = -1; this.lastStep = 0; this.lastConsole = ''; this.broken = 255;
+    $('txBreak')?.classList.remove('on');
+    if (sim?.tx) { sim.tx.packV = this.packV; sim.tx.broken = 255; }
+    document.body.classList.toggle('no-realtx', !sim?.tx);
+    $('txFwTag').textContent = sim?.tx ? 'REAL FIRMWARE' : 'MODEL';
+    $('txConsole').textContent = '';
+    this.drawOled(sim?.tx ? [{ big: true, x: 0, y: 12, text: 'Booting…' }] : [{ big: true, x: 0, y: 12, text: 'Model TX' }, { big: false, x: 0, y: 30, text: 'Real firmware is off:' }, { big: false, x: 0, y: 42, text: 'tick it in Power-up' }]);
+  },
+  // 1-bit page: the firmware's text on a 128x64 grid (6x10 and 7x14 bold cells), top 16 rows yellow
+  drawOled(lines) {
+    const c = $('txOled'); if (!c) return;
+    if (!this.scratch) { this.scratch = document.createElement('canvas'); this.scratch.width = 128; this.scratch.height = 64; }
+    const sc = this.scratch.getContext('2d', { willReadFrequently: true });
+    sc.fillStyle = '#000'; sc.fillRect(0, 0, 128, 64);
+    sc.fillStyle = '#fff'; sc.textBaseline = 'alphabetic';
+    for (const l of lines) {
+      const cw = l.big ? 7 : 6;
+      sc.font = l.big ? 'bold 13px ui-monospace, Menlo, Consolas, monospace' : '10px ui-monospace, Menlo, Consolas, monospace';
+      for (let i = 0; i < l.text.length; i++) sc.fillText(l.text[i], l.x + i * cw, l.y);
+    }
+    const src = sc.getImageData(0, 0, 128, 64).data;
+    const ctx = c.getContext('2d');
+    const out = ctx.createImageData(128, 64), d = out.data;
+    for (let i = 0; i < 128 * 64; i++) {
+      const on = src[i * 4] > 120, y = (i / 128) | 0;
+      if (on) { const top = y < 16; d[i * 4] = top ? 241 : 236; d[i * 4 + 1] = top ? 171 : 244; d[i * 4 + 2] = top ? 21 : 255; d[i * 4 + 3] = 255; }
+      else { d[i * 4] = 4; d[i * 4 + 1] = 5; d[i * 4 + 2] = 8; d[i * 4 + 3] = 255; }
+    }
+    ctx.putImageData(out, 0, 0);
+  },
+  update(nowMs) {
+    const t = sim?.tx;
+    if (!t) return;
+    const s = t.state(this.s || (this.s = {}));
+    const n = t.oledCount();
+    if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage()); }
+    const r = s.red > 0, g = s.green > 0;
+    $('txLed').className = `fly-led ${r && g ? 'yellow' : r ? 'red' : g ? 'green' : ''}`;
+    $('txArmLed').classList.toggle('on', s.led > 0);
+    $('txBuzz').classList.toggle('on', s.buzzer > 0);
+    $('txLinkV').textContent = s.ever ? `${Math.round(s.link)}%` : '--';
+    $('txRxV').textContent = s.ever ? `${Math.round(s.rxLink)}%` : '--';
+    $('txChV').textContent = `${2400 + s.channel}`;
+    $('txBattV').textContent = s.battState === 3 ? '--' : (s.battMv / 1000).toFixed(2);
+    $('txBattV').className = s.battState === 2 ? 'crit' : s.battState === 1 ? 'warn' : '';
+    $('txLinkV').className = s.linkState === 2 ? 'crit' : s.linkState === 1 ? 'warn' : '';
+    $('txFace').classList.toggle('armed', s.armed > 0);
+    $('txFace').classList.toggle('alarm', s.linkState === 2 || s.stickFault > 0 || s.battState === 2);
+    Anim.set($('txRadio'), s.linkState === 2 || (!s.ever && s.calStep) ? 'radio-lost' : 'radio-link');
+    sound.set(s.buzzer > 0, st?.buzzer > 0);
+    if (s.calStep !== this.lastStep) {
+      const STEPS = ['', 'Calibration 1/3 · sticks centred, throttle at the bottom, then press BOOT',
+        'Calibration 2/3 · move every stick to all its corners, then press BOOT',
+        'Calibration 3/3 · throttle/yaw stick top-right, the other stick pulled back to the right, then press BOOT'];
+      if (s.calStep) UI.toast(STEPS[s.calStep], 6000);
+      else if (this.lastStep) {
+        const c = t.console(), ok = c.lastIndexOf('Calibration saved') > c.lastIndexOf('REJECTED');
+        UI.toast(ok ? 'Calibration saved: the sticks are mapped' : 'Calibration rejected: see its USB serial for why', 4500, ok ? { icon: 'check' } : {});
+      }
+      this.lastStep = s.calStep;
+    }
+    if (!$('txSerial').hidden && nowMs - this.at > 250) {
+      this.at = nowMs;
+      const text = t.console();
+      if (text !== this.lastConsole) {
+        this.lastConsole = text;
+        const el = $('txConsole'), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+        el.textContent = text.split('\n').slice(-200).join('\n');
+        if (atEnd) el.scrollTop = el.scrollHeight;
+      }
+    }
+  },
+};
+// Buzzers: a quiet square wave while the pin is high (only after you turn the sound on).
+const sound = {
+  ctx: null, on: false, tx: null, fc: null,
+  toggle() {
+    this.on = !this.on;
+    if (this.on && !this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const mk = hz => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'square'; o.frequency.value = hz; g.gain.value = 0; o.connect(g).connect(this.ctx.destination); o.start(); return g; };
+      this.tx = mk(2700); this.fc = mk(2050);
+    }
+    if (this.ctx) (this.on ? this.ctx.resume() : this.ctx.suspend());
+    $('txSound').textContent = this.on ? 'Sound on' : 'Sound off';
+    $('txSound').setAttribute('aria-pressed', String(this.on));
+    $('txSound').classList.toggle('on', this.on);
+  },
+  set(txOn, fcOn) {
+    if (!this.on || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tx.gain.setTargetAtTime(txOn ? 0.035 : 0, t, 0.004);
+    this.fc.gain.setTargetAtTime(fcOn ? 0.03 : 0, t, 0.004);
+  },
+};
+$('txSound').onclick = () => sound.toggle();
+{
+  const b = $('txBoot');
+  const down = e => { if (sim?.tx) { sim.tx.boot = true; b.classList.add('on'); } e.preventDefault(); };
+  const up = () => { if (sim?.tx) sim.tx.boot = false; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', down);
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, up);
+}
+$('txSerialBtn').onclick = () => {
+  const box = $('txSerial'); box.hidden = !box.hidden;
+  $('txSerialBtn').classList.toggle('on', !box.hidden);
+  txUi.lastConsole = '';
+};
+$('txCmdForm').onsubmit = e => {
+  e.preventDefault();
+  const v = $('txCmd').value.trim();
+  if (!v || !sim?.tx) return;
+  sim.tx.key(`${v}\n`); $('txCmd').value = '';
+};
+$('txPack').oninput = () => {
+  txUi.packV = +$('txPack').value;
+  $('txPackV').textContent = txUi.packV.toFixed(1);
+  if (sim?.tx) sim.tx.packV = txUi.packV;
+};
+$('txBreak').onclick = () => {
+  if (!sim?.tx) return;
+  const on = !$('txBreak').classList.contains('on');
+  $('txBreak').classList.toggle('on', on);
+  sim.tx.broken = on ? 2 : 255;                      // 2 = the throttle pot
+};
+
 // ------------------------------------------------------------------- loop ---
 let lastT = performance.now(), uiCount = 0;
 function frame(now) {
@@ -1127,6 +1333,7 @@ function frame(now) {
     acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
+    if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
     while (acc >= STEP_MS && steps < 200) {
       steps++;
       if (acc < 2 * STEP_MS) prevSt = sim.state(prevSt || {});

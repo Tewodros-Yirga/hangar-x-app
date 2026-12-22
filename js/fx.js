@@ -14,7 +14,26 @@
   // Top view of a high-wing single (nose up), 100 x 100.
   const PLANE = 'M50 6C53 6 54 12 54 20L54 34 94 38 94 44 54 46 53 70 66 74 66 79 52 80 50 88 48 80 34 79 34 74 47 70 46 46 6 44 6 38 46 34 46 20C46 12 47 6 50 6Z';
 
-  // ---------- Ambient backdrop: radar sweep, flight path with a plane, watermark ----------
+  // Top view of a swept-wing jet (nose up), 100 x 100.
+  const JET = 'M50 3C53 3 54 9 54 17L54 37 93 58 93 64 54 54 53 77 67 87 67 92 50 88 33 92 33 87 47 77 46 54 7 64 7 58 46 37 46 17C46 9 47 3 50 3Z';
+  // Jets crossing the sky at different heights (size) and speeds, each with two
+  // contrails fading behind it: [lane path, seconds per crossing, start offset, size]
+  const LANES = [
+    ['M-260 170 L1860 80', 34, -6, 0.3],
+    ['M1860 640 L-260 430', 48, -30, 0.24],
+    ['M-260 560 Q800 300 1860 330', 60, -14, 0.17],
+    ['M260 1060 L1500 -160', 40, -22, 0.21],
+  ];
+  const jets = reduce ? '' : LANES.map(([d, dur, begin, sc], i) => `
+        <path id="fxLane${i}" class="fx-lane" d="${d}" fill="none" />
+        <g class="fx-jet" style="--jo:${(0.55 + sc).toFixed(2)}">
+          <rect x="${-320 * sc * 3.3}" y="-3.4" width="${320 * sc * 3.3}" height="1.5" rx=".75" fill="url(#fxTrail)" />
+          <rect x="${-320 * sc * 3.3}" y="1.9" width="${320 * sc * 3.3}" height="1.5" rx=".75" fill="url(#fxTrail)" />
+          <g transform="rotate(90) scale(${sc}) translate(-50 -50)"><path d="${JET}" /></g>
+          <animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" rotate="auto"><mpath href="#fxLane${i}" /></animateMotion>
+        </g>`).join('');
+
+  // ---------- Ambient backdrop: radar sweep, flight path with a plane, jets, watermark ----------
   if (!busy) {
     const fx = document.createElement('div');
     fx.className = 'fx-sky';
@@ -22,6 +41,14 @@
     fx.innerHTML = `
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <svg class="fx-route" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="fxTrail" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".75" stop-color="#fff" stop-opacity=".22" /><stop offset="1" stop-color="#fff" stop-opacity=".5" /></linearGradient>
+          <radialGradient id="fxCloud"><stop offset="0" stop-color="#fff" stop-opacity=".07" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+        </defs>
+        <ellipse class="fx-cloud" cx="520" cy="150" rx="230" ry="60" fill="url(#fxCloud)" />
+        <ellipse class="fx-cloud" cx="1180" cy="470" rx="280" ry="70" fill="url(#fxCloud)" />
+        <ellipse class="fx-cloud" cx="760" cy="380" rx="200" ry="50" fill="url(#fxCloud)" />
+        ${jets}
         <path id="fxRoute" d="M-80 760 C 320 520, 620 820, 960 460 S 1500 160, 1700 260" fill="none" />
         <circle cx="960" cy="460" r="5" /><circle cx="320" cy="618" r="4" /><circle cx="1380" cy="236" r="4" />
         <g class="fx-ac"><g transform="rotate(90) translate(-11 -11) scale(.22)"><path d="${PLANE}" /></g>

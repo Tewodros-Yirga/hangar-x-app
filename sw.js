@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v69';
+const VERSION = 'hx-v70';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -12,9 +12,9 @@ const NET_TIMEOUT_MS = 3000;            // don't hang on a flaky field connectio
 const ASSETS = [
   './', 'index.html', 'fly.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'project.html', 'project-q.html', 'project-c.html', 'manifest.webmanifest',
   'css/app.css',
-  'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js',
+  'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/cockpit-panel.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js',
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/settings.js',
-  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/fly.js', 'sim/hangarx-fc.wasm',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/anim.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/quad-model.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/fly.js', 'sim/hangarx-fc.wasm', 'sim/hangarx-tx.wasm',
   'project-q/schematic-flight-controller.svg', 'project-q/schematic-transmitter.svg', 'project-q/schematic-receiver.svg', 'project-q/schematic-transmitter-lora.svg', 'project-q/schematic-receiver-lora.svg',
   'project-c/schematic-plane-avionics.svg', 'project-c/schematic-transmitter.svg', 'project-c/schematic-receiver.svg', 'project-c/schematic-transmitter-lora.svg', 'project-c/schematic-receiver-lora.svg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
@@ -22,6 +22,8 @@ const ASSETS = [
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'vendor/three/three.module.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/TransformControls.js',
   'vendor/three/STLExporter.js', 'vendor/three/GLTFExporter.js',
+  'vendor/lottie/lottie_light.min.js',
+  'anim/prop-loader.json', 'anim/radio-link.json', 'anim/radio-lost.json', 'anim/takeoff.json', 'anim/circuit.json', 'anim/hud-check.json', 'anim/pilot-quad.json', 'anim/pilot-c172.json', 'anim/pilot-da40.json',
   'vendor/fonts/Rajdhani-SemiBold.ttf', 'vendor/fonts/Rajdhani-Bold.ttf',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
 ];

@@ -607,7 +607,7 @@
       lastFocus = document.activeElement;
       curUrl = url; curName = dlName || 'hangarx-schematic';
       $('svTitle').textContent = title;
-      page.innerHTML = '<p class="hint">Loading…</p>';
+      page.innerHTML = '<p class="hint anim-loading"><span class="anim" data-anim="prop-loader"></span>Loading…</p>';
       viewer.hidden = false; document.body.classList.add('no-scroll');
       try {
         const txt = await (await fetch(url)).text();

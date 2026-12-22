@@ -326,7 +326,7 @@ html, body {
   border-bottom: 1px solid rgba(241,171,21,0.55);
   box-shadow: 0 1px 0 rgba(241,171,21,0.12), 0 8px 24px rgba(0,0,0,0.35);
 }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); white-space: nowrap; flex: none; }
 .brand img { width: 32px; height: 32px; border-radius: 8px; box-shadow: 0 0 0 1px rgba(255,255,255,0.08); }
 .brand span { font: 700 22px/1 var(--display); letter-spacing: 3px; }
 .brand b { color: var(--y); font-weight: 700; }
@@ -1735,6 +1735,12 @@ body:has(> .fx-sky) { background: transparent !important; }
 .fx-route path { stroke: rgba(241,171,21,.16); stroke-width: 1.5; stroke-dasharray: 2 12; stroke-linecap: round; }
 .fx-route circle { fill: none; stroke: rgba(241,171,21,.22); stroke-width: 1.5; }
 .fx-ac path { fill: rgba(241,171,21,.38); }
+.fx-route path.fx-lane { stroke: none; }
+.fx-jet { opacity: var(--jo, .7); }
+.fx-jet path { fill: rgba(244,246,250,.55); stroke: none; }
+.fx-cloud { animation: fxCloud 40s ease-in-out infinite alternate; }
+.fx-cloud:nth-of-type(2) { animation-duration: 55s; }
+@keyframes fxCloud { to { transform: translateX(-60px); } }
 .fx-mark { position: absolute; right: -40px; bottom: -30px; width: 380px; height: 380px; transform: rotate(-32deg); opacity: .035;
   animation: fxFloat 14s ease-in-out infinite; }
 .fx-mark path { fill: none; stroke: #fff; stroke-width: .6; }
@@ -1845,3 +1851,98 @@ body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
 .tabs a:not(.active):hover::before { left: 18%; right: 18%; }
 
 @media (prefers-reduced-motion: reduce) { .fx-rv { opacity: 1 !important; transform: none !important; } .ui-toast::after { display: none; } }
+
+/* ---- Sim: the real transmitter's face (its firmware draws the screen and sets the lights) ---- */
+.tx-face { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; margin: 4px 0 10px;
+  padding: 10px; border-radius: 12px; background: linear-gradient(160deg, #15171d, #0b0c10); border: 1px solid #2a2d36;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 6px 18px rgba(0,0,0,.35); transition: border-color .25s, box-shadow .25s; }
+.tx-face::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(241,171,21,.035) 22px 23px); }
+.tx-face.armed { border-color: rgba(241,171,21,.65); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(241,171,21,.25), 0 6px 22px rgba(241,171,21,.12); }
+.tx-face.alarm { animation: txAlarm 1s ease-in-out infinite; }
+@keyframes txAlarm { 50% { border-color: #ff4d4d; box-shadow: 0 0 0 1px rgba(255,77,77,.35), 0 0 22px rgba(255,77,77,.25); } }
+.tx-screen { position: relative; justify-self: center; width: fit-content; max-width: 100%; padding: 6px; border-radius: 8px; background: #000; border: 1px solid #2b2e37;
+  box-shadow: inset 0 0 0 3px #08090c, inset 0 0 18px rgba(0,0,0,.9); }
+.tx-screen canvas { display: block; width: 256px; max-width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; image-rendering: crisp-edges; }
+.tx-screen::after { content: ''; position: absolute; inset: 6px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 40%); box-shadow: 0 0 14px rgba(236,244,255,.06); }
+.tx-screen-tag { position: absolute; right: 8px; bottom: -8px; font: 600 8px/1 var(--mono); letter-spacing: 1.2px; padding: 2px 5px; border-radius: 4px;
+  background: #0b0c10; color: var(--y); border: 1px solid rgba(241,171,21,.4); }
+.tx-dash { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.tx-lights { display: grid; grid-template-columns: 12px auto; align-items: center; gap: 5px 6px; font-size: 10px; color: var(--mute); }
+.tx-lights .fly-buzz { justify-self: center; font-size: 13px; transition: color .1s, text-shadow .1s; }
+.tx-lights .fly-buzz.on { text-shadow: 0 0 10px var(--y); }
+.tx-armled { width: 10px; height: 10px; border-radius: 50%; background: #1b2233; box-shadow: inset 0 0 0 1px #33405a; transition: background .1s, box-shadow .1s; }
+.tx-armled.on { background: #4b9bff; box-shadow: 0 0 10px #4b9bff; }
+.tx-sound { justify-self: start; padding: 3px 8px; font-size: 10px; white-space: nowrap; }
+.tx-sound.on { color: #000; background: var(--y); border-color: var(--y); }
+.tx-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.tx-meta div { text-align: center; min-width: 0; padding: 4px 2px; }
+.tx-meta small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-meta div { display: grid; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid #22252d; }
+.tx-meta b { font: 600 13px/1.1 var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+.tx-meta b.warn { color: var(--y); }
+.tx-meta b.crit { color: #ff6b6b; }
+.tx-meta small { font-size: 9px; letter-spacing: .8px; text-transform: uppercase; color: var(--mute); }
+.tx-tools { margin-top: 8px; }
+.tx-boot { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
+.tx-boot small { color: var(--mute); font-size: 9px; margin-left: 4px; }
+.tx-boot::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--y); }
+.tx-boot.on { color: #000; background: var(--y); border-color: var(--y); }
+.tx-boot.on small { color: #000; }
+.tx-boot.on::after { background: #000; animation: txHold 2s linear forwards; }
+@keyframes txHold { to { width: 100%; } }
+.tx-serial { margin-top: 8px; }
+.tx-serial .fly-console { height: 150px; font-size: 10px; }
+body.no-realtx .tx-only, body.no-realtx .tx-tools, body.no-realtx .tx-serial, body.no-realtx .tx-dash { display: none !important; }
+body.no-realtx .tx-screen-tag { color: var(--mute); border-color: #333; }
+@media (max-width: 700px) { .tx-dash { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .tx-face.alarm { animation: none; border-color: #ff4d4d; } .tx-boot.on::after { animation: none; width: 100%; } }
+
+/* ---- Lottie animations (js/anim.js, anim/*.json) ---- */
+.anim { display: inline-block; line-height: 0; }
+.anim svg { display: block; }
+.fly-booting { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 6px; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(11,12,16,.55), rgba(11,12,16,.82)); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  animation: fxFadeIn .2s ease both; }
+.fly-booting .anim { width: 96px; height: 96px; }
+.fly-booting b { font: 700 15px/1 var(--display); letter-spacing: 3px; text-transform: uppercase; color: var(--y); }
+.fly-booting small { font: 10px/1.3 var(--mono); letter-spacing: 1px; color: var(--mute); text-transform: uppercase; }
+@keyframes fxFadeIn { from { opacity: 0; } }
+.tx-radio { grid-column: 1 / span 2; width: 52px; height: 39px; margin: -4px 0 0 -6px; }
+.empty .empty-anim, .empty-list .empty-anim { width: min(320px, 80%); aspect-ratio: 320 / 140; display: block; margin: 0 auto 6px; }
+.empty-list .done-anim { width: 72px; height: 72px; display: block; margin: 0 auto 4px; }
+.anim-loading { display: flex; align-items: center; gap: 10px; }
+.anim-loading .anim { width: 40px; height: 40px; }
+.proj-hero { position: relative; isolation: isolate; }
+.proj-hero-anim { position: absolute; left: 47.5%; top: 31%; transform: translate(-50%, -50%); width: min(460px, 52%); aspect-ratio: 2 / 1; opacity: .26; z-index: -1; pointer-events: none; }
+.ui-toast.has-icon { display: flex; align-items: center; gap: 10px; }
+.ui-toast .toast-anim { width: 30px; height: 30px; flex: none; }
+@media (max-width: 700px) { .proj-hero-anim { left: 50%; top: 22%; width: 90%; opacity: .2; } }
+@media print { .anim { display: none !important; } }
+
+/* ---- Sim cockpit view: the type's instrument panel, yoke/stick, FPV OSD (js/cockpit-panel.js) ---- */
+.fly-cockpit-hud .ck-panel, .fly-cockpit-hud .ck-yoke, .fly-cockpit-hud .ck-stick, .fly-cockpit-hud .ck-osd { display: none; }
+body.cam-cockpit.is-plane .fly-cockpit-hud .ck-panel { display: block; }
+body.cam-cockpit.ac-c172 .fly-cockpit-hud .ck-yoke { display: block; }
+body.cam-cockpit.ac-da40 .fly-cockpit-hud .ck-stick { display: block; }
+body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-osd { display: block; }
+.ck-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 31%; filter: drop-shadow(0 -6px 14px rgba(0,0,0,.55)); }
+.ck-panel canvas { width: 100%; height: 100%; display: block; }
+.fly-cockpit-hud svg.ck-yoke { position: absolute; left: 22%; bottom: -4%; width: 17%; height: auto; filter: drop-shadow(0 8px 12px rgba(0,0,0,.6)); }
+.fly-cockpit-hud svg.ck-stick { position: absolute; left: 39.4%; transform: translateX(-50%); bottom: 0; width: auto; height: 19%; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
+#ckYokeG, #ckStickG { transition: transform 60ms linear; }
+.ck-osd { position: absolute; inset: 7% 6%; font: 700 13px/1 var(--mono); color: #f4f6fa; text-shadow: 0 0 3px #000, 0 0 6px #000; letter-spacing: .5px; }
+.ck-osd span { position: absolute; white-space: nowrap; }
+.ck-osd .tl { left: 0; top: 0; } .ck-osd .tr { right: 0; top: 0; } .ck-osd .bl { left: 0; bottom: 0; } .ck-osd .br { right: 0; bottom: 0; }
+body.cam-cockpit.is-plane .fly-hud, body.cam-cockpit.is-plane .fly-motors { display: none; }
+body.cam-cockpit.is-plane .fly-doing { bottom: auto; top: 100px; }
+body.cam-cockpit .fly-sticks { opacity: .4; }
+body.ac-da40 .fly-cockpit-hud .ck-strut { display: none; }
+body.cam-cockpit .fly-sticks:hover { opacity: 1; }
+@media (max-width: 700px) { .ck-panel { height: 27%; } .fly-cockpit-hud svg.ck-yoke { width: 40%; left: 14%; } .ck-osd { font-size: 11px; } }
+
+/* Project pages: the pilot flying the aircraft (anim/pilot-*.json), its own row in the header */
+.proj-scene { grid-column: 1 / -1; margin: -4px -8px -10px; pointer-events: none; border-top: 1px dashed rgba(241,171,21,.12); }
+.proj-scene .anim { display: block; width: 100%; aspect-ratio: 1000 / 180; max-height: 210px; }
+@media (max-width: 700px) { .proj-scene { margin: 0 -10px -8px; } }

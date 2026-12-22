@@ -291,6 +291,7 @@
     const shown = plan.items.filter(match);
     if (!shown.length) {
       const e = el('div', 'empty-list');
+      if (!plan.items.length) { const a = el('span', 'anim empty-anim'); a.dataset.anim = 'takeoff'; e.append(a); }
       e.append(el('b', null, plan.items.length ? 'Nothing matches' : 'Your list is empty'),
         el('span', null, plan.items.length ? 'Try another filter or search.' : 'Add items one by one, or bring in the parts list of a schematic.'));
       box.appendChild(e); return;
@@ -385,7 +386,7 @@
     const box = $('timeline'); box.textContent = '';
     $('budgetBtn').textContent = +plan.monthly ? `${br(plan.monthly)}/mo` : 'Set budget';
     const priced = ord.filter(o => o.c > 0), unpriced = ord.filter(o => !(o.c > 0));
-    if (!ord.length) { const e = el('div', 'empty-list'); e.append(el('b', null, 'All bought'), el('span', null, 'Nothing left on this list. Time to build!')); box.appendChild(e); return; }
+    if (!ord.length) { const e = el('div', 'empty-list'); const a = el('span', 'anim done-anim'); a.dataset.anim = 'hud-check'; a.dataset.loop = '0'; e.append(a, el('b', null, 'All bought'), el('span', null, 'Nothing left on this list. Time to build!')); box.appendChild(e); return; }
     if (!+plan.monthly) {
       const e = el('div', 'tl-cta');
       e.append(el('b', null, 'Plan it month by month'), el('span', null, 'Enter how much you can put aside each month. Nothing gets bought before you can afford it.'));

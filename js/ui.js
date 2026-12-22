@@ -174,10 +174,16 @@ const UI = (() => {
     });
   }
 
-  function toast(msg, ms = 2500) {
+  // opts.icon: 'check' = a short HUD check-mark animation (needs js/anim.js on the page)
+  function toast(msg, ms = 2500, opts = {}) {
     let t = document.getElementById('ui-toast');
     if (!t) { t = el('div', 'ui-toast'); t.id = 'ui-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.add('show');
+    t.classList.toggle('has-icon', !!(opts.icon && typeof Anim !== 'undefined'));
+    if (opts.icon && typeof Anim !== 'undefined') {
+      const a = el('span', 'anim toast-anim'); a.dataset.anim = opts.icon === 'check' ? 'hud-check' : opts.icon; a.dataset.loop = '0';
+      t.prepend(a);
+    }
     t.style.setProperty('--ms', `${ms}ms`); t.classList.remove('fx-tick'); void t.offsetWidth; t.classList.add('fx-tick');
     clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
   }

@@ -47,6 +47,7 @@
 
     <!-- Overview -->
     <section class="proj-hero" id="overview">
+      <span class="anim proj-hero-anim" data-anim="circuit" aria-hidden="true"></span>
       <div>
         <h1>Hangar-X quadcopter <span>+ DIY radio</span>
           <button type="button" class="info-btn" data-info-title="About Project-Q" data-info-body="An F450 quad with an ESP32 flight controller that lands itself or flies home when something goes wrong, flown with a home-made ESP32 + nRF24 transmitter, with live telemetry in this app. Ticks are saved on this device." aria-label="Project-Q info">i</button>
@@ -58,6 +59,7 @@
         <div class="proj-progress" id="progress"></div>
       </div>
       <div class="kpis proj-kpis" id="kpis"></div>
+      <div class="proj-scene" role="img" aria-label="A pilot flying the Hangar-X quad with the DIY transmitter"><span class="anim" data-anim="pilot-quad"></span></div>
     </section>
 
     <section class="dz-card proj-card">
@@ -181,6 +183,7 @@
   <script src="js/settings.js"></script>
   <script src="js/ui.js"></script>
 <script src="js/fx.js"></script>
+  <script src="js/anim.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/project-data.js"></script>
   <script src="js/project-parts-art.js"></script>

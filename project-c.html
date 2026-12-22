@@ -51,6 +51,7 @@
 
     <!-- Overview -->
     <section class="proj-hero" id="overview">
+      <span class="anim proj-hero-anim" data-anim="circuit" aria-hidden="true"></span>
       <div>
         <h1>Hangar-X Cessna 172 &amp; DA-40 <span>+ DIY radio</span>
           <button type="button" class="info-btn" data-info-title="About Project-C" data-info-body="A foam-board high-wing Cessna 172 trainer (or composite-look low-wing DA-40) powered by a 2814 motor and 30 A ESC whose 5 V BEC feeds the Nano receiver (plane-new / rc-link-new, target rx) and all four 9 g servos directly — flown with the same ESP32 + nRF24 (or LoRa) transmitter. Firmware &amp; calibration files live in plane-new/." aria-label="Project-C info">i</button>
@@ -65,6 +66,7 @@
         <div class="proj-progress" id="progress"></div>
       </div>
       <div class="kpis proj-kpis" id="kpis"></div>
+      <div class="proj-scene" role="img" aria-label="A pilot flying the Cessna 172 and the DA-40 with the DIY transmitter"><span class="anim" data-anim="pilot-c172" data-anim-cycle="pilot-c172,pilot-da40"></span></div>
     </section>
 
     <section class="dz-card proj-card">
@@ -193,6 +195,7 @@
   <script src="js/settings.js"></script>
   <script src="js/ui.js"></script>
 <script src="js/fx.js"></script>
+  <script src="js/anim.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/project-data.js"></script>
   <script src="js/project-parts-art.js"></script>

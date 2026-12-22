@@ -169,7 +169,7 @@
       for (const k of keys) localStorage.setItem(k, data.stores[k]);
       for (const s of flights) await Sessions.add({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
         aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20) });
-      UI.toast('Restored. Reloading…'); setTimeout(() => location.reload(), 900);
+      UI.toast('Restored. Reloading…', 2500, { icon: 'check' }); setTimeout(() => location.reload(), 900);
     } catch (err) { UI.toast(`Restore failed: ${err.message}`, 4500); }
   };
 

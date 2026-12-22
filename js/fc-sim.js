@@ -1,6 +1,8 @@
 // fc-sim.js — the Hangar-X flight controller running in the browser.
 // sim/hangarx-fc.wasm is the REAL flight-controller code (quadcopter-new/src/fc,
-// unchanged) and the REAL receiver firmware (rc-link-new/src/rx) compiled together with a simulated quadcopter and its sensors
+// unchanged) and the REAL receiver firmware (rc-link-new/src/rx) compiled together with a simulated quadcopter and its sensors.
+// sim/hangarx-tx.wasm is the REAL transmitter firmware (rc-link-new/src/tx), its own
+// module (TxSim below), sending real packets through the same simulated air
 // (sim/world.h in the Hangar-x repo; `make -C sim wasm` rebuilds it). This file
 // only loads it and passes numbers in and out. One instance = one power-up.
 class FcSim {
@@ -34,13 +36,22 @@ class FcSim {
     return FcSim.module;
   }
 
-  // opts: { baro, gps, compass, battery (sensing), mpu6050, lat, lon, heading, soc, seed }
-  static async create(opts = {}) {
+  static mathEnv() {
     const M = Math;
-    const env = { sin: M.sin, cos: M.cos, tan: M.tan, asin: M.asin, acos: M.acos, atan: M.atan, atan2: M.atan2,
-                  exp: M.exp, log: M.log, pow: M.pow, fmod: (a, b) => a % b };
+    return { sin: M.sin, cos: M.cos, tan: M.tan, asin: M.asin, acos: M.acos, atan: M.atan, atan2: M.atan2,
+             exp: M.exp, log: M.log, pow: M.pow, fmod: (a, b) => a % b };
+  }
+
+  // opts: { baro, gps, compass, battery (sensing), mpu6050, lat, lon, heading, soc, seed,
+  //         realTx (the real transmitter firmware), txCalibrated, txOled }
+  static async create(opts = {}) {
+    let sim = null;
+    const tx = opts.realTx ? await TxSim.create(() => sim.x, opts) : null;
+    const env = FcSim.mathEnv();
+    env.hxTxRun = now => (tx ? tx.run(now) : 1e18);   // the simulator hands over to the transmitter
     const inst = await WebAssembly.instantiate(await FcSim.load(), { env });
-    const sim = new FcSim(inst.exports);
+    sim = new FcSim(inst.exports);
+    sim.tx = tx;
     sim.begin(opts);
     return sim;
   }
@@ -49,7 +60,7 @@ class FcSim {
 
   begin(o) {
     const bits = (o.baro !== false ? 1 : 0) | (o.gps !== false ? 2 : 0) | (o.compass !== false ? 4 : 0)
-               | (o.battery !== false ? 8 : 0) | (o.mpu6050 ? 16 : 0) | (((o.aircraft || 0) & 3) << 5);
+               | (o.battery !== false ? 8 : 0) | (o.mpu6050 ? 16 : 0) | (((o.aircraft || 0) & 3) << 5) | (o.realTx ? 128 : 0);
     // The flight controller's setup(): finds the sensors, calibrates the gyro (~5 s of simulated time).
     this.x.hx_begin(bits, o.lat ?? 9, o.lon ?? 38.75, o.heading ?? 0, o.soc ?? 1, o.seed ?? ((Math.random() * 1e9) | 0));
   }
@@ -74,6 +85,117 @@ class FcSim {
     const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 75);
     const keys = FcSim.KEYS, idx = FcSim.S;
     for (let i = 0; i < keys.length; i++) out[keys[i]] = a[idx[keys[i]]];
+    return out;
+  }
+}
+
+// The REAL transmitter firmware (rc-link-new/src/tx/main.cpp, unchanged) in its own
+// WebAssembly module. It waits in loops like on the ESP32 (for its radio, the BOOT
+// button, its 10 ms rhythm), so it can't simply be "called": Binaryen's Asyncify lets
+// it stop in the middle of a wait (hx_tx_yield) and carry on later. The flight
+// simulator calls run(now) whenever the transmitter's time has come; it runs until it
+// needs time to pass and says when to wake it. Its radio calls go to the shared air in
+// the flight simulator's module (hx_air_*), packets copied through a scratch buffer.
+class TxSim {
+  static URL = 'sim/hangarx-tx.wasm';
+  static module = null;
+  // Indexes in tx_state (sim/tx_sim.cpp, txStateFill).
+  static S = { armed: 0, blocked: 1, calibrated: 2, calStep: 3, led: 4, red: 5, green: 6, buzzer: 7, link: 8, rxLink: 9,
+               ever: 10, linkState: 11, stickFault: 12, battMv: 13, battState: 14, channel: 15, pa: 16,
+               roll: 17, pitch: 18, thr: 19, yaw: 20, arm: 21, mode: 22, aux: 23 };
+  static KEYS = Object.keys(TxSim.S);
+
+  static async load() {
+    if (!TxSim.module) {
+      const res = await fetch(TxSim.URL, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`could not load the transmitter (${res.status})`);
+      TxSim.module = await WebAssembly.compile(await res.arrayBuffer());
+    }
+    return TxSim.module;
+  }
+
+  static async create(fcExports, opts = {}) {
+    const t = new TxSim(opts);
+    const fc = fcExports;                                   // (a function: the flight module is made after this one)
+    const tmem = () => new Uint8Array(t.x.memory.buffer), fmem = () => new Uint8Array(fc().memory.buffer);
+    const toAir = (ptr, len) => { const a = fc().hx_air_buf(); fmem().set(tmem().subarray(ptr, ptr + len), a); };
+    const env = FcSim.mathEnv();
+    Object.assign(env, {
+      hx_tx_yield: () => t.yieldNow(),
+      hxNrfPresent: d => fc().hx_air_present(d),
+      hxNrfConfig: (d, ch, l, ce, rate, pa) => fc().hx_air_config(d, ch, l, ce, rate, pa),
+      hxNrfRxCount: d => fc().hx_air_rx_count(d),
+      hxNrfRxSize: d => fc().hx_air_rx_size(d),
+      hxNrfRxPop: (d, ptr, len) => { fc().hx_air_rx_pop(d, len); const a = fc().hx_air_buf(); tmem().set(fmem().subarray(a, a + len), ptr); },
+      hxNrfRxFlush: d => fc().hx_air_rx_flush(d),
+      hxNrfAckCount: d => fc().hx_air_ack_count(d),
+      hxNrfAckPush: (d, ptr, len) => { toAir(ptr, len); fc().hx_air_ack_push(d, len); },
+      hxNrfAckFlush: d => fc().hx_air_ack_flush(d),
+      hxNrfSend: (d, ptr, len) => { toAir(ptr, len); fc().hx_air_send(d, len); },
+      hxNrfStatus: d => fc().hx_air_status(d),
+      hxNrfClearStatus: (d, f) => fc().hx_air_clear(d, f),
+      hxNrfRpd: d => fc().hx_air_rpd(d),
+      hxSerialOut: () => {},
+    });
+    const inst = await WebAssembly.instantiate(await TxSim.load(), { env });
+    t.x = inst.exports;
+    t.x.__wasm_call_ctors();
+    t.buf = t.x.tx_async_buf(); t.size = t.x.tx_async_size();
+    return t;
+  }
+
+  constructor(opts) {
+    this.cal = opts.txCalibrated !== false; this.oled = opts.txOled !== false;
+    this.started = false; this.suspended = false; this.rewinding = false;
+    this.boot = false; this.packV = 5.6; this.broken = 255;
+  }
+
+  // Asyncify's bookkeeping: [current, end] of the buffer its saved stack goes into.
+  // Unwinding pushes the frames from here; rewinding pops them back (so not reset then).
+  resetBuf() {
+    const h = new Int32Array(this.x.memory.buffer, this.buf, 2);
+    h[0] = this.buf + 8; h[1] = this.buf + this.size;
+  }
+  yieldNow() {
+    if (this.rewinding) { this.x.asyncify_stop_rewind(); this.rewinding = false; return; }   // resumed: carry on
+    this.resetBuf();
+    this.x.asyncify_start_unwind(this.buf);                  // stop here: back to JavaScript
+  }
+  run(now) {
+    const x = this.x;
+    if (!this.started) { x.tx_power_up(now, this.cal ? 1 : 0, this.oled ? 1 : 0); this.started = true; }
+    x.tx_set_world(now);
+    if (this.suspended) { x.asyncify_start_rewind(this.buf); this.rewinding = true; }
+    x.tx_run();                                             // returns when it unwinds at its next wait
+    x.asyncify_stop_unwind();
+    this.suspended = true;
+    return x.tx_wake();
+  }
+
+  // What its pins see: the page's sticks/switches (µs), BOOT, the 4xAA pack, a broken stick wire.
+  input(c) {
+    this.x.tx_input(c.roll, c.pitch, c.thr, c.yaw, c.arm, c.mode, c.aux, this.boot ? 1 : 0, this.packV, this.broken);
+  }
+  key(text) { for (const ch of text) this.x.tx_key(ch.charCodeAt(0)); }
+  cstr(p) {
+    const b = new Uint8Array(this.x.memory.buffer);
+    let e = p; while (b[e]) e++;
+    return FcSim.DEC.decode(b.subarray(p, e));
+  }
+  console() { return this.cstr(this.x.tx_console()); }
+  clearConsole() { this.x.tx_console_clear(); }
+  // The status screen: [{ big, x, y, text }] as the firmware drew it (baseline y, 128x64).
+  oledPage() {
+    return this.cstr(this.x.tx_oled()).split('\n').filter(Boolean).map(l => {
+      const m = /^(\d) (-?\d+) (-?\d+) ?(.*)$/.exec(l);
+      return m ? { big: m[1] === '1', x: +m[2], y: +m[3], text: m[4] } : null;
+    }).filter(Boolean);
+  }
+  oledCount() { return this.x.tx_oled_pages(); }
+  blePages() { return { n: this.x.tx_ble_pages(), p0: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(0), 20).slice(), p1: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(1), 17).slice() }; }
+  state(out = {}) {
+    const a = new Float64Array(this.x.memory.buffer, this.x.tx_state(), 24);
+    for (const k of TxSim.KEYS) out[k] = a[TxSim.S[k]];
     return out;
   }
 }
