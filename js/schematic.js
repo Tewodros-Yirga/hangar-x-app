@@ -17,7 +17,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 5;   // 5: plane flight controller sheet; one receiver for quad + plane
+const EXAMPLE_VER = 6;   // 6: real thumbsticks (2 pots, 6 pins) on the transmitter, unused-pin markers
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
@@ -70,7 +70,7 @@ const style = svg('style', {}, root);
 style.textContent = `
   .sheet-bg{fill:#0e1015} .grid-line{stroke:#1b1e26;stroke-width:1} .frame{fill:none;stroke:rgba(241,171,21,.55);stroke-width:1.6}
   .ink{fill:#f3f4f8} .ink-dim{fill:#b4bac8} .stroke{stroke:#e4e7f0} .body{fill:#1a1d26;stroke:#e4e7f0;stroke-width:1.6}
-  .pin-stub{stroke:#cfd5e3;stroke-width:1.4} .pin-dot{fill:#0e1015;stroke:#f1ab15;stroke-width:1.2}
+  .pin-stub{stroke:#cfd5e3;stroke-width:1.4} .pin-dot{fill:#0e1015;stroke:#f1ab15;stroke-width:1.2} .nc{fill:none;stroke:#8a919e;stroke-width:1.5;stroke-linecap:round}
   .lbl{font:600 11px ui-monospace,Menlo,Consolas,monospace} .ttl{font:700 13px system-ui,sans-serif;fill:#ffd27a} .pin-name{font:600 8.5px ui-monospace,Menlo,monospace}
   .note{font:500 11px system-ui,sans-serif} .wire{fill:none;stroke-linejoin:round;stroke-linecap:round} .junction{fill:#f1ab15}
   .user-text{font:600 14px system-ui,sans-serif} .shape{fill:none;stroke:#f1ab15;stroke-width:1.6}
@@ -88,7 +88,7 @@ style.textContent = `
   .w-ground{stroke:#cfd5e3} .w-motor{stroke:#9ca3b4}
   svg.paper .sheet-bg{fill:#fbf8ef} svg.paper .grid-line{stroke:#ede7d5;stroke-width:0.8} svg.paper .grid-line.major{stroke:#ddd4ba;stroke-width:1.1} svg.paper .frame{stroke:#1f2937;stroke-width:1.8}
   svg.paper .ink{fill:#111827} svg.paper .ink-dim{fill:#374151} svg.paper .stroke{stroke:#1f2937} svg.paper .body{fill:#fbf8ef;stroke:#1f2937;stroke-width:1.6}
-  svg.paper .ttl{fill:#111827} svg.paper .pin-stub{stroke:#1f2937} svg.paper .pin-dot{fill:#fbf8ef;stroke:#1f2937} svg.paper .junction{fill:#111827} svg.paper .shape{stroke:#b45309} svg.paper .tb-line{stroke:#1f2937}
+  svg.paper .ttl{fill:#111827} svg.paper .pin-stub{stroke:#1f2937} svg.paper .pin-dot{fill:#fbf8ef;stroke:#1f2937} svg.paper .nc{stroke:#6b7280} svg.paper .junction{fill:#111827} svg.paper .shape{stroke:#b45309} svg.paper .tb-line{stroke:#1f2937}
   svg.paper .cat-boards .body{fill:#eef4ff;stroke:#1d4ed8} svg.paper .cat-sensors .body{fill:#f4f0ff;stroke:#6d28d9} svg.paper .cat-displays .body{fill:#ecf8ff;stroke:#0284c7}
   svg.paper .cat-wireless .body{fill:#ebfbf4;stroke:#047857} svg.paper .cat-rcflight .body{fill:#eff6ff;stroke:#2563eb} svg.paper .cat-input .body{fill:#eef6ff;stroke:#2563eb}
   svg.paper .cat-power .body{fill:#fef1f1;stroke:#b91c1c} svg.paper .cat-motors .body{fill:#fef8e8;stroke:#b45309}
@@ -138,13 +138,14 @@ function drawFrame() {
   svg('rect', { class: 'frame', x: 6, y: 6, width: SHEET.w * G - 12, height: SHEET.h * G - 12 }, f);
   // Legend (top-left), like the old schematic
   const lg = svg('g', { transform: 'translate(20 20)' }, f);
-  svg('rect', { class: 'tb-line', x: 0, y: 0, width: 300, height: 120 }, lg);
-  txt(lg, 14, 20, 'No connection', { class: 'note ink-dim' }); txt(lg, 160, 20, 'Connected (dot)', { class: 'note ink-dim' });
+  svg('rect', { class: 'tb-line', x: 0, y: 0, width: 300, height: 142 }, lg);
+  txt(lg, 14, 20, 'Crossing, not joined', { class: 'note ink-dim' }); txt(lg, 160, 20, 'Connected (dot)', { class: 'note ink-dim' });
   svg('line', { class: 'pin-stub', x1: 20, y1: 50, x2: 100, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 60, y1: 30, x2: 60, y2: 70 }, lg);
   svg('line', { class: 'pin-stub', x1: 170, y1: 50, x2: 250, y2: 50 }, lg); svg('line', { class: 'pin-stub', x1: 210, y1: 30, x2: 210, y2: 70 }, lg);
   svg('circle', { class: 'junction', cx: 210, cy: 50, r: 3.5 }, lg);
   svg('line', { class: 'wire', x1: 14, y1: 88, x2: 80, y2: 88, stroke: '#888', 'stroke-width': 1.6 }, lg); txt(lg, 88, 92, 'Low current wiring', { class: 'note ink-dim' });
   svg('line', { class: 'wire', x1: 14, y1: 108, x2: 80, y2: 108, stroke: '#888', 'stroke-width': 3.6 }, lg); txt(lg, 88, 112, 'High current wiring', { class: 'note ink-dim' });
+  svg('line', { class: 'pin-stub', x1: 14, y1: 128, x2: 74, y2: 128 }, lg); ncMark(lg, 80, 128); txt(lg, 88, 132, 'Pin not used (nothing connected)', { class: 'note ink-dim' });
   // Wire colour key
   const keys = Object.entries(WIRE_TYPES), kx = 320;
   keys.forEach(([k, t], i) => {
@@ -175,6 +176,13 @@ function upright(node, rot) {
   node.setAttribute('transform', `${prev} rotate(${-rot} ${x} ${y - 4})`.trim());
   return node;
 }
+
+// "Not connected on purpose": a small × at the tip of a pin no wire uses.
+function ncMark(g, x, y) {
+  const d = 4;
+  svg('path', { class: 'nc', d: `M${x - d} ${y - d} L${x + d} ${y + d} M${x - d} ${y + d} L${x + d} ${y - d}` }, g);
+}
+let usedPins = new Set();                                  // "partId|pinId" with at least one wire (set by render)
 
 function drawPart(p) {
   const def = LIBRARY[p.kind], sh = shapeOf(p), W = sh.w * G, H = sh.h * G;
@@ -245,6 +253,7 @@ function drawPart(p) {
       }
     });
   }
+  for (const pin of sh.pins) if (!usedPins.has(`${p.id}|${pin.id}`)) ncMark(g, pin.x * G, pin.y * G);
   // Pin hit targets (for wiring)
   for (const pin of sh.pins) svg('circle', { class: 'pin-hit', cx: pin.x * G, cy: pin.y * G, r: 5, 'data-pin': pin.id, 'data-part': p.id }, g);
   if (sel && sel.kind === 'part' && sel.id === p.id) svg('rect', { class: 'sel-outline', x: -8, y: -8, width: W + 16, height: H + 16, rx: 4 }, g);
@@ -394,6 +403,7 @@ function drawTexts() {
 
 function render() {
   drawFrame();
+  usedPins = new Set(sch.wires.flatMap(w => [`${w.a.part}|${w.a.pin}`, `${w.b.part}|${w.b.pin}`]));
   L.parts.textContent = ''; sch.parts.forEach(drawPart);
   drawWires(); drawTexts();
 }

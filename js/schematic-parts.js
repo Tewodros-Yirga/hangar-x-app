@@ -111,6 +111,7 @@ export const LIBRARY = {
   // ================= Input =================
   joystick: B('Input', 'Joystick module (KY-023)', { left: ['GND','+5V','VRx','VRy','SW'] }, { label: 'Joystick' }),
   gimbal: B('Input', 'Stick pot / gimbal (3.3 V)', { left: ['GND','3.3V','VRx','VRy','SW'] }, { label: 'Stick (3.3V)' }),
+  thumbstick: B('Input', '2-axis thumbstick, 2 pots (RJ1313T, no button)', { left: ['X1 GND','X2 OUT','X3 3V3'], right: ['Y1 GND','Y2 OUT','Y3 3V3'] }, { label: 'Thumbstick 5k' }),
   pot: threePin('Input', 'Potentiometer', ['1','W','3'], { label: 'RV1', value: '10k' }),
   button: part('Input', 'Push button', twoPin(), { label: 'SW', value: '' }),
   switch: part('Input', 'Switch', twoPin(), { label: 'SW1', value: '' }),
@@ -369,7 +370,7 @@ function hxTx() {
   const nrf = P('nrf24', 104, 36, { label: 'nRF24L01 (PA+LNA)' });
   const adp = P('ams1117', 102, 18, { label: 'nRF adapter 3.3V' });
   const cap = P('capacitor', 92, 30, { label: 'C1', value: '100uF' });
-  const jl = P('gimbal', 40, 18, { label: 'Left stick: throttle / yaw' }, 180), jr = P('gimbal', 40, 36, { label: 'Right stick: roll / pitch' }, 180);
+  const jl = P('thumbstick', 36, 16, { label: 'Left stick: yaw (X) / throttle (Y)' }), jr = P('thumbstick', 36, 34, { label: 'Right stick: roll (X) / pitch (Y)' });
   const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 90, 56, { label: 'SW3 aux', value: '' });
   const buz = P('buzzer', 44, 64, { label: 'Buzzer' }, 180);
   const bat = P('aapack', 14, 72, { label: '4×AA battery pack', note: '4.8–6.0 V (alkaline / NiMH)' });
@@ -386,8 +387,12 @@ function hxTx() {
     W(nrf, 'GND', esp, 'GND_2', 'ground'),
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
     W(nrf, 'CE', esp, '4'), W(nrf, 'CSN', esp, '5'), W(nrf, 'SCK', esp, '18', 'data'), W(nrf, 'MOSI', esp, '23', 'data'), W(nrf, 'MISO', esp, '19', 'data'),
-    W(jl, 'VRy', esp, '33', 'sense'), W(jl, 'VRx', esp, '32', 'sense'), W(jl, '3.3V', esp, '3V3', 'power'), W(jl, 'GND', esp, 'GND', 'ground'),
-    W(jr, 'VRx', esp, 'VP/36', 'sense'), W(jr, 'VRy', esp, 'VN/39', 'sense'), W(jr, '3.3V', esp, '3V3', 'power'), W(jr, 'GND', esp, 'GND', 'ground'),
+    // Each stick = 2 pots, 3 pins each (datasheet VR1 / VR2: 1, 2 = wiper, 3). Which end gets GND doesn't
+    // matter: the calibration finds each stick's direction.
+    W(jl, 'X2_OUT', esp, '32', 'sense'), W(jl, 'Y2_OUT', esp, '33', 'sense'),
+    W(jl, 'X1_GND', esp, 'GND', 'ground'), W(jl, 'Y1_GND', esp, 'GND', 'ground'), W(jl, 'X3_3V3', esp, '3V3', 'power'), W(jl, 'Y3_3V3', esp, '3V3', 'power'),
+    W(jr, 'X2_OUT', esp, 'VP/36', 'sense'), W(jr, 'Y2_OUT', esp, 'VN/39', 'sense'),
+    W(jr, 'X1_GND', esp, 'GND', 'ground'), W(jr, 'Y1_GND', esp, 'GND', 'ground'), W(jr, 'X3_3V3', esp, '3V3', 'power'), W(jr, 'Y3_3V3', esp, '3V3', 'power'),
     W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, 'A', esp, '26'), W(mode, 'B', esp, '13'), W(mode, 'COM', esp, 'GND', 'ground'),
     W(aux, 'A', esp, '16'), W(aux, 'B', esp, '17'), W(aux, 'COM', esp, 'GND_2', 'ground'),
     W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
@@ -397,7 +402,7 @@ function hxTx() {
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', esp, 'GND', 'ground'),
   ];
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Transmitter', author: 'Tewodros', page: 'Page 2 of 3' },
-    notes: ['Firmware: rc-link-new, target tx. Stick pots on ESP32 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = stick calibration (hold 2 s).',
+    notes: ['Firmware: rc-link-new, target tx. Sticks: RJ1313T thumbsticks, 2 x 5k pots each, on 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = calibration (hold 2 s).',
             'Power: 4×AA (4.8–6.0 V) via SW4 feeds ESP32 VIN and the nRF24 adapter board (+ C1 100uF at radio). Switch SW4 OFF when plugging USB.',
             'Switches close to GND. R1/R2 (220k/100k) + C2 (100nF) = 4×AA monitor on GPIO35 (no divider? 10k to GND).',
             'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Altitude hold / Stabilise; plane Cruise / Level / Manual.',
