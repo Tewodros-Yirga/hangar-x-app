@@ -1326,7 +1326,7 @@ function cockpitUi(nowMs) {
 const txUi = {
   lastPage: -1, lastStep: 0, lastConsole: '', at: 0,
   boot: false, packV: 5.6, broken: 255,
-  oled: null, img: null, scratch: null,
+  oled: null, img: null,
   reset() {
     this.lastPage = -1; this.lastStep = 0; this.lastConsole = ''; this.broken = 255;
     $('txBreak')?.classList.remove('on');
@@ -1336,25 +1336,33 @@ const txUi = {
     $('txConsole').textContent = '';
     this.drawOled(sim?.tx ? [{ big: true, x: 0, y: 12, text: 'Booting…' }] : [{ big: true, x: 0, y: 12, text: 'Model TX' }, { big: false, x: 0, y: 30, text: 'Real firmware is off:' }, { big: false, x: 0, y: 42, text: 'tick it in Power-up' }]);
   },
-  // 1-bit page: the firmware's text on a 128x64 grid (6x10 and 7x14 bold cells), top 16 rows yellow
+  // 1-bit page drawn with the firmware's own U8g2 bitmap fonts (js/oled-font.js): the
+  // same pixels the real 128x64 OLED shows; top 16 rows yellow like the two-colour panels.
   drawOled(lines) {
     const c = $('txOled'); if (!c) return;
-    if (!this.scratch) { this.scratch = document.createElement('canvas'); this.scratch.width = 128; this.scratch.height = 64; }
-    const sc = this.scratch.getContext('2d', { willReadFrequently: true });
-    sc.fillStyle = '#000'; sc.fillRect(0, 0, 128, 64);
-    sc.fillStyle = '#fff'; sc.textBaseline = 'alphabetic';
+    const px = new Uint8Array(128 * 64), F = window.OLED_FONT;
     for (const l of lines) {
-      const cw = l.big ? 7 : 6;
-      sc.font = l.big ? 'bold 13px ui-monospace, Menlo, Consolas, monospace' : '10px ui-monospace, Menlo, Consolas, monospace';
-      for (let i = 0; i < l.text.length; i++) sc.fillText(l.text[i], l.x + i * cw, l.y);
+      const font = F && (l.big ? F.big : F.small);
+      let x = l.x;
+      for (const ch of String(l.text).replace(/…/g, '...')) {
+        const g = font && (font[ch] || font['?']);
+        if (!g) { x += l.big ? 7 : 6; continue; }
+        const [w, h, gx, gy, adv, rows] = g, top = l.y - h - gy;
+        rows.split('.').forEach((hex, r) => {
+          const v = parseInt(hex, 16), yy = top + r;
+          if (!v || yy < 0 || yy > 63) return;
+          for (let k = 0; k < w; k++) if (v & (1 << (w - 1 - k))) { const xx = x + gx + k; if (xx >= 0 && xx < 128) px[yy * 128 + xx] = 1; }
+        });
+        x += adv;
+      }
     }
-    const src = sc.getImageData(0, 0, 128, 64).data;
     const ctx = c.getContext('2d');
     const out = ctx.createImageData(128, 64), d = out.data;
     for (let i = 0; i < 128 * 64; i++) {
-      const on = src[i * 4] > 120, y = (i / 128) | 0;
-      if (on) { const top = y < 16; d[i * 4] = top ? 241 : 236; d[i * 4 + 1] = top ? 171 : 244; d[i * 4 + 2] = top ? 21 : 255; d[i * 4 + 3] = 255; }
-      else { d[i * 4] = 4; d[i * 4 + 1] = 5; d[i * 4 + 2] = 8; d[i * 4 + 3] = 255; }
+      const top = i < 16 * 128;
+      if (px[i]) { d[i * 4] = top ? 241 : 236; d[i * 4 + 1] = top ? 171 : 244; d[i * 4 + 2] = top ? 21 : 255; }
+      else { d[i * 4] = 4; d[i * 4 + 1] = 5; d[i * 4 + 2] = 8; }
+      d[i * 4 + 3] = 255;
     }
     ctx.putImageData(out, 0, 0);
   },

@@ -23,9 +23,9 @@
   // crossing, contrails, how often it shows up.
   const TYPES = [
     { k: 'jet', d: JET, size: [34, 74], dur: [22, 40], trail: 2, w: 5 },
-    { k: 'jet hi', d: JET, size: [14, 24], dur: [38, 60], trail: 2, w: 3 },
+    { k: 'jet hi', d: JET, size: [10, 22], dur: [40, 70], trail: 2, w: 6 },
     { k: 'biz', d: BIZ, size: [22, 40], dur: [18, 30], trail: 2, w: 2 },
-    { k: 'prop', d: PLANE, size: [20, 34], dur: [34, 52], trail: 0, w: 3 },
+    { k: 'prop', d: PLANE, size: [16, 34], dur: [34, 56], trail: 0, w: 4 },
     { k: 'prop low', d: LOW, size: [20, 32], dur: [30, 48], trail: 0, w: 3 },
     { k: 'heli', d: HELI_BODY, size: [24, 34], dur: [44, 64], trail: 0, w: 1, rotor: true },
     { k: 'quad', size: [16, 24], dur: [40, 60], trail: 0, w: 1, quad: true },
@@ -54,20 +54,43 @@
 
   // A small pilot with a transmitter, flying a little model above them.
   const pilotKind = /project-q/.test(location.pathname) ? 'quad' : 'plane';
-  const PILOT = `<svg class="fx-pilot" viewBox="0 0 220 200">
-      <path class="fx-orbit" d="M110 46m-70 0a70 26 0 1 0 140 0a70 26 0 1 0 -140 0" />
+  const PILOT = `<svg class="fx-pilot" viewBox="0 0 240 280">
+      <defs>
+        <radialGradient id="fxSkin" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#f3d6bb" /><stop offset=".6" stop-color="#c99872" /><stop offset="1" stop-color="#7d553a" /></radialGradient>
+        <linearGradient id="fxJacket" x1="0" x2="1"><stop offset="0" stop-color="#4b515c" /><stop offset=".45" stop-color="#2b3038" /><stop offset="1" stop-color="#121418" /></linearGradient>
+        <linearGradient id="fxPants" x1="0" x2="1"><stop offset="0" stop-color="#3a3e46" /><stop offset="1" stop-color="#101216" /></linearGradient>
+        <linearGradient id="fxCap" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffd56a" /><stop offset=".55" stop-color="#f1ab15" /><stop offset="1" stop-color="#8f6207" /></linearGradient>
+        <linearGradient id="fxTxBox" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#454952" /><stop offset="1" stop-color="#0e0f12" /></linearGradient>
+        <radialGradient id="fxShadow"><stop offset="0" stop-color="#000" stop-opacity=".55" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
+      </defs>
+      <path class="fx-orbit" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" />
+      <path id="fxOrbit" d="M120 34m-92 0a92 20 0 1 0 184 0a92 20 0 1 0 -184 0" fill="none" />
       <g class="fx-model">${pilotKind === 'quad'
-        ? '<g transform="translate(-9 -9) scale(.18)"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /></g>'
-        : `<g transform="rotate(90) translate(-10 -10) scale(.2)"><path d="${PLANE}" /></g>`}
-        <animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#fxOrbit" /></animateMotion></g>
-      <path id="fxOrbit" d="M110 46m-70 0a70 26 0 1 0 140 0a70 26 0 1 0 -140 0" fill="none" />
-      <g class="fx-waves"><path d="M126 108q8 -8 0 -16" /><path d="M132 114q15 -15 0 -30" /><path d="M138 120q22 -22 0 -44" /></g>
+        ? '<g transform="translate(-11 -11) scale(.22)"><path class="q" d="M24 24L76 76M76 24L24 76" /><circle cx="24" cy="24" r="17" /><circle cx="76" cy="24" r="17" /><circle cx="24" cy="76" r="17" /><circle cx="76" cy="76" r="17" /></g>'
+        : `<g transform="rotate(90) translate(-13 -13) scale(.26)"><path d="${PLANE}" /></g>`}
+        <animateMotion dur="10s" repeatCount="indefinite" rotate="auto"><mpath href="#fxOrbit" /></animateMotion></g>
+      <g class="fx-waves"><path d="M150 104q9 -9 2 -19" /><path d="M156 110q16 -16 3 -33" /><path d="M162 116q23 -23 4 -47" /></g>
       <g class="fx-man">
-        <circle cx="96" cy="104" r="9" />
-        <path d="M84 122q12 -8 24 0l5 34h-34z" />
-        <path class="arm" d="M86 126l-6 14 22 4M106 126l8 12 -12 6" />
-        <rect x="98" y="134" width="22" height="13" rx="3" class="tx" /><path class="ant" d="M117 134l7 -22" />
-        <path d="M83 156l-3 40h10l6 -30 6 30h10l-3 -40z" />
+        <ellipse cx="120" cy="268" rx="58" ry="8" fill="url(#fxShadow)" />
+        <path d="M101 180L95 260H110L118 190Z" fill="url(#fxPants)" /><path d="M122 190L130 260H145L140 180Z" fill="url(#fxPants)" />
+        <ellipse cx="101" cy="263" rx="12" ry="5" fill="#0b0c0e" /><ellipse cx="139" cy="263" rx="12" ry="5" fill="#0b0c0e" />
+        <path d="M90 114Q120 100 150 114L152 186Q120 195 88 186Z" fill="url(#fxJacket)" />
+        <path d="M120 106V188" stroke="#f1ab15" stroke-width="1.4" opacity=".8" />
+        <path d="M92 150H104M136 150H148" stroke="#f1ab15" stroke-width="2" opacity=".5" />
+        <rect x="113" y="92" width="14" height="14" rx="4" fill="url(#fxSkin)" />
+        <circle cx="120" cy="80" r="18" fill="url(#fxSkin)" />
+        <ellipse cx="102.5" cy="82" rx="3" ry="5" fill="#b5835f" />
+        <path d="M128 82q3 -2 6 0" stroke="#3a2a1e" stroke-width="1.6" fill="none" stroke-linecap="round" />
+        <path d="M101 76Q101 56 121 56Q140 56 140 74Z" fill="url(#fxCap)" />
+        <path d="M124 70Q142 60 156 66Q146 73 126 76Z" fill="#c78b0d" />
+        <path class="arm" d="M96 118Q84 134 88 150Q92 160 104 162" stroke="url(#fxJacket)" />
+        <path class="arm" d="M144 118Q157 134 153 150Q149 160 136 162" stroke="url(#fxJacket)" />
+        <rect x="99" y="146" width="42" height="24" rx="6" fill="url(#fxTxBox)" stroke="#5d626d" stroke-width="1" />
+        <rect x="111" y="149" width="18" height="7" rx="1.5" fill="#f1ab15" opacity=".85" />
+        <circle cx="108" cy="161" r="4.5" fill="none" stroke="#7b808a" stroke-width="1.2" /><circle cx="132" cy="161" r="4.5" fill="none" stroke="#7b808a" stroke-width="1.2" />
+        <path d="M137 147L150 106" stroke="#9aa0aa" stroke-width="2.6" stroke-linecap="round" /><circle cx="150" cy="105" r="2.6" fill="#f1ab15" />
+        <circle cx="100" cy="163" r="6.5" fill="url(#fxSkin)" /><circle cx="140" cy="163" r="6.5" fill="url(#fxSkin)" />
+        <ellipse class="fx-thumb l" cx="108" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" /><ellipse class="fx-thumb r" cx="132" cy="159" rx="3.4" ry="2.6" fill="url(#fxSkin)" />
       </g>
     </svg>`;
 
@@ -84,9 +107,15 @@
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <div class="fx-traffic"></div>
       <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>
-      ${PILOT}`;
+`;
     body.prepend(fx);
-    const pilotSvg = fx.querySelector('.fx-pilot');
+    // The pilot stays in view above the page (dimmed, click-through), not behind the panels.
+    const pilotBox = document.createElement('div');
+    pilotBox.className = 'fx-pilot-layer' + (busy ? ' fx-quiet' : '');
+    pilotBox.setAttribute('aria-hidden', 'true');
+    pilotBox.innerHTML = PILOT;
+    body.appendChild(pilotBox);
+    const pilotSvg = pilotBox.querySelector('.fx-pilot');
     document.addEventListener('visibilitychange', () => {
       if (!pilotSvg.pauseAnimations) return;
       document.hidden ? pilotSvg.pauseAnimations() : pilotSvg.unpauseAnimations();
@@ -96,7 +125,7 @@
     // Endless traffic: a new aircraft every few seconds on a random line across the
     // screen, a few already under way when the page opens. Compositor-only motion.
     const sky = fx.querySelector('.fx-traffic');
-    const MAX = busy ? 3 : 8;
+    const MAX = busy ? 16 : 60;
     let live = 0;
     const launch = (progress = 0) => {
       if (document.hidden || live >= MAX) return;
@@ -122,8 +151,8 @@
       a.onfinish = () => { el.remove(); live--; };
     };
     if (!reduce) {
-      for (let i = 0; i < (busy ? 2 : 5); i++) launch(rnd(0.15, 0.8));
-      const next = () => { launch(); setTimeout(next, rnd(busy ? 6000 : 2200, busy ? 12000 : 5200)); };
+      for (let i = 0; i < (busy ? 10 : 42); i++) launch(rnd(0.05, 0.95));
+      const next = () => { launch(); setTimeout(next, rnd(busy ? 1800 : 450, busy ? 3500 : 1000)); };
       setTimeout(next, 1500);
     }
   }
