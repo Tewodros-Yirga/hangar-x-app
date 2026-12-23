@@ -263,7 +263,7 @@ const CockpitPanel = (() => {
   // canvas: an on-screen canvas (sized by CSS), or an off-screen one with size {w, h}
   // (the 3D cockpit's panel texture: drawn edge to edge).
   function draw(canvas, kind, d, size) {
-    const dpr = size ? 1 : Math.min(2, window.devicePixelRatio || 1), cw = size ? size.w : canvas.clientWidth, ch = size ? size.h : canvas.clientHeight;
+    const dpr = size ? (size.scale || 1) : Math.min(3, window.devicePixelRatio || 1), cw = size ? size.w : canvas.clientWidth, ch = size ? size.h : canvas.clientHeight;
     if (!cw || !ch) return;
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); }
     const ctx = canvas.getContext('2d');

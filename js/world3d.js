@@ -3,7 +3,7 @@
 // and buildings made from their real OpenStreetMap outlines.
 //
 //   Terrain:   Terrain Tiles (AWS Open Data, "terrarium" PNG; SRTM, GMTED, ETOPO, …)
-//   Imagery:   Esri World Imagery (© Esri, Maxar, Earthstar Geographics)
+//   Ground:    painted here from OpenStreetMap land cover, rivers, roads, runways (no photo)
 //   Buildings: © OpenStreetMap contributors (ODbL), baked by tools/make-world.mjs
 //              into world/<region>/ (index.json + buildings.bin)
 //
@@ -14,9 +14,8 @@
 // (Entoto, the hills around Addis). groundAt()/hit() feed the flight physics.
 const K = 111320;
 const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-const SAT_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86] }];
-export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Imagery © Esri, Maxar, Earthstar Geographics · Buildings and roads © OpenStreetMap contributors, Google Open Buildings';
+export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Land cover, roads and buildings © OpenStreetMap contributors · Buildings: Google Open Buildings';
 
 const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
 const lat2ty = (lat, z) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z; };
@@ -109,21 +108,119 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }
-  async function imagery(tx, ty, level) {
-    const n = 2 ** (level - ZC), c = document.createElement('canvas'); c.width = c.height = 256 * n;
-    const g = c.getContext('2d'); g.fillStyle = '#7a6f55'; g.fillRect(0, 0, c.width, c.height);
-    let ok = 0;
-    await Promise.all([...Array(n * n)].map((_, i) => net(async () => {
-      const im = await loadImage(SAT_URL(level, tx * n + (i % n), ty * n + Math.floor(i / n)));
-      if (im) { g.drawImage(im, (i % n) * 256, Math.floor(i / n) * 256); ok++; }
-    })));
-    if (!ok) return null;
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+  // ---- our own ground (no satellite photo): painted per tile from OpenStreetMap land
+  // cover, rivers, taxiways, roads and the runways, on a natural highland base; the
+  // shader adds fine surface detail (sharp up close) and rock on steep slopes.
+  const LAND_COL = { 0: '#3d5530', 1: '#6a8a44', 2: '#a08f5c', 3: '#7d7d4e', 4: '#8f877a', 5: '#938f88', 6: '#8a8780', 7: '#4c7290', 8: '#5d7556', 9: '#a5916d', 10: '#87925f', 11: '#6d7074' };
+  const ROAD_PAINT = [26, 18, 14, 10, 7, 5];                       // metres (a bit wider than the 3D ribbons: verges)
+  const basePattern = (() => {                                     // natural ground: dry grass, earth, green patches
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#7b7c50'; g.fillRect(0, 0, 256, 256);
+    const tones = ['#6f7a45', '#8a8152', '#6a7342', '#94875a', '#7f8a4c', '#5f6b3c'];
+    for (let i = 0; i < 260; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 34, col = tones[i % tones.length];
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.globalAlpha = 0.35; g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+    g.globalAlpha = 1; return c;
+  })();
+  const detailTex = (() => {                                       // grey noise for the close-up detail (tiles seamlessly)
+    const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+    const v = new Float32Array(N * N);
+    for (const [cell, amp] of [[32, 0.5], [16, 0.25], [8, 0.15], [4, 0.1]]) {
+      const n = N / cell, grid = Array.from({ length: n * n }, () => Math.random());
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const gx = x / cell, gy = y / cell, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const at = (a, b) => grid[((b % n) * n) + (a % n)];
+        v[y * N + x] += amp * ((at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy);
+      }
+    }
+    for (let i = 0; i < N * N; i++) { const q = Math.min(255, v[i] * 255); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = q; im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; return t;
+  })();
+  function groundMat(map, vertexColors = false) {
+    const m = new THREE.MeshStandardMaterial({ map, vertexColors, roughness: 1, metalness: 0 });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uDetail = { value: detailTex };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vUp = normalize(mat3(modelMatrix) * objectNormal).y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; varying vec3 vWP; varying float vUp;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float dn = texture2D(uDetail, vWP.xz / 6.0).r * 0.55 + texture2D(uDetail, vWP.xz / 37.0).r * 0.45;
+          diffuseColor.rgb *= 0.74 + 0.5 * dn;
+          float rock = smoothstep(0.88, 0.72, vUp);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.32) * (0.75 + 0.5 * dn), rock * 0.8);`);
+    };
+    m.customProgramCacheKey = () => 'hxGround' + (vertexColors ? 'V' : '');
+    return m;
+  }
+  async function tileData(dir, n, k) {
+    if (!n || !W.region) return null;
+    try { const r = await fetch(`world/${W.region.name}/${dir}/${k}.bin`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; }
+  }
+  async function paintGround(c, size) {
+    const k = `${c.tx}_${c.ty}`, ix = W.bIndex;
+    if (c.landBuf === undefined) [c.landBuf, c.roadBuf] = await Promise.all([tileData('l', ix?.landTiles?.[k], k), tileData('r', ix?.roadTiles?.[k], k)]);
+    const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d');
+    const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), S = size;
+    const P = (lon, lat) => [(lon2tx(lon, ZC) - c.tx) * S, (lat2ty(lat, ZC) - c.ty) * S];
+    const mpp = tileSize() / S;                                  // metres per pixel
+    const pat = g.createPattern(basePattern, 'repeat'); pat.setTransform(new DOMMatrix().scale(1.6 / mpp));   // ~410 m per repeat
+    g.fillStyle = pat; g.fillRect(0, 0, S, S);
+    const path = (dv, o, n) => { g.beginPath(); for (let i = 0; i < n; i++, o += 4) { const [x, y] = P(nwLon + dv.getInt16(o, true) / 1e6, nwLat + dv.getInt16(o + 2, true) / 1e6); i ? g.lineTo(x, y) : g.moveTo(x, y); } return o; };
+    g.lineJoin = g.lineCap = 'round';
+    if (c.landBuf) {                                             // areas (then lines on top: they're stored in that order)
+      const dv = new DataView(c.landBuf); let o = 0;
+      while (o < c.landBuf.byteLength) {
+        const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), n = dv.getUint16(o + 2, true); o = path(dv, o + 4, n);
+        if (kind === 0) { g.globalAlpha = cls === 4 || cls === 5 || cls === 6 ? 0.75 : 0.88; g.fillStyle = LAND_COL[cls] || '#777'; g.fill(); g.globalAlpha = 1; }
+        else if (cls === 22) { g.strokeStyle = '#5a5d61'; g.lineWidth = 23 / mpp; g.stroke(); g.strokeStyle = 'rgba(230,190,60,.9)'; g.lineWidth = Math.max(0.6, 0.3 / mpp); g.stroke(); }
+        else { g.strokeStyle = '#4a6c85'; g.lineWidth = Math.max(1, (cls === 20 ? 12 : 3) / mpp); g.stroke(); }
+      }
+    }
+    // built-up ground: every building's footprint (its roof colour) with a band of bare yard
+    // around it, so the city reads as a city, also far out where no 3D buildings are drawn
+    if (c.dist < 5200 && ix?.tiles?.[k]) {
+      if (c.bBuf === undefined) c.bBuf = await tileData('b', ix.tiles[k], k);
+      if (c.bBuf) {
+        const dv = new DataView(c.bBuf); let o = 0; const fps = [];
+        for (let n = 0; n < ix.tiles[k]; n++) { const nv = dv.getUint8(o), kd = dv.getUint8(o + 1) & 0x7f; fps.push([o + 4, nv, kd]); o += 4 + nv * 4; }
+        g.strokeStyle = 'rgba(138,124,104,.55)'; g.lineWidth = Math.max(1, 7 / mpp);
+        for (const [oo, nv] of fps) { path(dv, oo, nv); g.closePath(); g.stroke(); }
+        const roofs = ['#8f979e', '#7f878f', '#9c7056', '#5d7891', '#a9aba7', '#8b4f3e', '#b8b4ab'];
+        for (const [oo, nv, kd] of fps) { path(dv, oo, nv); g.closePath(); g.fillStyle = kd === 0 ? roofs[(oo >> 3) % roofs.length] : '#a7a59f'; g.fill(); }
+      }
+    }
+    if (c.roadBuf) {                                             // roads as ground marks (the near ones are also 3D ribbons)
+      const dv = new DataView(c.roadBuf); let o = 0;
+      const list = []; while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); list.push([cls, o + 4, n]); o += 4 + n * 4; }
+      for (const [cls, oo, n] of list.sort((a, b) => b[0] - a[0])) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#6e6a63'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
+    }
+    for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
+      const [ax, ay] = P(r.a[1], r.a[0]), [bx, by] = P(r.b[1], r.b[0]), L = Math.hypot(bx - ax, by - ay);
+      if (Math.max(ax, bx) < -L || Math.min(ax, bx) > S + L || Math.max(ay, by) < -L || Math.min(ay, by) > S + L) continue;
+      const w = r.width / mpp, ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux;
+      g.save(); g.lineCap = 'butt';
+      g.strokeStyle = '#3f4146'; g.lineWidth = w; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      g.strokeStyle = 'rgba(240,240,235,.9)'; g.lineWidth = Math.max(0.8, 0.9 / mpp);
+      for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(ax + nx * sd * (w / 2 - 1.5 / mpp), ay + ny * sd * (w / 2 - 1.5 / mpp)); g.lineTo(bx + nx * sd * (w / 2 - 1.5 / mpp), by + ny * sd * (w / 2 - 1.5 / mpp)); g.stroke(); }
+      g.setLineDash([30 / mpp, 20 / mpp]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 30 / mpp;                                      // threshold "piano keys"
+      for (const [ex, ey, dir] of [[ax, ay, 1], [bx, by, -1]]) for (let q = -7; q <= 7; q++) {
+        if (!q) continue; const off = q / 7.6 * (w / 2 - 2 / mpp), x0 = ex + nx * off + ux * dir * 6 / mpp, y0 = ey + ny * off + uy * dir * 6 / mpp;
+        g.lineWidth = 1.8 / mpp; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + ux * dir * 30 / mpp, y0 + uy * dir * 30 / mpp); g.stroke();
+      }
+      g.restore();
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
     t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
     return t;
   }
-  // zoom 18 (a 2048 px texture) only right under you on High; 17 near; coarser further out
-  const levelFor = d => { const q = quality(); return q === 'low' ? (d < 700 ? 16 : 15) : q === 'medium' ? (d < 1200 ? 17 : d < 3000 ? 16 : 15) : d < 250 ? 18 : d < 1800 ? 17 : d < 4000 ? 16 : 15; };
+  // texture size by distance (1024 px ≈ 1.2 m per pixel; the detail shader sharpens it further)
+  const levelFor = d => { const q = quality(); return q === 'low' ? (d < 1500 ? 512 : 256) : q === 'medium' ? (d < 2000 ? 1024 : d < 4500 ? 512 : 256) : d < 2500 ? 1024 : d < 5000 ? 512 : 256; };
   const resFor = d => d < 2600 ? 64 : 32;
 
   async function ensureChunk(c) {
@@ -139,11 +236,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         c.res = want.res;
       }
       if (c.level !== want.level) {
-        const t = await imagery(c.tx, c.ty, want.level);
+        const t = await paintGround(c, want.level);
         if (!W.chunks.has(c.key)) { if (t) t.dispose(); return; }
         if (t) {
           const old = c.mesh.material;
-          c.mesh.material = new THREE.MeshStandardMaterial({ map: t, roughness: 1, metalness: 0 });
+          c.mesh.material = groundMat(t);
           if (old !== placeholder) { old.map?.dispose(); old.dispose(); }
         }
         c.level = want.level;
@@ -174,23 +271,25 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ color: 0x77705a, roughness: 1 });
+    // natural colours by height and slope (valleys greener, high ground drier, steep = rock)
+    const col = [], nrm = g.attributes.normal, cA = new THREE.Color('#6f7c47'), cB = new THREE.Color('#8b8356'), cR = new THREE.Color('#6b645a'), tmp = new THREE.Color();
+    for (let k = 0; k < pos.length / 3; k++) {
+      const h = pos[k * 3 + 1], up = nrm.getY(k), n = Math.sin(pos[k * 3] * 0.0021) * Math.cos(pos[k * 3 + 2] * 0.0017) * 0.5 + 0.5;
+      tmp.copy(cA).lerp(cB, Math.max(0, Math.min(1, 0.35 + h / 900 + (n - 0.5) * 0.4))).lerp(cR, Math.max(0, Math.min(1, (0.93 - up) * 5)));
+      col.push(tmp.r, tmp.g, tmp.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = groundMat(null, true), inner = m.onBeforeCompile;
     m.onBeforeCompile = sh => {
+      inner(sh);
       Object.assign(sh.uniforms, farUni);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldXZ;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldXZ; uniform vec2 uCam; uniform float uCover;')
         .replace('void main() {', 'void main() {\n  if (distance(vWorldXZ.xz, uCam) < uCover) discard;');
     };
+    m.customProgramCacheKey = () => 'hxGroundFar';
     W.far = new THREE.Mesh(g, m); W.far.renderOrder = -1; W.group.add(W.far);
-    // its imagery: zoom 12, 6×6 tiles
-    const c = document.createElement('canvas'); c.width = c.height = 1536; const gg = c.getContext('2d');
-    await Promise.all([...Array(36)].map((_, i) => net(async () => {
-      const im = await loadImage(SAT_URL(12, (cx - 1) * 2 + (i % 6), (cy - 1) * 2 + Math.floor(i / 6)));
-      if (im) gg.drawImage(im, (i % 6) * 256, Math.floor(i / 6) * 256);
-    })));
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
-    m.map = t; m.color.set(0xffffff); m.needsUpdate = true;
   }
 
   // -------------------------------------------------------------- buildings ---
@@ -256,7 +355,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     c.bld = { group: new THREE.Group(), list: [] };
     const k = `${c.tx}_${c.ty}`, base = `world/${W.region.name}`;
     const get = async (dir, n) => { if (!n) return null; try { const r = await fetch(`${base}/${dir}/${k}.bin`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } };
-    const [b, r] = await Promise.all([get('b', W.bIndex.tiles[k]), get('r', W.bIndex.roadTiles?.[k])]);
+    const [b, r] = await Promise.all([c.bBuf !== undefined ? c.bBuf : get('b', W.bIndex.tiles[k]), c.roadBuf !== undefined ? c.roadBuf : get('r', W.bIndex.roadTiles?.[k])]);
     // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
     const bld = c.bld;
     if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k]); });

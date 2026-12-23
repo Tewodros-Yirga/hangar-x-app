@@ -902,7 +902,7 @@ let propPhase = 0;
 const QUAL_CHOICES = ['auto', 'high', 'medium', 'low'];
 const qualChoice = (() => { const v = localStorage.getItem('hx.simQuality'); return QUAL_CHOICES.includes(v) ? v : 'auto'; })();
 const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? 'high' : qualChoice, ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
-const qualDpr = q => { const d = devicePixelRatio || 1; return q === 'high' ? Math.min(2, d) : q === 'medium' ? Math.min(1.5, d) : Math.min(1.15, d); };
+const qualDpr = q => { const d = devicePixelRatio || 1; return q === 'high' ? Math.min(2.5, d) : q === 'medium' ? Math.min(2, d) : Math.min(1.5, d); };   // sharp on phones; Auto steps down if slow
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1220,7 +1220,7 @@ function buildCockpit(kind) {
   const panelCol = c172 ? 0x3a3d40 : 0x2b2d31, trim = c172 ? 0xc9c1b0 : 0x55585e, dark = 0x15171a;
   // the panel and its live instruments
   const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 4;
   CockpitPanel.draw(canvas, kind, { tas: 0, alt: 0, vs: 0, hdg: 0, roll: 0, pitch: 0, turn: 0, slip: 0, aoa: 0, rpm: 0, volts: 12.6, amps: 0, thr: 0, failsafe: false, track: [], east: 0, north: 0 }, { w: 1280, h: 508 });
   tex.needsUpdate = true;
   const face = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.6 });
@@ -1545,7 +1545,7 @@ const _vProj = new THREE.Vector3(), _vEye = new THREE.Vector3(), _vLook = new TH
 const mapEl = $('map'), mapCtx = mapEl.getContext('2d');
 let mapW = 280, mapH = 280, lastMapAt = 0, lastConsoleAt = 0, lastUiAt = 0;
 new ResizeObserver(() => {
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = Math.min(3, devicePixelRatio || 1);
   mapW = Math.max(10, Math.round(mapEl.clientWidth));
   mapH = Math.max(10, Math.round(mapEl.clientHeight));
   mapEl.width = Math.round(mapW * dpr);
@@ -1761,7 +1761,12 @@ function updateUi(nowMs = performance.now()) {
   lastUiAt = nowMs;
   // (dt-independent exponential smoothing, like a real instrument needle)
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
-  Instruments.attitude($('flyAi').getContext('2d'), 300, shown.p, shown.r);
+  { // drawn at the screen's real pixel density (sharp on phones)
+    const cv = $('flyAi'), want = Math.max(150, Math.round((cv.clientWidth || 148) * Math.min(3, devicePixelRatio || 1)));
+    if (cv.width !== want) { cv.width = cv.height = want; }
+    const c2 = cv.getContext('2d'); c2.setTransform(want / 300, 0, 0, want / 300, 0, 0);
+    Instruments.attitude(c2, 300, shown.p, shown.r);
+  }
   $('rAlt').textContent = num(st.baroH);
   $('rVs').textContent = num(st.baroVs);
   $('rGs').textContent = num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE));
@@ -1896,7 +1901,7 @@ function cockpitUi(nowMs) {
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
-    }, { w: 1280, h: 508 });
+    }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 1.6 : LIFE.q === 'medium' ? 1.25 : 1 });   // sharper panel on High (2048 px)
     ck.tex.needsUpdate = true;
     // the pilot's hands: yoke turns with aileron and moves in/out with elevator; the DA-40 has a stick
     const r = (tx.roll - 1500) / 500, p = (tx.pitch - 1500) / 500;
