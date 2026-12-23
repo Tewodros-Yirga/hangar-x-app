@@ -1994,14 +1994,14 @@ body.cam-cockpit .fly-sticks:hover { opacity: 1; }
    Schematic viewer: "Build it step by step" (js/build-steps.js)
    ===================================================================== */
 .sv-bar { position: relative; }
-.sv-build { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-color: var(--y) !important; color: var(--y) !important;
+.sv-build { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-color: var(--y) !important; color: var(--y) !important;
   background: rgba(241,171,21,.1) !important; font-weight: 700; letter-spacing: .4px; white-space: nowrap; box-shadow: 0 0 18px rgba(241,171,21,.18); }
 .sv-build:hover { background: var(--y) !important; color: #000 !important; }
 .sv-build[hidden] { display: none; }
 .sv-build-ico { font-size: 10px; margin-right: 4px; }
 @media (max-width: 1100px) {
   .sv-bar { flex-wrap: wrap; }
-  .sv-build { position: static; transform: none; order: 10; flex: 1 0 100%; }
+  .sv-build { position: static; translate: none; order: 10; flex: 1 0 100%; }
 }
 .bs-overlay { position: fixed; inset: 0; z-index: 2800; display: flex; align-items: center; justify-content: center; padding: 14px;
   background: rgba(4,6,10,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; transition: opacity .2s ease; }
