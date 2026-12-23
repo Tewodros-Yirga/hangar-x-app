@@ -1199,7 +1199,7 @@ function cockpitShake(eye, y, dtS = 1 / 60) {
   eye.x += buffet * smoothNoise(t * 9.5, 3); eye.y += buffet * smoothNoise(t * 11, 5);
   eye.x += head.ox + rumble * smoothNoise(t * 3.2, 1) + sway * smoothNoise(t * 0.6, 4);
   eye.y += head.oy + rumble * smoothNoise(t * 3.6, 2) + sway * smoothNoise(t * 0.5, 7);
-  eye.z += head.oz;
+  // (no fore/aft eye travel: it read as an unnatural in-and-out push toward the panel)
 }
 setQuality(LIFE.q);
 const fpsEl = document.getElementById('fpsMeter');
@@ -1224,7 +1224,7 @@ function buildCockpit(kind) {
     g.add(o); return o;
   };
   const c172 = kind === 1;
-  const W = 10.6, PH = 4.2, pz = ez + 5.6, top = ey - 0.9, pcy = top - PH / 2;
+  const W = 10.6, PH = 4.2, pz = ez + 7.3, top = ey - 0.9, pcy = top - PH / 2;   // panel set further forward: the pilot sits back from it, not pressed against it
   const panelCol = c172 ? 0x3a3d40 : 0x2b2d31, trim = c172 ? 0xc9c1b0 : 0x55585e, dark = 0x15171a;
   // the panel and its live instruments
   const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas);

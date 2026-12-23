@@ -113,15 +113,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // shader adds fine surface detail (sharp up close) and rock on steep slopes.
   const LAND_COL = { 0: '#3d5530', 1: '#6a8a44', 2: '#a08f5c', 3: '#7d7d4e', 4: '#8f877a', 5: '#938f88', 6: '#8a8780', 7: '#4c7290', 8: '#5d7556', 9: '#a5916d', 10: '#87925f', 11: '#6d7074' };
   const ROAD_PAINT = [26, 18, 14, 10, 7, 5];                       // metres (a bit wider than the 3D ribbons: verges)
-  const basePattern = (() => {                                     // natural ground: dry grass, earth, green patches
+  const basePattern = (() => {                                     // Addis highland ground: mostly dry earth & dust, only patches of green
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = '#7b7c50'; g.fillRect(0, 0, 256, 256);
-    const tones = ['#6f7a45', '#8a8152', '#6a7342', '#94875a', '#7f8a4c', '#5f6b3c'];
-    for (let i = 0; i < 260; i++) {
-      const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 34, col = tones[i % tones.length];
+    g.fillStyle = '#9b8e70'; g.fillRect(0, 0, 256, 256);           // dry earth, not lawn
+    const tones = ['#a2957a', '#8d8064', '#9f9276', '#877a5c', '#b0a488', '#80764f', '#6f7a48', '#948a6a'];  // earth/dust; one green
+    for (let i = 0; i < 300; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256, r = 7 + Math.random() * 38, col = tones[i % tones.length];
       for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
         const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalAlpha = 0.35; g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        g.globalAlpha = 0.34; g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
       }
     }
     g.globalAlpha = 1; return c;
@@ -354,10 +354,55 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
   const roadMajor = roadMat(true), roadMinor = roadMat(false);
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  let night = 0, rwLights = null, airport = null;
+  let night = 0, rwLights = null, airport = null, rwDeck = null;
+  // the runway as a real 3D asphalt deck (not just paint in the ground texture), so it is
+  // always there the moment you leave the ground, even before the tiles ahead have streamed in
+  const runwayTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = '#3e4044'; g.fillRect(0, 0, 128, 512);
+    for (let i = 0; i < 1600; i++) { const v = 52 + Math.random() * 26 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.4)`; g.fillRect(Math.random() * 128, Math.random() * 512, 1, 1); }
+    g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(6, 0, 3, 512); g.fillRect(119, 0, 3, 512);         // edge lines
+    for (let y = 24; y < 512; y += 96) { g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(61, y, 6, 54); }  // centreline dashes
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  })();
+  const runwayMat = new THREE.MeshStandardMaterial({ map: runwayTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  function buildRunwayDeck() {
+    const pos = [], uv = [], idx = [];
+    for (const r of W.bIndex.runways) {
+      const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az);
+      if (L < 200 || Math.hypot(ax, az) > 30000) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, w = r.width / 2, steps = Math.max(2, Math.ceil(L / 20)), base = pos.length / 3;
+      for (let s = 0; s <= steps; s++) {
+        const d = L * s / steps, x = ax + ux * d, z = az + uz * d, yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
+        if (yl == null || yr == null) return null;             // wait until the runway's terrain has loaded
+        pos.push(x + nx * w, yl + 0.25, z + nz * w, x - nx * w, yr + 0.25, z - nz * w); uv.push(0, d / 40, 1, d / 40);
+        if (s) { const i = base + s * 2; idx.push(i - 2, i - 1, i, i, i - 1, i + 1); }
+      }
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1; W.group.add(mesh); return mesh;
+  }
   const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05 });
-  const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
-  const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
+  // house facade: a tileable unit (door + windows + a floor line) kept light so each
+  // building's own wall colour (vertex colour) shows through — a house reads as designed,
+  // not a blank box. UV on short houses is ~6 m wide × 3.2 m per storey.
+  const houseTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);                 // white = full wall colour
+    g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(0, 120, 128, 8);         // ground / plinth line
+    g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 2, 128, 4);           // roof fascia
+    const win = (x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#39454f'); gr.addColorStop(1, '#222c34'); g.fillStyle = gr; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 2, y + 2, w - 4, 4); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 2; g.strokeRect(x, y, w, h); };
+    g.fillStyle = '#5a4632'; g.fillRect(54, 64, 22, 56); g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 2; g.strokeRect(54, 64, 22, 56);  // door
+    win(14, 60, 26, 30); win(88, 60, 26, 30);                           // two windows beside the door
+    win(26, 14, 24, 26); win(78, 14, 24, 26);                           // upper-floor windows (show when it tiles taller)
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  })();
+  const matHouse = new THREE.MeshStandardMaterial({ map: houseTex, vertexColors: true, roughness: 0.88, metalness: 0 });
+  const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6, 0x3f5e3a, 0x9c6b2f];   // corrugated: zinc, rusty, painted blue/green/ochre
+  const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6, 0xd9b48a, 0xb7c6cf, 0xd3b6ac, 0xcad2b4, 0xe3c98f];   // Addis walls: cream, tan, ochre, pale blue, pink, sage
   const tankCol = new THREE.Color(0x3a3d42);                   // rooftop water tanks / stairwells
 
   // ------------------------------------------------------------------ trees ---
@@ -461,7 +506,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   }
   function buildBuildings(c, buf, count) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
-    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
+    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, C = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
@@ -480,17 +525,18 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (fromG) { h *= 0.68 + rnd(7) * 0.95; if (area > 450 && rnd(6) < 0.14) h = 16 + rnd(5) * (area > 1200 ? 46 : 22); }
       // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
       const top = Math.max(base + h, hiT + Math.min(h, 2.6)), b0 = base - 4;
-      const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : B;
+      const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : C;   // tall = windowed walls (A); houses = facade walls (C); roofs always B
       if (rnd(9) < 0.8) {                               // its light at night (a lamp by the door, a lit roof)
         const warm = rnd(8) < 0.75;
         lp.push(cx, top + 0.6, cz); lc.push(1, warm ? 0.78 : 0.95, warm ? 0.48 : 0.9);
       }
-      col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.92 + rnd(2) * 0.12);
+      col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.9 + rnd(2) * 0.16);
       const wTop = tall && kind !== 3 ? top + 0.8 : top;   // a flat roof reads right with a low parapet rim above it
+      const uw = tall ? FW : 6, uh = tall ? FH : 3.2;      // houses: a facade unit every ~6 m × 3.2 m storey
       let along = 0;
       for (let k = 0; k < nv; k++) {                    // walls, facing out
         const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
-        const u0 = along / FW, u1 = (along + len) / FW, vb = (b0 - base) / FH, v1 = (wTop - base + 1) / FH; along += len;
+        const u0 = along / uw, u1 = (along + len) / uw, vb = (b0 - base) / uh, v1 = (wTop - base) / uh + (tall ? 1 / FH : 0); along += len;
         const ox = (x1 + x2) / 2 - cx, oz = (z1 + z2) / 2 - cz;
         face(T, [x1, b0, z1], [x2, b0, z2], [x2, wTop, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
         face(T, [x1, b0, z1], [x2, wTop, z2], [x1, wTop, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
@@ -521,7 +567,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       }
       c.bld.list.push({ pts, top, base, ...bb });
     }
-    for (const [T, m] of [[A, matWin], [B, matPlain]]) {
+    for (const [T, m] of [[A, matWin], [B, matPlain], [C, matHouse]]) {
       if (!T.pos.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
@@ -726,6 +772,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       if (airport) { W.group.remove(airport); airport.traverse(o => o.geometry?.dispose()); airport = null; }
+      if (rwDeck) { W.group.remove(rwDeck); rwDeck.geometry.dispose(); rwDeck = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
       W.on = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0;
@@ -766,6 +813,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         farUni.uCover.value = Math.max(0, cover - ts * 0.2);
         W.ready = cover > 1500;
         if (W.ready && W.bIndex && !rwLights) rwLights = buildRunwayLights();
+        if (W.ready && W.bIndex && !rwDeck) rwDeck = buildRunwayDeck();
         if (W.ready && W.bIndex && !airport) airport = buildAirport();
       }
     },
