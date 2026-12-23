@@ -489,6 +489,339 @@ function makeSteps(board, A, gap) {
   return steps;
 }
 
+// ================================================================ BREADBOARD MODE
+// The same transmitter / receiver, plugged into an 830-hole breadboard with jumper wires: no
+// soldering. Use it to test every part before soldering. Holes are written the way breadboards
+// print them: column letter + row (e.g. f22); rails as L−/L+/R+/R− and a row. A breadboard joins
+// a–e of one row, f–j of one row, and each rail along its length. The checker proves no row or
+// rail holds two different connections (a short) and every connection is complete.
+const BB_ROWS = 63, BB_LET = 'abcdefghij';
+const BB_RAILS = { 'L-': -3.6, 'L+': -2.6, 'R+': 13.6, 'R-': 14.6 };            // x in pitches (a = 0, j = 11)
+const BB_RAIL_WORDS = { 'L-': 'left − rail (blue)', 'L+': 'left + rail (red)', 'R+': 'right + rail (red)', 'R-': 'right − rail (blue)' };
+const bbRailRow = r => r >= 3 && r <= 61 && (r - 3) % 6 !== 5;                    // 10 groups of 5, like a real 830
+const bbX = ci => (ci < 5 ? ci : ci + 2);
+function bbParse(h) {
+  let m = /^([a-j])(\d+)$/.exec(h); if (m) { const ci = BB_LET.indexOf(m[1]); return { t: 'T', ci, r: +m[2], strip: `${ci < 5 ? 'L' : 'R'}${m[2]}`, xu: bbX(ci) }; }
+  m = /^([LR][+-])(\d+)$/.exec(h); if (m) return { t: 'R', rail: m[1], r: +m[2], strip: m[1], xu: BB_RAILS[m[1]] };
+  return null;
+}
+const bbPosMM = h => { const p = bbParse(h); return { x: (p.xu - 5.5) * PITCH, z: (p.r - 32) * PITCH }; };
+const bbHoles = strip => /^[LR]\d+$/.test(strip)
+  ? [0, 1, 2, 3, 4].map(i => `${BB_LET[(strip[0] === 'L' ? 0 : 5) + i]}${strip.slice(1)}`)
+  : Array.from({ length: BB_ROWS }, (_, i) => i + 1).filter(bbRailRow).map(r => `${strip}${r}`);
+const bbAt = (h, dr = 0, dc = 0) => { const p = bbParse(h); return p.t === 'T' ? `${BB_LET[p.ci + dc]}${p.r + dr}` : `${p.rail}${p.r + dr}`; };
+function bbWords(h) {
+  const p = bbParse(h); if (!p) return h;
+  return p.t === 'R' ? `${BB_RAIL_WORDS[p.rail]} at row ${p.r}` : h;
+}
+
+// part builders (pins in breadboard holes; a part's legs must sit in different rows / strips)
+const bbRes = (ref, a, b) => two('res', ref, a, b, { h: 2.5 });
+function bbNpn(ref, e) { return { ref, kind: 'npn', label: ref, h: 5, pins: ['E', 'B', 'C'].map((n, i) => ({ n, hole: bbAt(e, i), s: [[ref, n]] })) }; }
+function bbRgb(label, first) { return { ref: 'LED1', kind: 'rgb', label, h: 8.6, pins: ['R', 'GND', 'G', 'B'].map((n, i) => ({ n, hole: bbAt(first, i), s: n === 'B' ? [] : [[label, n]] })) }; }
+function bbAdapter(adp, nrf, first, out) {
+  const map = { VCC: [[adp, 'VIN']], GND: [[adp, 'GND'], [nrf, 'GND']], CE: [[nrf, 'CE']], CSN: [[nrf, 'CSN']], SCK: [[nrf, 'SCK']], MOSI: [[nrf, 'MOSI']], MISO: [[nrf, 'MISO']], IRQ: [] };
+  return { ref: 'U2', kind: 'adapter', label: adp, out, h: 8.5, pins: Object.keys(map).map((n, i) => ({ n, hole: bbAt(first, i), s: map[n] })) };
+}
+function bbEsp(label, gap) {   // DevKit V1 straddling the channel: left pins in b, right pins in i (9 holes apart), rows 3–17
+  const id = (n, side) => n === 'GND' ? (side ? 'GND_2' : 'GND') : n;
+  return { ref: 'U1', kind: 'esp32', label, h: 2.5, gap, pins: [...ESP_L.map((n, i) => ({ n, hole: `b${3 + i}`, s: [[label, id(n, 0)]] })), ...ESP_R.map((n, i) => ({ n, hole: `i${3 + i}`, s: [[label, id(n, 1)]] }))] };
+}
+function bbNano(label) {       // Nano across the channel in d and h, rows 3–17, USB toward row 20
+  const id = (n, side) => (n === 'GND' || n === 'RST') && side ? `${n}_2` : n;
+  return { ref: 'U1', kind: 'nano', label, h: 2.5, pins: [...NANO_R.map((n, i) => ({ n, hole: `d${17 - i}`, s: [[label, id(n, 1)]] })), ...NANO_L.map((n, i) => ({ n, hole: `h${17 - i}`, s: [[label, id(n, 0)]] }))] };
+}
+// Holes a part body sits over (can't take a wire)
+function bbCovers(part) {
+  const P = part.pins.map(p => bbPosMM(p.hole)), out = [];
+  const mid = P.reduce((a, b) => ({ x: a.x + b.x / P.length, z: a.z + b.z / P.length }), { x: 0, z: 0 });
+  const rect = (x0, x1, z0, z1) => out.push(h => { const q = bbPosMM(h); return q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1; });
+  const circ = r => out.push(h => { const q = bbPosMM(h); return Math.hypot(q.x - mid.x, q.z - mid.z) < r; });
+  const xs = P.map(p => p.x), zs = P.map(p => p.z);
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  if (part.kind === 'esp32') rect(x0 - 0.62 * PITCH, x1 + 0.62 * PITCH, z0 - 2.6 * PITCH, z1 + 2.6 * PITCH);
+  if (part.kind === 'nano') rect(x0 - 0.6 * PITCH, x1 + 0.6 * PITCH, z0 - 0.8 * PITCH, z1 + 2.8 * PITCH);
+  if (part.kind === 'adapter') { const s = part.out > 0 ? 1 : -1; rect(s > 0 ? x0 + 0.6 * PITCH : x0 - 24, s > 0 ? x0 + 24 : x0 - 0.6 * PITCH, z0 - 1.6 * PITCH, z1 + 1.6 * PITCH); }
+  if (part.kind === 'elco') circ(3.3);
+  if (part.kind === 'buzzer') circ(6.1);
+  return h => out.some(f => f(h));
+}
+
+function bbTxBoard(gap) {
+  const ESP = 'ESP32 transmitter', NRF = 'nRF24L01 (PA+LNA)', ADP = 'nRF adapter 3.3V';
+  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)';
+  const onBoard = gap === 9;
+  const parts = [
+    ...(onBoard ? [bbEsp(ESP, gap)] : []),
+    bbRes('R2', 'a7', 'L-7'),                       // GPIO 35 held at 0 V: no AA pack on the bench
+    bbRgb('Status light', 'c22'), bbRes('R3', 'f22', 'e22'), bbRes('R4', 'f24', 'e24'),
+    bbNpn('Q1', 'c44'), bbRes('R5', 'e45', 'f45'),
+    buzzer('Buzzer', 'h53', 'h50'),
+    bbAdapter(ADP, NRF, 'j30', 1), elco('C1', 'h30', 'h31'),
+  ];
+  const stickPins = (lab) => [['X1_GND', [lab, 'X1_GND'], 'black'], ['X2_OUT', [lab, 'X2_OUT'], 'yellow'], ['X3_3V3', [lab, 'X3_3V3'], 'orange'],
+    ['Y1_GND', [lab, 'Y1_GND'], 'black'], ['Y2_OUT', [lab, 'Y2_OUT'], 'yellow'], ['Y3_3V3', [lab, 'Y3_3V3'], 'orange']];
+  const off = [
+    ...(onBoard ? [] : [{ id: 'esp', label: ESP, model: 'esp', at: [-92, -48], name: 'ESP32 beside the breadboard', esp: true }]),
+    { id: 'ls', label: L, model: 'stick', at: [-70, 16], name: 'Left stick (yaw / throttle)', pins: stickPins(L) },
+    { id: 'rs', label: R, model: 'stick', at: [-70, 56], name: 'Right stick (roll / pitch)', pins: stickPins(R) },
+    { id: 'oled', label: OLED, model: 'oled', at: [78, 62], name: 'OLED screen 0.96″ (I²C)', pins: [['GND', [OLED, 'GND'], 'black'], ['VCC', [OLED, 'VCC'], 'orange'], ['SCL', [OLED, 'SCL'], 'white'], ['SDA', [OLED, 'SDA'], 'green']] },
+    { id: 'arm', label: 'SW1', loose: true, at: [-40, -50], name: 'ARM switch wire', side: -1, pins: [['1', ['SW1', '1'], 'white']], how: 'free end into the − rail = ARM <b>on</b>; out = off' },
+    { id: 'mode', label: 'SW2 mode', loose: true, at: [-40, -45], name: 'MODE switch wires', side: -1, pins: [['A', ['SW2 mode', 'A'], 'purple'], ['B', ['SW2 mode', 'B'], 'blue']], how: 'MODE↑ wire into the − rail = up · both out = middle · MODE↓ wire in = down' },
+    { id: 'aux', label: 'SW3 aux', loose: true, at: [40, -45], name: 'AUX switch wires', side: 1, pins: [['A', ['SW3 aux', 'A'], 'purple'], ['B', ['SW3 aux', 'B'], 'blue']], how: 'AUX↑ into the − rail = up · both out = middle (off) · AUX↓ in = down' },
+  ];
+  return {
+    key: 'tx', bb: true, title: 'Transmitter', template: 'hxtx', firmware: 'rc-link-new, target tx', gap,
+    parts, off, rails: { GND: ['L-', 'R-'], '3V3': ['R+', 'L+'] },
+    moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
+    internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
+    bench: [['SW1', '2'], ['SW2 mode', 'COM'], ['SW3 aux', 'COM']],
+    omit: ['4×AA battery pack', 'SW4', 'R1', 'C2'],
+    omitWhy: 'The 4×AA pack, power switch SW4 and the battery divider\'s R1/C2 stay off the breadboard: USB powers everything on the bench. R2 alone holds GPIO 35 at 0 V, so the transmitter reports "batt --" instead of reading noise.',
+  };
+}
+function bbRxBoard() {
+  const NANO = 'Arduino Nano receiver', NRF = 'nRF24L01', ADP = 'nRF adapter 3.3V';
+  return {
+    key: 'rx', bb: true, title: 'Receiver', template: 'hxrx', firmware: 'rc-link-new, target rx_ppm',
+    parts: [
+      bbNano(NANO),
+      bbAdapter(ADP, NRF, 'a24', -1), elco('C1', 'c24', 'c25'),
+      bbRgb('Status light', 'h36'), bbRes('R4', 'g36', 'g32'), bbRes('R3', 'g38', 'g42'),
+      bbNpn('Q1', 'i46'), bbRes('R5', 'g47', 'g51'),
+      buzzer('Alarm buzzer (optional)', 'c49', 'c46'),
+    ],
+    off: [], rails: { GND: ['L-', 'R-'], '5V': ['L+', 'R+'] },
+    moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
+    internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
+    omit: ['Flight controller (PPM=GPIO34, TLM=GPIO4)', 'R1', 'R2'],
+    omitWhy: 'The PPM divider R1/R2 and the cable to the flight controller stay off: on the bench the receiver only has to hear the transmitter. USB powers it.',
+  };
+}
+
+// Check the breadboard against the schematic and work out every jumper
+function bbAnalyse(board) {
+  const N = netsFor(board), problems = [...N.problems];
+  const netOfPin = s => { const k = N.key(...s); if (k == null) { problems.push(`Unknown schematic pin: ${s.join(' · ')}`); return null; } return N.netOf.has(k) ? N.netOf.get(k) : null; };
+  const covered = new Set(), mark = s => { const k = N.key(...s); if (k) covered.add(k); };
+  const holes = new Map(), occ = new Map();      // hole -> {part, pin} ; hole -> net id (or 'nc:…')
+  const use = (h, net, why) => {
+    const p = bbParse(h); if (!p || (p.t === 'T' && (p.r < 1 || p.r > BB_ROWS)) || (p.t === 'R' && !bbRailRow(p.r))) { problems.push(`${why}: no hole ${h} on the breadboard`); return; }
+    if (occ.has(h)) problems.push(`Hole ${h} used twice (${why})`);
+    occ.set(h, net);
+  };
+  for (const part of board.parts) for (const pin of part.pins) {
+    const nets = [...new Set(pin.s.map(netOfPin))];
+    if (nets.length > 1) problems.push(`${part.ref} ${pin.n} joins two different connections`);
+    pin.net = pin.s.length && nets[0] != null ? nets[0] : `nc:${part.ref}.${pin.n}`;
+    pin.s.forEach(mark);
+    use(pin.hole, pin.net, `${part.ref} ${pin.n}`); holes.set(pin.hole, { part, pin });
+  }
+  const coverFns = board.parts.map(bbCovers);
+  const isCovered = h => !occ.has(h) && coverFns.some(f => f(h));
+  // endpoints: off-board pins (sticks, OLED, switch wires, an ESP32 beside the board)
+  const ends = [];
+  for (const o of board.off) {
+    if (o.esp) {
+      const esp = N.byLabel.get(o.label);
+      const pins = [...new Set(N.sch.wires.flatMap(w => [w.a, w.b]).filter(e => e.part === esp.id).map(e => e.pin))];
+      o.pins = pins.map(pn => [pn, [o.label, pn], null]);
+    }
+    for (const [n, s, colour] of o.pins) { const net = netOfPin(s); mark(s); ends.push({ item: o, n, net, colour, pos: { x: o.at ? o.at[0] : 0, z: o.at ? o.at[1] : 0 } }); }
+  }
+  for (const s of [...(board.internal || []), ...(board.bench || [])]) mark(s);
+  for (const label of board.omit || []) { const p = N.byLabel.get(label); if (!p) { problems.push(`Unknown part: ${label}`); continue; } for (const k of N.netOf.keys()) if (k.startsWith(p.id + '|')) covered.add(k); }
+  for (const [k, i] of N.netOf) if (N.size.get(i) > 1 && !covered.has(k)) {
+    const [pid, pin] = k.split('|'); problems.push(`Not built: ${N.sch.parts.find(x => x.id === pid)?.props.label || pid} pin ${pin}`);
+  }
+  // loose switch wires: their free end touches the − rail when "on"; place it beside that rail
+  const looseEnd = (e, h) => { const q = bbPosMM(h); return { x: (e.item.side < 0 ? BB_RAILS['L-'] - 3.2 - 5.5 : BB_RAILS['R-'] + 3.2 - 5.5) * PITCH, z: q.z + 1.2 }; };
+  // Nodes per net
+  const nets = new Map(); const nodeOf = net => { if (!nets.has(net)) nets.set(net, { strips: new Set(), ends: [] }); return nets.get(net); };
+  for (const [h, net] of occ) if (typeof net === 'number') nodeOf(net).strips.add(bbParse(h).strip);
+  for (const e of ends) if (e.net != null) nodeOf(e.net).ends.push(e);
+  for (const [net, nd] of nets) { const nm = N.netName.get(net); for (const r of board.rails?.[nm] || []) nd.strips.add(r); }
+  // short check: one connection per row / rail
+  const stripNets = new Map();
+  for (const [h, net] of occ) { const s = bbParse(h).strip; if (!stripNets.has(s)) stripNets.set(s, new Set()); stripNets.get(s).add(net); }
+  for (const [net, nd] of nets) for (const s of nd.strips) { if (!stripNets.has(s)) stripNets.set(s, new Set()); stripNets.get(s).add(net); }
+  for (const [s, set] of stripNets) if (set.size > 1) problems.push(`Short: ${/^[LR]\d/.test(s) ? `row ${s.slice(1)} (${s[0] === 'L' ? 'a–e' : 'f–j'})` : BB_RAIL_WORDS[s]} would join ${set.size} different connections`);
+  const free = s => bbHoles(s).filter(h => !occ.has(h) && !isCovered(h));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const pair = (sa, sb, farEnd) => { let best = null; for (const ha of free(sa)) for (const hb of free(sb)) { const d = dist(bbPosMM(ha), bbPosMM(hb)), c = d - (farEnd ? bbParse(ha).r * 2 : 0); if (!best || c < best.c) best = { ha, hb, d, c }; } return best; };
+  const nearestFree = (s, p) => { let best = null; for (const h of free(s)) { const d = dist(bbPosMM(h), p); if (!best || d < best.d) best = { h, d }; } return best; };
+  const links = [], offWires = [];
+  const netWords = net => N.netName.get(net) || null;
+  // Rails first, then supplies, then signals, so jumpers come out in a sensible order
+  const order = [...nets.keys()].sort((a, b) => (netWords(a) === 'GND' ? 0 : netWords(a) ? 1 : 2) - (netWords(b) === 'GND' ? 0 : netWords(b) ? 1 : 2) || a - b);
+  for (const net of order) {
+    const nd = nets.get(net), S = [...nd.strips];
+    const rails = S.filter(s => BB_RAILS[s] != null);
+    const tree = S.length ? [rails[0] || S[0]] : [];
+    // Join the rails of a connection to each other first, at the far end (like a real build)
+    for (const r of rails.slice(1)) {
+      const p = pair(tree[0], r, true); if (!p) { problems.push(`No free rail hole to join ${BB_RAIL_WORDS[r]}`); continue; }
+      occ.set(p.ha, net); occ.set(p.hb, net); links.push({ net, a: { hole: p.ha }, b: { hole: p.hb }, d: p.d / PITCH, rails: true }); tree.push(r);
+    }
+    let rest = S.filter(s => !tree.includes(s));
+    while (rest.length) {
+      let best = null;
+      for (const a of tree) for (const b of rest) {
+        const p = pair(a, b); if (!p) continue;
+        const ra = BB_RAILS[a] != null, rb = BB_RAILS[b] != null;
+        // Prefer the rails: a row joins its rail, not another part's row; rails join each other at the far end
+        const cost = p.d + (rails.length && !ra && !rb ? 30 : 0);
+        if (!best || cost < best.cost) best = { ...p, b, cost };
+      }
+      if (!best) { problems.push(`No free hole to join ${netWords(net) || 'a connection'} in ${rest.join(', ')}`); break; }
+      occ.set(best.ha, net); occ.set(best.hb, net);
+      links.push({ net, a: { hole: best.ha }, b: { hole: best.hb }, d: best.d / PITCH });
+      tree.push(best.b); rest = rest.filter(s => s !== best.b);
+    }
+    // endpoints: each gets one wire to the nearest row/rail of its connection (or straight to another off-board pin)
+    const eps = nd.ends.slice().sort((x, y) => (x.item.esp ? 0 : 1) - (y.item.esp ? 0 : 1));
+    if (!tree.length) {
+      if (eps.length === 2) {
+        const [x, y] = eps[0].item.esp ? eps : [eps[1], eps[0]];
+        const free = y.item.loose ? { x: (y.item.side < 0 ? BB_RAILS['L-'] - 3.2 - 5.5 : BB_RAILS['R-'] + 3.2 - 5.5) * PITCH, z: -60 + offWires.filter(w => w.loose).length * 4 } : null;
+        offWires.push({ net, from: y, toEnd: x, loose: !!y.item.loose, free });
+      }
+      else if (eps.length > 2) problems.push(`${eps.map(e => `${e.item.name} ${e.n}`).join(', ')}: ${eps.length} off-board pins and no row to meet in`);
+      continue;
+    }
+    for (const e of eps) {
+      let best = null;
+      for (const s of tree) { const f = nearestFree(s, e.pos); if (f) { f.d += rails.length && BB_RAILS[s] == null ? 30 : 0; if (!best || f.d < best.d) best = f; } }
+      if (!best) { problems.push(`No free hole for ${e.item.name} ${e.n}`); continue; }
+      occ.set(best.h, net);
+      offWires.push({ net, from: e, hole: best.h, loose: !!e.item.loose, free: e.item.loose ? looseEnd(e, best.h) : null });
+    }
+  }
+  // Final proof: rows + jumpers + wires make each connection one piece, and no piece holds two
+  const uf = new Map(), find = x => { while (uf.has(x) && uf.get(x) !== x) x = uf.get(x); return x; }, join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) uf.set(ra, rb); };
+  for (const [h] of occ) join(`h:${h}`, `s:${bbParse(h).strip}`);
+  for (const ln of links) join(`h:${ln.a.hole}`, `h:${ln.b.hole}`);
+  for (const w of offWires) { if (w.hole) join(`e:${w.from.item.id}.${w.from.n}`, `h:${w.hole}`); else join(`e:${w.from.item.id}.${w.from.n}`, `e:${w.toEnd.item.id}.${w.toEnd.n}`); }
+  const members = new Map();
+  const add = (r, net) => { if (!members.has(r)) members.set(r, new Set()); members.get(r).add(net); };
+  for (const [h, net] of occ) add(find(`h:${h}`), net);
+  for (const e of ends) if (e.net != null) add(find(`e:${e.item.id}.${e.n}`), e.net);
+  for (const set of members.values()) if (set.size > 1) problems.push(`Short: ${[...set].map(n => typeof n === 'number' ? (netWords(n) || `connection ${n}`) : n.slice(3)).join(' + ')} meet`);
+  for (const [net, nd] of nets) {
+    const roots = new Set();
+    for (const [h, n] of occ) if (n === net) roots.add(find(`h:${h}`));
+    nd.ends.forEach(e => roots.add(find(`e:${e.item.id}.${e.n}`)));
+    if (roots.size > 1) problems.push(`Not complete: ${netWords(net) || `connection ${net}`} is in ${roots.size} pieces`);
+  }
+  return { N, problems, links, offWires, holes, occ, isCovered, connections: links.length + offWires.length };
+}
+
+function bbColour(A, net, fallback) {
+  const name = A.N.netName.get(net), type = A.N.netType.get(net);
+  if (name === 'GND' || type === 'ground') return 'black';
+  if (name === '3V3') return 'orange';
+  if (type === 'power' || name === '5V') return 'red';
+  if (fallback) return fallback;
+  return ['yellow', 'green', 'blue', 'white', 'purple', 'brown', 'grey'][net % 7];
+}
+// What's in a hole's row (for the step text)
+function bbRowWords(A, board, h) {
+  const p = bbParse(h); if (p.t === 'R') return `<b>${BB_RAIL_WORDS[p.rail]}</b>, row ${p.r}`;
+  const rank = e => (['esp32', 'nano', 'adapter'].includes(e.part.kind) ? 0 : 1);
+  const inRow = bbHoles(p.strip).map(x => A.holes.get(x)).filter(Boolean).sort((x, y) => rank(x) - rank(y))[0];
+  return `<b>${h}</b>${inRow ? ` (${pinWords(inRow.part, inRow.pin)} row)` : ''}`;
+}
+
+function makeBbSteps(board, A) {
+  const steps = [], tx = board.key === 'tx', P = ref => board.parts.find(p => p.ref === ref);
+  const espOn = tx && board.gap === 9;
+  steps.push({ phase: 'Prepare', title: `${board.title} on a breadboard: what you need`, view: 'top', frame: 'all',
+    text: `<b>No soldering.</b> An <b>830-hole breadboard</b>, a box of <b>jumper wires</b> (male-male and female-male), a USB cable${tx ? ' (micro-USB for the ESP32 DevKit)' : ' (mini-USB for the Nano)'} and the parts below. Use this to prove every part works before you solder the perfboard version.<br><br>${esc(board.omitWhy)}`,
+    done: 'Parts, breadboard and wires on the desk. USB unplugged.' });
+  steps.push({ phase: 'Prepare', title: 'How a breadboard connects', view: 'top', frame: 'all',
+    text: 'Inside, each row is two metal strips: holes <b>a–e</b> are joined, and <b>f–j</b> are joined; the channel in the middle separates them. The long rails at both edges are joined along their length: <b>red line = +</b>, <b>blue line = −</b>. If your rails\' lines have a break halfway, the rails are split there: bridge each one with a short wire.<br><br>Holes here are written like the breadboard prints them: <b>f22</b> = column f, row 22.',
+    done: 'You can find f22 and the left − rail on your breadboard.' });
+  if (tx) steps.push({ phase: 'Prepare', title: 'Measure your ESP32', view: 'top', frame: 'all', espCheck: true,
+    text: `Count the holes between the ESP32's two pin rows. <b>9 holes</b> (most 30-pin DevKit V1): it straddles the channel and leaves one free hole (a and j) beside every pin. <b>10 holes</b>: it can't leave free holes on both sides, so it lies beside the breadboard and every pin gets a female-to-male wire. Pick yours: the layout changes to match.`,
+    done: espOn ? 'The highlighted rows match your ESP32 pins.' : 'ESP32 next to the breadboard, USB toward you.' });
+  steps.push({ phase: 'Prepare', title: 'Check the modules\' labels', view: 'top', frame: 'all',
+    text: tx ? 'Compare: <b>radio adapter</b> pins VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>OLED</b> GND, VCC, SCL, SDA. If yours differ, follow your board\'s labels for those wires.'
+      : 'Compare: <b>radio adapter</b> pins VCC, GND, CE, CSN, SCK, MOSI (MO), MISO (MI), IRQ · <b>Nano</b> D12 … D2, GND, RST, RX0, TX1 down one side. If yours differ, follow your board\'s labels.',
+    done: 'Labels match, or you noted the differences.' });
+  // Modules and parts
+  const order = ['esp32', 'nano', 'res', 'rgb', 'npn', 'buzzer', 'adapter', 'elco'];
+  for (const part of board.parts.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
+    const hs = part.pins.map(p => p.hole); let title, text, done = 'Legs pushed in all the way, in the highlighted holes.';
+    const rowOf = h => bbWords(h);
+    switch (part.kind) {
+      case 'esp32': title = 'ESP32 across the channel'; text = `Press the ESP32 in with <b>EN in ${hs[0]}</b> and <b>23 in ${hs[15]}</b>, antenna toward row 1, USB toward you. Rock it gently down: both rows of pins all the way in. Hole <b>a</b> and <b>j</b> of rows 3–17 stay free for wires.`; done = 'Seated flat; a3 and j3 still free.'; break;
+      case 'nano': title = 'Arduino Nano across the channel'; text = `Press the Nano in with <b>TX1 in d3</b> and <b>VIN in h3</b>: pins in columns <b>d</b> and <b>h</b>, rows 3–17, USB toward row 20. Holes a–c and i–j of those rows stay free for wires.`; done = 'Seated flat; a–c and i–j free.'; break;
+      case 'res': { const v = A.N.byLabel.get(part.ref)?.props.value || ''; title = `${part.ref}: ${v}Ω resistor`;
+        text = `Colour bands <b>${bandWords(v)}</b>. One leg in ${rowOf(hs[0])}, the other in ${rowOf(hs[1])} (either way round).${part.ref === 'R2' && tx ? ' It holds GPIO 35 at 0 V while there\'s no battery pack.' : ''}`; break; }
+      case 'rgb': title = 'Status light: RGB LED'; text = `Legs down one column: <b>red</b> in ${hs[0]}, the <b>longest leg (GND)</b> in ${hs[1]}, <b>green</b> in ${hs[2]}, blue in ${hs[3]} (not used).`; break;
+      case 'npn': title = 'Q1: NPN transistor'; text = `S8050 or 2N2222. Legs <b>E, B, C</b> in <b>${hs.join(', ')}</b> (one leg per row). Read the legs off the flat side: E-B-C from left to right with the writing facing you, then turn it so E goes into ${hs[0]}.`; break;
+      case 'buzzer': title = `${part.label.replace(' (optional)', '')} (active)`; text = `Long leg <b>+</b> in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Bend the legs a little if they don't reach: they're 3 rows apart.`; break;
+      case 'adapter': title = 'Radio adapter + nRF24 module'; text = `Plug the radio onto the adapter first and screw on the antenna (never power the PA+LNA radio without it). Then press the adapter's 8 pins into <b>${hs[0]}–${hs[7]}</b>, VCC in ${hs[0]}. Its board hangs out over the ${part.out > 0 ? 'right' : 'left'} edge; rest the antenna on something so it doesn't lever the pins out.`; done = 'Adapter firm, radio and antenna on.'; break;
+      case 'elco': title = 'C1: 100 µF capacitor'; text = `<b>Way round matters.</b> Long leg (+) in <b>${part.pins[0].hole}</b> (the adapter's VCC row), striped side (−) in <b>${part.pins[1].hole}</b> (its GND row). It steadies the radio's supply when it transmits.`; break;
+    }
+    steps.push({ phase: 'Place', title, text, done, view: 'top', place: part.ref, holes: part.kind === 'esp32' || part.kind === 'nano' ? [hs[0], hs[14], hs[15], hs[29]] : hs, focus: hs });
+  }
+  // Jumpers on the board
+  A.links.forEach((ln, i) => {
+    ln.colour = bbColour(A, ln.net);
+    const name = A.N.netName.get(ln.net);
+    steps.push({ phase: 'Jumpers', title: `Jumper ${i + 1} of ${A.links.length}${name ? `: ${name}` : ''}`, view: 'top', link: ln, holes: [ln.a.hole, ln.b.hole], focus: [ln.a.hole, ln.b.hole],
+      text: `<span class="sg-sw" style="--c:#${WIRE_COLOURS[ln.colour].toString(16).padStart(6, '0')}"></span><b>${ln.colour}</b> male-male wire from ${bbRowWords(A, board, ln.a.hole)} to ${bbRowWords(A, board, ln.b.hole)}.`,
+      done: 'Both ends pushed fully in.' });
+  });
+  // Off-board parts and switch wires
+  for (const o of board.off) {
+    const ws = A.offWires.filter(w => w.from.item === o);
+    if (!ws.length) continue;
+    const lines = ws.map(w => {
+      const colour = w.from.colour || bbColour(A, w.net); w.colour = colour;
+      const sw = `<span class="sg-sw" style="--c:#${WIRE_COLOURS[colour].toString(16).padStart(6, '0')}"></span>`;
+      const fromWords = w.from.item.esp ? `ESP32 <b>${esc(w.from.n.replace(/_2$/, ''))}</b>` : `<b>${esc(w.from.n.replace('_', ' '))}</b>`;
+      if (w.toEnd) return `<li>${sw}${w.from.item.loose ? `free wire on ESP32 <b>${esc(w.toEnd.n)}</b>` : `${fromWords} → ESP32 <b>${esc(w.toEnd.n)}</b> (female-female)`}</li>`;
+      if (w.loose) return `<li>${sw}${o.label === 'SW1' ? 'ARM' : o.label.startsWith('SW2') ? `MODE${w.from.n === 'A' ? '↑' : '↓'}` : `AUX${w.from.n === 'A' ? '↑' : '↓'}`}: one end in ${bbRowWords(A, board, w.hole)}, the other end free</li>`;
+      return `<li>${sw}${fromWords} → ${bbRowWords(A, board, w.hole)}</li>`;
+    }).join('');
+    const extra = o.esp ? 'The ESP32 lies next to the breadboard, USB toward you. Each wire: female end on the ESP32 pin, male end in the breadboard.'
+      : o.model === 'stick' ? 'Female-to-male wires on the stick\'s 6 pins (or solder short wires to them later). Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
+      : o.model === 'oled' ? 'Female-to-male wires from the OLED\'s 4 pins.'
+      : o.loose ? `These wires stand in for the switch: ${o.how}. Start with every free end <b>out</b> (switches off).` : '';
+    steps.push({ phase: 'Off-board', title: o.name, view: 'top', off: o.id, frame: 'off', text: `${extra}<ul class="sg-list">${lines}</ul>`, done: o.loose ? 'Free ends out (off).' : 'Every wire firmly on its pin.' });
+  }
+  // Check, then test each part
+  const sup = tx ? 'right + rail' : 'left + rail';
+  steps.push({ phase: 'Check', title: 'Look before power', view: 'top', frame: 'all',
+    text: `USB still unplugged. Check the coloured wires against the finished picture (<b>Finished</b> button). With a multimeter on beep: probe the <b>${sup}</b> and the <b>− rail</b>: it must <b>not</b> beep. A wire one row off is the usual mistake.`, done: 'No beep between + and −; every wire in its row.' });
+  if (tx) {
+    steps.push({ phase: 'Test', title: 'Upload and start', view: 'top', frame: 'all',
+      text: 'Plug USB into the ESP32. Upload <b>rc-link-new</b>, environment <b>tx</b> (PlatformIO on the Mac), then open the serial monitor at <b>115200</b>. You should hear the power-on chirp (3 quick rising beeps).', done: 'Serial shows <b>Hangar-X transmitter ready</b>.' });
+    steps.push({ phase: 'Test', title: 'Test: radio', view: 'top', frame: 'all', holes: P('U2').pins.map(p => p.hole), focus: P('U2').pins.map(p => p.hole),
+      text: 'Serial says <b>Radio: nRF24, 16-channel hopping, 100 packets/s</b>.<br><br>If it says <b>No radio found … Retrying</b>: unplug USB, check the 6 radio wires (CE, CSN, SCK, MOSI, MISO and the VCC row), C1\'s way round, and that the module sits straight on the adapter. Still nothing with the wiring right: the module (or adapter) is faulty. That\'s what this test is for.', done: 'Radio found.' });
+    steps.push({ phase: 'Test', title: 'Test: screen', view: 'top', off: 'oled', frame: 'off',
+      text: 'Serial says <b>Status screen found.</b> and the OLED shows the main page. If not: SDA and SCL swapped (SDA = GPIO 14, SCL = GPIO 15), or VCC not on the 3V3 rail.', done: 'Screen shows the transmitter page.' });
+    steps.push({ phase: 'Test', title: 'Test: light and buzzer', view: 'top', frame: 'all', holes: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole], focus: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole],
+      text: 'With no receiver yet, the transmitter is in <b>link lost</b>: the light flashes <b>red fast</b> and the buzzer beeps fast. That is the right answer here.<br><br>No light: the LED is turned (its long leg must be in the GND row). No sound: check Q1\'s E-B-C order and the buzzer\'s + leg in the 3V3 row.', done: 'Red flashing and fast beeps.' });
+    steps.push({ phase: 'Test', title: 'Test: sticks (calibration)', view: 'top', off: 'ls', frame: 'off',
+      text: 'Hold <b>BOOT</b> on the ESP32 for 2 s and follow the 3 steps in the serial monitor (rest, all corners, one pose). It ends with <b>Calibration saved</b>. Then the status line shows <b>thr / roll / pitch / yaw</b> moving between about 1000 and 2000 as you move the sticks.<br><br><b>Calibration REJECTED</b> names the stick: check its 3 wires (output in the GPIO row, ends on 3V3 and −).', done: 'All four numbers follow the sticks.' });
+    steps.push({ phase: 'Test', title: 'Test: switches in the Sim', view: 'top', off: 'arm', frame: 'off',
+      text: 'Close the serial monitor. In the app open <b>Sim</b> → <b>TX / RX Bench Test</b> → <b>Connect TX (ESP32)</b>. Your sticks now fly the simulated aircraft. Push the switch wires\' free ends into the − rail: ARM, MODE and AUX change on screen.', done: 'Sticks and all three switches work in the Sim.' });
+  } else {
+    steps.push({ phase: 'Test', title: 'Upload and start', view: 'top', frame: 'all',
+      text: 'Plug USB into the Nano. Upload <b>rc-link-new</b>, environment <b>rx_ppm</b>, from the Windows PC. You should hear the power-on chirp (3 quick rising beeps).', done: 'Chirp, then the light comes on.' });
+    steps.push({ phase: 'Test', title: 'Test: radio', view: 'top', frame: 'all', holes: P('U2').pins.map(p => p.hole), focus: P('U2').pins.map(p => p.hole),
+      text: 'Transmitter OFF. The light <b>blinks yellow slowly</b>: radio found, waiting for the transmitter.<br><br><b>Solid red</b> = no radio found: unplug, check the 6 radio wires and C1\'s way round. With the wiring right and still red, the module or adapter is faulty.', done: 'Slow yellow blink.' });
+    steps.push({ phase: 'Test', title: 'Test: link with the transmitter', view: 'top', frame: 'all',
+      text: 'Switch the transmitter on (on its own breadboard or USB). Within a second the receiver\'s light turns <b>green</b>, and the transmitter\'s screen shows <b>RX</b> near 100%. Then switch the transmitter off: red fast flashing and, after a while, the lost-model alarm.', done: 'Green with the transmitter on, red with it off.' });
+    steps.push({ phase: 'Test', title: 'Test: both radios in the Sim', view: 'top', frame: 'all',
+      text: 'In the app open <b>Sim</b> → <b>TX / RX Bench Test</b> → <b>Connect RX (Nano)</b>. The transmitter\'s sticks now reach the Sim <b>over the radio</b>: the link % shows how well the pair talks. Walk away with the transmitter to see it drop.', done: 'The Sim flies from the transmitter, through the receiver.' });
+  }
+  return steps;
+}
+
 // ---------------------------------------------------------------- 3D: materials & helpers
 const std = (color, rough = 0.6, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
 const MAT = {
@@ -615,12 +948,14 @@ function partModel(part, G, opts = {}) {
     }
     case 'npn': {
       // TO-92: flat face toward +z (row numbers increasing)
+      const hold = new THREE.Group(), dirN = P[2].clone().sub(P[0]);
+      hold.position.set(mid.x, 0, mid.z); hold.rotation.y = Math.atan2(-dirN.z, dirN.x); g.add(hold);
       const body = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 4.6, 24, 1, false, Math.PI / 2, Math.PI), MAT.chip);
-      body.position.set(mid.x, TOP + 4.6, mid.z); g.add(body);
+      body.position.set(0, TOP + 4.6, 0); hold.add(body);
       const face = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshStandardMaterial({ map: canvasTex(4.6, 4.6, (c) => {
         c.fillStyle = '#0e0f12'; c.fillRect(0, 0, 4.6, 4.6); c.fillStyle = '#cfd3da'; c.font = '700 0.9px sans-serif'; c.textAlign = 'center'; c.fillText('S8050', 2.3, 1.9); c.fillText('E B C', 2.3, 3.2);
       }, 40), roughness: 0.5 }));
-      face.position.set(mid.x, TOP + 4.6, mid.z + 0.01); g.add(face);
+      face.position.set(0, TOP + 4.6, 0.01); hold.add(face);
       P.forEach(p => g.add(leg(p, TOP + 2.4)));
       break;
     }
@@ -629,7 +964,8 @@ function partModel(part, G, opts = {}) {
       const rim = cyl(2.9, 1, MAT.led, 24); rim.position.set(mid.x, y, mid.z); g.add(rim);
       const dome = new THREE.Mesh(new THREE.CapsuleGeometry(2.5, 4.4, 8, 20), MAT.led); dome.position.set(mid.x, y + 3.2, mid.z); g.add(dome);
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), std(0xff5a3c, 0.4, 0, { emissive: 0x401008 })); glow.position.set(mid.x, y + 2.5, mid.z); g.add(glow);
-      P.forEach((p, i) => g.add(legs([new THREE.Vector3(mid.x + (i - 1.5) * 0.9, y, mid.z), new THREE.Vector3(p.x, TOP + (i === 1 ? 1.2 : 1.6), p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)])));
+      const dirL = P[3].clone().sub(P[0]).normalize();
+      P.forEach((p, i) => g.add(legs([new THREE.Vector3(mid.x + dirL.x * (i - 1.5) * 0.9, y, mid.z + dirL.z * (i - 1.5) * 0.9), new THREE.Vector3(p.x, TOP + (i === 1 ? 1.2 : 1.6), p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)])));
       break;
     }
     case 'buzzer': {
@@ -685,9 +1021,9 @@ function partModel(part, G, opts = {}) {
 }
 
 // ---------------------------------------------------------------- 3D: modules (plugged in at the end)
-function espModule(part, G, gap) {
+function espModule(part, G, gap, o = {}) {
   const g = new THREE.Group(), p0 = G.pos(part.pins[0].hole), p14 = G.pos(part.pins[14].hole);
-  const W = gap * PITCH + 5.6, L = 51.5, y = TOP + 8.5 + 2.5;
+  const W = gap * PITCH + (o.bb ? 3.4 : 5.6), L = 51.5, y = o.baseY ?? TOP + 8.5 + 2.5;
   const cx = p0.x + gap * PITCH / 2, cz = (p0.z + p14.z) / 2 - 1.2;
   const pcb = printedBox(W, 1.6, L, MAT.pcbBlack, (c, w, d) => {
     c.fillStyle = '#16181c'; c.fillRect(0, 0, w, d);
@@ -717,10 +1053,10 @@ function espModule(part, G, gap) {
   part.pins.forEach(pp => { const p = G.pos(pp.hole); const pin = box(0.64, 9, 0.64, MAT.gold); pin.position.set(p.x, y - 3.5, p.z); g.add(pin); });
   return g;
 }
-function nanoModule(part, G) {
+function nanoModule(part, G, o = {}) {
   const g = new THREE.Group(), pts = part.pins.map(p => G.pos(p.hole));
   const cx = (pts[0].x + pts[15].x) / 2, cz = pts.reduce((s, p) => s + p.z, 0) / pts.length + 1.5;
-  const y = TOP + 8.5 + 2.5;
+  const y = o.baseY ?? TOP + 8.5 + 2.5;
   const pcb = printedBox(18.5, 1.6, 45, MAT.pcbBlue, (c, w, d) => {
     c.fillStyle = '#1c4fae'; c.fillRect(0, 0, w, d); c.fillStyle = '#eef2ff'; c.font = '700 1.15px sans-serif'; c.textBaseline = 'middle';
     const z0 = d / 2 - 1.5 - 7 * PITCH;
@@ -737,25 +1073,28 @@ function nanoModule(part, G) {
   pts.forEach(p => { const pin = box(0.64, 9, 0.64, MAT.gold); pin.position.set(p.x, y - 3.5, p.z); g.add(pin); });
   return g;
 }
-function adapterModule(part, G) {
-  const g = new THREE.Group(), pts = part.pins.map(p => G.pos(p.hole));
-  const cx = (pts[0].x + pts[7].x) / 2, z0 = pts[0].z, y = TOP + 8.5;
-  // adapter board stands on its pin row and lies over the edge, away from the board (toward -z)
+function adapterModule(part, G, o = {}) {
+  // Built along local +x from pin 1, board toward local −z (or +z with flipOut), then turned to lie along the pins
+  const outer = new THREE.Group(), g = new THREE.Group(); outer.add(g);
+  const pts = part.pins.map(p => G.pos(p.hole)), along = pts[7].clone().sub(pts[0]).normalize();
+  const cx = 3.5 * PITCH, y = o.baseY ?? TOP + 8.5, f = o.flipOut ? -1 : 1;
+  // adapter board stands on its pin row and lies over the edge, away from the board
   const pcb = printedBox(26, 1.6, 20, MAT.pcbBlack, (c, w, d) => {
     c.fillStyle = '#16181c'; c.fillRect(0, 0, w, d); c.fillStyle = '#ddd'; c.font = '700 1.1px sans-serif'; c.textAlign = 'center';
-    ['VCC', 'GND', 'CE', 'CSN', 'SCK', 'MO', 'MI', 'IRQ'].forEach((n, i) => c.fillText(n, w / 2 - 3.5 * PITCH + i * PITCH, d - 1.2));
+    ['VCC', 'GND', 'CE', 'CSN', 'SCK', 'MO', 'MI', 'IRQ'].forEach((n, i) => c.fillText(n, w / 2 - 3.5 * PITCH + i * PITCH, f > 0 ? d - 1.2 : 2));
   });
-  pcb.position.set(cx, y + 3.2, z0 - 8); g.add(pcb);
-  const sock = box(10.4, 8.5, 5.4, MAT.plastic); sock.position.set(cx + 4, y + 8.3, z0 - 12); g.add(sock);
-  const reg = box(6.5, 1.6, 3.5, MAT.chip); reg.position.set(cx - 7, y + 4.8, z0 - 6); g.add(reg);
+  pcb.position.set(cx, y + 3.2, -8 * f); g.add(pcb);
+  const sock = box(10.4, 8.5, 5.4, MAT.plastic); sock.position.set(cx + 4, y + 8.3, -12 * f); g.add(sock);
+  const reg = box(6.5, 1.6, 3.5, MAT.chip); reg.position.set(cx - 7, y + 4.8, -6 * f); g.add(reg);
   // radio module (PA+LNA) plugged on top, sticking out over the edge
-  const mod = printedBox(16, 1.2, 41, MAT.pcbBlack, (c, w, d) => { c.fillStyle = '#111'; c.fillRect(0, 0, w, d); c.fillStyle = '#c9a85a'; c.font = '700 1.3px sans-serif'; c.textAlign = 'center'; c.fillText('nRF24L01+PA+LNA', w / 2, d - 3); });
-  mod.position.set(cx + 4, y + 13.2, z0 - 25); g.add(mod);
-  const shield = box(11, 2.4, 13, MAT.shield); shield.position.set(cx + 4, y + 15, z0 - 22); g.add(shield);
-  const sma = cyl(2.2, 8, MAT.gold, 16); sma.rotation.x = Math.PI / 2; sma.position.set(cx + 4, y + 14.5, z0 - 48); g.add(sma);
-  const ant = cyl(3.6, 108, MAT.ant, 16); ant.position.set(cx + 4, y + 14.5 + 54, z0 - 52); g.add(ant);
-  pts.forEach(p => { const pin = box(0.64, 10, 0.64, MAT.gold); pin.position.set(p.x, y + 1, p.z); g.add(pin); });
-  return g;
+  const mod = printedBox(16, 1.2, 41, MAT.pcbBlack, (c, w, d) => { c.fillStyle = '#111'; c.fillRect(0, 0, w, d); c.fillStyle = '#c9a85a'; c.font = '700 1.3px sans-serif'; c.textAlign = 'center'; c.fillText('nRF24L01+PA+LNA', w / 2, f > 0 ? d - 3 : 4); });
+  mod.position.set(cx + 4, y + 13.2, -25 * f); g.add(mod);
+  const shield = box(11, 2.4, 13, MAT.shield); shield.position.set(cx + 4, y + 15, -22 * f); g.add(shield);
+  const sma = cyl(2.2, 8, MAT.gold, 16); sma.rotation.x = Math.PI / 2; sma.position.set(cx + 4, y + 14.5, -48 * f); g.add(sma);
+  const ant = cyl(3.6, 108, MAT.ant, 16); ant.position.set(cx + 4, y + 14.5 + 54, -52 * f); g.add(ant);
+  for (let i = 0; i < 8; i++) { const pin = box(0.64, 10, 0.64, MAT.gold); pin.position.set(i * PITCH, y + 1, 0); g.add(pin); }
+  outer.position.copy(pts[0]); outer.rotation.y = Math.atan2(-along.z, along.x);
+  return outer;
 }
 
 function sensorModule(part, G) {
@@ -851,6 +1190,66 @@ function offModel(o) {
   return { obj: g, pins };
 }
 
+// ---------------------------------------------------------------- 3D: breadboard mode
+const BB_TH = 8.5;
+function bbGeom() {
+  const W = 21.4 * PITCH, D = 66 * PITCH;
+  const pos = h => { if (h && h.isVector3) return h.clone(); const q = bbPosMM(h); return new THREE.Vector3(q.x, 0, q.z); };
+  const all = [];
+  for (let r = 1; r <= BB_ROWS; r++) { for (const c of BB_LET) all.push(`${c}${r}`); if (bbRailRow(r)) for (const k of Object.keys(BB_RAILS)) all.push(`${k}${r}`); }
+  const nearest = (x, z) => { let best = null; for (const h of all) { const q = bbPosMM(h), d = Math.hypot(q.x - x, q.z - z); if (d < 1.3 && (!best || d < best.d)) best = { h, d }; } return best ? best.h : null; };
+  return { W, D, pos, nearest, bb: true };
+}
+function buildBreadboardMesh(G) {
+  const { W, D } = G, X = xu => (xu - 5.5) * PITCH + W / 2, Z = r => (r - 32) * PITCH + D / 2;
+  const tex = canvasTex(W, D, (g) => {
+    g.fillStyle = '#f2f1ea'; g.fillRect(0, 0, W, D);
+    g.fillStyle = '#dedcd3'; g.fillRect(X(4) + 1.3, 1.5, X(7) - X(4) - 2.6, D - 3);              // centre channel
+    for (const [xu, col] of [[-4.3, '#2f6fde'], [-1.9, '#d93025'], [12.9, '#d93025'], [15.3, '#2f6fde']]) { g.fillStyle = col; g.fillRect(X(xu) - 0.25, Z(1.5), 0.5, Z(62.5) - Z(1.5)); }
+    g.fillStyle = '#d93025'; g.font = '700 2px Rajdhani, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('+', X(-1.9), Z(0.6)); g.fillText('+', X(12.9), Z(0.6)); g.fillStyle = '#2f6fde'; g.fillText('−', X(-4.3), Z(0.6)); g.fillText('−', X(15.3), Z(0.6));
+    const hole = (x, z) => { g.fillStyle = '#3a3a38'; g.fillRect(x - 0.55, z - 0.55, 1.1, 1.1); g.fillStyle = '#121212'; g.fillRect(x - 0.4, z - 0.4, 0.8, 0.8); };
+    for (let r = 1; r <= BB_ROWS; r++) {
+      for (let ci = 0; ci < 10; ci++) hole(X(bbX(ci)), Z(r));
+      if (bbRailRow(r)) for (const xu of Object.values(BB_RAILS)) hole(X(xu), Z(r));
+    }
+    g.fillStyle = '#6b6a64'; g.font = '700 1.45px Rajdhani, system-ui, sans-serif';
+    for (let ci = 0; ci < 10; ci++) { g.fillText(BB_LET[ci], X(bbX(ci)), Z(0.15)); g.fillText(BB_LET[ci], X(bbX(ci)), Z(63.85)); }
+    for (let r = 1; r <= BB_ROWS; r++) if (r === 1 || r % 5 === 0) { g.fillText(String(r), X(-1.15), Z(r)); g.fillText(String(r), X(12.15), Z(r)); }
+  }, 10);
+  const grp = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, BB_TH, D), std(0xe9e7df, 0.7)); body.position.y = TOP - BB_TH / 2; grp.add(body);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }));
+  top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.01; top.userData.surface = 'top'; grp.add(top);
+  return grp;
+}
+// Dupont jumper: plastic housings at both ends, a flexible arc between
+function dupont(p, m = MAT.plastic) { const h = box(2.4, 9, 2.4, m); h.position.set(p.x, p.y + 4.5, p.z); return h; }
+function bbJumper(a, b, colour, k, { fromY = TOP, toY = TOP, female = false } = {}) {
+  const g = new THREE.Group(), m = std(WIRE_COLOURS[colour], 0.5);
+  const A0 = a.clone().setY(fromY), B0 = b.clone().setY(toY);
+  g.add(dupont(A0)); if (!female) g.add(dupont(B0));
+  const d = A0.distanceTo(B0), h = 6 + Math.min(22, d * 0.2) + (k % 4) * 1.4;
+  const top = Math.max(A0.y, B0.y) + 9;
+  const lerp = t => A0.clone().lerp(B0, t);
+  const pts = [A0.clone().setY(A0.y + 9), lerp(0.12).setY(top + h * 0.7), lerp(0.5).setY(top + h), lerp(0.88).setY(top + h * 0.7), B0.clone().setY(B0.y + 9)];
+  const t = tube(pts, 0.55, m); t.castShadow = true; g.add(t);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData.mat = m;
+  return g;
+}
+
+// Modules that plug straight into the breadboard
+function bbModuleFor(part, G, gap) {
+  const base = TOP + 2.5;
+  const o = part.kind === 'esp32' ? espModule(part, G, gap, { baseY: base, bb: true })
+    : part.kind === 'nano' ? nanoModule(part, G, { baseY: base })
+    : adapterModule(part, G, { baseY: base, flipOut: part.out < 0 });
+  o.userData.ref = part.ref;
+  o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.userData.part = part.ref; } });
+  return o;
+}
+
 // ---------------------------------------------------------------- the guide UI
 let ui = null;
 export function openSolderGuide(which = 'tx') {
@@ -866,7 +1265,8 @@ function createUi() {
   root.className = 'sg-modal'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Soldering guide');
   root.innerHTML = `
     <div class="sg-bar">
-      <b class="sg-title">Solder it step by step</b>
+      <b class="sg-title" id="sgTitle">Solder it step by step</b>
+      <div class="seg sg-modes" id="sgModes" title="Solder a perfboard, or plug everything into a breadboard first (no soldering) to test the parts"><button type="button" class="seg-btn" data-mode="pb">Perfboard</button><button type="button" class="seg-btn" data-mode="bb">Breadboard</button></div>
       <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button><button type="button" class="seg-btn" data-board="fc">Quad FC</button><button type="button" class="seg-btn" data-board="pfc">Plane FC</button></div>
       <span class="sg-check" id="sgCheck"></span>
       <span class="spacer"></span>
@@ -906,19 +1306,31 @@ function createUi() {
   const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.screenSpacePanning = true;
 
   let board, A, G, steps, idx = 0, boardKey = 'tx', espGap = loadState().espGap || 9, finished = false;
+  let mode = loadState().mode === 'bb' ? 'bb' : 'pb', bbMode = false;
+  const progKey = () => (bbMode ? `bb-${boardKey}` : boardKey);
+  const OFF_PHASES = ['Harness', 'Finish', 'Off-board', 'Check', 'Test'];
   let world = null, boardGroup = null, partObjs = new Map(), wireObjs = [], offObjs = new Map(), harness = [], modules = [], marks = null, flip = 0, flipTo = 0;
 
   function build() {
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); }); }
-    board = normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap) : rxBoard());
-    A = analyse(board); G = boardGeom(board);
+    bbMode = mode === 'bb' && (boardKey === 'tx' || boardKey === 'rx');
+    if (bbMode) { board = boardKey === 'tx' ? bbTxBoard(espGap) : bbRxBoard(); A = bbAnalyse(board); G = bbGeom(); }
+    else { board = normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap) : rxBoard()); A = analyse(board); G = boardGeom(board); }
     board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
-    steps = makeSteps(board, A, espGap);
+    steps = bbMode ? makeBbSteps(board, A) : makeSteps(board, A, espGap);
     world = new THREE.Group(); scene.add(world);
     boardGroup = new THREE.Group(); world.add(boardGroup);
-    const pcb = buildBoardMesh(board, G); pcb.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); boardGroup.add(pcb);
+    const pcb = bbMode ? buildBreadboardMesh(G) : buildBoardMesh(board, G); pcb.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); boardGroup.add(pcb);
     partObjs = new Map();
-    for (const part of board.parts) { const o = partModel(part, G); boardGroup.add(o); partObjs.set(part.ref, o); }
+    for (const part of board.parts) {
+      const o = bbMode && ['esp32', 'nano', 'adapter'].includes(part.kind) ? bbModuleFor(part, G, espGap) : partModel(part, G);
+      boardGroup.add(o); partObjs.set(part.ref, o);
+    }
+    $('sgTitle').textContent = bbMode ? 'Breadboard it step by step' : 'Solder it step by step';
+    $('sgModes').hidden = !(boardKey === 'tx' || boardKey === 'rx');
+    root.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === (bbMode ? 'bb' : 'pb')));
+    $('sgFlip').hidden = bbMode;
+    if (bbMode) { buildBbRest(); return; }
     // wires on the solder side
     wireObjs = A.links.map((ln, i) => {
       const a = G.pos(ln.a.pin.hole), b = G.pos(ln.b.pin.hole);
@@ -979,6 +1391,57 @@ function createUi() {
     $('sgList').textContent = `All ${steps.length} steps`;
   }
 
+  function buildBbRest() {
+    wireObjs = A.links.map((ln, i) => bbJumper(G.pos(ln.a.hole), G.pos(ln.b.hole), ln.colour || bbColour(A, ln.net), i));
+    wireObjs.forEach(w => boardGroup.add(w));
+    modules = [];
+    offObjs = new Map(); harness = [];
+    const pinWorld = new Map();
+    for (const o of board.off) {
+      if (o.loose) continue;
+      let obj;
+      if (o.esp) {
+        // ESP32 lying beside the breadboard: pins at virtual positions, wires on its pins from below
+        const x0 = o.at[0] - espGap * PITCH / 2, z0 = o.at[1] - 7 * PITCH;
+        const pins = [...ESP_L.map((n, i) => ({ n, id: n === 'GND' ? 'GND' : n, hole: new THREE.Vector3(x0, 0, z0 + i * PITCH) })),
+                      ...ESP_R.map((n, i) => ({ n, id: n === 'GND' ? 'GND_2' : n, hole: new THREE.Vector3(x0 + espGap * PITCH, 0, z0 + i * PITCH) }))];
+        obj = new THREE.Group(); obj.add(espModule({ pins }, G, espGap, { baseY: TOP + 6 }));
+        pins.forEach(pp => pinWorld.set(`${o.id}|${pp.id}`, pp.hole.clone().setY(TOP + 1)));
+      } else {
+        const m = offModel(o); m.obj.position.set(o.at[0], TOP - BB_TH, o.at[1]); obj = m.obj;
+        for (const [n, v] of Object.entries(m.pins)) pinWorld.set(`${o.id}|${n}`, v.clone().add(m.obj.position));
+      }
+      const lab = textSprite(o.name, { size: 2.6, bg: 'rgba(0,0,0,.7)', color: '#f1ab15' }); lab.position.set(o.esp ? o.at[0] : 0, 30, o.esp ? o.at[1] : 0); obj.add(lab);
+      boardGroup.add(obj); offObjs.set(o.id, obj);
+    }
+    for (const o of board.off) {
+      const grp = new THREE.Group(); grp.userData.off = o.id;
+      A.offWires.filter(w => w.from.item === o).forEach((w, k) => {
+        const col = w.colour || w.from.colour || bbColour(A, w.net);
+        if (w.loose) {
+          const a = w.hole ? G.pos(w.hole) : pinWorld.get(`${w.toEnd.item.id}|${w.toEnd.n}`), end = new THREE.Vector3(w.free.x, TOP + 1.5, w.free.z);
+          if (!a) return;
+          grp.add(bbJumper(a, end, col, k, { fromY: w.hole ? TOP : a.y, toY: TOP + 0.5 }));
+          const name = o.label === 'SW1' ? 'ARM' : o.label.startsWith('SW2') ? `MODE${w.from.n === 'A' ? '↑' : '↓'}` : `AUX${w.from.n === 'A' ? '↑' : '↓'}`;
+          const lab = textSprite(name, { size: 2.2, bg: 'rgba(0,0,0,.75)', color: '#f1ab15' }); lab.position.set(end.x + (o.side < 0 ? -5 : 5), TOP + 6, end.z); grp.add(lab);
+          return;
+        }
+        const from = pinWorld.get(`${o.id}|${w.from.n}`); if (!from) return;
+        const to = w.hole ? G.pos(w.hole).setY(TOP) : pinWorld.get(`${w.toEnd.item.id}|${w.toEnd.n}`);
+        if (!to) return;
+        grp.add(bbJumper(to, from, col, k, { fromY: to.y, toY: from.y, female: true }));
+      });
+      boardGroup.add(grp); harness.push(grp);
+    }
+    marks = new THREE.Group(); boardGroup.add(marks);
+    $('sgCheck').innerHTML = A.problems.length
+      ? `<span class="bad">⚠ ${A.problems.length} layout problem${A.problems.length > 1 ? 's' : ''}</span>`
+      : `<span class="ok">✓ Checked against the schematic · ${A.connections} wires · no shorts</span>`;
+    $('sgCheck').title = A.problems.length ? A.problems.join('\n') : 'Every schematic connection is made, and no breadboard row or rail joins two different connections.';
+    root.querySelectorAll('[data-board]').forEach(b => b.classList.toggle('on', b.dataset.board === boardKey));
+    $('sgList').textContent = `All ${steps.length} steps`;
+  }
+
   // ---------- step display
   const placedUpTo = i => { const s = new Set(); for (let k = 0; k <= i; k++) if (steps[k].place) s.add(steps[k].place); return s; };
   function apply() {
@@ -989,7 +1452,7 @@ function createUi() {
       const on = placed.has(ref), cur = st.place === ref && !showAll;
       o.visible = on;
       const joints = o.children.find(c => c.userData.joints);
-      if (joints) joints.visible = on;
+      if (joints) joints.visible = on && !bbMode;
       o.traverse(m => { if (m.isMesh && m.material && !m.userData.joints) m.userData.cur = cur; });
     }
     let wi = 0;
@@ -998,8 +1461,9 @@ function createUi() {
     order.forEach((ln, k) => { const i = A.links.indexOf(ln); wireObjs[i].visible = k < wiredUpTo; if (st.link === ln && !showAll) wi = i; });
     const harnessDone = new Set(steps.slice(0, idx + 1).filter(s => s.off).map(s => s.off));
     const anyTop = st.view === 'top' || showAll;
-    for (const [id, o] of offObjs) o.visible = (showAll || harnessDone.has(id) || st.off === id) && anyTop && (showAll || st.phase === 'Harness' || st.phase === 'Finish');
-    harness.forEach(h => { h.visible = (showAll || harnessDone.has(h.userData.off)) && anyTop && (showAll || st.phase === 'Harness' || st.phase === 'Finish'); });
+    const offPhase = showAll || OFF_PHASES.includes(st.phase);
+    for (const [id, o] of offObjs) o.visible = (showAll || harnessDone.has(id) || st.off === id) && anyTop && offPhase;
+    harness.forEach(h => { h.visible = (showAll || harnessDone.has(h.userData.off)) && anyTop && offPhase; });
     modules.forEach(m => { m.visible = showAll || !!st.plug; });
     // highlight current part / wire
     highlight = { part: st.place && !showAll ? partObjs.get(st.place) : null, wire: st.link && !showAll ? wireObjs[A.links.indexOf(st.link)] : null };
@@ -1011,7 +1475,7 @@ function createUi() {
         if (!h) return;
         const p = G.pos(h);
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 28), new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false }));
-        ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, bottom ? BOT - 0.08 : TOP + 0.08, p.z); ring.renderOrder = 9; marks.add(ring);
+        ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, bottom ? BOT - 0.08 : TOP + (bbMode ? 0.12 : 0.08), p.z); ring.renderOrder = 9; marks.add(ring);
         // Few holes: label each, stacked so neighbours don't overlap. Long rows: just the two ends.
         const n = st.holes.length, show = n <= 4 || k === 0 || k === n - 1;
         if (show) {
@@ -1026,8 +1490,10 @@ function createUi() {
     // card
     $('sgPhase').textContent = showAll ? 'Finished board' : st.phase;
     $('sgCount').textContent = showAll ? '' : `Step ${idx + 1} of ${steps.length}`;
-    $('sgStepTitle').innerHTML = showAll ? `${board.title}: the finished board` : st.title;
-    $('sgText').innerHTML = showAll ? `All parts, ${A.links.length} wires on the solder side and ${board.off.length} off-board parts. Drag to look around; <b>Flip</b> shows the copper side. Tap any pin to see what it connects to.` : st.text;
+    $('sgStepTitle').innerHTML = showAll ? `${board.title}: the finished ${bbMode ? 'breadboard' : 'board'}` : st.title;
+    $('sgText').innerHTML = !showAll ? st.text : bbMode
+      ? `All parts and ${A.links.length} jumpers on the breadboard${A.offWires.length ? `, plus ${A.offWires.length} wires to the off-board parts` : ''}. Drag to look around; tap any hole to see what's in it.`
+      : `All parts, ${A.links.length} wires on the solder side and ${board.off.length} off-board parts. Drag to look around; <b>Flip</b> shows the copper side. Tap any pin to see what it connects to.`;
     $('sgDoneWhen').innerHTML = showAll || !st.done ? '' : `<b>Done when:</b> ${st.done}`;
     $('sgEsp').hidden = !st.espCheck || showAll;
     root.querySelectorAll('[data-gap]').forEach(b => b.classList.toggle('on', +b.dataset.gap === espGap));
@@ -1035,7 +1501,7 @@ function createUi() {
     $('sgNext').textContent = showAll ? 'Back to steps' : idx === steps.length - 1 ? 'Finish ✓' : 'Next →';
     $('sgBar').style.width = `${showAll ? 100 : ((idx + 1) / steps.length) * 100}%`;
     $('sgDone').classList.toggle('on', showAll);
-    saveState({ [boardKey]: idx, espGap });
+    saveState({ [progKey()]: idx, espGap });
     frameStep(st, showAll);
     renderList();
     requestAnimationFrame(resize);
@@ -1043,7 +1509,7 @@ function createUi() {
   let highlight = {};
   function syncLabels() { for (const o of partObjs.values()) if (o.userData.label) o.userData.label.visible = !flipTo; }
   function holeInfo(h) {
-    const e = A.holes.get(h); if (!e) return '';
+    const e = A.holes.get(h); if (!e) return bbMode && bbParse(h)?.t === 'R' ? BB_RAIL_WORDS[bbParse(h).rail] : '';
     return pinWords(e.part, e.pin);
   }
 
@@ -1056,7 +1522,11 @@ function createUi() {
     const w = v => new THREE.Vector3(v.x * flipNow, v.y * flipNow, v.z);
     if (!showAll && st.focus && st.focus.filter(Boolean).length) st.focus.filter(Boolean).forEach(h => { const p = G.pos(h); add(w(p)); });
     else if (!showAll && st.frame === 'esp') board.parts.find(p => p.ref === 'U1').pins.forEach(pp => add(w(G.pos(pp.hole))));
-    else if (!showAll && st.frame === 'off' && st.off) {
+    else if (!showAll && st.frame === 'off' && st.off && bbMode) {
+      const o = offObjs.get(st.off); if (o) { const b = new THREE.Box3().setFromObject(o); add(b.min.clone()); add(b.max.clone()); }
+      A.offWires.filter(wr => wr.from.item.id === st.off).forEach(wr => { if (wr.hole) add(G.pos(wr.hole)); if (wr.free) add(new THREE.Vector3(wr.free.x, 0, wr.free.z)); });
+      if (pts.length < 2) { add(new THREE.Vector3(-G.W / 2, 0, -G.D / 2)); add(new THREE.Vector3(G.W / 2, 0, G.D / 2)); }
+    } else if (!showAll && st.frame === 'off' && st.off) {
       const o = offObjs.get(st.off); const b = new THREE.Box3().setFromObject(o);
       const hdrPts = board.off.find(x => x.id === st.off).wires.map(wr => board.parts.find(p => p.ref === wr[1][0])?.pins.find(p => p.n === wr[1][1])).filter(Boolean);
       add(b.min.clone()); add(b.max.clone()); hdrPts.forEach(p => add(w(G.pos(p.hole))));
@@ -1093,7 +1563,7 @@ function createUi() {
     const pulse = 0.5 + 0.5 * Math.sin(now / 220);
     if (highlight.part) highlight.part.traverse(m => { if (m.isMesh && m.material?.emissive && !m.userData.hlMat) { m.userData.hlMat = m.material; m.material = m.material.clone(); } if (m.userData.hlMat) { m.material.emissive.setHex(0xf1ab15); m.material.emissiveIntensity = 0.15 + pulse * 0.5; } });
     for (const [, o] of partObjs) if (o !== highlight.part) o.traverse(m => { if (m.userData.hlMat) { m.material.dispose(); m.material = m.userData.hlMat; delete m.userData.hlMat; } });
-    wireObjs.forEach(w => { if (w.material.emissive) { const on = w === highlight.wire; w.material.emissive.setHex(on ? 0xf1ab15 : 0x000000); w.material.emissiveIntensity = on ? 0.25 + pulse * 0.6 : 0; } });
+    wireObjs.forEach(w => { const mt = w.material || w.userData.mat; if (mt?.emissive) { const on = w === highlight.wire; mt.emissive.setHex(on ? 0xf1ab15 : 0x000000); mt.emissiveIntensity = on ? 0.25 + pulse * 0.6 : 0; } });
     marks.children.forEach(m => { if (m.geometry?.type === 'RingGeometry') { const s = 1 + pulse * 0.35; m.scale.set(s, s, s); } });
     controls.update();
     renderer.render(scene, camera);
@@ -1124,10 +1594,21 @@ function createUi() {
     if (!hits.length) { pick.hidden = true; return; }
     const hit = hits[0];
     const local = boardGroup.worldToLocal(hit.point.clone());
-    const c = Math.round(local.x / PITCH + (board.cols - 1) / 2), rr = Math.round(local.z / PITCH + (board.rows - 1) / 2) + 1;
-    const near = c >= 0 && c < board.cols && rr >= 1 && rr <= board.rows && Math.hypot(local.x - (c - (board.cols - 1) / 2) * PITCH, local.z - (rr - 1 - (board.rows - 1) / 2) * PITCH) < 1.3;
-    let html = '';
-    const h = near ? holeName(c, rr) : null, info = h ? A.holes.get(h) : null;
+    let html = '', h = null;
+    if (bbMode) h = G.nearest(local.x, local.z);
+    else {
+      const c = Math.round(local.x / PITCH + (board.cols - 1) / 2), rr = Math.round(local.z / PITCH + (board.rows - 1) / 2) + 1;
+      const near = c >= 0 && c < board.cols && rr >= 1 && rr <= board.rows && Math.hypot(local.x - (c - (board.cols - 1) / 2) * PITCH, local.z - (rr - 1 - (board.rows - 1) / 2) * PITCH) < 1.3;
+      h = near ? holeName(c, rr) : null;
+    }
+    const info = h ? A.holes.get(h) : null;
+    if (bbMode && h && !info) {
+      const p = bbParse(h), net = A.occ.get(h);
+      const row = p.t === 'R' ? BB_RAIL_WORDS[p.rail] : `row ${p.r}, ${p.ci < 5 ? 'a–e' : 'f–j'}`;
+      const inRow = p.t === 'T' ? bbHoles(p.strip).map(x => A.holes.get(x)).filter(Boolean).map(x => pinWords(x.part, x.pin)) : [];
+      html = `<b>${h}</b> · ${row}${net != null && typeof net === 'number' ? `<br>${A.N.netName.get(net) ? `${A.N.netName.get(net)} · ` : ''}${inRow.length ? `joined to ${inRow.join(', ')}` : 'a wire end'}` : inRow.length ? `<br>joined to ${inRow.join(', ')}` : '<br><i>free hole</i>'}`;
+      $('sgPick').innerHTML = html; $('sgPick').hidden = false; return;
+    }
     if (info) {
       const others = A.links.filter(l => l.a.pin === info.pin || l.b.pin === info.pin).map(l => (l.a.pin === info.pin ? l.b : l.a)).map(x => `${pinWords(x.part, x.pin)} (${x.pin.hole})`);
       const harnessTo = board.off.flatMap(o => o.wires.filter(w => w[1][0] === info.part.ref && w[1][1] === info.pin.n).map(w => `${o.name}: ${w[0]}`));
@@ -1135,6 +1616,7 @@ function createUi() {
     } else if (hit.object.userData.part) {
       const part = board.parts.find(p => p.ref === hit.object.userData.part);
       html = `<b>${part.ref}</b> · ${esc(part.kind === 'male' ? part.title : part.label)}<br>holes ${part.pins[0].hole}–${part.pins[part.pins.length - 1].hole}`;
+    } else if (bbMode) { pick.hidden = true; return;
     } else if (h) html = `<b>${h}</b> · free hole`;
     if (!html) { pick.hidden = true; return; }
     pick.innerHTML = html; pick.hidden = false;
@@ -1165,14 +1647,15 @@ function createUi() {
   $('sgFlip').onclick = () => { flipTo = flipTo ? 0 : 1; syncLabels(); frameStep(steps[idx], finished); };
   $('sgDone').onclick = () => { finished = !finished; apply(); };
   $('sgClose').onclick = () => hide();
-  root.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { if (b.dataset.board === boardKey) return; boardKey = b.dataset.board; finished = false; build(); idx = Math.min(loadState()[boardKey] || 0, steps.length - 1); apply(); });
+  root.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { if (b.dataset.board === boardKey) return; boardKey = b.dataset.board; finished = false; build(); idx = Math.min(loadState()[progKey()] || 0, steps.length - 1); apply(); });
+  root.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (b.dataset.mode === mode && (mode === 'bb') === bbMode) return; mode = b.dataset.mode; saveState({ mode }); finished = false; $('sgPick').hidden = true; build(); idx = Math.min(loadState()[progKey()] || 0, steps.length - 1); apply(); });
   root.querySelectorAll('[data-gap]').forEach(b => b.onclick = () => { espGap = +b.dataset.gap; saveState({ espGap }); const keep = idx; build(); idx = keep; apply(); });
   const onKey = e => {
     if (root.hidden || e.target.closest?.('input, textarea')) return;
     if (e.key === 'ArrowRight') { go(1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { go(-1); e.preventDefault(); }
     else if (e.key === 'Escape') { e.stopImmediatePropagation(); hide(); }
-    else if (e.key === 'f' || e.key === 'F') $('sgFlip').click();
+    else if ((e.key === 'f' || e.key === 'F') && !bbMode) $('sgFlip').click();
   };
   document.addEventListener('keydown', onKey, true);
   const ro = new ResizeObserver(resize); ro.observe($('sgStage'));
@@ -1180,7 +1663,7 @@ function createUi() {
   function show(which) {
     root.hidden = false; document.body.classList.add('modal-open', 'sg-open');
     if (which !== boardKey || !board) { boardKey = which; build(); }
-    idx = Math.min(loadState()[boardKey] || 0, steps.length - 1); finished = false;
+    idx = Math.min(loadState()[progKey()] || 0, steps.length - 1); finished = false;
     resize();
     camera.position.set(0, 260, 200); controls.target.set(0, 0, 0);
     apply();
@@ -1191,11 +1674,12 @@ function createUi() {
     document.body.classList.remove('sg-open');
     if (!document.querySelector('.p3d-modal:not([hidden]), .modal-backdrop, .proj-drawer-back.open')) document.body.classList.remove('modal-open');
   }
-  window.__solder = { get A() { return A; }, get steps() { return steps; }, get board() { return board; }, go: i => { idx = i; finished = false; apply(); }, get idx() { return idx; } };
+  window.__solder = { get A() { return A; }, get steps() { return steps; }, get board() { return board; }, get bb() { return bbMode; }, go: i => { idx = i; finished = false; apply(); }, get idx() { return idx; } };
   return { show, hide };
 }
 
 // For tests: analyse both boards without any 3D
 export function checkLayouts(gap = 9) {
-  return [txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap)].map(normBoard).map(b => { const A = analyse(b); return { board: b.key, problems: A.problems, wires: A.links.length, connections: A.connections }; });
+  return [...[txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap)].map(normBoard).map(b => { const A = analyse(b); return { board: b.key, problems: A.problems, wires: A.links.length, connections: A.connections }; }),
+    ...[bbTxBoard(gap), bbRxBoard()].map(b => { const A = bbAnalyse(b); return { board: `bb-${b.key}`, problems: A.problems, wires: A.links.length, connections: A.connections }; })];
 }
