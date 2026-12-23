@@ -578,6 +578,13 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (cx * nx + cy * ny + cz * nz < 0) { [b, d] = [d, b]; [ub, ud] = [ud, ub]; }
     for (const [p, u] of [[a, ua], [b, ub], [d, ud]]) { T.pos.push(p[0], p[1], p[2]); T.col.push(cc.r, cc.g, cc.b); T.uv.push(u[0], u[1]); }
   }
+  // a smooth "how downtown is here" field (several broad city centres), 0 (suburb) .. 1 (CBD)
+  function downtownAt(x, z) {
+    const n = Math.sin(x * 0.00041) * Math.cos(z * 0.00036)
+      + Math.sin(x * 0.00069 + 1.3) * Math.sin(z * 0.00057 + 0.7) * 0.6
+      + Math.sin((x + z) * 0.00025 + 2.1) * 0.4;
+    return Math.max(0, Math.min(1, (n / 2 + 0.5 - 0.32) / 0.5));
+  }
   function buildBuildings(c, buf, count) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
     const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, C = { pos: [], col: [], uv: [] }, G = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
@@ -595,15 +602,18 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       let base = Infinity, hiT = -Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) { base = Math.min(base, t); hiT = Math.max(hiT, t); } }
       if (!isFinite(base)) { base = 0; hiT = 0; }
       const seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
-      // a guessed height is a uniform slab; spread it, and let a few big footprints rise into mid/high-rise so the skyline varies
-      if (fromG) { h *= 0.68 + rnd(7) * 0.95; if (area > 450 && rnd(6) < 0.14) h = 16 + rnd(5) * (area > 1200 ? 46 : 22); }
-      // building TYPE: house (short facade) · office (windowed concrete) · glass tower (modern,
-      // reflective). Over half of the mid/high-rises are glass now, and big downtown footprints
-      // become real towers, so the city has New-York-style variety, not one repeated block.
+      if (fromG) h *= 0.7 + rnd(7) * 0.9;
+      // Our own metropolis: a smooth "downtown" field gives tall glass-tower clusters (CBDs)
+      // that fall away to mid-rises and then houses at the edges — a real varied skyline, built
+      // on the real footprints but with our own heights (the data's heights are only guesses).
+      const dt = downtownAt(cx, cz);                   // 0 (suburb) .. 1 (city centre)
+      const canRise = area > 170 || kind === 1 || kind === 2;
       let glassB = false, office = false;
-      if (h > 10 && (kind === 2 || kind === 1 || (fromG && area > 300 && rnd(10) < 0.55))) {
-        glassB = rnd(11) < 0.55; office = !glassB;
-        if (glassB && area > 420 && rnd(12) < 0.6) h = Math.max(h, 28 + rnd(13) * (area > 1400 ? 95 : 42));
+      if (canRise && (h > 9 || rnd(10) < 0.05 + dt * 0.5)) {
+        const maxStoreys = 3 + dt * (area > 700 ? 56 : area > 330 ? 30 : 13) + (kind === 2 ? 4 : 0);
+        h = Math.max(h, (3 + rnd(14) * (maxStoreys - 3)) * 3.4);   // ~3.4 m per storey
+        glassB = rnd(11) < 0.26 + dt * 0.55;           // glass dominates the centre
+        office = !glassB;
       } else if (h > 6.5 || kind === 1 || kind === 2) { office = true; }
       const tall = glassB || office, T = glassB ? G : office ? A : C;
       // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
