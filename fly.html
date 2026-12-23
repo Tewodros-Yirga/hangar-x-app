@@ -95,6 +95,7 @@
         <button type="button" data-cam="chase" title="Following behind the aircraft">Chase</button>
         <button type="button" data-cam="cockpit" title="Inside cockpit (Cessna/DA-40) or FPV nose camera (Quad)">Cockpit</button>
         <button type="button" data-cam="top" title="From above, north up">Top</button>
+        <button type="button" data-cam="walk" title="Walk around on the ground (W/S/A/D or the right pad, drag to look). Tap a part to inspect it.">Walk</button>
         <button type="button" id="camDrag" title="Switch 1-finger drag between looking around (Orbit) and moving the view across the map (Pan)">Orbit</button>
         <button type="button" id="camReset" hidden title="Snap camera back to default (V)">Center</button>
         <button type="button" id="zoomOut" title="Zoom out (mouse wheel, pinch)">−</button>
@@ -142,6 +143,15 @@
         </div>
       </div>
       <div class="fly-doing" id="doing"></div>
+      <button type="button" class="fly-enter" id="enterBtn" hidden>Enter the cockpit</button>
+      <div class="fly-start" id="startPick" hidden role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="fs-card">
+          <h2 id="startTitle">How do you want to start?</h2>
+          <button type="button" data-start="quick"><b>Quick flight</b><span>Powered up and ready: arm and go.</span></button>
+          <button type="button" data-start="explore"><b>Explore</b><span>Walk around the aircraft and the field, tap parts to inspect them, then enter the cockpit.</span></button>
+          <button type="button" data-start="full"><b>Full flight</b><span>Like a day at the field: transmitter on, walk-around, plug in the battery, control check, arm.</span></button>
+        </div>
+      </div>
       <div class="fly-booting" id="booting" hidden>
         <span class="anim" data-anim="prop-loader"></span>
         <b>Powering up</b><small id="bootingWhat">flight controller · receiver · transmitter</small>
@@ -159,6 +169,11 @@
     </section>
 
     <aside class="fly-side">
+      <div class="card fly-pre" id="preCard" hidden>
+        <h3>Pre-flight checklist <span class="hint" id="preHint">Full flight</span></h3>
+        <ol class="pre-list" id="preList"></ol>
+        <div class="btns"><button type="button" id="batBtn" class="wide">Plug in the flight battery</button></div>
+      </div>
       <div class="card tx-card">
         <h3>Transmitter <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
         <div class="tx-face" id="txFace">
@@ -288,6 +303,7 @@
         </div>
         <div class="btns">
           <button type="button" id="power" class="wide">Power cycle</button>
+          <button type="button" id="startAgain" class="wide" title="Quick flight, Explore or Full flight">Start again…</button>
           <button type="button" id="pause">Pause</button>
           <button type="button" id="speed" title="Simulation speed">1×</button>
           <button type="button" id="replayBtn" class="wide primary" title="Replay a recorded flight (blackbox file or the flight log) in 3D">Replay a flight</button>

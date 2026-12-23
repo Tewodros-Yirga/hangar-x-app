@@ -302,6 +302,18 @@ function updateSticks(dtS) {
     if (!fault.link) sim?.link(usbRadio.fs || usbRadio.stale() ? FcSim.LINK.LOST : FcSim.LINK.OK);
     return;
   }
+  if (cam === 'walk') {                               // walking: the keys and the right pad move you, not the aircraft
+    const k2 = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
+    const fwd = Math.max(-1, Math.min(1, k2('KeyW', 'KeyS') + k2('ArrowUp', 'ArrowDown') + pads.pitchY));
+    const side = Math.max(-1, Math.min(1, k2('KeyD', 'KeyA') + k2('ArrowRight', 'ArrowLeft') + pads.rollX));
+    const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3.2 : 1.4) * dtS;
+    // forward along the view (yaw 0 = north = +z; x = west)
+    walker.x += (-Math.sin(walker.yaw) * fwd - Math.cos(walker.yaw) * side) * sp;
+    walker.z += (Math.cos(walker.yaw) * fwd - Math.sin(walker.yaw) * side) * sp;
+    tx.roll = tx.pitch = tx.yaw = 1500;
+    drawPad($('padL'), 0, pads.thrY); drawPad($('padR'), pads.rollX, pads.pitchY);
+    return;
+  }
   // Keyboard: throttle moves while W/S are held; the others spring back.
   // W/S move the throttle stick gently (bottom to hover ~2.5 s); Shift = fast
   const thrRate = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.9 : 0.3;
@@ -361,7 +373,14 @@ bindPad($('padR'), (x, y) => { pads.rollX = x; pads.pitchY = y; }, () => { pads.
 // Keys fly the quad wherever the focus is (a slider or button you just used kept
 // them before), except while typing in the console box.
 const typing = t => t.matches && t.matches('input[type=text], input:not([type]), textarea');
-let trimE = 0, audioVs = 0;                                         // elevator trim (stick share, + = nose up): ] and [
+let trimE = 0, audioVs = 0;
+// Phase 6: how the session started, the walker (Explore / Walk camera), the aircraft's
+// own switches (cockpit), and the pre-flight checklist (Full flight)
+let startMode = 'quick', unpowered = false;
+const walker = { x: 0, z: -4, yaw: 0, pitch: -0.3 };
+const inspected = new Set();
+const ckSwitch = { bat: true, bcn: true, land: true, nav: true, strb: true, taxi: false, avn: true, pitot: false, fuel: true };
+const ctlSeen = { r: [1500, 1500], p: [1500, 1500], y: [1500, 1500] };                                         // elevator trim (stick share, + = nose up): ] and [
 addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
@@ -1068,11 +1087,13 @@ function updateLife(dtS, x, y, z, hdg) {
   blob.scale.set(blobSize.w * (1 + hy * 0.08), blobSize.l * (1 + hy * 0.08), 1);
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
   // lights
-  for (const n of lights.nav) n.userData.hs.material.opacity = 0.9;
+  const pw = !unpowered && ckSwitch.bat;
+  for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; n.userData.hs.material.opacity = 0.9; }
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
-  for (const s of lights.strobes) { s.visible = flash; }
+  for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; }
+  if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
   if (lights.beacon) { const b = (t % 1.0) < 0.14; lights.beacon.userData.hs.material.opacity = b ? 1 : 0.08; lights.beacon.userData.hs.scale.setScalar(b ? 0.35 : 0.15); }
-  for (const l of lights.leds) l.userData.hs.material.opacity = armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
+  for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
   // prop-wash dust
   if (dust.visible && st) {
     let rate = 0;
@@ -1209,7 +1230,19 @@ function buildCockpit(kind) {
   add(new THREE.CylinderGeometry(0.14, 0.14, W + 0.5, 14), mat(dark, { r: 0.95 }), 0, top + 0.1, pz - 0.95, 0, 0, Math.PI / 2);
   // lower panel (switches, breakers) and the centre pedestal
   add(new THREE.BoxGeometry(W, 2.6, 0.5), mat(0x2a2c2f), 0, top - PH - 1.4, pz + 0.1);
-  for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i % 3 ? 0xe9e9e9 : 0xd23b3b, { r: 0.5 }), -3.6 + i * 0.9, top - PH - 1.1, pz - 0.25);
+  // rocker switches you can click: battery (master), beacon, landing/taxi lights, nav, strobes, avionics, pitot heat, fuel pump
+  const SW = ['bat', 'bcn', 'land', 'taxi', 'nav', 'strb', 'avn', 'pitot', 'fuel'], SWL = ['BAT', 'BCN', 'LAND', 'TAXI', 'NAV', 'STRB', 'AVN', 'PITOT', 'FUEL'];
+  const switches = SW.map((k, i) => {
+    const o = add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i === 0 ? 0xd23b3b : 0xe9e9e9, { r: 0.5 }), -3.6 + i * 0.9, top - PH - 1.1, pz - 0.25);
+    o.userData.sw = k; o.rotation.x = ckSwitch[k] ? -0.35 : 0.35; return o;
+  });
+  { // the labels under them
+    const lc = document.createElement('canvas'); lc.width = 1024; lc.height = 48; const lg = lc.getContext('2d');
+    lg.fillStyle = '#2a2c2f'; lg.fillRect(0, 0, 1024, 48); lg.fillStyle = '#e8e8e8'; lg.font = '600 22px sans-serif'; lg.textAlign = 'center';
+    SWL.forEach((t, i) => lg.fillText(t, (i + 0.5) / 9 * 1024 * (8.1 / W) + 1024 * (1 - 8.1 / W) / 2, 32));
+    const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace;
+    add(new THREE.PlaneGeometry(W, 0.47), new THREE.MeshBasicMaterial({ map: lt, toneMapped: false }), 0, top - PH - 1.62, pz - 0.16, 0, Math.PI, 0);
+  }
   add(new THREE.BoxGeometry(1.6, 3.2, 3.4), mat(0x2a2c2f), 0, top - PH - 3.0, pz - 1.9);
   // throttle (black knob, centre) and mixture (red)
   add(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), mat(0x999999, { m: 0.8, r: 0.3 }), -0.25, top - PH - 0.8, pz - 0.6, Math.PI / 2, 0, 0);
@@ -1253,7 +1286,7 @@ function buildCockpit(kind) {
     ctrl.push({ stick: st });
   }
   g.visible = false;
-  return { g, tex, canvas, ctrl, kind };
+  return { g, tex, canvas, ctrl, kind, switches };
 }
 
 // A spinning propeller as the eye (and a camera) sees it: two soft blade smears on a
@@ -1396,6 +1429,7 @@ for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
   const next = b.dataset.cam;
   if (next === cam) { resetCamView(); return; }
   camBlend.t = 0; camBlend.pos.copy(camera.position); camBlend.quat.copy(camera.quaternion); camBlend.fov = camera.fov;
+  if (next === 'walk') placeWalker(cam === 'cockpit');
   cam = next;
   dragMode = cam === 'top' ? 'pan' : 'orbit';
   resetCamView();
@@ -1432,6 +1466,7 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
     }
   };
   const orbitBy = (dx, dy) => {
+    if (cam === 'walk') { walker.yaw -= dx * 0.004; walker.pitch = Math.max(-1.3, Math.min(1.2, walker.pitch - dy * 0.004)); return; }
     if (cam === 'cockpit') {                              // turn your head: around, up and down
       camOff.az = Math.max(-2.6, Math.min(2.6, camOff.az - dx * 0.005));
       camOff.el = Math.max(-1.1, Math.min(1.15, camOff.el + dy * 0.005));
@@ -1444,7 +1479,13 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
     const maxEl = cam === 'top' ? 0 : 1.50 - baseEl;
     camOff.el = Math.max(minEl, Math.min(maxEl, camOff.el + dy * 0.006));
   };
+  let tapAt = null;
+  host.addEventListener('pointerup', e => {
+    if (tapAt && pts.size <= 1 && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 6 && performance.now() - tapAt.t < 450) tapScene(e);
+    tapAt = null;
+  });
   host.addEventListener('pointerdown', e => {
+    if (pts.size === 0) tapAt = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
     host.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button });
@@ -1566,7 +1607,12 @@ function draw3d(dtS) {
   const h = yawP * Math.PI / 180;
   liveYaw = h;
   if (ck) { const inCk = cam === 'cockpit'; if (ck.g.visible !== inCk) { ck.g.visible = inCk; for (const o of ck.inside) o.visible = !inCk; } }
-  if (cam === 'cockpit') {
+  if (cam === 'walk') {
+    const gy = world.on ? world.groundAt(walker.x, walker.z).ground : 0;
+    camera.position.set(walker.x, gy + 1.65, walker.z);
+    _vLook.set(walker.x - Math.sin(walker.yaw) * Math.cos(walker.pitch), gy + 1.65 + Math.sin(walker.pitch), walker.z + Math.cos(walker.yaw) * Math.cos(walker.pitch));
+    camera.up.set(0, 1, 0); camera.lookAt(_vLook); setFov(62);
+  } else if (cam === 'cockpit') {
     // True onboard perspective: Cessna/DA-40 inside cockpit behind windshield, Quad nose-mounted FPV
     if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
     else _vEye.set(0, 0.125, 0.155);
@@ -1637,7 +1683,7 @@ function draw3d(dtS) {
     const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
     const nk = atmos.night; world.setNight(nk);
     { const m = runway.userData.surface, wet = atmos.rain; m.roughness = 0.92 - 0.6 * wet; m.color.setScalar(1 - 0.3 * wet); }
-    landLight.intensity = aircraft > 0 && st.armed && nk > 0.35 ? 60 * nk : 0;   // only at night
+    landLight.intensity = aircraft > 0 && st.armed && nk > 0.35 && ckSwitch.land ? 60 * nk : 0;   // only at night, LAND switch on
   }
   if (sound.on && sound.sim) {
     const d = camera.position.distanceTo(quad.position);
@@ -1677,6 +1723,7 @@ const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
+  if (unpowered) return `Flight battery <b>not plugged in</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> to inspect the aircraft'} · then plug the battery in (checklist)`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
     if (st.crashed) return '';
@@ -1735,6 +1782,9 @@ function updateUi(nowMs = performance.now()) {
   }
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   $('doing').innerHTML = doingText();
+  { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < 4;
+    $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft > 0 ? 'Enter the cockpit' : 'FPV camera view'; }
+  updatePreflight();
   const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
   $('hoverTick').style.top = `${pl.clientHeight / 2 - hy * pr - 1}px`;
@@ -1778,9 +1828,9 @@ function updateUi(nowMs = performance.now()) {
   }
 
   // status light and buzzer (what you'd see and hear on the quad)
-  const red = st.ledRed > 0, green = st.ledGreen > 0;
+  const red = !unpowered && st.ledRed > 0, green = !unpowered && st.ledGreen > 0;   // no battery: no light
   $('led').className = `fly-led ${red && green ? 'yellow' : red ? 'red' : green ? 'green' : ''}`;
-  $('ledText').textContent = red && green ? 'FC light: yellow' : red ? 'FC light: red' : green ? 'FC light: green' : 'FC light: off';
+  $('ledText').textContent = red && green ? 'FC light: yellow' : red ? 'FC light: red' : green ? 'FC light: green' : unpowered ? 'FC: no battery' : 'FC light: off';
   $('buzz').classList.toggle('on', st.buzzer > 0);
   // the receiver's own light and link quality (its real firmware decides them)
   const rr = st.rxLedRed > 0, rg = st.rxLedGreen > 0;
@@ -2189,6 +2239,93 @@ $('replayBtn').onclick = async e => {
   if (pick) startReplay(pick);
 };
 
+// --------------------------------------------- start choice, walk-around ---
+function placeWalker(fromCockpit) {
+  // stand beside the aircraft (left side, a couple of metres away), looking at it
+  const d = aircraft > 0 ? 2.6 : 2.2, hd = (st ? st.yaw : startHeading) * Math.PI / 180;
+  const ax = quad.position.x, az = quad.position.z;
+  const sx = Math.cos(hd), sz = -Math.sin(hd);                   // the aircraft's left (x = west)
+  if (fromCockpit || Math.hypot(walker.x - ax, walker.z - az) > 25 || !walker.placed) {
+    walker.x = ax + sx * d - (-Math.sin(hd)) * 0.6; walker.z = az + sz * d - Math.cos(hd) * 0.6; walker.placed = true;
+  }
+  walker.yaw = Math.atan2(-(ax - walker.x), az - walker.z); walker.pitch = -0.45;
+}
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+function tapScene(e) {
+  const r = host.getBoundingClientRect();
+  _ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  if (cam === 'cockpit' && ck && ck.switches) {                  // a switch in the cockpit
+    const hit = _ray.intersectObjects(ck.switches, false)[0];
+    if (hit) { flipSwitch(hit.object.userData.sw); return; }
+  }
+  if (cam === 'cockpit') return;
+  const hit = _ray.intersectObject(body, true).find(h => h.object.visible && !h.object.userData.helper);
+  if (!hit) return;
+  let o = hit.object; while (o && !o.userData.partName && o !== body) o = o.parent;
+  const name = o?.userData?.partName; if (!name) return;
+  inspected.add(name);
+  UI.toast(`Inspected: ${name}`, 1800);
+  sound.sim?.click();
+}
+const SWITCH_NOTE = { bat: ['Battery connected', 'Battery disconnected: everything off'], bcn: ['Beacon on', 'Beacon off'], land: ['Landing light on (at night)', 'Landing light off'],
+  nav: ['Nav lights on', 'Nav lights off'], strb: ['Strobes on', 'Strobes off'] };
+function flipSwitch(k) {
+  ckSwitch[k] = !ckSwitch[k];
+  const o = ck?.switches?.find(x => x.userData.sw === k); if (o) o.rotation.x = ckSwitch[k] ? -0.35 : 0.35;
+  sound.sim?.click();
+  if (k === 'bat') { if (ckSwitch.bat) plugBattery(); else { unpowered = true; setArm(false); } }
+  const n = SWITCH_NOTE[k]; UI.toast(n ? n[ckSwitch[k] ? 0 : 1] : `${k.toUpperCase()} ${ckSwitch[k] ? 'on' : 'off'} (no effect on this model)`, 1600);
+}
+async function plugBattery() {
+  ckSwitch.bat = true; const o = ck?.switches?.find(x => x.userData.sw === 'bat'); if (o) o.rotation.x = -0.35;
+  unpowered = false;
+  await powerUp();                                                 // a fresh boot: keep it still while the gyro calibrates
+}
+$('batBtn').onclick = () => { if (unpowered) plugBattery(); };
+function setStart(mode) {
+  startMode = mode; $('startPick').hidden = true;
+  inspected.clear(); Object.assign(ctlSeen, { r: [1500, 1500], p: [1500, 1500], y: [1500, 1500] }); preDone = false;
+  $('preCard').hidden = mode !== 'full';
+  if (mode === 'full') { unpowered = true; ckSwitch.bat = false; setArm(false); pads.thrY = -1; }
+  else { if (unpowered) plugBattery(); unpowered = false; ckSwitch.bat = true; }
+  const o = ck?.switches?.find(x => x.userData.sw === 'bat'); if (o) o.rotation.x = ckSwitch.bat ? -0.35 : 0.35;
+  const want = mode === 'quick' ? 'pilot' : 'walk';
+  if (cam !== want) document.querySelector(`[data-cam="${want}"]`)?.click();
+  localStorage.setItem('hx.simStart', mode);
+}
+for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => setStart(b.dataset.start);
+$('startAgain').onclick = () => { $('startPick').hidden = false; document.querySelector(`[data-start="${startMode}"]`)?.focus(); };
+$('startPick').addEventListener('keydown', e => { if (e.key === 'Escape') setStart('quick'); });
+$('enterBtn').onclick = () => document.querySelector('[data-cam="cockpit"]')?.click();
+// Pre-flight checklist (Full flight): each item ticks itself when it's done; tap to tick by hand
+let preDone = false;
+const PRE = [
+  { id: 'tx', t: 'Transmitter on: throttle all the way down, ARM switch off', ok: () => tx.thr < 1080 && tx.arm < 1500 },
+  { id: 'walk', t: 'Walk-around: propeller, control surfaces, battery strap (tap 3 parts)', ok: () => inspected.size >= 3 },
+  { id: 'bat', t: 'Plug in the flight battery and keep it still while the gyro calibrates', ok: () => !unpowered && !booting && !!sim },
+  { id: 'ready', t: 'Status light green; GPS has a fix (if fitted)', ok: () => !unpowered && st && st.ledGreen && !st.ledRed && (!st.gpsFitted || st.sats >= 6) },
+  { id: 'ctl', t: () => aircraft > 0 ? 'Control check: move every stick both ways and watch the surfaces' : 'Control check: roll, pitch and yaw both ways (motors stay off)', ok: () => ['r', 'p', 'y'].every(k => ctlSeen[k][0] < 1300 && ctlSeen[k][1] > 1700) },
+  { id: 'arm', t: 'Area clear: arm and take off', ok: () => st && st.armed && !st.onGround },
+];
+const preMan = new Set();
+function updatePreflight() {
+  if ($('preCard').hidden) return;
+  if (!unpowered && !(st && st.armed)) for (const [k, v] of [['r', tx.roll], ['p', tx.pitch], ['y', tx.yaw]]) { ctlSeen[k][0] = Math.min(ctlSeen[k][0], v); ctlSeen[k][1] = Math.max(ctlSeen[k][1], v); }
+  const ul = $('preList'); let first = -1;
+  PRE.forEach((it, i) => {
+    it.done = it.done || preMan.has(it.id) || it.ok();
+    let li = ul.children[i];
+    if (!li) { li = document.createElement('li'); li.onclick = () => { preMan.has(it.id) ? preMan.delete(it.id) : preMan.add(it.id); it.done = preMan.has(it.id) || it.ok(); }; ul.appendChild(li); }
+    const text = typeof it.t === 'function' ? it.t() : it.t; if (li.textContent !== text) li.textContent = text;
+    li.classList.toggle('done', !!it.done);
+    if (!it.done && first < 0) first = i;
+    li.classList.toggle('now', i === first);
+  });
+  $('batBtn').hidden = !unpowered;
+  if (first < 0 && !preDone) { preDone = true; UI.toast('Pre-flight checklist complete: have a good flight', 2500); }
+}
+
 // ------------------------------------------------------------------- loop ---
 let lastT = performance.now(), uiCount = 0;
 function frame(now) {
@@ -2196,7 +2333,7 @@ function frame(now) {
   const dtS = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   updateSticks(dtS);
   if (replay.on && !booting) { if (!document.hidden) replayStep(dtS); }
-  else if (sim && !booting && !paused && !document.hidden) {
+  else if (sim && !booting && !paused && !document.hidden && !unpowered) {
     acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
@@ -2226,6 +2363,7 @@ function frame(now) {
 }
 
 powerUp().then(async () => {
+  if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }
   requestAnimationFrame(frame);
   const rid = new URLSearchParams(location.search).get('replay');   // from a flight's page: "Replay in 3D"
   if (rid) {
@@ -2233,4 +2371,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch };   // for testing

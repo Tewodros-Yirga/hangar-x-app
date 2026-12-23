@@ -2231,3 +2231,21 @@ body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacit
 .fly-sky label { display: flex; flex-direction: column; gap: 4px; }
 .fly-sky label.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
 .fly-sky select { background: #12151b; color: var(--fg); border: 1px solid #353947; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; }
+
+/* Sim: start choice, walk-around, pre-flight checklist */
+.fly-start { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(5,6,8,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.fly-start[hidden] { display: none; }
+.fs-card { width: min(440px, calc(100% - 32px)); display: grid; gap: 10px; background: rgba(12,14,18,.92); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: fsIn .35s cubic-bezier(.2,.8,.2,1); }
+.fs-card h2 { margin: 0 0 4px; font: 700 18px var(--display, inherit); letter-spacing: .5px; color: var(--fg); }
+.fs-card button { text-align: left; display: grid; gap: 3px; background: #14171d; color: var(--fg); border: 1px solid #2c3140; border-radius: 10px; padding: 12px 14px; cursor: pointer; font: inherit; transition: border-color .15s, background .15s, transform .15s; }
+.fs-card button:hover, .fs-card button:focus-visible { border-color: var(--y); background: #1a1d24; transform: translateY(-1px); }
+.fs-card button b { color: var(--y); font-size: 15px; } .fs-card button span { color: var(--mute); font-size: 12.5px; line-height: 1.4; }
+@keyframes fsIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.fly-enter { position: absolute; left: 50%; bottom: 92px; translate: -50% 0; z-index: 6; background: var(--y); color: #000; border: 0; border-radius: 999px; padding: 10px 18px; font: 700 13px inherit; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.fly-enter[hidden] { display: none; }
+.pre-list { margin: 6px 0 10px; padding-left: 0; list-style: none; display: grid; gap: 6px; counter-reset: pre; }
+.pre-list li { counter-increment: pre; display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 12.5px; color: var(--fg); cursor: pointer; line-height: 1.4; }
+.pre-list li::before { content: counter(pre); width: 20px; height: 20px; border-radius: 50%; border: 1px solid #3a3f4c; display: grid; place-items: center; font: 700 11px var(--mono); color: var(--mute); }
+.pre-list li.done { color: var(--mute); } .pre-list li.done::before { content: "✓"; background: var(--y); border-color: var(--y); color: #000; }
+.pre-list li.now { color: #fff; } .pre-list li.now::before { border-color: var(--y); color: var(--y); }
+@media (prefers-reduced-motion: reduce) { .fs-card { animation: none; } }
