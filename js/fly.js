@@ -947,6 +947,14 @@ const atmos = createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, sun
   tSel.value = localStorage.getItem('hx.simTime') || 'now'; wSel.value = localStorage.getItem('hx.simWeather') || 'few';
   const set = () => { atmos.set({ time: tSel.value, weather: wSel.value }); localStorage.setItem('hx.simTime', tSel.value); localStorage.setItem('hx.simWeather', wSel.value); };
   tSel.onchange = wSel.onchange = set; set();
+  // Brightness: a plain exposure control, so an evening "Now" or an overcast sky is
+  // still easy to see. Saved on this device.
+  const bSel = $('simBright');
+  if (bSel) {
+    bSel.value = localStorage.getItem('hx.simBright') || '1.2';
+    const applyBright = () => { const v = +bSel.value; if (renderer) renderer.toneMappingExposure = v; $('simBrightV').textContent = Math.round(v * 100); localStorage.setItem('hx.simBright', bSel.value); };
+    bSel.addEventListener('input', applyBright); applyBright();
+  }
 }
 // Landing light (planes) and the aircraft's own glow at night
 const landLight = new THREE.SpotLight(0xfff4e0, 0, 120, 0.32, 0.5, 1.2);
@@ -1531,7 +1539,7 @@ const resize = () => {
 if (renderer) {
   renderer.setPixelRatio(qualDpr(LIFE.q));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(localStorage.getItem('hx.simBright') || 1.2);   // the Brightness control
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.appendChild(renderer.domElement);
   new ResizeObserver(resize).observe(host); resize();

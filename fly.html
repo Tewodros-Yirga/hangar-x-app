@@ -274,6 +274,9 @@
         <div class="fly-sky">
           <label>Time <select id="simTime" aria-label="Time of day"><option value="now">Now (real sun)</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Noon</option><option value="afternoon">Afternoon</option><option value="golden">Golden hour</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
           <label>Weather <select id="simWeather" aria-label="Weather"><option value="clear">Clear</option><option value="few">A few clouds</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="mist">Mist</option></select></label>
+          <label class="wide">Brightness <b id="simBrightV">120</b>%
+            <input type="range" id="simBright" min="0.6" max="2.4" step="0.05" value="1.2" aria-label="Brightness">
+          </label>
           <label class="wide" title="Thinner air at a high field (Bole ~2,300 m: ~79 % of sea-level density: less thrust and lift, longer take-off). Ground effect near the ground. Wind weaker near the ground, stronger higher up; gusts push up and down. Planes: engine torque, P-factor, a wing drops in a stall. Quad: vortex-ring sink when descending straight down fast."><input type="checkbox" id="simAir" checked> Real air (thin air at the field's height, ground effect, wind near the ground)</label>
         </div>
         <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
