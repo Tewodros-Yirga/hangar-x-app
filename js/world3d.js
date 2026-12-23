@@ -195,6 +195,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (c.bBuf) {
         const dv = new DataView(c.bBuf); let o = 0; const fps = [];
         for (let n = 0; n < ix.tiles[k]; n++) { const nv = dv.getUint8(o), kd = dv.getUint8(o + 1) & 0x7f; fps.push([o + 4, nv, kd]); o += 4 + nv * 4; }
+        g.strokeStyle = 'rgba(38,34,28,.30)'; g.lineWidth = Math.max(2, 13 / mpp);   // soft shadow so buildings sit on the ground, not pasted on it
+        for (const [oo, nv] of fps) { path(dv, oo, nv); g.closePath(); g.stroke(); }
         g.strokeStyle = 'rgba(138,124,104,.55)'; g.lineWidth = Math.max(1, 7 / mpp);
         for (const [oo, nv] of fps) { path(dv, oo, nv); g.closePath(); g.stroke(); }
         const roofs = ['#8f979e', '#7f878f', '#9c7056', '#5d7891', '#a9aba7', '#8b4f3e', '#b8b4ab'];
@@ -356,6 +358,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05 });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
+  const tankCol = new THREE.Color(0x3a3d42);                   // rooftop water tanks / stairwells
 
   // ------------------------------------------------------------------ trees ---
   // Instanced low-poly trees scattered inside the real OpenStreetMap vegetation
@@ -402,7 +405,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           const x = minx + rnd() * (maxx - minx), z = minz + rnd() * (maxz - minz);
           if (!inPoly(x, z, pts) || Math.hypot(x, z) < 130 || nearRunway(x, z, 25)) continue;
           const y = terrainAt(x, z); if (y == null) continue;
-          items.push({ x, y, z, bush, r: rnd(), r2: rnd(), yaw: rnd() * 6.28 }); want--;
+          // eucalyptus (tall, narrow) are everywhere around Addis, especially Entoto woods
+          const euc = !bush && rnd() < (cls === 0 ? 0.45 : 0.25);
+          items.push({ x, y, z, bush, euc, r: rnd(), r2: rnd(), yaw: rnd() * 6.28 }); want--;
         }
       }
       if (!items.length) return;
@@ -413,8 +418,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const M = new THREE.Matrix4(), col = new THREE.Color(); let ti = 0;
       for (let i = 0; i < items.length; i++) {
         const t = items[i];
-        const cr = t.bush ? 0.7 + t.r * 0.7 : 1.3 + t.r * 1.9, ch = t.bush ? cr * 0.8 : cr * (1.1 + t.r2 * 0.6);
-        const th = t.bush ? 0 : 2.4 + t.r * 4.2, cy = t.y + (t.bush ? ch * 0.6 : th + ch * 0.5);
+        const cr = t.bush ? 0.7 + t.r * 0.7 : t.euc ? 0.7 + t.r * 0.6 : 1.3 + t.r * 1.9;
+        const ch = t.bush ? cr * 0.8 : t.euc ? cr * (3.1 + t.r2 * 1.9) : cr * (1.1 + t.r2 * 0.6);
+        const th = t.bush ? 0 : t.euc ? 5 + t.r * 6 : 2.4 + t.r * 4.2, cy = t.y + (t.bush ? ch * 0.6 : th + ch * 0.5);
         M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(cr, ch, cr)); M.setPosition(t.x, cy, t.z);
         canopy.setMatrixAt(i, M);
         col.setHSL(0.22 + t.r2 * 0.12, 0.32 + t.r * 0.22, (t.bush ? 0.26 : 0.22) + t.r2 * 0.16); // greens to dry olive
@@ -480,13 +486,14 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         lp.push(cx, top + 0.6, cz); lc.push(1, warm ? 0.78 : 0.95, warm ? 0.48 : 0.9);
       }
       col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.92 + rnd(2) * 0.12);
+      const wTop = tall && kind !== 3 ? top + 0.8 : top;   // a flat roof reads right with a low parapet rim above it
       let along = 0;
       for (let k = 0; k < nv; k++) {                    // walls, facing out
         const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
-        const u0 = along / FW, u1 = (along + len) / FW, vb = (b0 - base) / FH, v1 = (top - base + 1) / FH; along += len;
+        const u0 = along / FW, u1 = (along + len) / FW, vb = (b0 - base) / FH, v1 = (wTop - base + 1) / FH; along += len;
         const ox = (x1 + x2) / 2 - cx, oz = (z1 + z2) / 2 - cz;
-        face(T, [x1, b0, z1], [x2, b0, z2], [x2, top, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
-        face(T, [x1, b0, z1], [x2, top, z2], [x1, top, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
+        face(T, [x1, b0, z1], [x2, b0, z2], [x2, wTop, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
+        face(T, [x1, b0, z1], [x2, wTop, z2], [x1, wTop, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
       }
       const roofC = new THREE.Color(tall ? 0x9b9a95 : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
       const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
@@ -508,6 +515,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
       for (const [a, b, d] of tri) face(B, [pts[a][0], top, pts[a][1]], [pts[b][0], top, pts[b][1]], [pts[d][0], top, pts[d][1]],
         [pts[a][0] / 8, pts[a][1] / 8], [pts[b][0] / 8, pts[b][1] / 8], [pts[d][0] / 8, pts[d][1] / 8], roofC, 0, 1, 0);
+      if (tall && area > 120 && rnd(5) < 0.6) {           // a rooftop water tank / stairwell, the common Addis look
+        const sp = Math.min(6, Math.sqrt(area) * 0.28), ts = 1.6 + rnd(6) * 1.5;
+        abox(B, cx + (rnd(1) - 0.5) * sp, top, cz + (rnd(2) - 0.5) * sp, ts, 1.7 + rnd(3) * 1.5, ts, tankCol);
+      }
       c.bld.list.push({ pts, top, base, ...bb });
     }
     for (const [T, m] of [[A, matWin], [B, matPlain]]) {
@@ -601,6 +612,13 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     abox(T, 150, 40, off - 4, 15, 7, 15, glass);             // tower cab
     abox(T, 150, 47, off - 4, 16, 1.6, 16, roof);
     for (const d of [-150, -92, 172]) { abox(T, d, -5, off + 58, 48, 21, 40, metal); abox(T, d, 16, off + 58, 50, 2, 42, roof); }  // hangars
+    const plane = new THREE.Color(0xeef0f2);                  // a couple of airliners parked on the apron
+    for (const px of [-70, 40]) {
+      abox(T, px, 2.4, off - 52, 38, 4.4, 4.6, plane);        // fuselage
+      abox(T, px + 2, 2.9, off - 52, 9, 0.8, 34, plane);     // wings
+      abox(T, px - 15, 2.9, off - 52, 4, 0.8, 13, plane);    // tailplane
+      abox(T, px - 16, 4.6, off - 52, 2.6, 5.5, 1, plane);   // fin
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
