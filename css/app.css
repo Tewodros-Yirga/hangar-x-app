@@ -1783,7 +1783,7 @@ body:has(> .fx-sky) { background: transparent !important; }
 @media print { .fx-pilot-layer { display: none !important; } }
 /* panels are see-through glass, so the circuit board and the traffic show behind them */
 body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj-card, .hub-card, .proj-device, .kpi, .proj-phase, .proj-table-wrap, .proj-hero, .proj-panel, .pcard, .proj-sheet, .proj-road li, .set-row, .row-btn, .bitem) {
-  background: linear-gradient(180deg, rgba(24,25,29,.6), rgba(12,13,16,.66)) !important; }
+  background: var(--fx-pcb-img, none) 0 0 / 260px 260px repeat, linear-gradient(180deg, rgba(24,25,29,.58), rgba(12,13,16,.64)) !important; }
 @media (max-width: 700px) { .fx-pilot { width: 92px; height: 107px; opacity: .45; } .fx-radar { opacity: .05; } }
 .fx-mark { position: absolute; right: -40px; bottom: -30px; width: 380px; height: 380px; transform: rotate(-32deg); opacity: .035;
   animation: fxFloat 14s ease-in-out infinite; }
@@ -2181,3 +2181,21 @@ body.tab-hidden .fx-front * { animation-play-state: paused !important; }
   animation: fxBar .6s .2s cubic-bezier(.22,1,.36,1) both; }
 @keyframes fxBar { from { background-size: 0 2px; } }
 @media (prefers-reduced-motion: reduce) { .fx-courier { display: none !important; } }
+
+/* =====================================================================
+   FX round 5: the circuit board, clearly visible
+   ===================================================================== */
+.fx-pcb { opacity: .32; filter: drop-shadow(0 0 2px rgba(241,171,21,.55)); }
+.fx-pcb path, .fx-pcb .ic, .fx-pcb circle { stroke-width: 1.7; }
+.fx-pcb .fx-pcb2 { opacity: .8; }
+.fx-bus path { stroke: rgba(241,171,21,.42); stroke-width: 2; }
+.fx-bus path.fx-sig { opacity: 1; stroke: #ffe08a; stroke-width: 2.8; }
+.fx-bus path.fx-glow { stroke: rgba(241,171,21,.45); stroke-width: 9; opacity: .7; }
+.fx-led { fill: #ffd36b; opacity: .25; animation: fxLed var(--t, 3s) ease-in-out var(--d, 0s) infinite; }
+@keyframes fxLed { 0%, 100% { opacity: .15; } 45% { opacity: 1; } 55% { opacity: .9; } }
+.fx-quiet .fx-pcb { opacity: .16; filter: none; }
+.fx-quiet .fx-bus path { stroke: rgba(241,171,21,.22); }
+.fx-quiet .fx-bus path.fx-glow { display: none; }
+@media (max-width: 700px) { .fx-pcb { opacity: .27; } }
+@media (prefers-reduced-motion: reduce) { .fx-led { animation: none; opacity: .6; } }
+html.daylight .fx-pcb { opacity: .2; }

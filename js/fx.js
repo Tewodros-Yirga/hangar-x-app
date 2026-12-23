@@ -78,10 +78,30 @@
     for (const [x, y] of [[30, 80], [110, 110], [240, 30], [40, 180], [190, 240]]) out.push(`<circle class="via" cx="${x}" cy="${y}" r="1.8" />`);
     return `<pattern id="fxPcb" width="${T}" height="${T}" patternUnits="userSpaceOnUse">${out.join('')}</pattern>`;
   })();
+  // A second, larger board on top: a QFP chip with pins, SMD resistors and capacitors, a header row
+  const pcbTile2 = (() => {
+    const T = 420, out = [], tr = d => out.push(`<path d="${d}" />`);
+    out.push('<rect class="ic" x="250" y="250" width="70" height="70" rx="3" />', '<circle class="via" cx="260" cy="260" r="2.4" />');
+    for (let i = 0; i < 8; i++) {
+      const o = 258 + i * 8;
+      out.push(`<path class="pin" d="M${o} 250V242M${o} 320V328M250 ${o}H242M320 ${o}H328" />`);
+    }
+    tr('M262 242V200L240 178H120L100 158V60'); tr('M278 242V210L300 188H420'); tr('M294 242V160L320 134H420'); tr('M242 266H190L170 286V420');
+    tr('M242 282H140L110 312H0'); tr('M328 270H380L400 250V170'); tr('M328 298H420'); tr('M274 328V380L300 406H420'); tr('M306 328V360L330 384');
+    tr('M0 90H40L60 70H100'); tr('M60 0V30L80 50H200L220 30V0');
+    for (const [x, y, w, h] of [[118, 52, 12, 6], [196, 172, 12, 6], [356, 262, 6, 12], [150, 306, 12, 6], [372, 292, 12, 6]]) out.push(`<rect class="ic" x="${x}" y="${y}" width="${w}" height="${h}" rx="1" />`);
+    for (let i = 0; i < 6; i++) out.push(`<rect class="ic" x="${30 + i * 13}" y="372" width="9" height="9" rx="1" /><circle cx="${34.5 + i * 13}" cy="376.5" r="1.6" />`);
+    for (const [x, y] of [[100, 60], [240, 178], [300, 188], [320, 134], [170, 286], [110, 312], [400, 250], [300, 406], [330, 384], [60, 70], [220, 30]]) out.push(`<circle cx="${x}" cy="${y}" r="3.6" />`);
+    return `<pattern id="fxPcb2" width="${T}" height="${T}" patternUnits="userSpaceOnUse" patternTransform="translate(130 60)">${out.join('')}</pattern>`;
+  })();
   // Signals running along a few long traces.
   const BUS = ['M-20 210H380L430 260H760L800 220H1180L1230 270H1620', 'M-20 690H260L320 630H640L690 680H1040L1090 630H1620',
     'M300 -20V140L350 190V420', 'M1310 920V760L1260 710V470', 'M-20 430H140L190 480H470',
-    'M1620 120H1380L1330 70H980L940 110H700', 'M820 920V820L870 770H1180L1220 810H1620', 'M560 -20V60L610 110H900L950 160V330', 'M-20 820H180L230 770H520'];
+    'M1620 120H1380L1330 70H980L940 110H700', 'M820 920V820L870 770H1180L1220 810H1620', 'M560 -20V60L610 110H900L950 160V330', 'M-20 820H180L230 770H520',
+    'M1620 400H1460L1410 450H1100L1060 410H900', 'M-20 560H90L140 510H330L370 550H610', 'M1060 -20V40L1110 90V300L1150 340H1400', 'M420 920V860L470 810V700L520 650H700',
+    'M1620 560H1520L1480 600V760', 'M-20 140H60L100 100H240', 'M700 450H780L820 410H960L1000 450H1070'];
+  // Little LEDs blinking where traces turn
+  const LEDS = [[380, 210], [800, 220], [320, 630], [1090, 630], [350, 190], [1260, 710], [1330, 70], [870, 770], [610, 110], [1410, 450], [140, 510], [1110, 90], [470, 810], [1480, 600], [820, 410]];
 
   // A small pilot with a transmitter, flying a little model above them.
   const MODEL = {
@@ -139,14 +159,19 @@
     fx.className = 'fx-sky' + (busy ? ' fx-quiet' : '');
     fx.setAttribute('aria-hidden', 'true');
     fx.innerHTML = `
-      <svg class="fx-pcb" width="100%" height="100%"><defs>${pcbTile}</defs><rect width="100%" height="100%" fill="url(#fxPcb)" /></svg>
+      <svg class="fx-pcb" width="100%" height="100%"><defs>${pcbTile}${pcbTile2}</defs><rect width="100%" height="100%" fill="url(#fxPcb)" /><rect class="fx-pcb2" width="100%" height="100%" fill="url(#fxPcb2)" /></svg>
       <svg class="fx-bus" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        ${BUS.map((d, i) => `<path d="${d}" /><path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`).join('')}
+        ${BUS.map((d, i) => `<path d="${d}" />${busy && i > 8 ? '' : `<path class="fx-sig fx-glow" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" /><path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}`).join('')}
+        ${busy ? '' : LEDS.map(([x, y], i) => `<circle class="fx-led" cx="${x}" cy="${y}" r="4" style="--d:${(i * 0.73 % 5).toFixed(2)}s;--t:${(2.4 + (i % 4) * 0.9).toFixed(1)}s" />`).join('')}
       </svg>
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <div class="fx-traffic"></div>
       <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>`;
     body.prepend(fx);
+    if (!busy) {
+      const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260"><g fill="none" stroke="#f1ab15" stroke-width="1.2" stroke-opacity=".16">${pcbTile.replace(/^<pattern[^>]*>|<\/pattern>$/g, '').replace(/class="via"/g, 'fill="#f1ab15" fill-opacity=".22" stroke="none"')}</g></svg>`;
+      document.documentElement.style.setProperty('--fx-pcb-img', `url("data:image/svg+xml,${encodeURIComponent(tile)}")`);
+    }
 
     let front = null, frontSky = null;
     if (!fly) {

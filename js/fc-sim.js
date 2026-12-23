@@ -105,7 +105,8 @@ class TxSim {
   // Indexes in tx_state (sim/tx_sim.cpp, txStateFill).
   static S = { armed: 0, blocked: 1, calibrated: 2, calStep: 3, led: 4, red: 5, green: 6, buzzer: 7, link: 8, rxLink: 9,
                ever: 10, linkState: 11, stickFault: 12, battMv: 13, battState: 14, channel: 15, pa: 16,
-               roll: 17, pitch: 18, thr: 19, yaw: 20, arm: 21, mode: 22, aux: 23 };
+               roll: 17, pitch: 18, thr: 19, yaw: 20, arm: 21, mode: 22, aux: 23,
+               model: 24, linkId: 25, binding: 26, rxReset: 27, fixAge: 28, noBreakCheck: 29 };
   static KEYS = Object.keys(TxSim.S);
 
   static async load() {
@@ -203,7 +204,7 @@ class TxSim {
   oledCount() { return this.x.tx_oled_pages(); }
   blePages() { return { n: this.x.tx_ble_pages(), p0: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(0), 20).slice(), p1: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(1), 17).slice() }; }
   state(out = {}) {
-    const a = new Float64Array(this.x.memory.buffer, this.x.tx_state(), 24);
+    const a = new Float64Array(this.x.memory.buffer, this.x.tx_state(), 32);
     for (const k of TxSim.KEYS) out[k] = a[TxSim.S[k]];
     return out;
   }

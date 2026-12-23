@@ -261,7 +261,7 @@ function pinExits(p, k0 = 0) {
   }
   return out;
 }
-function placeFree(parts, np, tx, ty) {
+export function placeFree(parts, np, tx, ty) {
   const boxes = parts.map(partBox), exits = parts.flatMap(p => pinExits(p));
   const inBox = ([x, y], [x0, y0, x1, y1], m = 0) => x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
   const reserved = [[0, 0, 50, 22], [106, 92, 148, 105], [0, 89, 77, 105]];      // legend, title block, notes
@@ -469,12 +469,20 @@ function hxTx() {
     W(psw, '2', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', esp, 'GND', 'ground'),
   ];
+  // 100k pull-down on each stick wiper: a broken wiper wire then reads 0 V, which the firmware
+  // reports as a stick fault, instead of a floating pin that wanders (uncommanded throttle).
+  // (positions picked so every wire still routes cleanly: checked with the strict router)
+  [[jl, 'X2_OUT', 'R6', 22, 25, 0], [jl, 'Y2_OUT', 'R7', 72, 20, 0], [jr, 'X2_OUT', 'R8', 14, 40, 0], [jr, 'Y2_OUT', 'R9', 59, 30, 270]].forEach(([st, pin, lab, x, y, rot]) => {
+    const r = P('resistor', x, y, { label: lab, value: '100k' }, rot);
+    parts.push(r); wires.push(W(r, '1', st, pin, 'sense'), W(r, '2', esp, 'GND', 'ground'));
+  });
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Transmitter', author: 'Tewodros', page: 'Page 2 of 3' },
     notes: ['Firmware: rc-link-new, target tx. Sticks: RJ1313T thumbsticks, 2 x 5k pots each, on 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = calibration (hold 2 s).',
             'Power: 4×AA (4.8–6.0 V) via SW4 feeds ESP32 VIN and the nRF24 adapter board (+ C1 100uF at radio). Switch SW4 OFF when plugging USB.',
             'Switches close to GND. R1/R2 (220k/100k) + C2 (100nF) = 4×AA monitor on GPIO35 (no divider? 10k to GND).',
-            'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Altitude hold / Stabilise; plane Cruise / Level / Manual.',
-            'SW3 aux (3-pos) 16 / middle / 17: Return home / off / Land now (plane: Circle). Same transmitter for every aircraft.'] };
+            'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Stabilise / Altitude hold; plane Cruise / Manual / Level (unplugged = Stabilise).',
+            'SW3 aux (3-pos) 16 / middle / 17: Return home / off / Land now (plane: Circle). Same transmitter for every aircraft.',
+            'R6-R9 100k: wiper to GND on each stick axis, so a broken stick wire reads 0 V = stick fault (not a wandering throttle).'] };
 }
 
 // RC link receiver (firmware rc-link-new, target rx_ppm): the same for the quad and the planes
@@ -497,11 +505,18 @@ function hxRx() {
     ...buzzerDriver(parts, buz, nano, 'A2', nano, '5V', nano, 'GND'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
   ];
+  // D1: Schottky in the telemetry wire (cathode to the ESP32): the Nano's USB chip pulls RX0 up to 5 V
+  // through 1k, which must never reach the 3.3 V ESP32 pin. C2: 470 uF reservoir on the Nano's 5 V.
+  const d1 = placeFree(parts, P('diode', 0, 0, { label: 'D1', value: 'BAT43 / 1N5819' }), 100, 82); parts.push(d1);
+  wires.splice(wires.findIndex(w => w.a.part === fc.id && w.a.pin === 'TLM'), 1, W(d1, 'K', fc, 'TLM', 'data'), W(d1, 'A', nano, 'RX0', 'data'));
+  const c2 = placeFree(parts, P('capacitor', 0, 0, { label: 'C2', value: '470uF' }, 90), 40, 74); parts.push(c2);
+  wires.push(W(c2, '1', nano, '5V', 'power'), W(c2, '2', nano, 'GND', 'ground'));
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
     notes: ['Firmware: rc-link-new, target rx_ppm. The SAME receiver for the quad and the planes: PPM on D2 to their flight controller.',
             'Moving it between aircraft needs no re-flashing. (Plane without a flight controller only: target rx, 8 PWM outputs: alternative sheet.)',
             'R1/R2 drop the 5 V PPM to 3.3 V for the ESP32. nRF24 powered through the adapter + C1 100uF (same setup as TX).',
-            'FC telemetry (GPIO4) into RX0: unplug it while uploading over USB. Optional: 3.3V->5V level shifter if telemetry fails.',
+            'FC telemetry (GPIO4) into RX0 through D1 (Schottky, stripe to the FC): keeps 5 V off the ESP32. Unplug it while uploading over USB.',
+            'C2 470uF on the Nano 5 V: rides through servo/radio dips (and set the brownout fuse to 4.3 V if you have an ISP programmer).',
             'Status light (A3 green, A4 red, 330 Ω) and buzzer (A2) are optional. Uploaded from Windows (Mac cannot run AVR compiler).'] };
 }
 

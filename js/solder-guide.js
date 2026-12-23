@@ -37,7 +37,9 @@ const bandWords = v => { const b = bandsOf(v); return b ? `${b.map(i => COLOURS[
 const two = (kind, ref, a, b, extra = {}) => ({ ref, kind, label: ref, pins: [{ n: '1', hole: a, s: [[ref, '1']] }, { n: '2', hole: b, s: [[ref, '2']] }], ...extra });
 const res = (ref, a, b) => two('res', ref, a, b, { h: 2.5 });
 const ceramic = (ref, a, b) => two('ceramic', ref, a, b, { h: 6 });
-function elco(ref, plus, minus) { return { ref, kind: 'elco', label: ref, h: 11.5, pins: [{ n: '+', hole: plus, s: [[ref, '1']] }, { n: '−', hole: minus, s: [[ref, '2']] }] }; }
+function elco(ref, plus, minus, uf = 100) { return { ref, kind: 'elco', label: ref, uf, h: uf > 200 ? 16 : 11.5, pins: [{ n: '+', hole: plus, s: [[ref, '1']] }, { n: '−', hole: minus, s: [[ref, '2']] }] }; }
+// Schottky diode: anode, cathode (the end with the stripe)
+function diode(ref, a, k) { return { ref, kind: 'diode', label: ref, h: 2.5, pins: [{ n: 'A', hole: a, s: [[ref, 'A']] }, { n: 'K', hole: k, s: [[ref, 'K']] }] }; }
 function npn(ref, e) {
   const { c, r } = parseHole(e);
   return { ref, kind: 'npn', label: ref, h: 5, pins: ['E', 'B', 'C'].map((n, i) => ({ n, hole: holeName(c + i, r), s: [[ref, n]] })) };
@@ -102,6 +104,7 @@ function txBoard(gap) {
       header('J3', 'Switches', 'T18', [['GND', ['SW1', '2']], ['ARM', ['SW1', '1']], ['MODE↑', ['SW2 mode', 'A']], ['MODE↓', ['SW2 mode', 'B']], ['AUX↑', ['SW3 aux', 'A']], ['AUX↓', ['SW3 aux', 'B']]]),
       esp32(ESP, 'B16', gap), adapter(ADP, NRF, 'Q2'),
       buzzer('Buzzer', 'N9', 'Q9'), elco('C1', 'Q4', 'R4'),
+      res('R6', 'N13', 'R13'), res('R7', 'N15', 'R15'), res('R8', 'N17', 'R17'), res('R9', 'N19', 'R19'),
     ],
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
@@ -211,6 +214,7 @@ function rxBoard() {
       header('J1', 'To the flight controller', 'P16', [['PPM', [FC, 'PPM']], ['5V', [FC, '5V']], ['GND', [FC, 'GND']], ['TLM', [FC, 'TLM']]]),
       nano(NANO, 'B10'), adapter(ADP, NRF, 'J2'),
       buzzer('Alarm buzzer (optional)', 'J13', 'M13'), elco('C1', 'J4', 'K4'),
+      diode('D1', 'J21', 'N21'), elco('C2', 'P22', 'Q22', 470),
     ],
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
@@ -322,7 +326,8 @@ function pinWords(part, pin) {
     case 'rgb': return `LED ${pin.n === 'GND' ? 'GND (long leg)' : pin.n}`;
     case 'npn': return `Q1 ${({ E: 'emitter', B: 'base', C: 'collector' })[pin.n]}`;
     case 'buzzer': return `buzzer ${pin.n}`;
-    case 'elco': return `C1 ${pin.n}`;
+    case 'elco': return `${part.ref} ${pin.n}`;
+    case 'diode': return `${part.ref} ${pin.n === 'K' ? 'cathode (stripe)' : 'anode'}`;
     default: return `${part.ref}`;
   }
 }
@@ -365,7 +370,7 @@ function makeSteps(board, A, gap) {
     done: 'Labels match, or you have noted the differences.' });
 
   // Place lowest parts first so the board can lie flat while you solder
-  const order = ['res', 'ceramic', 'npn', 'rgb', 'male', 'esp32', 'nano', 'adapter', 'socket', 'buzzer', 'elco'];
+  const order = ['res', 'diode', 'ceramic', 'npn', 'rgb', 'male', 'esp32', 'nano', 'adapter', 'socket', 'buzzer', 'elco'];
   const placed = board.parts.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const values = ref => A.N.byLabel.get(ref)?.props.value || '';
   for (const part of placed) {
@@ -373,7 +378,8 @@ function makeSteps(board, A, gap) {
     let title, text, done = 'Shiny cone-shaped joints, no solder touching the next pad. Leftover legs cut short.';
     switch (part.kind) {
       case 'res': { const v = values(part.ref); title = `${part.ref}: ${v}Ω resistor`;
-        text = `Colour bands <b>${bandWords(v)}</b>. Bend both legs down 4 holes apart and push them through <b>${hs[0]}</b> and <b>${hs[1]}</b> (either way round). Flip the board, solder both legs, cut the leftover wire.`; break; }
+        text = `Colour bands <b>${bandWords(v)}</b>. Bend both legs down 4 holes apart and push them through <b>${hs[0]}</b> and <b>${hs[1]}</b> (either way round). Flip the board, solder both legs, cut the leftover wire.`
+          + (/^R[6-9]$/.test(part.ref) && board.key === 'tx' ? ' It pulls a stick\'s middle wire to GND: if that wire ever breaks, the transmitter sees 0 V and reports a stick fault instead of a wandering throttle.' : ''); break; }
       case 'ceramic': title = `${part.ref}: 100 nF capacitor`;
         text = `Small disc marked <b>104</b>. Legs in <b>${hs[0]}</b> and <b>${hs[1]}</b>, either way round. Solder and trim.`; break;
       case 'npn': title = 'Q1: NPN transistor (buzzer driver)';
@@ -398,8 +404,11 @@ function makeSteps(board, A, gap) {
         done = 'The module plugs in and sits level.'; break;
       case 'buzzer': title = 'Buzzer (active, 5 V)';
         text = `Long leg = <b>+</b> (also marked + on top) in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Leave the paper seal on until the board is finished.`; break;
-      case 'elco': title = 'C1: 100 µF capacitor';
-        text = `Electrolytic capacitor: <b>the way round matters</b>. Long leg (+) in <b>${part.pins[0].hole}</b>, the side with the stripe (−) in <b>${part.pins[1].hole}</b>. Backwards it can pop.${board.moves?.length ? `<br><br><i>Note:</i> ${esc(board.moves[0].why)}` : ''}`; break;
+      case 'elco': title = `${part.ref}: ${part.uf} µF capacitor`;
+        text = `Electrolytic capacitor (10 V or more): <b>the way round matters</b>. Long leg (+) in <b>${part.pins[0].hole}</b>, the side with the stripe (−) in <b>${part.pins[1].hole}</b>. Backwards it can pop.`
+          + (part.ref === 'C1' && board.moves?.length ? `<br><br><i>Note:</i> ${esc(board.moves[0].why)}` : part.uf > 200 ? '<br><br>It sits across the Nano\'s 5 V and GND and rides through the dips when servos or the radio pull current, so the Nano doesn\'t reset in the air.' : ''); break;
+      case 'diode': title = `${part.ref}: Schottky diode (BAT43 or 1N5819)`;
+        text = `<b>The way round matters.</b> The end with the <b>stripe</b> (cathode) goes in <b>${part.pins[1].hole}</b>, the other end in <b>${part.pins[0].hole}</b>. It sits in the telemetry line from the flight controller: the Nano's USB chip pulls RX0 up to 5 V, and the diode keeps that 5 V away from the ESP32's 3.3 V pin while its LOW still gets through.`; break;
     }
     steps.push({ phase: 'Place & solder', title, text, done, view: 'top', place: part.ref, holes: hs, focus: hs });
   }
@@ -542,7 +551,7 @@ function bbCovers(part) {
   if (part.kind === 'esp32') rect(x0 - 0.62 * PITCH, x1 + 0.62 * PITCH, z0 - 2.6 * PITCH, z1 + 2.6 * PITCH);
   if (part.kind === 'nano') rect(x0 - 0.6 * PITCH, x1 + 0.6 * PITCH, z0 - 0.8 * PITCH, z1 + 2.8 * PITCH);
   if (part.kind === 'adapter') { const s = part.out > 0 ? 1 : -1; rect(s > 0 ? x0 + 0.6 * PITCH : x0 - 24, s > 0 ? x0 + 24 : x0 - 0.6 * PITCH, z0 - 1.6 * PITCH, z1 + 1.6 * PITCH); }
-  if (part.kind === 'elco') circ(3.3);
+  if (part.kind === 'elco') circ(part.uf > 200 ? 4.3 : 3.3);
   if (part.kind === 'buzzer') circ(6.1);
   return h => out.some(f => f(h));
 }
@@ -558,6 +567,8 @@ function bbTxBoard(gap) {
     bbNpn('Q1', 'c44'), bbRes('R5', 'e45', 'f45'),
     buzzer('Buzzer', 'h53', 'h50'),
     bbAdapter(ADP, NRF, 'j30', 1), elco('C1', 'h30', 'h31'),
+    // 100k from each stick wiper to the − rail: a broken stick wire then reads 0 V (a stick fault)
+    bbRes('R6', 'c55', 'L-55'), bbRes('R7', 'c57', 'L-57'), bbRes('R8', 'c59', 'L-59'), bbRes('R9', 'c61', 'L-61'),
   ];
   const stickPins = (lab) => [['X1_GND', [lab, 'X1_GND'], 'black'], ['X2_OUT', [lab, 'X2_OUT'], 'yellow'], ['X3_3V3', [lab, 'X3_3V3'], 'orange'],
     ['Y1_GND', [lab, 'Y1_GND'], 'black'], ['Y2_OUT', [lab, 'Y2_OUT'], 'yellow'], ['Y3_3V3', [lab, 'Y3_3V3'], 'orange']];
@@ -590,12 +601,13 @@ function bbRxBoard() {
       bbRgb('Status light', 'h36'), bbRes('R4', 'g36', 'g32'), bbRes('R3', 'g38', 'g42'),
       bbNpn('Q1', 'i46'), bbRes('R5', 'g47', 'g51'),
       buzzer('Alarm buzzer (optional)', 'c49', 'c46'),
+      elco('C2', 'R+40', 'R-40', 470),
     ],
     off: [], rails: { GND: ['L-', 'R-'], '5V': ['L+', 'R+'] },
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
-    omit: ['Flight controller (PPM=GPIO34, TLM=GPIO4)', 'R1', 'R2'],
-    omitWhy: 'The PPM divider R1/R2 and the cable to the flight controller stay off: on the bench the receiver only has to hear the transmitter. USB powers it.',
+    omit: ['Flight controller (PPM=GPIO34, TLM=GPIO4)', 'R1', 'R2', 'D1'],
+    omitWhy: 'The PPM divider R1/R2, the telemetry diode D1 and the cable to the flight controller stay off: on the bench the receiver only has to hear the transmitter. USB powers it.',
   };
 }
 
@@ -762,7 +774,9 @@ function makeBbSteps(board, A) {
       case 'npn': title = 'Q1: NPN transistor'; text = `S8050 or 2N2222. Legs <b>E, B, C</b> in <b>${hs.join(', ')}</b> (one leg per row). Read the legs off the flat side: E-B-C from left to right with the writing facing you, then turn it so E goes into ${hs[0]}.`; break;
       case 'buzzer': title = `${part.label.replace(' (optional)', '')} (active)`; text = `Long leg <b>+</b> in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Bend the legs a little if they don't reach: they're 3 rows apart.`; break;
       case 'adapter': title = 'Radio adapter + nRF24 module'; text = `Plug the radio onto the adapter first and screw on the antenna (never power the PA+LNA radio without it). Then press the adapter's 8 pins into <b>${hs[0]}–${hs[7]}</b>, VCC in ${hs[0]}. Its board hangs out over the ${part.out > 0 ? 'right' : 'left'} edge; rest the antenna on something so it doesn't lever the pins out.`; done = 'Adapter firm, radio and antenna on.'; break;
-      case 'elco': title = 'C1: 100 µF capacitor'; text = `<b>Way round matters.</b> Long leg (+) in <b>${part.pins[0].hole}</b> (the adapter's VCC row), striped side (−) in <b>${part.pins[1].hole}</b> (its GND row). It steadies the radio's supply when it transmits.`; break;
+      case 'elco': title = `${part.ref}: ${part.uf} µF capacitor`; text = part.ref === 'C1'
+        ? `<b>Way round matters.</b> Long leg (+) in <b>${part.pins[0].hole}</b> (the adapter's VCC row), striped side (−) in <b>${part.pins[1].hole}</b> (its GND row). It steadies the radio's supply when it transmits.`
+        : `<b>Way round matters.</b> Long leg (+) in the ${bbWords(part.pins[0].hole)}, striped side (−) in the ${bbWords(part.pins[1].hole)}. It keeps the Nano's 5 V steady when the radio or servos pull current.`; break;
     }
     steps.push({ phase: 'Place', title, text, done, view: 'top', place: part.ref, holes: part.kind === 'esp32' || part.kind === 'nano' ? [hs[0], hs[14], hs[15], hs[29]] : hs, focus: hs });
   }
@@ -978,7 +992,17 @@ function partModel(part, G, opts = {}) {
       P.forEach(p => g.add(leg(p, TOP + 0.5)));
       break;
     }
+    case 'diode': {
+      const a = P[0], b = P[1], dir = b.clone().sub(a).normalize(), y = TOP + 1.4;
+      const holder = new THREE.Group(); holder.position.set(mid.x, y, mid.z); holder.rotation.y = -Math.atan2(dir.z, dir.x);
+      const body = cyl(1.3, 5, MAT.chip, 18); body.rotation.z = Math.PI / 2; holder.add(body);
+      const band = cyl(1.34, 0.8, std(0xd8dce2, 0.35, 0.6), 18); band.rotation.z = Math.PI / 2; band.position.x = 1.9; holder.add(band);
+      g.add(holder);
+      for (const [p, sgn] of [[a, -1], [b, 1]]) { const end = mid.clone().add(dir.clone().multiplyScalar(sgn * 2.5)); g.add(legs([new THREE.Vector3(end.x, y, end.z), new THREE.Vector3(p.x, y, p.z), new THREE.Vector3(p.x, BOT - 1.6, p.z)])); }
+      break;
+    }
     case 'elco': {
+      if (part.uf > 200) { const bb = cyl(4.1, 15, MAT.elco, 28); bb.position.set(mid.x, TOP + 7.7, mid.z); g.add(bb); const tp = cyl(4, 0.2, MAT.elcoTop, 28); tp.position.set(mid.x, TOP + 15.25, mid.z); g.add(tp); P.forEach(p => g.add(leg(p, TOP + 0.4))); break; }
       const b = cyl(3.15, 11, MAT.elco, 28); b.position.set(mid.x, TOP + 5.7, mid.z); g.add(b);
       const stripe = new THREE.Mesh(new THREE.CylinderGeometry(3.17, 3.17, 10.6, 28, 1, true, 0, 1.1), std(0xdcdfe4, 0.5, 0, { side: THREE.DoubleSide }));
       const toMinus = P[1].clone().sub(mid); stripe.rotation.y = Math.atan2(toMinus.x, toMinus.z) - 0.55 - Math.PI / 2;

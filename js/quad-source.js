@@ -30,9 +30,12 @@ class QuadSource {
                    'Going the wrong way home (compass?) · landing here',
                    'Won\'t arm · throttle not at the bottom', 'Won\'t arm · AUX not in the middle',
                    'Won\'t arm · not upright, or IMU mounting not measured (setup o)', 'Won\'t arm · battery critical',
-                   'Won\'t arm · IMU failed', 'Won\'t arm · arm switch was already on: off, then on'];
+                   'Won\'t arm · IMU failed', 'Won\'t arm · arm switch was already on: off, then on',
+                   'Flight controller restarted in the air (brownout? check the BEC) · carrying on', 'GPS too slow for position hold / return home',
+                   'Position hold ran away (compass?) · altitude hold for this flight', 'Barometer frozen · treated as failed this flight',
+                   'Fence reached · coming back', 'Battery landing cancelled · it starts again if still critical'];
   // Events that are warnings while flying (others only explain an automatic phase).
-  static WARN_EVENTS = new Set([10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25]);   // + gyro moved and the won't-arm reasons
+  static WARN_EVENTS = new Set([10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);   // + gyro moved, won't-arm reasons, review-fix events
   static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED', 'Land now', 'Alt hold', 'Pos hold',
                   'Manual', 'Level', 'Cruise', 'RTH', 'Circling', 'FS glide'];
 
@@ -138,6 +141,9 @@ class QuadSource {
       event: fresh ? (QuadSource.EVENTS[g.event] ?? '') : '',
       phaseCode: fresh ? phase : null, eventCode: fresh ? (g.event || 0) : null,   // raw codes, for the recording
       alert: (ackFlags & 0x80) ? 'Receiver firmware doesn\'t match the transmitter · reflash both with the same version'   // HX_BLE_VER_MISMATCH
+           : (ackFlags & 0x08) ? 'Receiver restarted: brownout · check its 5 V supply (470 µF capacitor, BEC)'   // RC_ACK_RX_BROWNOUT
+           : (ackFlags & 0x10) ? 'Receiver restarted: it froze (watchdog) · tell us if this repeats'           // RC_ACK_RX_WATCHDOG
+           : (ackFlags & 0x20) ? 'Receiver restarted'                                                          // RC_ACK_RX_RESTART
            : !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
            : phase === 7 ? 'IMU failed · motors stopped'
            : phase >= 14 && phase <= 16 ? QuadSource.PHASES[phase]   // plane: automatic flight
@@ -148,6 +154,7 @@ class QuadSource {
            : null,
       rxFailsafe: !!(ackFlags & 1),
       versionMismatch: !!(ackFlags & 0x80),
+      rxRestarted: !!(ackFlags & 0x38),
     };
   }
 }

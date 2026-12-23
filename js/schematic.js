@@ -17,7 +17,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 7;   // 7: GND / 3V3 / 5V symbols, clean routing (no wire through a pin, no overlaps)
+const EXAMPLE_VER = 8;   // 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
