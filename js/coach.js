@@ -1,0 +1,172 @@
+// coach.js — the Sim's landing report and practice drills.
+//
+// Landing report: every touchdown is measured the way an instructor at the field
+// would judge it: how fast it was sinking, how fast it was going, wings level,
+// lined up (crab), how far from the centre line (planes) or the pad (quad), and
+// whether it bounced. A score out of 100 and a grade; your best is kept.
+// Drills: short, real RC skills with one clear goal each; best scores are saved
+// on this device (localStorage hx.drills, landings in hx.landings).
+//
+// The page passes a context: { $, toast, aircraft(), heading0(), setWind(v, fromDeg, gust),
+//   setTime(id), cutLink(on), power(), select(kind), modeLevel() }.
+
+const STORE_L = 'hx.landings', STORE_D = 'hx.drills';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
+const r1 = v => (Math.round(v * 10) / 10).toFixed(1);
+
+export const DRILLS = [
+  { id: 'smooth', craft: 'any', name: 'A smooth landing', goal: 'Land with a score of 80 or more.',
+    setup: c => { c.setWind(0, 270, 0); }, pass: rep => rep.score >= 80 },
+  { id: 'xwind', craft: 'plane', name: 'Crosswind landing', goal: '4 m/s straight across the runway, light gusts. Crab on the approach, straighten up just before touchdown. Score 70+.',
+    setup: c => { c.setWind(4, (c.heading0() + 90) % 360, 1); }, pass: rep => rep.score >= 70 },
+  { id: 'deadstick', craft: 'plane', name: 'Engine-out landing', goal: 'Climb to 40 m, close the throttle and keep it closed: glide back and land on the runway. Score 60+, no power below 40 m.',
+    setup: c => { c.setWind(1.5, c.heading0(), 0); }, pass: (rep, d) => rep.score >= 60 && d.armedHigh && !d.powerAfter },
+  { id: 'hover', craft: 'quad', name: 'Hover box', goal: 'Stabilise mode, 3 m/s wind: hold within 1 m of the pad centre at 2-4 m height for 20 s.',
+    setup: c => { c.setWind(3, 270, 0.5); c.modeStab(); }, pass: () => false },
+  { id: 'rth', craft: 'any', name: 'Link-loss check', goal: 'Fly out about 40 m, then the radio link is cut. Hands off: it must come home and land within 5 m of home, no crash.',
+    setup: c => { c.setWind(2, 270, 0.5); }, pass: rep => rep.homeDist != null && rep.homeDist <= 5 && !rep.crashed },
+];
+
+export function createCoach(ctx) {
+  const { $ } = ctx;
+  const S = { air: false, last: null, td: null, bounces: 0, landings: load(STORE_L, []), best: load(STORE_D, {}),
+    drill: null, d: {}, hoverT: 0, reportTimer: 0 };
+
+  // ----------------------------------------------------------- the report ---
+  function grade(sc) { return sc >= 90 ? 'A' : sc >= 80 ? 'B' : sc >= 65 ? 'C' : sc >= 50 ? 'D' : 'F'; }
+  function score(r, plane) {
+    let s = 100;
+    s -= Math.max(0, r.sink - (plane ? 0.8 : 0.6)) * 22;
+    s -= Math.max(0, Math.abs(r.bank) - 4) * 2.2;
+    if (plane) {
+      s -= Math.max(0, Math.abs(r.crab) - 5) * 1.6;
+      s -= Math.max(0, Math.abs(r.offLine) - (r.halfWidth * 0.35)) / Math.max(0.5, r.halfWidth) * 18;
+      s -= Math.max(0, r.speed - r.vRef * 1.35) * 4;          // too fast: floats, eats runway
+      if (r.along < -2) s -= 25;                                // touched down before the runway
+    } else {
+      s -= Math.max(0, r.padDist - 0.5) * 12;
+      s -= Math.max(0, r.speed - 0.6) * 15;                    // sliding sideways
+    }
+    s -= r.bounces * 15;
+    if (r.crashed) s = 0;
+    return Math.max(0, Math.min(100, Math.round(s)));
+  }
+  function showReport(r) {
+    const el = $('landReport'); if (!el) return;
+    const plane = r.plane, best = Math.max(r.score, ...S.landings.filter(x => x.plane === plane).map(x => x.score));
+    const row = (k, v, bad) => `<div${bad ? ' class="bad"' : ''}><span>${k}</span><b>${v}</b></div>`;
+    el.innerHTML = `<div class="lr-head"><b class="lr-grade g-${r.grade}">${r.grade}</b><div><strong>${r.crashed ? 'Crashed' : 'Landing report'}</strong><span>Score ${r.score} / 100 · best ${best}</span></div><button type="button" class="lr-x" aria-label="Close">×</button></div>
+      <div class="lr-rows">
+        ${row('Sink rate', `${r1(r.sink)} m/s`, r.sink > (plane ? 1.3 : 1))}
+        ${row(plane ? 'Touchdown speed' : 'Drift', `${r1(r.speed)} m/s`, plane ? r.speed > r.vRef * 1.35 : r.speed > 0.8)}
+        ${row('Bank', `${r1(Math.abs(r.bank))}°`, Math.abs(r.bank) > 6)}
+        ${plane ? row('Crab', `${r1(Math.abs(r.crab))}°`, Math.abs(r.crab) > 8) : ''}
+        ${plane ? row('Off the centre line', `${r1(Math.abs(r.offLine))} m`, Math.abs(r.offLine) > r.halfWidth * 0.5) : row('From the pad centre', `${r1(r.padDist)} m`, r.padDist > 1)}
+        ${plane ? row('Past the threshold', `${r1(r.along)} m`, r.along < 0) : ''}
+        ${row('Bounces', `${r.bounces}`, r.bounces > 0)}
+      </div>${r.tip ? `<p class="lr-tip">${r.tip}</p>` : ''}${r.drillMsg ? `<p class="lr-drill">${r.drillMsg}</p>` : ''}`;
+    el.hidden = false; el.classList.remove('lr-in'); void el.offsetWidth; el.classList.add('lr-in');
+    el.querySelector('.lr-x').onclick = () => { el.hidden = true; };
+    clearTimeout(S.reportTimer); S.reportTimer = setTimeout(() => { el.hidden = true; }, 16000);
+  }
+  function tipFor(r) {
+    if (r.crashed) return r.plane ? 'Keep the wings level and the nose a touch up; arrive slower and lower.' : 'Ease the throttle down slowly in the last metre: a gentle sink, not a drop.';
+    if (r.bounces) return r.plane ? 'Bounced: you touched down too fast. Hold it just off the ground and let the speed bleed off (flare).' : 'Bounced: too much sink at the end. Slow the descent just above the pad.';
+    if (r.sink > (r.plane ? 1.3 : 1)) return 'Firm: flatten the descent in the last couple of metres.';
+    if (r.plane && Math.abs(r.crab) > 8) return 'Crabbed at touchdown: straighten the nose with rudder just before the wheels touch.';
+    if (r.plane && Math.abs(r.offLine) > r.halfWidth * 0.5) return 'Off the centre line: line up earlier on final and make small corrections.';
+    if (Math.abs(r.bank) > 6) return 'A wing low at touchdown: level the wings before the flare.';
+    return r.score >= 90 ? 'Very nice. Greaser.' : '';
+  }
+
+  // ---------------------------------------------------------- the drills ----
+  function renderDrills() {
+    const ul = $('drillList'); if (!ul) return;
+    const kind = ctx.aircraft(), plane = kind > 0;
+    ul.innerHTML = '';
+    for (const d of DRILLS) {
+      if (d.craft === 'plane' && !plane || d.craft === 'quad' && plane) continue;
+      const li = document.createElement('li'), b = S.best[`${d.id}.${kind}`];
+      li.innerHTML = `<button type="button" class="${S.drill?.id === d.id ? 'on' : ''}"><b></b><span></span><em>${b != null ? `best ${b}` : 'not tried'}</em></button>`;
+      li.querySelector('b').textContent = d.name; li.querySelector('span').textContent = d.goal;
+      li.querySelector('button').onclick = () => start(d);
+      ul.appendChild(li);
+    }
+    const st = $('drillNow'); if (st) st.textContent = S.drill ? `Now: ${S.drill.name}` : '';
+    const stop = $('drillStop'); if (stop) stop.hidden = !S.drill;
+  }
+  async function start(d) {
+    S.drill = d; S.d = { armedHigh: false, powerAfter: false, cut: false, maxDist: 0 }; S.hoverT = 0;
+    await ctx.power();
+    d.setup(ctx);
+    ctx.toast(`${d.name}: ${d.goal}`, 6000);
+    renderDrills();
+  }
+  function finish(passed, text) {
+    const d = S.drill; if (!d) return '';
+    const key = `${d.id}.${ctx.aircraft()}`;
+    if (passed) ctx.toast(`✓ ${d.name}: done`, 4000);
+    S.drill = null; renderDrills();
+    return `${d.name}: ${passed ? 'passed ✓' : 'not yet'}${text ? ` · ${text}` : ''}`;
+  }
+
+  return {
+    render: renderDrills,
+    stopDrill() { S.drill = null; ctx.cutLink(false); renderDrills(); },
+    // every UI tick: st = sim state, extra = { x, z (world m), thr (0..1), vRef, halfWidth, heading0 }
+    update(st, ex) {
+      if (!st) return;
+      const plane = ctx.aircraft() > 0, air = !st.onGround && st.height > 0.15;
+      // drills that watch the flight
+      if (S.drill) {
+        const d = S.drill, k = `${d.id}.${ctx.aircraft()}`;
+        if (d.id === 'deadstick') { if (st.height > 40) S.d.armedHigh = true; if (S.d.armedHigh && st.height < 40 && ex.thr > 0.08) S.d.powerAfter = true; }
+        if (d.id === 'rth') {
+          const dist = Math.hypot(ex.x, ex.z); S.d.maxDist = Math.max(S.d.maxDist, dist);
+          if (!S.d.cut && dist > 40 && st.armed && air) { S.d.cut = true; ctx.cutLink(true); ctx.toast('Radio link cut: hands off', 3000); }
+        }
+        if (d.id === 'hover') {
+          const inBox = Math.hypot(ex.x, ex.z) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;
+          S.hoverT = inBox ? S.hoverT + ex.dt : Math.max(0, S.hoverT - ex.dt * 2);
+          const el = $('drillNow'); if (el) el.textContent = `Hover box: ${S.hoverT.toFixed(1)} / 20 s in the box`;
+          if (S.hoverT >= 20) {
+            const sc = 100; S.best[k] = Math.max(S.best[k] ?? 0, sc); save(STORE_D, S.best);
+            finish(true); ctx.toast('✓ Hover box: 20 s inside. Well held.', 4000);
+          }
+        }
+      }
+      // touchdown detection (armed, or a glide after the motor was cut)
+      if (air) { S.air = true; S.last = { st: { ...st }, x: ex.x, z: ex.z }; if (S.td && performance.now() - S.td.t < 3000 && st.height > 0.3) S.td.bounce = true; return; }
+      if (S.td) {                                   // rolling out: count bounces, then report
+        if (S.td.bounce) { S.td.bounces++; S.td.bounce = false; }
+        const still = plane ? (st.tas ?? 0) < 1.5 : true;
+        if ((still && performance.now() - S.td.t > 1500) || performance.now() - S.td.t > 6000 || st.crashed) {
+          const r = S.td.r; r.bounces = S.td.bounces; r.crashed = !!st.crashed;
+          if (S.drill?.id === 'rth') r.homeDist = Math.hypot(ex.x, ex.z);
+          r.score = score(r, plane); r.grade = grade(r.score); r.tip = tipFor(r);
+          if (S.drill && S.drill.id !== 'hover') {
+            const k = `${S.drill.id}.${ctx.aircraft()}`, ok = S.drill.pass(r, S.d);
+            if (ok) { S.best[k] = Math.max(S.best[k] ?? 0, r.score); save(STORE_D, S.best); }
+            r.drillMsg = finish(ok, S.drill.id === 'deadstick' && S.d.powerAfter ? 'power was used below 40 m' : '');
+          }
+          S.landings.push({ t: Date.now(), plane, craft: ctx.aircraft(), score: r.score, sink: r.sink, bounces: r.bounces }); S.landings = S.landings.slice(-50); save(STORE_L, S.landings);
+          showReport(r); S.td = null;
+        }
+        return;
+      }
+      if (S.air && S.last) {                        // just touched down: measure from the last airborne moment
+        S.air = false;
+        const a = S.last.st, hd = (ex.heading0 || 0) * Math.PI / 180;
+        const vN = a.vN || 0, vE = a.vE || 0, track = Math.atan2(vE, vN) * 180 / Math.PI, gs = Math.hypot(vN, vE);
+        // runway frame: along the start heading through the start point (x = west, z = north)
+        const fx = -Math.sin(hd), fz = Math.cos(hd), along = ex.x * fx + ex.z * fz, off = -ex.x * fz + ex.z * fx;
+        const r = { plane, sink: Math.max(0, -(a.vUp || 0)), speed: plane ? (a.tas ?? gs) : gs, bank: a.roll || 0,
+          crab: gs > 2 ? ((((a.yaw - track) % 360) + 540) % 360 - 180) : 0, offLine: off, along: along + (ex.thrOff ?? 15), padDist: Math.hypot(ex.x, ex.z),
+          halfWidth: ex.halfWidth || 3, vRef: ex.vRef || 9 };
+        S.td = { t: performance.now(), r, bounces: 0, bounce: false };
+      }
+    },
+    get drill() { return S.drill; },
+  };
+}

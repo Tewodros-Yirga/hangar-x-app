@@ -7,6 +7,7 @@ import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
 import { createSimAudio } from './sim-audio.js';
+import { createCoach } from './coach.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
@@ -1382,7 +1383,7 @@ function selectAircraft(kind) {
   resetCamView();
   powerUp();
 }
-for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => selectAircraft(+b.dataset.craft);
+for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => { selectAircraft(+b.dataset.craft); coach.stopDrill(); };
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
@@ -1785,6 +1786,12 @@ function updateUi(nowMs = performance.now()) {
   { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < 4;
     $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft > 0 ? 'Enter the cockpit' : 'FPV camera view'; }
   updatePreflight();
+  if (st && !replay.on && !unpowered) {
+    const dt = (nowMs - coachAt) / 1000; coachAt = nowMs;
+    const plane = aircraft > 0, sigma = Math.pow(1 - 2.25577e-5 * fieldElev, 4.2559);   // approach speed rises in thin air
+    coach.update(st, { x: -st.east, z: st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
+      heading0: startHeading, thrOff: onRealRunway ? 60 : 15, halfWidth: onRealRunway ? 22.5 : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
+  }
   const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
   $('hoverTick').style.top = `${pl.clientHeight / 2 - hy * pr - 1}px`;
@@ -2326,6 +2333,24 @@ function updatePreflight() {
   if (first < 0 && !preDone) { preDone = true; UI.toast('Pre-flight checklist complete: have a good flight', 2500); }
 }
 
+// ------------------------------------------- landing report + practice ---
+const coach = createCoach({
+  $, toast: (m, ms) => UI.toast(m, ms), aircraft: () => aircraft, heading0: () => startHeading,
+  power: () => powerUp(),
+  setWind(v, fromDeg, gust) {
+    $('wind').value = v; $('windDir').value = String((Math.round(((fromDeg % 360) + 360) % 360 / 45) * 45) % 360); $('gust').value = gust; applyWind();
+  },
+  cutLink(on) {
+    fault.link = on ? 1 : 0;
+    for (const o of document.querySelectorAll('[data-link]')) o.classList.toggle('on', +o.dataset.link === fault.link);
+    sim?.link(fault.link);
+  },
+  modeStab() { document.querySelector('[data-mode="1000"]')?.click(); },
+});
+coach.render();
+$('drillStop').onclick = () => coach.stopDrill();
+let coachAt = performance.now();
+
 // ------------------------------------------------------------------- loop ---
 let lastT = performance.now(), uiCount = 0;
 function frame(now) {
@@ -2371,4 +2396,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing

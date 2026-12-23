@@ -144,6 +144,7 @@
       </div>
       <div class="fly-doing" id="doing"></div>
       <button type="button" class="fly-enter" id="enterBtn" hidden>Enter the cockpit</button>
+      <div class="fly-report" id="landReport" hidden role="status" aria-live="polite"></div>
       <div class="fly-start" id="startPick" hidden role="dialog" aria-modal="true" aria-labelledby="startTitle">
         <div class="fs-card">
           <h2 id="startTitle">How do you want to start?</h2>
@@ -251,6 +252,11 @@
         </div>
       </div>
 
+      <div class="card fly-practice">
+        <h3>Practice <span class="hint" id="drillNow"></span><button type="button" class="info-btn" data-info-title="Practice" data-info-body="Every landing gets a report: sink rate, speed, bank, crab, distance from the centre line (or the pad) and bounces, with a score out of 100. The drills are short real RC skills with one goal each; your best score is kept on this device." aria-label="Practice info">i</button></h3>
+        <ul class="drill-list" id="drillList"></ul>
+        <div class="btns"><button type="button" id="drillStop" class="wide" hidden>Stop the drill</button></div>
+      </div>
       <div class="card">
         <h3>Faults &amp; Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
         <div class="btns fly-faults">
