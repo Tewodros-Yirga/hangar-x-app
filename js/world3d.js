@@ -357,20 +357,95 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
 
+  // ------------------------------------------------------------------ trees ---
+  // Instanced low-poly trees scattered inside the real OpenStreetMap vegetation
+  // (woods dense, parks sparser, scrub = low bushes). One canopy mesh + one trunk
+  // mesh per tile; the land polygons come from the same l/<tile>.bin the ground uses.
+  const canopyGeo0 = new THREE.IcosahedronGeometry(1, 0);        // 20 facets = foliage clumps with flatShading
+  const trunkGeo0 = (() => { const g = new THREE.CylinderGeometry(0.1, 0.16, 1, 5); g.translate(0, 0.5, 0); return g; })();  // base at y=0
+  const treeTime = { value: 0 };
+  const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true });
+  // gentle wind sway: the top of each canopy drifts, each tree on its own phase (from its
+  // instance position). If this shader ever fails it only affects the canopy, never the world.
+  canopyMat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = treeTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 iw = instanceMatrix[3].xyz; float up = position.y * 0.5 + 0.5;
+          transformed.x += sin(uTime * 1.2 + iw.x * 0.15 + iw.z * 0.11) * 0.09 * up;
+          transformed.z += cos(uTime * 1.0 + iw.z * 0.13) * 0.07 * up;
+        #endif`);
+  };
+  canopyMat.customProgramCacheKey = () => 'hxTreeCanopy';
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 });
+  const TREE_CAP = () => ({ high: 1500, medium: 700, low: 0 }[quality()] || 700);
+  function buildTrees(c, buf) {
+    const cap = TREE_CAP(); if (!cap || !buf) return;
+    try {
+      const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
+      let seed = ((c.tx * 73856093) ^ (c.ty * 19349663)) >>> 0;
+      const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const items = []; let o = 0;
+      while (o < buf.byteLength && items.length < cap) {
+        const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), n = dv.getUint16(o + 2, true); let p = o + 4; o = p + n * 4;
+        if (kind !== 0 || (cls !== 0 && cls !== 1 && cls !== 3) || n < 3) continue;
+        const pts = [];
+        for (let k = 0; k < n; k++, p += 4) pts.push(toXZ(nwLat + dv.getInt16(p + 2, true) / 1e6, nwLon + dv.getInt16(p, true) / 1e6));
+        let ar = 0, minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+        for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; ar += a[0] * b[1] - b[0] * a[1]; minx = Math.min(minx, a[0]); maxx = Math.max(maxx, a[0]); minz = Math.min(minz, a[1]); maxz = Math.max(maxz, a[1]); }
+        const area = Math.abs(ar) / 2, dens = cls === 0 ? 1 / 95 : cls === 1 ? 1 / 340 : 1 / 720;
+        let want = Math.min(cap - items.length, Math.round(area * dens)), tries = want * 7;
+        const bush = cls === 3;
+        while (want > 0 && tries-- > 0) {
+          const x = minx + rnd() * (maxx - minx), z = minz + rnd() * (maxz - minz);
+          if (!inPoly(x, z, pts) || Math.hypot(x, z) < 130 || nearRunway(x, z, 25)) continue;
+          const y = terrainAt(x, z); if (y == null) continue;
+          items.push({ x, y, z, bush, r: rnd(), r2: rnd(), yaw: rnd() * 6.28 }); want--;
+        }
+      }
+      if (!items.length) return;
+      const trunks = items.filter(t => !t.bush).length;
+      const canopy = new THREE.InstancedMesh(canopyGeo0.clone(), canopyMat, items.length);
+      const trunk = trunks ? new THREE.InstancedMesh(trunkGeo0.clone(), trunkMat, trunks) : null;
+      canopy.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3), 3);
+      const M = new THREE.Matrix4(), col = new THREE.Color(); let ti = 0;
+      for (let i = 0; i < items.length; i++) {
+        const t = items[i];
+        const cr = t.bush ? 0.7 + t.r * 0.7 : 1.3 + t.r * 1.9, ch = t.bush ? cr * 0.8 : cr * (1.1 + t.r2 * 0.6);
+        const th = t.bush ? 0 : 2.4 + t.r * 4.2, cy = t.y + (t.bush ? ch * 0.6 : th + ch * 0.5);
+        M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(cr, ch, cr)); M.setPosition(t.x, cy, t.z);
+        canopy.setMatrixAt(i, M);
+        col.setHSL(0.22 + t.r2 * 0.12, 0.32 + t.r * 0.22, (t.bush ? 0.26 : 0.22) + t.r2 * 0.16); // greens to dry olive
+        canopy.instanceColor.setXYZ(i, col.r, col.g, col.b);
+        if (trunk) { M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(0.8 + t.r2 * 0.5, th, 0.8 + t.r2 * 0.5)); M.setPosition(t.x, t.y, t.z); trunk.setMatrixAt(ti++, M); }
+      }
+      canopy.instanceColor.needsUpdate = true; canopy.castShadow = false; canopy.receiveShadow = true;
+      canopy.frustumCulled = false; c.bld.group.add(canopy);
+      if (trunk) { trunk.frustumCulled = false; c.bld.group.add(trunk); }
+    } catch { /* a bad polygon never breaks the world */ }
+  }
+
   // a tile's buildings and roads: its own small files (world/<region>/b/ and r/)
   async function loadDetail(c) {
     c.bld = { group: new THREE.Group(), list: [] };
     const k = `${c.tx}_${c.ty}`, base = `world/${W.region.name}`;
     const get = async (dir, n) => { if (!n) return null; try { const r = await fetch(`${base}/${dir}/${k}.bin`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } };
-    const [b, r] = await Promise.all([c.bBuf !== undefined ? c.bBuf : get('b', W.bIndex.tiles[k]), c.roadBuf !== undefined ? c.roadBuf : get('r', W.bIndex.roadTiles?.[k])]);
+    const [b, r, l] = await Promise.all([
+      c.bBuf !== undefined ? c.bBuf : get('b', W.bIndex.tiles[k]),
+      c.roadBuf !== undefined ? c.roadBuf : get('r', W.bIndex.roadTiles?.[k]),
+      c.landBuf !== undefined ? c.landBuf : get('l', W.bIndex.landTiles?.[k])]);
+    if (c.landBuf === undefined) c.landBuf = l;                 // share the land polygons with paintGround
     // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
     const bld = c.bld;
     if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k]); });
     if (b) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildBuildings(c, b, W.bIndex.tiles[k]); });
+    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildTrees(c, l); });
     buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) W.group.add(bld.group); });
   }
   const buildQ = [];
-  function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); c.bld = null; }
+  function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); c.bld = null; }
   // one triangle, wound so it faces (nx, ny, nz): buildings are one-sided (half the drawing work)
   function face(T, a, b, d, ua, ub, ud, cc, nx, ny, nz) {
     const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
@@ -384,17 +459,21 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
-      const nv = dv.getUint8(o), kind = dv.getUint8(o + 1) & 0x7f, h = dv.getUint16(o + 2, true) / 10; o += 4;   // (0x80 = from Google Open Buildings)
+      const nv = dv.getUint8(o), kraw = dv.getUint8(o + 1), kind = kraw & 0x7f, fromG = kraw & 0x80; let h = dv.getUint16(o + 2, true) / 10; o += 4;   // (0x80 = from Google Open Buildings: height is only a guess)
       let pts = [];
       for (let k = 0; k < nv; k++, o += 4) pts.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
       let ar = 0; for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; }
+      const area = Math.abs(ar) / 2;
       if (ar < 0) pts.reverse();                       // counter-clockwise seen from above (x = west, z = north)
       const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv;
       if (Math.hypot(cx, cz) < 160 || nearRunway(cx, cz, 70)) continue;   // keep the field and the runways clear
       let base = Infinity, hiT = -Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) { base = Math.min(base, t); hiT = Math.max(hiT, t); } }
       if (!isFinite(base)) { base = 0; hiT = 0; }
+      const seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+      // a guessed height is a uniform slab; spread it, and let a few big footprints rise into mid/high-rise so the skyline varies
+      if (fromG) { h *= 0.68 + rnd(7) * 0.95; if (area > 450 && rnd(6) < 0.14) h = 16 + rnd(5) * (area > 1200 ? 46 : 22); }
       // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
-      const top = Math.max(base + h, hiT + Math.min(h, 2.6)), b0 = base - 4, seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const top = Math.max(base + h, hiT + Math.min(h, 2.6)), b0 = base - 4;
       const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : B;
       if (rnd(9) < 0.8) {                               // its light at night (a lamp by the door, a lit roof)
         const warm = rnd(8) < 0.75;
@@ -579,6 +658,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     // call every frame with the camera position: picks the chunks to stream
     update(cam) {
       if (!W.on) return;
+      treeTime.value = performance.now() / 1000;
       camXZ = [cam.x, cam.z];
       if (buildQ.length) buildQ.shift()();               // one heavy build per frame
       farUni.uCam.value.set(cam.x, cam.z);
