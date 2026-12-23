@@ -382,7 +382,20 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
   const roadMajor = roadMat(true), roadMinor = roadMat(false);
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  let night = 0, rwLights = null, airport = null, rwDeck = null;
+  let night = 0, rwLights = null, airport = null, rwDeck = null, skyline = null, skylineTried = false;
+  // Distant skyline: lightweight tower "impostors" across the far ring, driven by the same
+  // downtown field, so you see the city on the horizon from the air. They are discarded within
+  // ~2.2 km (where the real, detailed buildings stream in), so the two never double up.
+  const skyUni = { uCam: { value: new THREE.Vector2() }, uNear: { value: 2200 } };
+  const skyMat = new THREE.MeshStandardMaterial({ color: 0x47566a, vertexColors: true, roughness: 0.45, metalness: 0.28, emissive: 0x2a3650, emissiveIntensity: 0 });
+  skyMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, skyUni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSkyW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW; uniform vec2 uCam; uniform float uNear;')
+      .replace('void main() {', 'void main() {\n  if (distance(vSkyW.xz, uCam) < uNear) discard;');
+  };
+  skyMat.customProgramCacheKey = () => 'hxSkyline';
   // the runway as a real 3D asphalt deck (not just paint in the ground texture), so it is
   // always there the moment you leave the ground, even before the tiles ahead have streamed in
   const runwayTex = (() => {
@@ -795,6 +808,27 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     grp.rotation.y = Math.atan2(-r.uz, r.ux); grp.position.set(mx, ty, mz);
     W.group.add(grp); return grp;
   }
+  // Distant skyline impostors: coarse tower boxes across the far ring wherever the downtown
+  // field is high, on the far (z11) terrain, so the city shows on the horizon. Built once.
+  function buildSkyline() {
+    if (!W.far) return null;
+    const T = { pos: [], col: [], uv: [] }, col = new THREE.Color(), STEP = 320, R = 11000, GLASS = [0x3f5168, 0x47566a, 0x3a4a60, 0x51607a, 0x445874];
+    let count = 0, anyElev = false;
+    for (let gx = -R; gx <= R && count < 2000; gx += STEP) for (let gz = -R; gz <= R && count < 2000; gz += STEP) {
+      const jx = gx + Math.sin(gx * 1.1 + gz * 0.3) * STEP * 0.4, jz = gz + Math.cos(gz * 0.9 + gx * 0.4) * STEP * 0.4, d = Math.hypot(jx, jz);
+      if (d < 850 || d > R) continue;                    // the shader hides them within the real-building radius (uNear)
+      const dt = downtownAt(jx, jz); if (dt < 0.58) continue;
+      const [lat, lon] = toLatLon(jx, jz), e = elevAt(lat, lon, 11); if (e == null) continue; anyElev = true;
+      const y = heightFrom(e, jx, jz), h = 34 + Math.pow(dt, 1.5) * 150 * (0.55 + Math.abs(Math.sin(jx * 0.05 + jz * 0.03)) * 0.85), w = 13 + dt * 20;
+      col.setHex(GLASS[(count * 7) % GLASS.length]);
+      abox(T, jx, y - 6, jz, w, h + 6, w, col); count++;
+    }
+    if (!count) return anyElev ? null : null;            // (nothing to draw, or z11 not ready yet)
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, skyMat); mesh.frustumCulled = false; mesh.renderOrder = -1; W.group.add(mesh); return mesh;
+  }
   // Runway edge lights (white, every 60 m), threshold/end bars (green / red), from the
   // OpenStreetMap runway: built once the terrain under the runway has loaded.
   function buildRunwayLights() {
@@ -863,11 +897,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     },
     setNight(k) {
       if (Math.abs(k - night) < 0.01) return; night = k;
-      matWin.emissiveIntensity = k * 1.3; matGlass.emissiveIntensity = k * 1.5; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
+      matWin.emissiveIntensity = k * 1.3; matGlass.emissiveIntensity = k * 1.5; skyMat.emissiveIntensity = k * 0.95; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
     },
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       if (airport) { W.group.remove(airport); airport.traverse(o => o.geometry?.dispose()); airport = null; }
+      if (skyline) { W.group.remove(skyline); skyline.geometry.dispose(); skyline = null; } skylineTried = false;
       if (rwDeck) { W.group.remove(rwDeck); rwDeck.geometry.dispose(); rwDeck = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
@@ -882,7 +917,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       treeTime.value = performance.now() / 1000;
       camXZ = [cam.x, cam.z];
       if (buildQ.length) buildQ.shift()();               // one heavy build per frame
-      farUni.uCam.value.set(cam.x, cam.z);
+      farUni.uCam.value.set(cam.x, cam.z); skyUni.uCam.value.set(cam.x, cam.z); skyUni.uNear.value = bRadius();   // impostors begin where the real buildings end
       const now = performance.now();
       if (now - lastScan > 300) {
         lastScan = now;
@@ -911,6 +946,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         if (W.ready && W.bIndex && !rwLights) rwLights = buildRunwayLights();
         if (W.ready && W.bIndex && !rwDeck) rwDeck = buildRunwayDeck();
         if (W.ready && W.bIndex && !airport) airport = buildAirport();
+        if (W.ready && W.far && !skylineTried) { skylineTried = true; skyline = buildSkyline(); }   // once: z11 is loaded when W.far exists
       }
     },
     get ready() { return W.ready; },
