@@ -576,7 +576,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.landBuf === undefined) c.landBuf = l;                 // share the land polygons with paintGround
     // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
     const bld = c.bld;
-    if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k]); });
+    if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k], l); });
     if (b) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildBuildings(c, b, W.bIndex.tiles[k]); });
     if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildTrees(c, l); });
     if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildWater(c, l); });
@@ -705,9 +705,34 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const q = (a, b, cc, d, nX, nY, nZ) => { face(T, V[a], V[b], V[cc], [0, 0], [1, 0], [1, 1], col, nX, nY, nZ); face(T, V[a], V[cc], V[d], [0, 0], [1, 1], [0, 1], col, nX, nY, nZ); };
     q(4, 5, 6, 7, 0, 1, 0); q(0, 1, 5, 4, -nx, 0, -nz); q(3, 2, 6, 7, nx, 0, nz); q(1, 2, 6, 5, ax, 0, az); q(0, 3, 7, 4, -ax, 0, -az);
   }
-  function buildRoads(c, buf, count) {
+  function buildRoads(c, buf, count, landBuf) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
-    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] };
+    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] }, piers = { pos: [], col: [], uv: [] };
+    // rivers in this tile (from the land data): a main road that crosses one rises onto a bridge
+    const rivers = [];
+    if (landBuf) {
+      const ldv = new DataView(landBuf); let lo = 0;
+      while (lo < landBuf.byteLength) {
+        const lc = ldv.getUint8(lo), lk = ldv.getUint8(lo + 1), ln = ldv.getUint16(lo + 2, true); let lp = lo + 4; lo = lp + ln * 4;
+        if (lk !== 1 || (lc !== 20 && lc !== 21)) continue;
+        const hw = (lc === 20 ? 7 : 2.5) + 5;
+        for (let kk = 0; kk < ln - 1; kk++) {
+          const a = toXZ(nwLat + ldv.getInt16(lp + kk * 4 + 2, true) / 1e6, nwLon + ldv.getInt16(lp + kk * 4, true) / 1e6);
+          const b = toXZ(nwLat + ldv.getInt16(lp + (kk + 1) * 4 + 2, true) / 1e6, nwLon + ldv.getInt16(lp + (kk + 1) * 4, true) / 1e6);
+          rivers.push([a[0], a[1], b[0], b[1], hw]);
+        }
+      }
+    }
+    const bridgeLift = (x, z) => {
+      let best = 0;
+      for (const [ax, az, bx, bz, hw] of rivers) {
+        const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+        const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t)), lift = 4.4 * Math.max(0, Math.min(1, (hw + 7 - d) / (hw + 7)));
+        if (lift > best) best = lift;
+      }
+      return best;
+    };
+    const pierCol = new THREE.Color(0x8c8984);
     let carN = 0;
     let o = 0;
     for (let n = 0; n < count; n++) {
@@ -730,7 +755,14 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         const nx = -dz, nz = dx, [x, z] = pts[k];
         const yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
         if (yl == null || yr == null) { ok = false; break; }
-        const lift = 0.2 + (5 - cls) * 0.02;             // bigger roads a hair above smaller ones where they cross
+        let lift = 0.2 + (5 - cls) * 0.02;               // bigger roads a hair above smaller ones where they cross
+        if (cls <= 2 && rivers.length) {                 // a main road over a river rises onto a bridge, with piers
+          const bl = bridgeLift(x, z);
+          if (bl > 0.3) {
+            lift += bl;
+            if (bl > 2.6 && k % 3 === 0) for (const sd of [-1, 1]) { const px = x + nx * (w - 0.6) * sd, pz = z + nz * (w - 0.6) * sd, py = terrainAt(px, pz); if (py != null && (yl + lift) - py > 2) abox(piers, px, py, pz, 1.4, (yl + lift) - py, 1.4, pierCol); }
+          }
+        }
         P.push(x + nx * w, yl + lift, z + nz * w, x - nx * w, yr + lift, z - nz * w);
         U.push(0, along / 10, 1, along / 10);
         if (k) { const i = base + k * 2; I.push(i - 2, i - 1, i, i, i - 1, i + 1); }
@@ -764,6 +796,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.setAttribute('position', new THREE.Float32BufferAttribute(cars.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cars.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(cars.uv, 2));
       g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, carMat); mesh.receiveShadow = true; c.bld.group.add(mesh);
+    }
+    if (piers.pos.length) {                              // bridge piers
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(piers.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(piers.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(piers.uv, 2));
+      g.computeVertexNormals();
+      c.bld.group.add(new THREE.Mesh(g, matPlain));
     }
   }
   // A simple, recognizable airport beside the longest real runway: terminal, glass
