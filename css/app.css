@@ -1272,6 +1272,8 @@ html.daylight body { font-weight: 500; }
 .fly-sep { width: 1px; height: 14px; background: rgba(255,255,255,.18); margin: 0 2px; }
 .fly-buzz.on { color: var(--y); }
 .fly-cam { position: absolute; top: 50px; right: 12px; display: flex; gap: 4px; }
+.fly-cam { flex-direction: column; align-items: stretch; width: 74px; }   /* a slim column on the right: never over the readouts */
+.fly-cam .fly-zoom { text-align: center; }
 .fly-cam button, .fly-side button, .fly-cmd button { background: rgba(13,15,20,.82); color: var(--fg); border: 1px solid #353947; border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
 .fly-cam button { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-color: rgba(255,255,255,.14); }
 .fly-cam button:hover, .fly-side button:hover { border-color: var(--y); }
@@ -1342,7 +1344,7 @@ html.daylight body { font-weight: 500; }
 @media (max-width: 900px) {
   .fly-status { top: 10px; right: 8px; padding: 4px 7px; }
   .fly-status #ledText { display: none; }
-  .fly-cam { top: auto; bottom: 172px; right: auto; left: 10px; flex-wrap: wrap; max-width: calc(100% - 20px); }
+  .fly-cam { flex-direction: row; width: auto; top: auto; bottom: 172px; right: auto; left: 10px; flex-wrap: wrap; max-width: calc(100% - 20px); }
   .fly-doing { top: 154px; bottom: auto; max-width: 94%; font-size: 11px; padding: 4px 8px; }
 }
 
@@ -1702,7 +1704,7 @@ body.tab-hidden *, body.tab-hidden *::before, body.tab-hidden *::after {
   .fly-page .topbar .fly-craft { order: 10; flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
   .fly-page .topbar .fly-craft .seg-btn { padding: 6px 4px; font-size: 12px; }
   .fly-page .topbar .badge { min-width: 0; }
-  .fly-cam { top: 8px; left: 8px; right: auto; bottom: auto; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 118px); scrollbar-width: none; }
+  .fly-cam { flex-direction: row; width: auto; top: 8px; left: 8px; right: auto; bottom: auto; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 118px); scrollbar-width: none; }
   .fly-cam::-webkit-scrollbar { display: none; }
   .fly-cam button { padding: 5px 8px; font-size: 11px; flex-shrink: 0; }
   .fly-status { top: 8px; right: 8px; }
@@ -2215,3 +2217,9 @@ body.no-realtx .tx-bind { opacity: .45; }
 #healthBox canvas { width: 100%; height: 110px; display: block; border-radius: 6px; }
 .health-notes { font-size: 13px; line-height: 1.55; color: #cfd1d8; margin-top: 6px; }
 .health-notes b { color: var(--y); }
+
+/* Sim: frame-rate counter (F) and clean view (U) */
+.fly-fps { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 5; font: 600 11px var(--mono); color: #fff; background: rgba(0,0,0,.6); border-radius: 6px; padding: 3px 8px; pointer-events: none; }
+body.fly-clean .fly-hud, body.fly-clean .fly-status, body.fly-clean .fly-doing { opacity: 0; pointer-events: none; }
+body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacity: 1; }
+.fly-hud, .fly-status, .fly-doing, .fly-cam { transition: opacity .35s ease; }

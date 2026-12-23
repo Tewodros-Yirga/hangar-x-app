@@ -373,6 +373,8 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyO') click('[data-aux="1000"]');
   else if (e.code === 'KeyC') click(`[data-cam="${cam === 'pilot' ? 'chase' : cam === 'chase' ? 'cockpit' : cam === 'cockpit' ? 'top' : 'pilot'}"]`);
   else if (e.code === 'KeyV') resetCamView();
+  else if (e.code === 'KeyF') { const f = document.getElementById('fpsMeter'); if (f) f.hidden = !f.hidden; }
+  else if (e.code === 'KeyU') document.body.classList.toggle('fly-clean');   // hide the on-screen panels for a clean view
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -603,12 +605,12 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShado
 const grid = new THREE.GridHelper(200, 40, 0x5f7748, 0x4a6039); grid.position.y = 0.01;
 grid.material.transparent = true; grid.material.opacity = 0.28; scene.add(grid);   // faint: thin far-away lines shimmer
 const padGroup = new THREE.Group(); scene.add(padGroup);
-const pad = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 48), new THREE.MeshBasicMaterial({ color: 0xf1ab15, side: THREE.DoubleSide }));
+const pad = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.06, 64), new THREE.MeshStandardMaterial({ color: 0xd9a21a, roughness: 0.8, side: THREE.DoubleSide }));
 pad.rotation.x = -Math.PI / 2; pad.position.y = 0.02; padGroup.add(pad);
-const padFill = new THREE.Mesh(new THREE.CircleGeometry(0.9, 48), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 1 }));
+const padFill = new THREE.Mesh(new THREE.CircleGeometry(1.1, 64), new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.95 }));
 padFill.rotation.x = -Math.PI / 2; padFill.position.y = 0.015; padFill.receiveShadow = true; padGroup.add(padFill);
-{ // a yellow "H" on the pad (home)
-  const hm = new THREE.MeshBasicMaterial({ color: 0xf1ab15 });
+{ // a painted white "H" on a concrete pad, like a real helipad
+  const hm = new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.7 });
   for (const [w, d, x] of [[0.12, 0.9, 0.3], [0.12, 0.9, -0.3], [0.6, 0.12, 0]]) {
     const bar = new THREE.Mesh(new THREE.PlaneGeometry(w, d), hm); bar.rotation.x = -Math.PI / 2; bar.position.set(x, 0.025, 0); padGroup.add(bar);
   }
@@ -616,15 +618,22 @@ padFill.rotation.x = -Math.PI / 2; padFill.position.y = 0.015; padFill.receiveSh
 // Fixed-wing asphalt runway strip (70 m x 6 m north-south, threshold at z = -15..+55)
 const runway = new THREE.Group(); runway.visible = false; scene.add(runway);
 {
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 72), new THREE.MeshStandardMaterial({ color: 0x232730, roughness: 0.95 }));
+  // asphalt: aggregate grain, patched slabs, darker rubber in the touchdown zones and the centre
+  const at = document.createElement('canvas'); at.width = 256; at.height = 2048;
+  { const g = at.getContext('2d'); g.fillStyle = '#3a3d42'; g.fillRect(0, 0, 256, 2048);
+    for (let i = 0; i < 9000; i++) { const v = 40 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v + 2},${v + 5},${0.35 + Math.random() * 0.4})`; g.fillRect(Math.random() * 256, Math.random() * 2048, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '20,22,26' : '80,82,86'},${0.05 + Math.random() * 0.08})`; g.fillRect(Math.random() * 200, Math.random() * 2000, 30 + Math.random() * 80, 40 + Math.random() * 160); }
+    for (const z0 of [80, 1720]) for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(12,12,14,${0.06 + Math.random() * 0.1})`; g.lineWidth = 2 + Math.random() * 5; const x = 128 + (Math.random() - 0.5) * 110, y = z0 + Math.random() * 260; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 6, y + 30 + Math.random() * 90); g.stroke(); }
+    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; for (let y = 0; y < 2048; y += 171) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 2); g.stroke(); } }
+  const asphalt = new THREE.CanvasTexture(at); asphalt.colorSpace = THREE.SRGBColorSpace; asphalt.anisotropy = 8;
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 72), new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.92 }));
   strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.016, 20); strip.receiveShadow = true; runway.add(strip);
   const paint = new THREE.MeshBasicMaterial({ color: 0xe6e8ee });
-  const amb = new THREE.MeshBasicMaterial({ color: 0xf1ab15 });
   for (const ex of [-2.85, 2.85]) {
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 71), paint); edge.rotation.x = -Math.PI / 2; edge.position.set(ex, 0.02, 20); runway.add(edge);
   }
-  for (let z = -13; z <= 51; z += 5) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), z < -8 ? amb : paint); dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.021, z); runway.add(dash);
+  for (let z = -8; z <= 46; z += 5) {                // centreline starts after the threshold bars, as on a real runway
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), paint); dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.021, z); runway.add(dash);
   }
   for (const zt of [-15, 55]) for (let kx = -2.2; kx <= 2.21; kx += 0.88) {
     const key = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 2.2), paint); key.rotation.x = -Math.PI / 2; key.position.set(kx, 0.022, zt + (zt < 0 ? 1.5 : -1.5)); runway.add(key);
@@ -772,7 +781,7 @@ function addTrail(x, y, z) {
   a[trailN * 3] = x; a[trailN * 3 + 1] = y; a[trailN * 3 + 2] = z; trailN++;
   for (let i = 0; i < trailN; i++) {                  // newest bright yellow, oldest faded to nothing
     const k = (i + 1) / trailN;
-    c[i * 4] = 0.95; c[i * 4 + 1] = 0.67 + 0.25 * k * k; c[i * 4 + 2] = 0.08 + 0.4 * k * k * k; c[i * 4 + 3] = k * k * 0.9;
+    c[i * 4] = 1; c[i * 4 + 1] = 1; c[i * 4 + 2] = 1; c[i * 4 + 3] = k * k * 0.45;
   }
   trailGeo.setDrawRange(0, trailN);
   trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
@@ -786,12 +795,12 @@ const homeGlow = (r0, r1, op) => {
   const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 64), new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.04; homeRing.add(m); return m;
 };
-homeGlow(1.45, 1.6, 0.85); homeGlow(1.6, 2.1, 0.18);
-const homePulse = homeGlow(1.5, 1.62, 0.6);
+homeGlow(1.45, 1.53, 0.3);
+const homePulse = homeGlow(1.5, 1.58, 0.3);
 {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 14, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  beam.position.y = 7; homeRing.add(beam);
+  beam.position.y = 7; beam.visible = false; homeRing.add(beam);
 }
 
 const quad = new THREE.Group(), body = new THREE.Group();
@@ -805,7 +814,12 @@ let propPhase = 0;
 // Sky reflections on the paint and glass, a sun, nav lights and strobes, a soft
 // contact shadow, prop-wash dust, drifting clouds with shadows, birds. On a slow
 // device it drops to 'low' by itself (fewer pixels, smaller shadows, no extras).
-const LIFE = { q: sessionStorage.getItem('hx.simQ') || 'high', ema: 0.016, slowFor: 0, t0: performance.now() };
+// Quality: the pilot's choice (Auto / High / Medium / Low, saved on this device).
+// Auto starts at High and steps down one tier at a time if frames stay slow for 3 s.
+const QUAL_CHOICES = ['auto', 'high', 'medium', 'low'];
+const qualChoice = (() => { const v = localStorage.getItem('hx.simQuality'); return QUAL_CHOICES.includes(v) ? v : 'auto'; })();
+const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? 'high' : qualChoice, ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
+const qualDpr = q => { const d = devicePixelRatio || 1; return q === 'high' ? Math.min(2, d) : q === 'medium' ? Math.min(1.5, d) : Math.min(1.15, d); };
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -844,7 +858,7 @@ if (renderer) {
   mk(260, 0.35, 0xffe2b0); mk(70, 1, 0xffffff);
 }
 // Brand marks stay their true yellow (no tone mapping)
-for (const grp of [padGroup, runway, homeRing]) grp.traverse(o => { if (o.material && o.material.isMeshBasicMaterial) o.material.toneMapped = false; });
+for (const grp of [homeRing]) grp.traverse(o => { if (o.material && o.material.isMeshBasicMaterial) o.material.toneMapped = false; });
 trail.material.toneMapped = false; crumbs.material.toneMapped = false;
 
 // Soft contact shadow right under the aircraft (the sun shadow does the rest)
@@ -935,25 +949,43 @@ const birds = new THREE.Group(); scene.add(birds);
 }
 
 function setQuality(q) {
-  LIFE.q = q; sessionStorage.setItem('hx.simQ', q);
+  LIFE.q = q; LIFE.slowFor = 0; LIFE.t0 = performance.now();
   if (!renderer) return;
   const low = q === 'low';
-  renderer.setPixelRatio(low ? 1 : Math.min(2, devicePixelRatio || 1));
-  sun.shadow.mapSize.set(low ? 512 : 1024, low ? 512 : 1024);
+  renderer.setPixelRatio(qualDpr(q));
+  const sm = q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
+  sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   dust.visible = birds.visible = cloudShadows.visible = !low;
   try { resize(); } catch { /* not yet set up: the first resize uses the new ratio */ }
+  syncQualBtn();
+}
+function syncQualBtn() {
+  const b = document.getElementById('qualBtn'); if (!b) return;
+  const name = { high: 'High', medium: 'Med', low: 'Low' }[LIFE.q];
+  b.textContent = LIFE.choice === 'auto' ? `Auto · ${name}` : name;
+}
+function chooseQuality(c) {
+  LIFE.choice = c; localStorage.setItem('hx.simQuality', c);
+  setQuality(c === 'auto' ? 'high' : c);
+}
+{
+  const b = document.getElementById('qualBtn');
+  if (b) b.onclick = () => { chooseQuality(QUAL_CHOICES[(QUAL_CHOICES.indexOf(LIFE.choice) + 1) % QUAL_CHOICES.length]); UI.toast(`Graphics: ${b.textContent}`, 1400); };
 }
 
 const _fwd = new THREE.Vector3();
 function updateLife(dtS, x, y, z, hdg) {
   const now = performance.now(), t = now / 1000;
-  // auto quality: a frame rate that stays under ~35 fps for 3 s drops to 'low'
-  if (dtS > 0 && dtS < 0.09 && now - LIFE.t0 > 5000) {
-    LIFE.ema += (dtS - LIFE.ema) * 0.05;
-    LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
-    if (LIFE.q === 'high' && LIFE.slowFor > 3) setQuality('low');
+  // frame timing (FPS counter: F key) and Auto quality: under ~35 fps for 3 s = one tier down
+  if (dtS > 0 && dtS < 0.25) {
+    LIFE.ema += (dtS - LIFE.ema) * 0.05; LIFE.fps = 1 / LIFE.ema;
+    if (dtS < 0.09 && now - LIFE.t0 > 5000 && LIFE.choice === 'auto') {
+      LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
+      if (LIFE.slowFor > 3 && LIFE.q !== 'low') setQuality(LIFE.q === 'high' ? 'medium' : 'low');
+    }
   }
+  if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q}`; }
   const armed = !!(st && st.armed), plane = aircraft > 0;
   // contact shadow
   blob.position.set(x, 0.035, z); blob.rotation.z = hdg;
@@ -1021,17 +1053,46 @@ function updateLife(dtS, x, y, z, hdg) {
 }
 
 // A little life in the seat: engine buzz with throttle, bumps rolling on the ground, gusts
-function cockpitShake(eye, y) {
-  if (!st) return;
+// The pilot's head: no jitter. It leans against accelerations through a soft spring
+// (about 1.5 Hz, well damped, like a neck), with a gentle rumble only while rolling
+// on the ground and a slow sway in gusty air. Everything is low-frequency, so it
+// never strobes against the screen's frame rate.
+const head = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0, ux: 0, uy: 0, uz: 0, ax: 0, ay: 0, az: 0, n1: 0, n2: 0, init: false };
+const _hv = new THREE.Vector3(), _hq = new THREE.Quaternion();
+const smoothNoise = (t, seed) => Math.sin(t * 1.7 + seed) * 0.5 + Math.sin(t * 2.9 + seed * 2.1) * 0.3 + Math.sin(t * 4.3 + seed * 3.7) * 0.2;
+function cockpitShake(eye, y, dtS = 1 / 60) {
+  if (!st || dtS <= 0) return;
+  const P = quad.position;
+  if (head.init && Math.hypot(P.x - head.px, P.y - head.py, P.z - head.pz) > 5) head.init = false;   // reset / new aircraft
+  if (!head.init) { Object.assign(head, { px: P.x, py: P.y, pz: P.z, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0, init: true }); }
+  const vx = (P.x - head.px) / dtS, vy = (P.y - head.py) / dtS, vz = (P.z - head.pz) / dtS;
+  head.px = P.x; head.py = P.y; head.pz = P.z;
+  const kA = 1 - Math.exp(-dtS * 6);                     // accelerations, smoothed (frame steps are noisy)
+  head.ax += (Math.max(-30, Math.min(30, (vx - head.vx) / dtS)) - head.ax) * kA;
+  head.ay += (Math.max(-30, Math.min(30, (vy - head.vy) / dtS)) - head.ay) * kA;
+  head.az += (Math.max(-30, Math.min(30, (vz - head.vz) / dtS)) - head.az) * kA;
+  head.vx = vx; head.vy = vy; head.vz = vz;
+  // acceleration in the aircraft's frame -> the head is pushed the other way
+  _hq.copy(quad.quaternion).invert();
+  _hv.set(head.ax, head.ay, head.az).applyQuaternion(_hq);
+  const s = aircraft > 0 ? 0.00022 : 0.00012;          // metres of head travel per m/s² (model scale)
+  const tx = -_hv.x * s, ty = -_hv.y * s, tz = -_hv.z * s;
+  const w = 2 * Math.PI * 1.5, z = 0.8;                  // neck spring
+  for (const [o, u, t] of [['ox', 'ux', tx], ['oy', 'uy', ty], ['oz', 'uz', tz]]) {
+    head[u] += (w * w * (t - head[o]) - 2 * z * w * head[u]) * dtS;
+    head[o] += head[u] * dtS;
+    head[o] = Math.max(-0.006, Math.min(0.006, head[o]));
+  }
   const t = performance.now() / 1000;
-  const thr = aircraft > 0 ? Math.max(0, (st.esc3 - 1040) / 960) : [1, 2, 3, 4].reduce((a, i) => a + Math.max(0, (st[`esc${i}`] - 1040) / 960), 0) / 4;
   const gs = Math.hypot(st.vN || 0, st.vE || 0), ws = Math.hypot(st.windN || 0, st.windE || 0);
-  const amp = (aircraft > 0 ? 0.0009 : 0.0005) * thr + (y < 0.3 ? 0.0035 * Math.min(1, gs / 12) : 0) + 0.0005 * Math.min(1, ws / 8);
-  if (amp < 1e-5) return;
-  eye.x += amp * (Math.sin(t * 31.7) * 0.6 + Math.sin(t * 13.1) * 0.4);
-  eye.y += amp * (Math.sin(t * 27.3 + 1.3) * 0.7 + Math.sin(t * 9.7) * 0.5);
+  const rumble = y < 0.3 ? 0.0005 * Math.min(1, gs / 10) : 0;   // tyres on asphalt
+  const sway = y > 0.3 ? 0.0004 * Math.min(1, ws / 8) : 0;       // gusts
+  eye.x += head.ox + rumble * smoothNoise(t * 3.2, 1) + sway * smoothNoise(t * 0.6, 4);
+  eye.y += head.oy + rumble * smoothNoise(t * 3.6, 2) + sway * smoothNoise(t * 0.5, 7);
+  eye.z += head.oz;
 }
-if (LIFE.q === 'low') setQuality('low');
+setQuality(LIFE.q);
+const fpsEl = document.getElementById('fpsMeter');
 
 // ------------------------------------------------------------ 3D cockpits ---
 // Built in the model's centimetres around the pilot's eye (left seat), like the real
@@ -1115,6 +1176,46 @@ function buildCockpit(kind) {
   return { g, tex, canvas, ctrl, kind };
 }
 
+// A spinning propeller as the eye (and a camera) sees it: two soft blade smears on a
+// faint disc, denser near the hub, with a light tip ring. The real blades stay visible
+// and speed up until they would strobe, then fade into this disc, which keeps turning.
+const propBlurTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), R = 128;
+  const img = g.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const dx = x - R + 0.5, dy = y - R + 0.5, r = Math.hypot(dx, dy) / R;
+    if (r > 1) continue;
+    const a = Math.atan2(dy, dx), sm = Math.pow(0.5 + 0.5 * Math.cos(2 * a), 3);   // two smears
+    let al = (0.10 + 0.55 * sm) * (1 - Math.pow(r, 6)) * (r < 0.12 ? 0.3 : 1);
+    if (r > 0.9 && r < 0.97) al += 0.22;                 // tips trace a ring
+    const i = (y * 256 + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.min(255, al * 255);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function bladeMeshes(group, skip) {                      // the blade meshes of one propeller, materials made fadeable
+  const out = [];
+  group.traverse(o => { if (o.isMesh && o !== skip) { for (const m of [].concat(o.material)) { m.transparent = true; } out.push(o); } });
+  return out;
+}
+function spinProp(blades, disc, f, dtS, state, inCockpit) {
+  // f = 0..1 motor output. Blades: visible, faster with power, capped below the
+  // frame rate's strobe limit; fade out between 18 % and 45 %. Disc: fades in, turns.
+  const cap = 0.3 * Math.PI / Math.max(1 / 240, dtS);
+  state.a += Math.min(cap, f * 260) * dtS * state.dir;
+  const bo = Math.max(0, Math.min(1, 1 - (f - 0.18) / 0.27));
+  for (const b of blades) { b.visible = bo > 0.02; for (const m of [].concat(b.material)) m.opacity = bo; }
+  const dk = Math.max(0, Math.min(1, (f - 0.08) / 0.3));
+  disc.visible = dk > 0.01;
+  state.d += (14 + 30 * f) * dtS * state.dir;
+  disc.material.opacity = dk * (inCockpit ? 0.12 + 0.1 * f : 0.35 + 0.4 * f);
+  return state.a;
+}
+const propState = [0, 1, 2, 3, 4].map(i => ({ a: 0, d: 0, dir: i < 4 ? [1, -1, 1, -1][i] : 1 }));
+let bladeSets = [];
+
 function loadAircraftModel(kind) {
   body.clear(); hubs = []; discs = [];
   planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
@@ -1140,10 +1241,13 @@ function loadAircraftModel(kind) {
   }
   if (kind === 0) {
     discs = hubs.map(h => {
-      const d = new THREE.Mesh(new THREE.CircleGeometry(12.7, 40), new THREE.MeshBasicMaterial({ color: 0xcfd6e0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      const d = new THREE.Mesh(new THREE.CircleGeometry(12.7, 48), new THREE.MeshBasicMaterial({ map: propBlurTex, color: 0x2a2f38, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
       d.rotation.x = -Math.PI / 2; d.position.copy(h.position); d.visible = false; h.parent.add(d); return d;
     });
   }
+  bladeSets = kind === 0 ? hubs.map(h => h ? h.children.slice(0, 2).flatMap(c => bladeMeshes(c)) : [])
+    : planeCtrls.prop ? [bladeMeshes(planeCtrls.prop)] : [];
+  if (planeCtrls.propDisc) { const m = planeCtrls.propDisc.material; m.map = propBlurTex; m.color.set(0x262b33); m.needsUpdate = true; }
   padGroup.visible = kind === 0;
   runway.visible = kind > 0;
   document.body.classList.toggle('is-plane', kind > 0);
@@ -1169,6 +1273,7 @@ for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => sel
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
+const camBlend = { t: 1, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 50 };   // view changes glide, never snap
 let cam = 'pilot', zoom = 1;                                 // zoom: 1 = automatic size, more = closer
 let dragMode = 'orbit', draggingCam = false;                 // Top defaults to Google-Maps pan; Pilot/Chase default to 3D orbit
 const camOff = { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 };
@@ -1210,6 +1315,7 @@ function syncCockpitOverlay() {
 for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
   const next = b.dataset.cam;
   if (next === cam) { resetCamView(); return; }
+  camBlend.t = 0; camBlend.pos.copy(camera.position); camBlend.quat.copy(camera.quaternion); camBlend.fov = camera.fov;
   cam = next;
   dragMode = cam === 'top' ? 'pan' : 'orbit';
   resetCamView();
@@ -1302,7 +1408,7 @@ const resize = () => {
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 };
 if (renderer) {
-  renderer.setPixelRatio(LIFE.q === 'low' ? 1 : Math.min(2, devicePixelRatio || 1));
+  renderer.setPixelRatio(qualDpr(LIFE.q));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1326,7 +1432,8 @@ new ResizeObserver(() => {
   lastMapAt = 0;
 }).observe(mapEl);
 
-const propAngle = [0, 0, 0, 0], SPIN_DIR = [1, -1, 1, -1];   // 1 and 3 CCW, 2 and 4 CW (seen from above)
+// Motor output for the eye: the ESC's idle (armed, throttle down) shows as a slow turn.
+const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 function draw3d(dtS) {
   if (!renderer || !st) return;
   // between the previous and the latest step (see the loop): smooth motion
@@ -1338,15 +1445,9 @@ function draw3d(dtS) {
   if (aircraft > 0) {
     // Animate single front propeller + blur disc and live aileron / elevator / rudder / nosewheel deflections
     const fThr = Math.max(0, (st.esc3 - 1040) / 960);
-    const blur = fThr > 0.14;
-    if (planeCtrls.prop) {
-      if (!blur) { propPhase += Math.max(0.05, fThr) * 55 * dtS; planeCtrls.prop.rotation.z = propPhase; }
-      planeCtrls.prop.visible = !blur;
-    }
-    if (planeCtrls.propDisc) {
-      planeCtrls.propDisc.visible = blur;
-      // from the cockpit a spinning prop is only a faint shimmer
-      planeCtrls.propDisc.material.opacity = cam === 'cockpit' ? 0.025 + 0.04 * Math.min(1, fThr) : 0.08 + 0.30 * Math.min(1, fThr);
+    if (planeCtrls.prop && planeCtrls.propDisc) {
+      planeCtrls.prop.rotation.z = spinProp(bladeSets[0] || [], planeCtrls.propDisc, armedOut(fThr), dtS, propState[4], cam === 'cockpit');
+      planeCtrls.propDisc.rotation.z = propState[4].d;
     }
     const ailCmd = (st.esc1 - 1500) / 500, eleCmd = (st.esc2 - 1500) / 500, rudCmd = (st.esc4 - 1500) / 500;
     if (planeCtrls.ailL) planeCtrls.ailL.rotation.x = -ailCmd * 0.38;
@@ -1360,25 +1461,22 @@ function draw3d(dtS) {
       // disc that gets denser with throttle (drawing fast blades would strobe).
       const f = Math.max(0, (st[`esc${i + 1}`] - 1040) / 960);
       if (!hubs[i]) continue;
-      const blur = f > 0.12;
-      if (!blur) { propAngle[i] += SPIN_DIR[i] * f * 60 * dtS; hubs[i].rotation.y = propAngle[i]; }   // idle: a calm turn
-      hubs[i].children.forEach((c, k) => { if (k < 2) c.visible = !blur; });   // the two blades
-      discs[i].visible = blur;
-      discs[i].material.opacity = 0.08 + 0.3 * Math.min(1, f);
+      hubs[i].rotation.y = spinProp(bladeSets[i] || [], discs[i], armedOut(f), dtS, propState[i], cam === 'cockpit');
+      discs[i].rotation.z = propState[i].d;
     }
   }
   shadow.position.set(x, 0.02, z);
   sun.target.position.set(x, y, z); sun.position.set(x, y, z).addScaledVector(SUN_DIR, 60);   // the shadow box follows the quad
   shadow.material.opacity = Math.max(0.08, 0.45 - y * 0.02);
   shadow.scale.setScalar(1 + y * 0.03);
-  if (st.armed && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x, y + 0.05, z); }
+  if (st.armed && y > 0.6 && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x, y + 0.05, z); }
   homeRing.visible = !!st.hasHome;
   if (homeRing.visible) {
     let hn = 0, he = 0;                               // home in the sim's metres (north/east of where it powered up)
     if (!replay.on && st.homeLat && st.lat0) { hn = (st.homeLat - st.lat0) * 111320; he = (st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180); }
     homeRing.position.set(-he, 0, hn);
     const ph = (performance.now() % 1800) / 1800;
-    homePulse.scale.setScalar(1 + ph * 1.6); homePulse.material.opacity = 0.6 * (1 - ph);
+    homePulse.scale.setScalar(1 + ph * 1.2); homePulse.material.opacity = 0.3 * (1 - ph);
   }
   // windsock: towards where the wind blows (world x = west)
   const wn = st.windN, we = st.windE, ws = Math.hypot(wn, we), arm = sock.userData.arm;
@@ -1392,7 +1490,7 @@ function draw3d(dtS) {
     // True onboard perspective: Cessna/DA-40 inside cockpit behind windshield, Quad nose-mounted FPV
     if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
     else _vEye.set(0, 0.125, 0.155);
-    cockpitShake(_vEye, y);
+    cockpitShake(_vEye, y, dtS);
     const headAz = -camOff.az, headEl = -camOff.el - (aircraft > 0 ? 0.2 : 0);   // a pilot looks a little down: panel + horizon
     _vLook.set(_vEye.x + Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
     _vEye.applyQuaternion(quad.quaternion).add(quad.position);
@@ -1442,6 +1540,14 @@ function draw3d(dtS) {
     }
     camera.up.set(0, 1, 0);
     camera.lookAt(_vTarget);
+  }
+  if (camBlend.t < 1) {                                // glide from the old view to the new one (~0.7 s, eased)
+    camBlend.t = Math.min(1, camBlend.t + dtS / 0.7);
+    const e = camBlend.t < 0.5 ? 4 * camBlend.t ** 3 : 1 - (-2 * camBlend.t + 2) ** 3 / 2;
+    camera.position.lerpVectors(camBlend.pos, camera.position, e);
+    camera.quaternion.slerpQuaternions(camBlend.quat, camera.quaternion.clone(), e);
+    const f = camBlend.fov + (camera.fov - camBlend.fov) * e;
+    if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
   skyMesh.position.set(camera.position.x, 0, camera.position.z);
   ground.position.set(camera.position.x, -0.05, camera.position.z);
