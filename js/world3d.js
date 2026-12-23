@@ -1,0 +1,357 @@
+// world3d.js — the Sim's real 3D world, built here from open data (not someone
+// else's 3D map): real terrain heights, satellite imagery draped on that terrain,
+// and buildings made from their real OpenStreetMap outlines.
+//
+//   Terrain:   Terrain Tiles (AWS Open Data, "terrarium" PNG; SRTM, GMTED, ETOPO, …)
+//   Imagery:   Esri World Imagery (© Esri, Maxar, Earthstar Geographics)
+//   Buildings: © OpenStreetMap contributors (ODbL), baked by tools/make-world.mjs
+//              into world/<region>/ (index.json + buildings.bin)
+//
+// Coordinates are the Sim's: metres from the field (where the aircraft powered up),
+// x = west, z = north, y = up, the field's ground = 0. Terrain and imagery stream
+// in square chunks (one zoom-15 map tile, ~1.2 km) around the camera, nearest
+// first, never blocking a frame. A coarse 57 km "far" terrain gives the horizon
+// (Entoto, the hills around Addis). groundAt()/hit() feed the flight physics.
+const K = 111320;
+const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+const SAT_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86] }];
+export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Imagery © Esri, Maxar, Earthstar Geographics · Buildings © OpenStreetMap contributors';
+
+const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
+const lat2ty = (lat, z) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z; };
+const tx2lon = (x, z) => x / 2 ** z * 360 - 180;
+const ty2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return Math.atan(Math.sinh(n)) * 180 / Math.PI; };
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function loadImage(url) {
+  return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+}
+// a small queue so a hundred tile requests never jam the network or the frame
+function limiter(n) {
+  let active = 0; const q = [];
+  const next = () => { while (active < n && q.length) { const [fn, res] = q.shift(); active++; fn().then(res, () => res(null)).finally(() => { active--; next(); }); } };
+  return fn => new Promise(res => { q.push([fn, res]); next(); });
+}
+
+export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) {
+  const W = {
+    on: false, lat0: 0, lon0: 0, e0: 0, kx: K, group: new THREE.Group(), chunks: new Map(), elev: new Map(),
+    region: null, bIndex: null, bData: null, far: null, ready: false, coverR: 0, status: '',
+  };
+  W.group.visible = false; scene.add(W.group);
+  const net = limiter(8), cv = document.createElement('canvas'), cx2 = cv.getContext('2d', { willReadFrequently: true });
+  const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
+
+  // ------------------------------------------------------------- terrain data ---
+  function elevTile(z, x, y) {
+    const key = `${z}/${x}/${y}`;
+    if (!W.elev.has(key)) {
+      const p = net(async () => {
+        const im = await loadImage(TERRAIN_URL(z, x, y)); if (!im) return null;
+        cv.width = cv.height = 256; cx2.drawImage(im, 0, 0);
+        const d = cx2.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
+        for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+        return h;
+      });
+      const e = { p, h: null }; p.then(h => { e.h = h; }); W.elev.set(key, e);
+    }
+    return W.elev.get(key);
+  }
+  // metres above sea level at lat/lon from a loaded tile (null if not loaded yet)
+  function elevAt(lat, lon, z = 13) {
+    const fx = lon2tx(lon, z), fy = lat2ty(lat, z), x = Math.floor(fx), y = Math.floor(fy);
+    const e = W.elev.get(`${z}/${x}/${y}`); if (!e || !e.h) return null;
+    const px = Math.max(0, Math.min(254.999, (fx - x) * 256 - 0.5)), py = Math.max(0, Math.min(254.999, (fy - y) * 256 - 0.5));
+    const ix = px | 0, iy = py | 0, ax = px - ix, ay = py - iy, h = e.h, i = iy * 256 + ix;
+    return (h[i] * (1 - ax) + h[i + 1] * ax) * (1 - ay) + (h[i + 256] * (1 - ax) + h[i + 257] * ax) * ay;
+  }
+  const toLatLon = (x, z) => [W.lat0 + z / K, W.lon0 - x / W.kx];
+  const toXZ = (lat, lon) => [-(lon - W.lon0) * W.kx, (lat - W.lat0) * K];
+  // terrain height in Sim metres (field = 0; flattened smoothly within ~150 m of the field)
+  function heightFrom(e, x, z) { const r = Math.hypot(x, z); return (e - W.e0) * smooth(90, 220, r); }
+  function terrainAt(x, z) {
+    const [lat, lon] = toLatLon(x, z); const e = elevAt(lat, lon);
+    return e == null ? null : heightFrom(e, x, z);
+  }
+
+  // ----------------------------------------------------------------- chunks ---
+  const ZC = 15;
+  const tileSize = () => 40075016 * Math.cos(W.lat0 * Math.PI / 180) / 2 ** ZC;
+  const radius = () => ({ high: 7000, medium: 5000, low: 3200 }[quality()] || 5000);
+  const bRadius = () => ({ high: 3200, medium: 2200, low: 1300 }[quality()] || 2200);
+  const placeholder = new THREE.MeshStandardMaterial({ color: 0x7a6f55, roughness: 1 });
+
+  function buildTerrainGeo(tx, ty, N) {
+    // vertices on the tile's own grid (Mercator), sampled from the zoom-13 elevation tile
+    const pos = [], uv = [], idx = [], row = N + 1;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const lon = tx2lon(tx + i / N, ZC), lat = ty2lat(ty + j / N, ZC), [x, z] = toXZ(lat, lon);
+      const e = elevAt(lat, lon); pos.push(x, e == null ? 0 : heightFrom(e, x, z), z); uv.push(i / N, 1 - j / N);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * row + i; idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); }
+    // skirts: a 40 m curtain down from every edge hides cracks between chunks of different detail
+    const edge = [];
+    for (let i = 0; i < N; i++) edge.push(i, i + 1);
+    for (let j = 0; j < N; j++) edge.push(j * row + N, (j + 1) * row + N);
+    for (let i = N; i > 0; i--) edge.push(N * row + i, N * row + i - 1);
+    for (let j = N; j > 0; j--) edge.push(j * row, (j - 1) * row);
+    for (let k = 0; k < edge.length; k += 2) {
+      const a = edge[k], b = edge[k + 1], base = pos.length / 3;
+      pos.push(pos[a * 3], pos[a * 3 + 1] - 40, pos[a * 3 + 2], pos[b * 3], pos[b * 3 + 1] - 40, pos[b * 3 + 2]);
+      uv.push(uv[a * 2], uv[a * 2 + 1], uv[b * 2], uv[b * 2 + 1]);
+      idx.push(a, base, b, b, base, base + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    return g;
+  }
+  async function imagery(tx, ty, level) {
+    const n = 2 ** (level - ZC), c = document.createElement('canvas'); c.width = c.height = 256 * n;
+    const g = c.getContext('2d'); g.fillStyle = '#7a6f55'; g.fillRect(0, 0, c.width, c.height);
+    let ok = 0;
+    await Promise.all([...Array(n * n)].map((_, i) => net(async () => {
+      const im = await loadImage(SAT_URL(level, tx * n + (i % n), ty * n + Math.floor(i / n)));
+      if (im) { g.drawImage(im, (i % n) * 256, Math.floor(i / n) * 256); ok++; }
+    })));
+    if (!ok) return null;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+    return t;
+  }
+  const levelFor = d => { const q = quality(); return q === 'low' ? (d < 900 ? 17 : 15) : q === 'medium' ? (d < 1500 ? 17 : d < 3200 ? 16 : 15) : d < 650 ? 18 : d < 2000 ? 17 : d < 4200 ? 16 : 15; };
+  const resFor = d => d < 2600 ? 64 : 32;
+
+  async function ensureChunk(c) {
+    if (c.busy) return; c.busy = true;
+    try {
+      const want = { res: resFor(c.dist), level: levelFor(c.dist) };
+      if (!c.mesh || c.res !== want.res) {
+        await elevTile(13, c.tx >> 2, c.ty >> 2).p;
+        if (!W.chunks.has(c.key)) return;
+        const g = buildTerrainGeo(c.tx, c.ty, want.res);
+        if (!c.mesh) { c.mesh = new THREE.Mesh(g, placeholder); c.mesh.receiveShadow = true; W.group.add(c.mesh); }
+        else { c.mesh.geometry.dispose(); c.mesh.geometry = g; }
+        c.res = want.res;
+      }
+      if (c.level !== want.level) {
+        const t = await imagery(c.tx, c.ty, want.level);
+        if (!W.chunks.has(c.key)) { if (t) t.dispose(); return; }
+        if (t) {
+          const old = c.mesh.material;
+          c.mesh.material = new THREE.MeshStandardMaterial({ map: t, roughness: 1, metalness: 0 });
+          if (old !== placeholder) { old.map?.dispose(); old.dispose(); }
+        }
+        c.level = want.level;
+      }
+      if (W.bIndex && c.dist < bRadius() && !c.bld) buildBuildings(c);
+      c.ready = true;
+    } finally { c.busy = false; }
+  }
+  function dropChunk(c) {
+    if (c.mesh) { W.group.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material !== placeholder) { c.mesh.material.map?.dispose(); c.mesh.material.dispose(); } }
+    if (c.bld) { W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); }
+    W.chunks.delete(c.key);
+  }
+
+  // ------------------------------------------------------------- far terrain ---
+  // 3×3 zoom-11 tiles (~57 km) at 1/4 detail, imagery at zoom 12: the horizon. It
+  // sits under the streamed chunks and is clipped away where they already are.
+  const farUni = { uCam: { value: new THREE.Vector2() }, uCover: { value: 0 } };
+  async function buildFar() {
+    const Z = 11, cx = Math.floor(lon2tx(W.lon0, Z)), cy = Math.floor(lat2ty(W.lat0, Z));
+    await Promise.all([...Array(9)].map((_, i) => elevTile(Z, cx - 1 + (i % 3), cy - 1 + Math.floor(i / 3)).p));
+    const N = 3 * 48, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const lon = tx2lon(cx - 1 + 3 * i / N, Z), lat = ty2lat(cy - 1 + 3 * j / N, Z), [x, z] = toXZ(lat, lon);
+      const e = elevAt(lat, lon, Z); pos.push(x, e == null ? 0 : heightFrom(e, x, z) - 6, z); uv.push(i / N, 1 - j / N);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.MeshStandardMaterial({ color: 0x77705a, roughness: 1 });
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, farUni);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldXZ;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldXZ; uniform vec2 uCam; uniform float uCover;')
+        .replace('void main() {', 'void main() {\n  if (distance(vWorldXZ.xz, uCam) < uCover) discard;');
+    };
+    W.far = new THREE.Mesh(g, m); W.far.renderOrder = -1; W.group.add(W.far);
+    // its imagery: zoom 12, 6×6 tiles
+    const c = document.createElement('canvas'); c.width = c.height = 1536; const gg = c.getContext('2d');
+    await Promise.all([...Array(36)].map((_, i) => net(async () => {
+      const im = await loadImage(SAT_URL(12, (cx - 1) * 2 + (i % 6), (cy - 1) * 2 + Math.floor(i / 6)));
+      if (im) gg.drawImage(im, (i % 6) * 256, Math.floor(i / 6) * 256);
+    })));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+    m.map = t; m.color.set(0xffffff); m.needsUpdate = true;
+  }
+
+  // -------------------------------------------------------------- buildings ---
+  // One merged mesh per chunk for walls with windows (2+ storeys), one for houses
+  // and roofs. Houses with four corners get a pitched corrugated roof, the common
+  // Addis look; taller buildings get flat concrete roofs.
+  const winTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#d8d4cb'; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); }
+    g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 118, 128, 10);                 // slab line every storey
+    for (const x of [10, 70]) { const gr = g.createLinearGradient(0, 40, 0, 96); gr.addColorStop(0, '#3a4652'); gr.addColorStop(1, '#202830'); g.fillStyle = gr; g.fillRect(x, 40, 46, 56); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 2, 42, 20, 10); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  })();
+  const plainTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#e6e2d8'; g.fillRect(0, 0, 64, 64);
+    for (let x = 0; x < 64; x += 4) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(x, 0, 1, 64); }   // corrugation / render lines
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
+  const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
+  const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
+
+  function buildBuildings(c) {
+    const ent = W.bIndex.tiles[`${c.tx}_${c.ty}`]; c.bld = { group: new THREE.Group(), list: [] };
+    if (!ent) return;
+    const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(W.bData);
+    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, col = new THREE.Color();
+    const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
+    let o = ent[0];
+    for (let n = 0; n < ent[1]; n++) {
+      const nv = dv.getUint8(o), kind = dv.getUint8(o + 1), h = dv.getUint16(o + 2, true) / 10; o += 4;
+      let pts = [];
+      for (let k = 0; k < nv; k++, o += 4) pts.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
+      let ar = 0; for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; }
+      if (ar < 0) pts.reverse();                       // counter-clockwise seen from above (x = west, z = north)
+      if (pts.some(([x, z]) => Math.hypot(x, z) < 160)) continue;   // keep the field clear
+      let base = Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) base = Math.min(base, t); }
+      if (!isFinite(base)) base = 0;
+      const top = base + h, seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : B;
+      col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.92 + rnd(2) * 0.12);
+      let along = 0;
+      for (let k = 0; k < nv; k++) {                    // walls
+        const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
+        const u0 = along / 6.2, u1 = (along + len) / 6.2, v0 = 0, v1 = (h + 1) / 3.1; along += len;
+        const b0 = base - 1;
+        push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, b0, z2], col, [u1, v0]); push(T, [x2, top, z2], col, [u1, v1]);
+        push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, top, z2], col, [u1, v1]); push(T, [x1, top, z1], col, [u0, v1]);
+      }
+      const roofC = new THREE.Color(tall ? 0x9b9a95 : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
+      const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
+      if (nv === 4 && !tall && kind !== 3) {          // pitched roof along the long side
+        const k0 = lens[0] + lens[2] >= lens[1] + lens[3] ? 0 : 1, P = i => pts[(k0 + i) % 4];
+        const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const r1 = mid(P(0), P(3)), r2 = mid(P(1), P(2)), rise = Math.min(1.6, Math.min(lens[1 - k0], lens[3 - k0]) * 0.28), ry = top + rise;
+        const q = (a, b, cc) => push(B, a, cc, b);
+        // two slopes
+        for (const [a, b, ra, rb] of [[P(0), P(1), r1, r2], [P(2), P(3), r2, r1]]) {
+          q([a[0], top, a[1]], [0, 0], roofC); q([b[0], top, b[1]], [1, 0], roofC); q([rb[0], ry, rb[1]], [1, 1], roofC);
+          q([a[0], top, a[1]], [0, 0], roofC); q([rb[0], ry, rb[1]], [1, 1], roofC); q([ra[0], ry, ra[1]], [0, 1], roofC);
+        }
+        // gable ends (wall colour)
+        q([P(1)[0], top, P(1)[1]], [0, 0], col); q([P(2)[0], top, P(2)[1]], [1, 0], col); q([r2[0], ry, r2[1]], [0.5, 0.4], col);
+        q([P(3)[0], top, P(3)[1]], [0, 0], col); q([P(0)[0], top, P(0)[1]], [1, 0], col); q([r1[0], ry, r1[1]], [0.5, 0.4], col);
+        c.bld.list.push({ pts, top: ry, base, minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) });
+        continue;
+      }
+      const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
+      for (const [a, b, cc] of tri) for (const i of [a, cc, b]) push(B, [pts[i][0], top, pts[i][1]], roofC, [pts[i][0] / 8, pts[i][1] / 8]);
+      c.bld.list.push({ pts, top, base, minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) });
+    }
+    for (const [T, m] of [[A, matWin], [B, matPlain]]) {
+      if (!T.pos.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; c.bld.group.add(mesh);
+    }
+    W.group.add(c.bld.group);
+  }
+  const inPoly = (x, z, pts) => { let s = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
+  function buildingAt(x, z) {
+    const [lat, lon] = toLatLon(x, z), c = W.chunks.get(`${Math.floor(lon2tx(lon, ZC))}_${Math.floor(lat2ty(lat, ZC))}`);
+    if (!c || !c.bld) return null;
+    for (const b of c.bld.list) if (x >= b.minx && x <= b.maxx && z >= b.minz && z <= b.maxz && inPoly(x, z, b.pts)) return b;
+    return null;
+  }
+
+  // ------------------------------------------------------------------ api ---
+  let lastScan = 0, camXZ = [0, 0];
+  const api = {
+    get on() { return W.on; }, get status() { return W.status; }, get runways() { return W.bIndex?.runways || []; },
+    get regionName() { return W.region?.name || ''; },
+    // the field moved, or the world switched on: start streaming around lat/lon
+    async enable(lat, lon) {
+      api.disable();
+      Object.assign(W, { on: true, lat0: lat, lon0: lon, kx: K * Math.cos(lat * Math.PI / 180), ready: false, status: 'Loading terrain…' });
+      W.group.visible = true;
+      const e = await elevTile(13, Math.floor(lon2tx(lon, 13)), Math.floor(lat2ty(lat, 13))).p;
+      if (!W.on || W.lat0 !== lat) return false;
+      if (!e) { W.status = 'offline'; W.on = false; W.group.visible = false; return false; }
+      W.e0 = elevAt(lat, lon) ?? 0;
+      W.region = REGIONS.find(r => lat >= r.bbox[0] && lat <= r.bbox[2] && lon >= r.bbox[1] && lon <= r.bbox[3]) || null;
+      if (W.region) {
+        try {
+          const [ix, bin] = await Promise.all([fetch(`world/${W.region.name}/index.json`).then(r => r.json()), fetch(`world/${W.region.name}/buildings.bin`).then(r => r.arrayBuffer())]);
+          if (W.on && W.lat0 === lat) { W.bIndex = ix; W.bData = bin; }
+        } catch { /* buildings are a bonus: terrain still works */ }
+      }
+      buildFar().catch(() => {});
+      W.status = ''; return true;
+    },
+    disable() {
+      for (const c of [...W.chunks.values()]) dropChunk(c);
+      if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
+      W.on = false; W.group.visible = false; W.bIndex = null; W.bData = null; W.region = null;
+    },
+    elevationField: () => W.e0,
+    // call every frame with the camera position: picks the chunks to stream
+    update(cam) {
+      if (!W.on) return;
+      camXZ = [cam.x, cam.z];
+      farUni.uCam.value.set(cam.x, cam.z);
+      const now = performance.now();
+      if (now - lastScan > 300) {
+        lastScan = now;
+        const R = radius(), ts = tileSize(), [lat, lon] = toLatLon(cam.x, cam.z);
+        const ctx = Math.floor(lon2tx(lon, ZC)), cty = Math.floor(lat2ty(lat, ZC)), n = Math.ceil(R / ts) + 1;
+        const want = new Set();
+        for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+          const tx = ctx + i, ty = cty + j, [x, z] = toXZ(ty2lat(ty + 0.5, ZC), tx2lon(tx + 0.5, ZC));
+          const d = Math.max(0, Math.hypot(x - cam.x, z - cam.z) - ts * 0.7);
+          if (d > R) continue;
+          const key = `${tx}_${ty}`; want.add(key);
+          let c = W.chunks.get(key);
+          if (!c) { c = { key, tx, ty, dist: d, res: 0, level: 0 }; W.chunks.set(key, c); }
+          c.dist = d;
+        }
+        for (const c of [...W.chunks.values()]) if (!want.has(c.key) && c.dist > R * 1.2) dropChunk(c);
+        // nearest first; anything whose detail should change gets queued
+        const todo = [...W.chunks.values()].filter(c => !c.busy && (c.res !== resFor(c.dist) || c.level !== levelFor(c.dist) || (W.bIndex && !c.bld && c.dist < bRadius())))
+          .sort((a, b) => a.dist - b.dist).slice(0, 4);
+        for (const c of todo) ensureChunk(c);
+        // the far horizon is hidden wherever every nearer chunk is already drawn
+        let cover = R;
+        for (const c of W.chunks.values()) if (!c.ready) cover = Math.min(cover, c.dist);
+        farUni.uCover.value = Math.max(0, cover - ts * 0.2);
+        W.ready = cover > 1500;
+      }
+    },
+    get ready() { return W.ready; },
+    // ground (terrain or roof) under x/z, and whether a body at height y just flew into something
+    groundAt(x, z) {
+      const t = terrainAt(x, z) ?? 0;
+      const b = buildingAt(x, z);
+      return b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: t, terrain: t, roof: null, building: null };
+    },
+    credit: WORLD_CREDIT,
+  };
+  return api;
+}

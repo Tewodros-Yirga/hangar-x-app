@@ -75,6 +75,8 @@ class FcSim {
   rxRebind() { this.x.hx_rx_rebind?.(); }
   rxBindInfo() { const v = this.x.hx_rx_bind_info ? this.x.hx_rx_bind_info() : 0; return { bindMode: !!(v & 1), boundId: (v >>> 8) & 0xFFFF }; }
   wind(n, e, gust) { this.x.hx_wind(n, e, gust); }
+  ground(up) { if (this.x.hx_ground) this.x.hx_ground(up); }   // 3D world: terrain/roof height under the aircraft (m above the field)
+  crash() { if (this.x.hx_crash) this.x.hx_crash(); }
   fault(id, v) { this.x.hx_fault(id, v); }
   key(text) { for (const ch of text) this.x.hx_key(ch.charCodeAt(0)); }
 

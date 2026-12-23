@@ -4,6 +4,7 @@
 // (failures, wind). Everything the quad does is decided by the flight code.
 import * as THREE from 'three';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
+import { createWorld } from './world3d.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
@@ -414,6 +415,27 @@ function syncSwitchLabels() {
 }
 const PLANE_MODES = ['Manual', 'Level', 'Cruise'];
 
+// Where the aircraft powers up: the field in Settings, or a real runway threshold
+// (from the OpenStreetMap runway in world/addis/index.json), lined up with it.
+let startHeading = 0, onRealRunway = false;
+async function startPlace() {
+  const f = { ...(SET.field || { lat: 9, lon: 38.75 }), heading: 0 };
+  onRealRunway = false;
+  if ($('hwPlace').value === 'haab') {
+    try {
+      const ix = await (await fetch('world/addis/index.json')).json();
+      const rw = ix.runways.map(r => ({ ...r, len: Math.hypot(r.b[0] - r.a[0], (r.b[1] - r.a[1]) * Math.cos(r.a[0] * Math.PI / 180)) })).sort((a, b) => b.len - a.len)[0];
+      if (rw) {
+        const c = Math.cos(rw.a[0] * Math.PI / 180), dN = (rw.b[0] - rw.a[0]) * 111320, dE = (rw.b[1] - rw.a[1]) * 111320 * c, L = Math.hypot(dN, dE);
+        const hd = Math.atan2(dE, dN) * 180 / Math.PI;           // true heading along the runway
+        f.lat = rw.a[0] + dN / L * 60 / 111320; f.lon = rw.a[1] + dE / L * 60 / (111320 * c);   // 60 m in from the threshold
+        f.heading = (hd + 360) % 360; onRealRunway = true;
+      }
+    } catch { UI.toast('Bole runway data not available: starting at your field', 3500); }
+  }
+  startHeading = f.heading;
+  return f;
+}
 let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
 async function powerUp() {
   const gen = ++powerGen;
@@ -421,10 +443,10 @@ async function powerUp() {
   $('phase').textContent = 'Powering up…';
   $('bootingWhat').textContent = `flight controller · receiver${$('hwRealTx').checked ? ' · transmitter' : ''}`;
   $('booting').hidden = false;
-  const f = SET.field || { lat: 9, lon: 38.75 };
+  const f = await startPlace();
   try {
     const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
-                               battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: 0, soc: 1,
+                               battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: f.heading || 0, soc: 1,
                                realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked,
                                planeFc: $('hwPlaneFc').checked });
     if (gen !== powerGen) return;                // superseded while loading
@@ -446,13 +468,16 @@ async function powerUp() {
   if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
   txUi.reset();
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
-  if (satFor !== `${f.lat},${f.lon},${$('hwSat').checked}`) { satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); }
+  { const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked}`; if (satFor !== k) { satFor = k; loadGround(f.lat, f.lon); } }
+  runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
+  runway.visible = aircraft > 0 && !onRealRunway;
   st = sim.state();
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
 $('power').onclick = () => { stopReplay(); if (rec.on) stopRec(); powerUp(); };
-$('hwSat').onchange = () => { const f = SET.field || { lat: 9, lon: 38.75 }; satFor = `${f.lat},${f.lon},${$('hwSat').checked}`; loadSatellite(f.lat, f.lon); };
+$('hwSat').onchange = $('hwWorld').onchange = () => { stopReplay(); if (rec.on) stopRec(); satFor = ''; powerUp(); };
+$('hwPlace').onchange = () => { stopReplay(); if (rec.on) stopRec(); if ($('hwPlace').value === 'haab' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
 $('crashReset').onclick = () => { if (rec.on) stopRec(); powerUp(); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
 $('speed').onclick = () => { speed = speed >= 4 ? 1 : speed * 2; $('speed').textContent = `${speed}×`; };
@@ -700,6 +725,33 @@ async function loadSatellite(lat, lon) {
   else UI.toast('Satellite ground needs an internet connection the first time: showing the plain field.', 4000);
 }
 
+// The real 3D world (js/world3d.js): real terrain, imagery draped on it, real
+// buildings. Off (or offline) = the practice field with flat satellite ground.
+const world = createWorld(THREE, { scene, renderer, quality: () => LIFE.q });
+let worldBuilding = null;                              // the footprint the aircraft is over (walls vs roofs)
+const SAT_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+function applyWorldLook(on) {
+  ground.visible = !on; grid.visible = trees.visible = !on && !satLayers.length;
+  cloudShadows.visible = !on && LIFE.q !== 'low';
+  camera.far = on ? 90000 : 2000; camera.updateProjectionMatrix();
+  skyMesh.scale.setScalar(on ? 60 : 1);
+  const fog = on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
+  scene.fog.near = fog[0]; scene.fog.far = fog[1];
+  $('satCredit').textContent = on ? world.credit : SAT_CREDIT;
+  if (on) $('satCredit').hidden = false;
+}
+async function loadGround(lat, lon) {
+  if ($('hwWorld').checked) {
+    for (const g of satLayers.splice(0)) scene.remove(g);
+    $('satCredit').textContent = 'Loading the real world…'; $('satCredit').hidden = false;
+    const ok = await world.enable(lat, lon);
+    if (ok) { applyWorldLook(true); return; }
+    UI.toast('The real 3D world needs an internet connection the first time: showing the practice field.', 4500);
+  } else world.disable();
+  applyWorldLook(false);
+  loadSatellite(lat, lon);
+}
+
 // Posts every 10 m near home and a ring of trees further out: something to judge height and distance by
 for (const [x, z] of [[10, 10], [-10, 10], [10, -10], [-10, -10], [0, 25], [25, 0], [-25, 0], [0, -25], [30, 30], [-30, 30]]) {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2, 8), new THREE.MeshStandardMaterial({ color: 0x8b93a2 }));
@@ -746,7 +798,7 @@ const CLOUDS = [];
       const sp = new THREE.Sprite(mat), w = 60 + rnd() * 70;
       sp.scale.set(w, w * 0.45, 1);
       sp.position.set(Math.cos(a) * d + (rnd() - 0.5) * 70, 160 + rnd() * 90, Math.sin(a) * d + (rnd() - 0.5) * 70);
-      scene.add(sp); cl.puffs.push({ sp, x: sp.position.x, z: sp.position.z }); cl.w += w / 4;
+      scene.add(sp); cl.puffs.push({ sp, x: sp.position.x, z: sp.position.z, y: sp.position.y, w }); cl.w += w / 4;
       cl.x += sp.position.x / 4; cl.y += sp.position.y / 4; cl.z += sp.position.z / 4;
     }
     CLOUDS.push(cl);
@@ -988,9 +1040,10 @@ function updateLife(dtS, x, y, z, hdg) {
   if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q}`; }
   const armed = !!(st && st.armed), plane = aircraft > 0;
   // contact shadow
-  blob.position.set(x, 0.035, z); blob.rotation.z = hdg;
-  const k = Math.max(0, 1 - y / 4);
-  blob.scale.set(blobSize.w * (1 + y * 0.08), blobSize.l * (1 + y * 0.08), 1);
+  const gy = world.on ? world.groundAt(x, z).ground : 0, hy = Math.max(0, y - gy);
+  blob.position.set(x, gy + 0.035, z); blob.rotation.z = hdg;
+  const k = Math.max(0, 1 - hy / 4);
+  blob.scale.set(blobSize.w * (1 + hy * 0.08), blobSize.l * (1 + hy * 0.08), 1);
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
   // lights
   for (const n of lights.nav) n.userData.hs.material.opacity = 0.9;
@@ -1036,11 +1089,13 @@ function updateLife(dtS, x, y, z, hdg) {
   // clouds drift with the wind (plus a light breeze aloft) and wrap around the camera
   const wN = st ? st.windN || 0 : 0, wE = st ? st.windE || 0 : 0;
   cloudDrift.x += (-wE * 0.6 - 1.2) * dtS; cloudDrift.z += (wN * 0.6 + 0.5) * dtS;
-  const cx = camera.position.x, cz = camera.position.z, W = 1500, wrap = v => ((v % W) + W * 1.5) % W - W / 2;
+  // in the real world the clouds are real-sized: ~1-1.6 km above the field, hundreds of metres across
+  const CS = world.on ? 7 : 1;
+  const cx = camera.position.x, cz = camera.position.z, W = 1500 * CS, wrap = v => ((v % W) + W * 1.5) % W - W / 2;
   const sx = -SUN_DIR.x / SUN_DIR.y, sz = -SUN_DIR.z / SUN_DIR.y;
   for (const cl of CLOUDS) {
-    const ox = wrap(cl.x + cloudDrift.x - cx) - (cl.x + cloudDrift.x - cx), oz = wrap(cl.z + cloudDrift.z - cz) - (cl.z + cloudDrift.z - cz);
-    for (const p of cl.puffs) p.sp.position.set(p.x + cloudDrift.x + ox, p.sp.position.y, p.z + cloudDrift.z + oz);
+    const ox = wrap(cl.x * CS + cloudDrift.x - cx) - (cl.x * CS + cloudDrift.x - cx), oz = wrap(cl.z * CS + cloudDrift.z - cz) - (cl.z * CS + cloudDrift.z - cz);
+    for (const p of cl.puffs) { p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1); }
     if (cl.shadow) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
   }
   // birds
@@ -1249,7 +1304,7 @@ function loadAircraftModel(kind) {
     : planeCtrls.prop ? [bladeMeshes(planeCtrls.prop)] : [];
   if (planeCtrls.propDisc) { const m = planeCtrls.propDisc.material; m.map = propBlurTex; m.color.set(0x262b33); m.needsUpdate = true; }
   padGroup.visible = kind === 0;
-  runway.visible = kind > 0;
+  runway.visible = kind > 0 && !onRealRunway;
   document.body.classList.toggle('is-plane', kind > 0);
   document.body.classList.toggle('ac-c172', kind === 1);
   document.body.classList.toggle('ac-da40', kind === 2);
@@ -1282,8 +1337,8 @@ let liveAz = Math.PI, liveDist = 6, liveYaw = 0;
 const hasCamOffset = () => pilotLock !== null || Math.abs(camOff.az) > 1e-4 || Math.abs(camOff.el) > 1e-4 || Math.hypot(camOff.panX, camOff.panY, camOff.panZ) > 0.02;
 function ensurePilotLock() {
   if (cam !== 'pilot' || pilotLock) return;
-  const dzBase = aircraft > 0 ? -19 : -6;
-  const dx = -quad.position.x, dy = (aircraft > 0 ? 2.0 : 1.6) - quad.position.y, dz = dzBase - quad.position.z;
+  const dzBase = aircraft > 0 ? -19 : -6, hd0 = startHeading * Math.PI / 180;
+  const dx = -Math.sin(hd0) * dzBase - quad.position.x, dy = (aircraft > 0 ? 2.0 : 1.6) - quad.position.y, dz = Math.cos(hd0) * dzBase - quad.position.z;
   const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
   pilotLock = {
     az0: Math.atan2(dx, dz),
@@ -1439,7 +1494,7 @@ function draw3d(dtS) {
   // between the previous and the latest step (see the loop): smooth motion
   const p = prevSt || st, a = paused ? 1 : Math.min(1, acc / STEP_MS), L = (u, v) => u + (v - u) * a;
   const yawP = p.yaw + ((((st.yaw - p.yaw) % 360) + 540) % 360 - 180) * a;
-  const x = -L(p.east, st.east), z = L(p.north, st.north), y = Math.max(0, L(p.height, st.height));
+  const x = -L(p.east, st.east), z = L(p.north, st.north), y = world.on ? L(p.height, st.height) : Math.max(0, L(p.height, st.height));
   quad.position.set(x, y, z);
   quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
   if (aircraft > 0) {
@@ -1503,22 +1558,23 @@ function draw3d(dtS) {
   } else {
     const panWX = cam === 'chase' ? Math.cos(h) * camOff.panX - Math.sin(h) * camOff.panZ : camOff.panX;
     const panWZ = cam === 'chase' ? Math.sin(h) * camOff.panX + Math.cos(h) * camOff.panZ : camOff.panZ;
-    _vTarget.set(x + panWX, Math.max(0.1, y + 0.1 + camOff.panY), z + panWZ);
+    _vTarget.set(x + panWX, world.on ? y + 0.1 + camOff.panY : Math.max(0.1, y + 0.1 + camOff.panY), z + panWZ);
+    const FL = world.on ? -1e6 : 0.25;
     if (cam === 'pilot') {
       if (pilotLock) {
         const az = pilotLock.az0 + camOff.az;
         const el = Math.max(-0.22, Math.min(1.50, pilotLock.el0 + camOff.el));
         const r = Math.max(1.5, Math.min(250, pilotLock.r0 * (pilotLock.zoom0 / zoom)));
         liveAz = az; liveDist = r;
-        camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+        camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
         setFov(pilotLock.fov0);
       } else {
-        const dzBase = aircraft > 0 ? -19 : -6;
-        const dx = -x, dy = (aircraft > 0 ? 2.0 : 1.6) - y, dz = dzBase - z;
+        const dzBase = aircraft > 0 ? -19 : -6, hd0 = startHeading * Math.PI / 180;
+        const dx = -Math.sin(hd0) * dzBase - x, dy = (aircraft > 0 ? 2.0 : 1.6) - y, dz = Math.cos(hd0) * dzBase - z;
         const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
         const az = Math.atan2(dx, dz), el = Math.max(-0.22, Math.min(1.50, Math.asin(Math.max(-0.98, Math.min(0.98, dy / r0)))));
         liveAz = az; liveDist = r0;
-        camera.position.set(_vTarget.x + r0 * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y + r0 * Math.sin(el)), _vTarget.z + r0 * Math.cos(az) * Math.cos(el));
+        camera.position.set(_vTarget.x + r0 * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y + r0 * Math.sin(el)), _vTarget.z + r0 * Math.cos(az) * Math.cos(el));
         const dist = camera.position.distanceTo(_vTarget);
         const want = Math.max(6, 2 * Math.atan((aircraft > 0 ? 0.62 : 0.45) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
         setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
@@ -1528,16 +1584,17 @@ function draw3d(dtS) {
       const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
       const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.50, el0 + camOff.el));
       liveAz = az; liveDist = r;
-      _vWant.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.25, _vTarget.y - 0.1 + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+      _vWant.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y - 0.1 + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
       if (draggingCam || hasCamOffset() || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
       else camera.position.lerp(_vWant, 1 - Math.exp(-dtS * 6 * speed));
       setFov(55);
     } else {
       const r = 35 / zoom, az = Math.PI + camOff.az, el = Math.max(0.10, Math.min(Math.PI / 2 - 0.003, Math.PI / 2 - 0.003 + camOff.el));
       liveAz = az; liveDist = r;
-      camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(0.4, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
+      camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(world.on ? -1e6 : 0.4, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
       setFov(50);
     }
+    if (world.on) { const fl = world.groundAt(camera.position.x, camera.position.z).ground + 0.35; if (camera.position.y < fl) camera.position.y = fl; }
     camera.up.set(0, 1, 0);
     camera.lookAt(_vTarget);
   }
@@ -1549,7 +1606,9 @@ function draw3d(dtS) {
     const f = camBlend.fov + (camera.fov - camBlend.fov) * e;
     if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
-  skyMesh.position.set(camera.position.x, 0, camera.position.z);
+  if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
+  skyMesh.position.set(camera.position.x, world.on ? camera.position.y : 0, camera.position.z);
+  world.update(camera.position);
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
   updateLife(dtS, x, y, z, h);
@@ -2090,6 +2149,18 @@ function frame(now) {
     let steps = 0;
     sim.sticks(tx);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
+    if (world.on && st) {                            // real ground under the aircraft: terrain or a roof; walls and hillsides = a crash
+      const g = world.groundAt(-st.east, st.north);
+      if (!st.crashed && !st.onGround && st.armed) {
+        const wall = g.building && g.building !== worldBuilding && st.height < g.roof - 0.4;
+        const hill = !g.building && g.ground - st.height > 0.8;
+        if (wall || hill) { sim.crash(); UI.toast(wall ? 'Crashed into a building' : 'Crashed into the hillside', 3000); }
+      }
+      // inside a footprint below its roof (after hitting a wall): the street, not the roof
+      const inside = g.building && (st.crashed || g.building !== worldBuilding) && st.height < g.roof - 0.4;
+      if (!inside) worldBuilding = g.building;
+      sim.ground(inside ? g.terrain : g.ground);
+    }                    // the real transmitter reads the same sticks on its ADC/pins
     while (acc >= STEP_MS && steps < 200) {
       steps++;
       if (acc < 2 * STEP_MS) prevSt = sim.state(prevSt || {});
@@ -2110,4 +2181,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world };   // for testing
