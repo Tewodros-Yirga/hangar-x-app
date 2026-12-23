@@ -1791,7 +1791,11 @@ const txModelStep = d => {
   if (s.armed > 0) { UI.toast('Disarm first: changing the model pauses the link'); return; }
   const m = (((s.model | 0) + d) % 8 + 8) % 8;
   sim.tx.key(`m${m}\n`);
-  UI.toast(`Model ${m}: a receiver bound to another model now ignores this transmitter. Bind it to use this model.`, 4500);
+  setTimeout(() => {                                // the transmitter refuses while the aircraft is still armed (it pauses the link)
+    if (!sim?.tx) return;
+    if ((sim.tx.state({}).model | 0) === m) UI.toast(`Model ${m}: a receiver bound to another model now ignores this transmitter. Bind it to use this model.`, 4500);
+    else UI.toast('Not changed: the aircraft is still armed (landing?). Wait until it has disarmed.', 4000);
+  }, 400);
 };
 $('txModelDown').onclick = () => txModelStep(-1);
 $('txModelUp').onclick = () => txModelStep(1);

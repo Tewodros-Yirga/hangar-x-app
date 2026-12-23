@@ -139,9 +139,10 @@
   const blackboxToSession = (csv, cells) => Sessions.fromBlackbox(csv, cells);
   window.__benchTest = { blackboxToSession };
   async function fetchBlackbox() {
-    const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable/, 30000);
+    const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable|older firmware/, 30000);
     const i = text.indexOf('t_s,roll,');
-    if (i < 0) throw new Error(/No flight recorded/.test(text) ? 'no flight recorded yet' : 'no blackbox in the answer');
+    if (i < 0) throw new Error(/No flight recorded/.test(text) ? 'no flight recorded yet'
+      : /older firmware/.test(text) ? 'the saved flight is from older firmware: fly once to record a new one' : 'no blackbox in the answer');
     const lines = text.slice(i).split(/\r?\n/).filter(l => /^[-\d.]/.test(l) || l.startsWith('t_s,'));
     return lines.join('\n');
   }

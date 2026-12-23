@@ -225,10 +225,12 @@
   }
 
   // ---------- Health (newer flight recorders): vibration, IMU temperature, overruns, restarts ----------
-  const hasHealth = rows.length > 1 && rows.some(r => r.vib != null);
+  const hasVib = rows.length > 1 && rows.some(r => r.vib != null);
+  const hasHealth = hasVib || (rows.length > 1 && rows.some(r => r.reset != null || r.windN != null));   // plane: restart + wind
   $('healthBox').hidden = !hasHealth;
+  $('chart3').hidden = !hasVib; $('healthBox').querySelector('.health-legend').hidden = !hasVib;
   if (hasHealth) {
-    const vib = rows.map(r => r.vib).filter(v => v != null), avg = vib.reduce((a, b) => a + b, 0) / vib.length;
+    const vib = rows.map(r => r.vib).filter(v => v != null), avg = vib.length ? vib.reduce((a, b) => a + b, 0) / vib.length : 0;
     const p95 = vib.slice().sort((a, b) => a - b)[Math.floor(vib.length * 0.95)] || 0;
     const peak = Math.max(...rows.map(r => r.accPeak || 0));
     // Rule of thumb for a small quad's IMU (not an official limit): under 0.15 g RMS is clean, over 0.3 g
@@ -240,11 +242,14 @@
     const PLANE = { 1: 'power dip (brownout)', 2: 'watchdog (task)', 3: 'watchdog (interrupt)', 4: 'crash (panic)', 5: 'software restart' };
     const rs = rows.find(r => (r.bootIdf != null && IDF[r.bootIdf]) || (r.reset != null && PLANE[r.reset]));
     const restart = rs ? (rs.bootIdf != null ? IDF[rs.bootIdf] : PLANE[rs.reset]) : null;
+    const winds = rows.filter(r => (r.windN || r.windE));
+    const wl = winds.length ? winds[winds.length - 1] : null;
     const notes = [
-      `<b>Vibration</b> average ${avg.toFixed(2)} g, 95 % under ${p95.toFixed(2)} g: ${verdict} (rule of thumb, not an official limit). Biggest jolt ${peak.toFixed(2)} g.`,
+      hasVib && `<b>Vibration</b> average ${avg.toFixed(2)} g, 95 % under ${p95.toFixed(2)} g: ${verdict} (rule of thumb, not an official limit). Biggest jolt ${peak.toFixed(2)} g.`,
       temps.length ? `<b>IMU temperature</b> ${Math.min(...temps)}–${Math.max(...temps)} °C${Math.max(...temps) - Math.min(...temps) > 15 ? ' (a big change: gyro drift follows it, recalibrate warm if level drifts)' : ''}.` : '',
-      `<b>Loop overruns</b> ${overruns}${overruns > 50 ? ': the 250 Hz loop ran late often (I²C trouble?)' : ''}.`,
+      hasVib && `<b>Loop overruns</b> ${overruns}${overruns > 50 ? ': the 250 Hz loop ran late often (I²C trouble?)' : ''}.`,
       restart ? `<b>Restarted in flight:</b> ${restart}. Check the power wiring / BEC before flying again.` : '',
+      wl ? `<b>Wind</b> (estimated from circling) ${Math.hypot(wl.windN, wl.windE).toFixed(1)} m/s from ${Math.round((Math.atan2(-wl.windE, -wl.windN) * 180 / Math.PI + 360) % 360)}°.` : '',
     ].filter(Boolean);
     $('healthNotes').innerHTML = notes.join('<br>');
   }
@@ -302,7 +307,7 @@
     if (quad) dispatchEvent(new CustomEvent('replay-attitude', { detail: { pitch: s.pitch, roll: s.roll, heading: s.heading } }));   // 3D replay
     drawChart(t);
     if (hasMotors) drawMotors(t);
-    if (hasHealth) drawHealth(t);
+    if (hasVib) drawHealth(t);
     $('clock').textContent = `${fmt(t)} / ${fmt(T)}`;
     if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(t / T * 1000);
 
