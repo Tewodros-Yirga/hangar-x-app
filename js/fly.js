@@ -1293,6 +1293,16 @@ function buildCockpit(kind) {
     add(new THREE.CylinderGeometry(0.9, 1.0, 0.25, 20), mat(0x101113), 0, 0.12, 0, 0, 0, 0, st);   // boot
     ctrl.push({ stick: st });
   }
+  // seats + cabin: so you feel seated inside, not floating behind a panel (below/behind the eye, never in the forward view)
+  const fabric = mat(c172 ? 0x34383f : 0x26292e, { r: 0.95 });
+  for (const sx of [ex, -ex]) {
+    add(new THREE.BoxGeometry(3.3, 0.6, 3.3), fabric, sx, ey - 7.5, ez - 2.1);                 // seat base
+    add(new THREE.BoxGeometry(3.3, 5.4, 0.6), fabric, sx, ey - 4.7, ez - 3.7, -0.14, 0, 0);    // seat back, slightly reclined
+    add(new THREE.BoxGeometry(2.2, 1.4, 0.55), fabric, sx, ey - 1.5, ez - 4.05, -0.14, 0, 0);  // headrest
+    add(new THREE.BoxGeometry(0.5, 1.6, 3.0), fabric, sx + (sx > 0 ? 1.7 : -1.7), ey - 6.6, ez - 2.1);  // armrest / side bolster
+  }
+  add(new THREE.BoxGeometry(c172 ? 1.6 : 2.4, 2.4, 5.0), mat(0x202327, { r: 0.9 }), 0, ey - 8.0, ez - 1.0);  // centre console between the seats
+  add(new THREE.BoxGeometry(W + 2.4, 0.3, 9), mat(0x17191c, { r: 0.95 }), 0, ey - 9.2, ez - 1.0);            // cabin floor
   g.visible = false;
   return { g, tex, canvas, ctrl, kind, switches };
 }

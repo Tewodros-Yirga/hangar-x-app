@@ -335,6 +335,28 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
+  // modern glass curtain-wall: reflects the sky (low roughness + metalness + env map),
+  // a mullion grid, lit floors at night. Routed to the tallest downtown buildings.
+  const glassTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    for (let col = 0; col < 8; col++) for (let row = 0; row < 8; row++) {
+      const gr = g.createLinearGradient(col * 32, row * 32, col * 32, row * 32 + 32);
+      gr.addColorStop(0, `rgb(42,${58 + Math.random() * 26 | 0},${80 + Math.random() * 28 | 0})`); gr.addColorStop(1, 'rgb(26,42,60)');
+      g.fillStyle = gr; g.fillRect(col * 32, row * 32, 32, 32);
+    }
+    g.strokeStyle = 'rgba(188,202,216,.35)'; g.lineWidth = 1.5;
+    for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  })();
+  const glassGlow = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    for (let col = 0; col < 8; col++) for (let row = 0; row < 8; row++) { if (Math.random() > 0.3) continue; g.fillStyle = Math.random() < 0.3 ? '#cfe0ff' : '#ffd79a'; g.globalAlpha = 0.5 + Math.random() * 0.4; g.fillRect(col * 32 + 3, row * 32 + 3, 26, 26); }
+    g.globalAlpha = 1; const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const matGlass = new THREE.MeshStandardMaterial({ map: glassTex, vertexColors: true, roughness: 0.12, metalness: 0.35, emissive: 0xffffff, emissiveMap: glassGlow, emissiveIntensity: 0, envMapIntensity: 1.4 });
+  const GLASS_TINT = [0xbfd0dd, 0xc6d2cc, 0xb6c4d4, 0xd0d6da, 0xaebfcb, 0xc8cfc6];   // cool glass tints
+  const penthouseCol = new THREE.Color(0x40444a);
   // night: a light in (most) homes and on bigger roofs, and runway edge lights
   const dotTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -484,6 +506,51 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     } catch { /* a bad polygon never breaks the world */ }
   }
 
+  // ------------------------------------------------------------------ water ---
+  // Rivers and streams as reflective water ribbons, and lakes/reservoirs as water
+  // surfaces — from the same OSM land data. Reflects the sky (low roughness + env map).
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x3f6b86, roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.85, side: THREE.DoubleSide, envMapIntensity: 1.3 });
+  function buildWater(c, buf) {
+    if (!buf) return;
+    try {
+      const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), seLon = tx2lon(c.tx + 1, ZC), seLat = ty2lat(c.ty + 1, ZC);
+      const [nwX, nwZ] = toXZ(nwLat, nwLon), [seX, seZ] = toXZ(seLat, seLon);
+      const inTile = (x, z) => x <= Math.max(nwX, seX) && x >= Math.min(nwX, seX) && z <= Math.max(nwZ, seZ) && z >= Math.min(nwZ, seZ);
+      const dv = new DataView(buf), Wt = { pos: [], uv: [], idx: [] }; let o = 0;
+      while (o < buf.byteLength) {
+        const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), n = dv.getUint16(o + 2, true); let p = o + 4; o = p + n * 4;
+        if (!((kind === 0 && cls === 7) || (kind === 1 && (cls === 20 || cls === 21)))) continue;
+        const pts = [];
+        for (let k = 0; k < n; k++, p += 4) pts.push(toXZ(nwLat + dv.getInt16(p + 2, true) / 1e6, nwLon + dv.getInt16(p, true) / 1e6));
+        if (kind === 0 && n >= 3) {                       // lake / reservoir surface
+          const cxp = pts.reduce((a, q) => a + q[0], 0) / n, czp = pts.reduce((a, q) => a + q[1], 0) / n;
+          if (!inTile(cxp, czp)) continue;                // the polygon is kept whole in every tile it touches: draw it once
+          const y = terrainAt(cxp, czp); if (y == null) continue;
+          const base = Wt.pos.length / 3, tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
+          for (const q of pts) { Wt.pos.push(q[0], y + 0.1, q[1]); Wt.uv.push(q[0] / 30, q[1] / 30); }
+          for (const [a, b, d] of tri) Wt.idx.push(base + a, base + b, base + d);
+        } else if (kind === 1 && n >= 2) {                // river / stream ribbon
+          const w = cls === 20 ? 7 : 2.5, lp = [], lu = [], li = []; let ok = true;
+          for (let k = 0; k < n; k++) {
+            const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)];
+            let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+            const nx = -dz, nz = dx, [x, z] = pts[k], yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
+            if (yl == null || yr == null) { ok = false; break; }
+            lp.push(x + nx * w, yl + 0.1, z + nz * w, x - nx * w, yr + 0.1, z - nz * w); lu.push(0, k, 1, k);
+            if (k) li.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2, k * 2 - 1, k * 2 + 1);
+          }
+          if (ok && lp.length) { const base = Wt.pos.length / 3; for (const v of lp) Wt.pos.push(v); for (const v of lu) Wt.uv.push(v); for (const v of li) Wt.idx.push(base + v); }
+        }
+      }
+      if (Wt.idx.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(Wt.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Wt.uv, 2));
+        g.setIndex(Wt.idx); g.computeVertexNormals();
+        const mesh = new THREE.Mesh(g, waterMat); mesh.renderOrder = 1; c.bld.group.add(mesh);
+      }
+    } catch { /* a bad polygon never breaks the world */ }
+  }
+
   // a tile's buildings and roads: its own small files (world/<region>/b/ and r/)
   async function loadDetail(c) {
     c.bld = { group: new THREE.Group(), list: [] };
@@ -499,6 +566,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k]); });
     if (b) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildBuildings(c, b, W.bIndex.tiles[k]); });
     if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildTrees(c, l); });
+    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildWater(c, l); });
     buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) W.group.add(bld.group); });
   }
   const buildQ = [];
@@ -512,7 +580,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   }
   function buildBuildings(c, buf, count) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
-    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, C = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
+    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, C = { pos: [], col: [], uv: [] }, G = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
@@ -529,14 +597,23 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
       // a guessed height is a uniform slab; spread it, and let a few big footprints rise into mid/high-rise so the skyline varies
       if (fromG) { h *= 0.68 + rnd(7) * 0.95; if (area > 450 && rnd(6) < 0.14) h = 16 + rnd(5) * (area > 1200 ? 46 : 22); }
+      // building TYPE: house (short facade) · office (windowed concrete) · glass tower (modern,
+      // reflective). Over half of the mid/high-rises are glass now, and big downtown footprints
+      // become real towers, so the city has New-York-style variety, not one repeated block.
+      let glassB = false, office = false;
+      if (h > 10 && (kind === 2 || kind === 1 || (fromG && area > 300 && rnd(10) < 0.55))) {
+        glassB = rnd(11) < 0.55; office = !glassB;
+        if (glassB && area > 420 && rnd(12) < 0.6) h = Math.max(h, 28 + rnd(13) * (area > 1400 ? 95 : 42));
+      } else if (h > 6.5 || kind === 1 || kind === 2) { office = true; }
+      const tall = glassB || office, T = glassB ? G : office ? A : C;
       // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
       const top = Math.max(base + h, hiT + Math.min(h, 2.6)), b0 = base - 4;
-      const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : C;   // tall = windowed walls (A); houses = facade walls (C); roofs always B
       if (rnd(9) < 0.8) {                               // its light at night (a lamp by the door, a lit roof)
         const warm = rnd(8) < 0.75;
         lp.push(cx, top + 0.6, cz); lc.push(1, warm ? 0.78 : 0.95, warm ? 0.48 : 0.9);
       }
-      col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.9 + rnd(2) * 0.16);
+      if (glassB) col.setHex(GLASS_TINT[(rnd(1) * GLASS_TINT.length) | 0]);
+      else col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.9 + rnd(2) * 0.16);
       const wTop = tall && kind !== 3 ? top + 0.8 : top;   // a flat roof reads right with a low parapet rim above it
       const uw = tall ? FW : 6, uh = tall ? FH : 3.2;      // houses: a facade unit every ~6 m × 3.2 m storey
       let along = 0;
@@ -547,7 +624,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         face(T, [x1, b0, z1], [x2, b0, z2], [x2, wTop, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
         face(T, [x1, b0, z1], [x2, wTop, z2], [x1, wTop, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
       }
-      const roofC = new THREE.Color(tall ? 0x9b9a95 : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
+      const roofC = new THREE.Color(tall ? (glassB ? 0x3a3f46 : 0x9b9a95) : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
       const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
       const bb = { minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) };
       if (nv === 4 && !tall && kind !== 3) {          // pitched roof along the long side
@@ -567,13 +644,16 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
       for (const [a, b, d] of tri) face(B, [pts[a][0], top, pts[a][1]], [pts[b][0], top, pts[b][1]], [pts[d][0], top, pts[d][1]],
         [pts[a][0] / 8, pts[a][1] / 8], [pts[b][0] / 8, pts[b][1] / 8], [pts[d][0] / 8, pts[d][1] / 8], roofC, 0, 1, 0);
-      if (tall && area > 120 && rnd(5) < 0.6) {           // a rooftop water tank / stairwell, the common Addis look
+      if (office && area > 120 && rnd(5) < 0.6) {         // a rooftop water tank / stairwell, the common Addis look
         const sp = Math.min(6, Math.sqrt(area) * 0.28), ts = 1.6 + rnd(6) * 1.5;
         abox(B, cx + (rnd(1) - 0.5) * sp, top, cz + (rnd(2) - 0.5) * sp, ts, 1.7 + rnd(3) * 1.5, ts, tankCol);
+      } else if (glassB && area > 200) {                  // a mechanical penthouse crowns a glass tower
+        const ps = Math.min(Math.sqrt(area) * 0.5, 14);
+        abox(B, cx, top, cz, ps, 2.6 + rnd(6) * 2.6, ps * (0.7 + rnd(3) * 0.4), penthouseCol);
       }
       c.bld.list.push({ pts, top, base, ...bb });
     }
-    for (const [T, m] of [[A, matWin], [B, matPlain], [C, matHouse]]) {
+    for (const [T, m] of [[A, matWin], [B, matPlain], [C, matHouse], [G, matGlass]]) {
       if (!T.pos.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
@@ -773,7 +853,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     },
     setNight(k) {
       if (Math.abs(k - night) < 0.01) return; night = k;
-      matWin.emissiveIntensity = k * 1.3; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
+      matWin.emissiveIntensity = k * 1.3; matGlass.emissiveIntensity = k * 1.5; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
     },
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
