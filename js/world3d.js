@@ -145,14 +145,21 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const m = new THREE.MeshStandardMaterial({ map, vertexColors, roughness: 1, metalness: 0 });
     m.onBeforeCompile = sh => {
       sh.uniforms.uDetail = { value: detailTex };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vUp = normalize(mat3(modelMatrix) * objectNormal).y;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; varying vec3 vWP; varying float vUp;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; varying vec3 vWP; varying vec3 vWN;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           float dn = texture2D(uDetail, vWP.xz / 6.0).r * 0.55 + texture2D(uDetail, vWP.xz / 37.0).r * 0.45;
           diffuseColor.rgb *= 0.74 + 0.5 * dn;
-          float rock = smoothstep(0.88, 0.72, vUp);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.32) * (0.75 + 0.5 * dn), rock * 0.8);`);
+          // colour by elevation (our own terrain data): valleys greener, high ground drier/tan
+          float hK = clamp(vWP.y / 650.0, -0.25, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 1.0, 0.80), max(0.0, -hK) * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.50, 0.40) * (0.8 + 0.5 * dn), smoothstep(0.3, 1.0, hK) * 0.42);
+          // hill-shade from the slope, so the terrain form reads even in flat / overcast light
+          float hs = clamp(dot(vWN, normalize(vec3(0.45, 0.82, 0.38))), 0.0, 1.0);
+          diffuseColor.rgb *= 0.88 + 0.20 * hs;
+          float rock = smoothstep(0.9, 0.72, vWN.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.37, 0.32) * (0.75 + 0.5 * dn), rock * 0.82);`);
     };
     m.customProgramCacheKey = () => 'hxGround' + (vertexColors ? 'V' : '');
     return m;
