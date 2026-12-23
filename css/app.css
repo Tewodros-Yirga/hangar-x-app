@@ -2225,3 +2225,9 @@ body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacit
 .fly-hud, .fly-status, .fly-doing, .fly-cam { transition: opacity .35s ease; }
 
 @media (max-width: 700px) { .fly-credit { white-space: normal; text-align: center; width: calc(100% - 16px); font-size: 8px; line-height: 1.25; } }
+
+/* Sim: time of day and weather */
+.fly-sky { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 10px 0 6px; font-size: 12px; color: var(--mute); }
+.fly-sky label { display: flex; flex-direction: column; gap: 4px; }
+.fly-sky label.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
+.fly-sky select { background: #12151b; color: var(--fg); border: 1px solid #353947; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; }

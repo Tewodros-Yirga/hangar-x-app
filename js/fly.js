@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
+import { createAtmosphere } from './atmos.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
@@ -433,7 +434,7 @@ async function startPlace() {
       }
     } catch { UI.toast('Bole runway data not available: starting at your field', 3500); }
   }
-  startHeading = f.heading;
+  startHeading = f.heading; atmos.set({ lat: f.lat, lon: f.lon });
   return f;
 }
 let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
@@ -502,8 +503,9 @@ function applyWind() {
   const v = +$('wind').value, from = +$('windDir').value * Math.PI / 180, g = +$('gust').value;
   $('windV').textContent = v; $('gustV').textContent = g;
   sim?.wind(-v * Math.cos(from), -v * Math.sin(from), g);   // blowing FROM that direction
+  sim?.air?.($('simAir').checked);
 }
-for (const id of ['wind', 'windDir', 'gust']) $(id).addEventListener('input', applyWind);
+for (const id of ['wind', 'windDir', 'gust', 'simAir']) $(id).addEventListener('input', applyWind);
 $('loss').addEventListener('input', () => { $('lossV').textContent = $('loss').value; sim?.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100); });
 
 // Setup menu over "USB": only the commands that answer at once (the live views
@@ -594,7 +596,8 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(30, 60, 
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 200 });
 sun.shadow.bias = -0.0005;
-const SUN_DIR = new THREE.Vector3(30, 60, -20).normalize();
+const SUN_DIR = new THREE.Vector3(30, 60, -20).normalize();   // moved by the time of day (atmos.js)
+const sunSprites = [];
 
 // Ground (x = west, z = north, y = up; metres), a 5 m grid, the landing pad at home
 // Grass: a seamless noise tile (patches, mown stripes, blades) that stays put on the ground as the camera moves
@@ -652,6 +655,7 @@ const runway = new THREE.Group(); runway.visible = false; scene.add(runway);
     g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; for (let y = 0; y < 2048; y += 171) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 2); g.stroke(); } }
   const asphalt = new THREE.CanvasTexture(at); asphalt.colorSpace = THREE.SRGBColorSpace; asphalt.anisotropy = 8;
   const strip = new THREE.Mesh(new THREE.PlaneGeometry(6, 72), new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.92 }));
+  runway.userData.surface = strip.material;   // wet in the rain (shinier, darker)
   strip.rotation.x = -Math.PI / 2; strip.position.set(0, 0.016, 20); strip.receiveShadow = true; runway.add(strip);
   const paint = new THREE.MeshBasicMaterial({ color: 0xe6e8ee });
   for (const ex of [-2.85, 2.85]) {
@@ -906,9 +910,20 @@ if (renderer) {
 }
 // The sun in the sky (rides on the sky dome, which follows the camera)
 {
-  const mk = (s, o, c) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, toneMapped: false })); sp.scale.setScalar(s); sp.position.copy(SUN_DIR).multiplyScalar(850); skyMesh.add(sp); };
-  mk(260, 0.35, 0xffe2b0); mk(70, 1, 0xffffff);
+  const mk = (s, o, c) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, toneMapped: false })); sp.scale.setScalar(s); sp.position.copy(SUN_DIR).multiplyScalar(850); skyMesh.add(sp); return sp; };
+  sunSprites.push(mk(260, 0.35, 0xffe2b0), mk(70, 1, 0xffffff));
 }
+// Time of day and weather (js/atmos.js): the sun where it really is, sky, light, clouds, rain, mist
+const atmos = createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, sunDir: SUN_DIR, sunSprites, clouds: CLOUDS, glowTex });
+{
+  const tSel = $('simTime'), wSel = $('simWeather');
+  tSel.value = localStorage.getItem('hx.simTime') || 'now'; wSel.value = localStorage.getItem('hx.simWeather') || 'few';
+  const set = () => { atmos.set({ time: tSel.value, weather: wSel.value }); localStorage.setItem('hx.simTime', tSel.value); localStorage.setItem('hx.simWeather', wSel.value); };
+  tSel.onchange = wSel.onchange = set; set();
+}
+// Landing light (planes) and the aircraft's own glow at night
+const landLight = new THREE.SpotLight(0xfff4e0, 0, 120, 0.32, 0.5, 1.2);
+landLight.position.set(0, 0.05, 0.3); landLight.target.position.set(0, -0.6, 6); quad.add(landLight, landLight.target);
 // Brand marks stay their true yellow (no tone mapping)
 for (const grp of [homeRing]) grp.traverse(o => { if (o.material && o.material.isMeshBasicMaterial) o.material.toneMapped = false; });
 trail.material.toneMapped = false; crumbs.material.toneMapped = false;
@@ -1606,6 +1621,14 @@ function draw3d(dtS) {
     const f = camBlend.fov + (camera.fov - camBlend.fov) * e;
     if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
+  atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0);
+  {
+    const base = world.on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
+    const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
+    const nk = atmos.night; world.setNight(nk);
+    { const m = runway.userData.surface, wet = atmos.rain; m.roughness = 0.92 - 0.6 * wet; m.color.setScalar(1 - 0.3 * wet); }
+    landLight.intensity = aircraft > 0 && st.armed ? 60 * Math.max(nk, atmos.overcast * 0.3) : 0;
+  }
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
   skyMesh.position.set(camera.position.x, world.on ? camera.position.y : 0, camera.position.z);
   world.update(camera.position);
@@ -2181,4 +2204,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world };   // for testing
+window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos };   // for testing

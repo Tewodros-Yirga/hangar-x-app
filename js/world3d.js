@@ -195,12 +195,16 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // One merged mesh per chunk for walls with windows (2+ storeys), one for houses
   // and roofs. Houses with four corners get a pitched corrugated roof, the common
   // Addis look; taller buildings get flat concrete roofs.
+  // facade tile: 8 windows across (24.8 m) × 4 storeys (12.4 m)
+  const FW = 24.8, FH = 12.4;
   const winTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-    g.fillStyle = '#d8d4cb'; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); }
-    g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 118, 128, 10);                 // slab line every storey
-    for (const x of [10, 70]) { const gr = g.createLinearGradient(0, 40, 0, 96); gr.addColorStop(0, '#3a4652'); gr.addColorStop(1, '#202830'); g.fillStyle = gr; g.fillRect(x, 40, 46, 56); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 2, 42, 20, 10); }
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#d8d4cb'; g.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * 512, Math.random() * 256, 3, 3); }
+    for (let f = 0; f < 4; f++) {
+      g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, f * 64 + 58, 512, 6);
+      for (let w = 0; w < 8; w++) { const x = w * 64 + 10, y = f * 64 + 18, gr = g.createLinearGradient(0, y, 0, y + 30); gr.addColorStop(0, '#3a4652'); gr.addColorStop(1, '#202830'); g.fillStyle = gr; g.fillRect(x, y, 44, 30); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 2, y + 2, 18, 6); }
+    }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
   const plainTex = (() => {
@@ -209,7 +213,27 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     for (let x = 0; x < 64; x += 4) { g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(x, 0, 1, 64); }   // corrugation / render lines
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  // at night some windows are lit (warm, a few cold-white offices): same layout as winTex
+  const winGlow = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256);
+    for (let f = 0; f < 4; f++) for (let w = 0; w < 8; w++) {
+      const r = Math.random(); if (r > 0.32) continue;
+      g.fillStyle = r < 0.24 ? '#ffc77a' : '#cfdcff'; g.globalAlpha = 0.55 + Math.random() * 0.45; g.fillRect(w * 64 + 10, f * 64 + 18, 44, 30);
+    }
+    g.globalAlpha = 1;
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
+  // night: a light in (most) homes and on bigger roofs, and runway edge lights
+  const dotTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
+  })();
+  const cityMat = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const rwMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  let night = 0, rwLights = null;
   const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
@@ -218,7 +242,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const ent = W.bIndex.tiles[`${c.tx}_${c.ty}`]; c.bld = { group: new THREE.Group(), list: [] };
     if (!ent) return;
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(W.bData);
-    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, col = new THREE.Color();
+    const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
@@ -232,11 +256,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (!isFinite(base)) base = 0;
       const top = base + h, seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
       const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : B;
+      if (rnd(9) < 0.8) {                               // its light at night (a lamp by the door, a lit roof)
+        const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv, warm = rnd(8) < 0.75;
+        lp.push(cx, top + 0.6, cz); lc.push(1, warm ? 0.78 : 0.95, warm ? 0.48 : 0.9);
+      }
       col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.92 + rnd(2) * 0.12);
       let along = 0;
       for (let k = 0; k < nv; k++) {                    // walls
         const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
-        const u0 = along / 6.2, u1 = (along + len) / 6.2, v0 = 0, v1 = (h + 1) / 3.1; along += len;
+        const u0 = along / FW, u1 = (along + len) / FW, v0 = 0, v1 = (h + 1) / FH; along += len;
         const b0 = base - 1;
         push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, b0, z2], col, [u1, v0]); push(T, [x2, top, z2], col, [u1, v1]);
         push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, top, z2], col, [u1, v1]); push(T, [x1, top, z1], col, [u0, v1]);
@@ -272,7 +300,35 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; c.bld.group.add(mesh);
     }
+    if (lp.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+      const pts = new THREE.Points(g, cityMat); pts.renderOrder = 2; c.bld.group.add(pts);
+    }
     W.group.add(c.bld.group);
+  }
+  // Runway edge lights (white, every 60 m), threshold/end bars (green / red), from the
+  // OpenStreetMap runway: built once the terrain under the runway has loaded.
+  function buildRunwayLights() {
+    const pos = [], col = [];
+    for (const r of W.bIndex.runways) {
+      const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az);
+      if (L < 200 || Math.hypot(ax, az) > 30000) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, half = r.width / 2 + 1.5;
+      for (let d = 0; d <= L + 0.1; d += 60) for (const sd of [-1, 1]) {
+        const x = ax + ux * d + nx * half * sd, z = az + uz * d + nz * half * sd, t = terrainAt(x, z);
+        if (t == null) return null;
+        pos.push(x, t + 0.4, z); col.push(1, 0.95, 0.85);
+      }
+      for (const [ex, ez, end] of [[ax, az, 0], [bx, bz, 1]]) for (let w = -r.width / 2; w <= r.width / 2; w += 3) {
+        const t = terrainAt(ex + nx * w, ez + nz * w); if (t == null) return null;
+        pos.push(ex + nx * w - ux * (end ? -1 : 1), t + 0.4, ez + nz * w - uz * (end ? -1 : 1)); col.push(0.2, 1, 0.35);
+        pos.push(ex + nx * w + ux * (end ? -1 : 1), t + 0.4, ez + nz * w + uz * (end ? -1 : 1)); col.push(1, 0.15, 0.1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const p = new THREE.Points(g, rwMat); p.frustumCulled = false; p.renderOrder = 2; W.group.add(p); return p;
   }
   const inPoly = (x, z, pts) => { let s = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   function buildingAt(x, z) {
@@ -306,7 +362,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       buildFar().catch(() => {});
       W.status = ''; return true;
     },
+    setNight(k) {
+      if (Math.abs(k - night) < 0.01) return; night = k;
+      matWin.emissiveIntensity = k * 1.3; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2);
+    },
     disable() {
+      if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
       W.on = false; W.group.visible = false; W.bIndex = null; W.bData = null; W.region = null;
@@ -342,6 +403,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (const c of W.chunks.values()) if (!c.ready) cover = Math.min(cover, c.dist);
         farUni.uCover.value = Math.max(0, cover - ts * 0.2);
         W.ready = cover > 1500;
+        if (W.ready && W.bIndex && !rwLights) rwLights = buildRunwayLights();
       }
     },
     get ready() { return W.ready; },
