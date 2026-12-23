@@ -539,9 +539,21 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // Roads: asphalt ribbons laid on the terrain (main roads with lane markings), and
   // street lamps along the bigger roads (lit at night).
   const ROAD_W = [16, 12, 10, 8, 6, 4];
+  // a scatter of standing vehicles along the main roads, so the city looks lived-in
+  // (from flying height movement is imperceptible, so static = realism with no glitch risk)
+  const CARCOL = ['#dfe1e4', '#26282c', '#7d1114', '#1d3e70', '#5a5e63', '#a9acb0', '#c9ccce'].map(cc => new THREE.Color(cc));
+  const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+  function carBox(T, x, y, z, ax, az, col) {
+    const Lh = 2.2, Wh = 0.95, H = 1.5, nx = -az, nz = ax;
+    const C = (sl, sw, sy) => [x + ax * Lh * sl + nx * Wh * sw, y + (sy ? H : 0), z + az * Lh * sl + nz * Wh * sw];
+    const V = [C(-1, -1, 0), C(1, -1, 0), C(1, 1, 0), C(-1, 1, 0), C(-1, -1, 1), C(1, -1, 1), C(1, 1, 1), C(-1, 1, 1)];
+    const q = (a, b, cc, d, nX, nY, nZ) => { face(T, V[a], V[b], V[cc], [0, 0], [1, 0], [1, 1], col, nX, nY, nZ); face(T, V[a], V[cc], V[d], [0, 0], [1, 1], [0, 1], col, nX, nY, nZ); };
+    q(4, 5, 6, 7, 0, 1, 0); q(0, 1, 5, 4, -nx, 0, -nz); q(3, 2, 6, 7, nx, 0, nz); q(1, 2, 6, 5, ax, 0, az); q(0, 3, 7, 4, -ax, 0, -az);
+  }
   function buildRoads(c, buf, count) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
-    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [];
+    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] };
+    let carN = 0;
     let o = 0;
     for (let n = 0; n < count; n++) {
       const cls = dv.getUint8(o), np = dv.getUint16(o + 2, true); o += 4;
@@ -554,7 +566,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
       }
       if (pts.length < 2 || pts.some(([x, z]) => nearRunway(x, z, 90))) continue;   // (airport service roads would cross the runway)
-      const T = cls <= 2 ? M : m, w = ROAD_W[cls] / 2, base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [];
+      const T = cls <= 2 ? M : m, w = ROAD_W[cls] / 2, base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [], carsHere = [];
       let along = 0, ok = true;
       for (let k = 0; k < pts.length; k++) {
         const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
@@ -571,9 +583,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           const sd = Math.floor(along / 45) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
           if (ly != null) lampsHere.push(lx, ly + 7, lz);
         }
+        if (cls <= 1 && carN < 150 && Math.floor(along / 24) !== Math.floor((along - 12.01) / 24)) {   // a vehicle in a lane every ~24 m
+          const g = Math.floor(along / 24), sd = g % 2 ? 1 : -1, lane = w * 0.45;
+          const lx = x + nx * lane * sd, lz = z + nz * lane * sd, ly = terrainAt(lx, lz);
+          if (ly != null) { carsHere.push([lx, ly + 0.35, lz, dx * sd, dz * sd, (g + n) % CARCOL.length]); carN++; }
+        }
       }
       if (!ok) continue;                               // (terrain not loaded there yet)
       for (const v of P) T.pos.push(v); for (const v of U) T.uv.push(v); for (const v of I) T.idx.push(v); for (const v of lampsHere) lamps.push(v);
+      for (const [lx, ly, lz, ax, az, ci] of carsHere) carBox(cars, lx, ly, lz, ax, az, CARCOL[ci]);
     }
     for (const [T, mat] of [[M, roadMajor], [m, roadMinor]]) {
       if (!T.idx.length) continue;
@@ -585,6 +603,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (lamps.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));
       const p = new THREE.Points(g, lampMat); p.renderOrder = 2; c.bld.group.add(p);
+    }
+    if (cars.pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(cars.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cars.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(cars.uv, 2));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, carMat); mesh.receiveShadow = true; c.bld.group.add(mesh);
     }
   }
   // A simple, recognizable airport beside the longest real runway: terminal, glass
