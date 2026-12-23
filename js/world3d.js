@@ -147,7 +147,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       sh.uniforms.uDetail = { value: detailTex };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; varying vec3 vWP; varying vec3 vWN;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          uniform sampler2D uDetail; varying vec3 vWP; varying vec3 vWN;
+          float hxDtn(vec2 p){ float n = sin(p.x*0.00041)*cos(p.y*0.00036) + sin(p.x*0.00069+1.3)*sin(p.y*0.00057+0.7)*0.6 + sin((p.x+p.y)*0.00025+2.1)*0.4; return clamp((n*0.5+0.5-0.32)/0.5, 0.0, 1.0); }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           float dn = texture2D(uDetail, vWP.xz / 6.0).r * 0.55 + texture2D(uDetail, vWP.xz / 37.0).r * 0.45;
           diffuseColor.rgb *= 0.74 + 0.5 * dn;
@@ -155,6 +157,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           float hK = clamp(vWP.y / 650.0, -0.25, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 1.0, 0.80), max(0.0, -hK) * 0.6);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.50, 0.40) * (0.8 + 0.5 * dn), smoothstep(0.3, 1.0, hK) * 0.42);
+          // the city core is paved: the ground turns to concrete/asphalt where downtown is dense
+          float dtP = hxDtn(vWP.xz);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.39, 0.42) * (0.82 + 0.4 * dn), dtP * 0.52);
           // hill-shade from the slope, so the terrain form reads even in flat / overcast light
           float hs = clamp(dot(vWN, normalize(vec3(0.45, 0.82, 0.38))), 0.0, 1.0);
           diffuseColor.rgb *= 0.88 + 0.20 * hs;
@@ -206,7 +211,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.roadBuf) {                                             // roads as ground marks (the near ones are also 3D ribbons)
       const dv = new DataView(c.roadBuf); let o = 0;
       const list = []; while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); list.push([cls, o + 4, n]); o += 4 + n * 4; }
-      for (const [cls, oo, n] of list.sort((a, b) => b[0] - a[0])) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
+      const sorted = list.sort((a, b) => b[0] - a[0]);
+      g.strokeStyle = '#b4b0a6';                                 // a pale sidewalk flanks the main roads
+      for (const [cls, oo, n] of sorted) { if (cls > 2) continue; path(dv, oo, n); g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 7) / mpp); g.stroke(); }
+      for (const [cls, oo, n] of sorted) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
     }
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
       const [ax, ay] = P(r.a[1], r.a[0]), [bx, by] = P(r.b[1], r.b[0]), L = Math.hypot(bx - ax, by - ay);
