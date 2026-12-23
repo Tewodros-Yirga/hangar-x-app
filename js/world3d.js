@@ -69,7 +69,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const toLatLon = (x, z) => [W.lat0 + z / K, W.lon0 - x / W.kx];
   const toXZ = (lat, lon) => [-(lon - W.lon0) * W.kx, (lat - W.lat0) * K];
   // terrain height in Sim metres (field = 0; flattened smoothly within ~150 m of the field)
-  function heightFrom(e, x, z) { const r = Math.hypot(x, z); return (e - W.e0) * smooth(90, 220, r); }
+  // the practice field (pad, RC strip) sits on flat ground; a real runway keeps its real slope
+  function heightFrom(e, x, z) { return W.flatten ? (e - W.e0) * smooth(90, 220, Math.hypot(x, z)) : e - W.e0; }
   function terrainAt(x, z) {
     const [lat, lon] = toLatLon(x, z); const e = elevAt(lat, lon);
     return e == null ? null : heightFrom(e, x, z);
@@ -121,7 +122,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
     return t;
   }
-  const levelFor = d => { const q = quality(); return q === 'low' ? (d < 900 ? 17 : 15) : q === 'medium' ? (d < 1500 ? 17 : d < 3200 ? 16 : 15) : d < 650 ? 18 : d < 2000 ? 17 : d < 4200 ? 16 : 15; };
+  // zoom 18 (a 2048 px texture) only right under you on High; 17 near; coarser further out
+  const levelFor = d => { const q = quality(); return q === 'low' ? (d < 700 ? 16 : 15) : q === 'medium' ? (d < 1200 ? 17 : d < 3000 ? 16 : 15) : d < 250 ? 18 : d < 1800 ? 17 : d < 4000 ? 16 : 15; };
   const resFor = d => d < 2600 ? 64 : 32;
 
   async function ensureChunk(c) {
@@ -152,7 +154,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   }
   function dropChunk(c) {
     if (c.mesh) { W.group.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material !== placeholder) { c.mesh.material.map?.dispose(); c.mesh.material.dispose(); } }
-    if (c.bld) { W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); c.bld = null; }
+    dropDetail(c);
     W.chunks.delete(c.key);
   }
 
@@ -224,7 +226,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.globalAlpha = 1;
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
+  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
   // night: a light in (most) homes and on bigger roofs, and runway edge lights
   const dotTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -240,11 +242,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (major) { g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
-  const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  // no depth writes: where roads overlap the later one simply paints over (no flicker); the terrain still hides them
+  const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
   const roadMajor = roadMat(true), roadMinor = roadMat(false);
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   let night = 0, rwLights = null;
-  const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
+  const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05 });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
 
@@ -254,10 +257,20 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const k = `${c.tx}_${c.ty}`, base = `world/${W.region.name}`;
     const get = async (dir, n) => { if (!n) return null; try { const r = await fetch(`${base}/${dir}/${k}.bin`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } };
     const [b, r] = await Promise.all([get('b', W.bIndex.tiles[k]), get('r', W.bIndex.roadTiles?.[k])]);
-    if (!W.chunks.has(c.key)) return;
-    if (r) buildRoads(c, r, W.bIndex.roadTiles[k]);
-    if (b) buildBuildings(c, b, W.bIndex.tiles[k]);
-    W.group.add(c.bld.group);
+    // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
+    const bld = c.bld;
+    if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k]); });
+    if (b) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildBuildings(c, b, W.bIndex.tiles[k]); });
+    buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) W.group.add(bld.group); });
+  }
+  const buildQ = [];
+  function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); c.bld = null; }
+  // one triangle, wound so it faces (nx, ny, nz): buildings are one-sided (half the drawing work)
+  function face(T, a, b, d, ua, ub, ud, cc, nx, ny, nz) {
+    const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
+    const cx = ey * fz - ez * fy, cy = ez * fx - ex * fz, cz = ex * fy - ey * fx;
+    if (cx * nx + cy * ny + cz * nz < 0) { [b, d] = [d, b]; [ub, ud] = [ud, ub]; }
+    for (const [p, u] of [[a, ua], [b, ub], [d, ud]]) { T.pos.push(p[0], p[1], p[2]); T.col.push(cc.r, cc.g, cc.b); T.uv.push(u[0], u[1]); }
   }
   function buildBuildings(c, buf, count) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
@@ -270,45 +283,47 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (let k = 0; k < nv; k++, o += 4) pts.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
       let ar = 0; for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; }
       if (ar < 0) pts.reverse();                       // counter-clockwise seen from above (x = west, z = north)
-      if (pts.some(([x, z]) => Math.hypot(x, z) < 160)) continue;   // keep the field clear
-      let base = Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) base = Math.min(base, t); }
-      if (!isFinite(base)) base = 0;
-      const top = base + h, seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv;
+      if (Math.hypot(cx, cz) < 160 || nearRunway(cx, cz, 70)) continue;   // keep the field and the runways clear
+      let base = Infinity, hiT = -Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) { base = Math.min(base, t); hiT = Math.max(hiT, t); } }
+      if (!isFinite(base)) { base = 0; hiT = 0; }
+      // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
+      const top = Math.max(base + h, hiT + Math.min(h, 2.6)), b0 = base - 4, seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
       const tall = h > 6.5 || kind === 1 || kind === 2, T = tall ? A : B;
       if (rnd(9) < 0.8) {                               // its light at night (a lamp by the door, a lit roof)
-        const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv, warm = rnd(8) < 0.75;
+        const warm = rnd(8) < 0.75;
         lp.push(cx, top + 0.6, cz); lc.push(1, warm ? 0.78 : 0.95, warm ? 0.48 : 0.9);
       }
       col.setHex(WALL[(rnd(1) * WALL.length) | 0]).multiplyScalar(0.92 + rnd(2) * 0.12);
       let along = 0;
-      for (let k = 0; k < nv; k++) {                    // walls
+      for (let k = 0; k < nv; k++) {                    // walls, facing out
         const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
-        const u0 = along / FW, u1 = (along + len) / FW, v0 = 0, v1 = (h + 1) / FH; along += len;
-        const b0 = base - 1;
-        push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, b0, z2], col, [u1, v0]); push(T, [x2, top, z2], col, [u1, v1]);
-        push(T, [x1, b0, z1], col, [u0, v0]); push(T, [x2, top, z2], col, [u1, v1]); push(T, [x1, top, z1], col, [u0, v1]);
+        const u0 = along / FW, u1 = (along + len) / FW, vb = (b0 - base) / FH, v1 = (top - base + 1) / FH; along += len;
+        const ox = (x1 + x2) / 2 - cx, oz = (z1 + z2) / 2 - cz;
+        face(T, [x1, b0, z1], [x2, b0, z2], [x2, top, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
+        face(T, [x1, b0, z1], [x2, top, z2], [x1, top, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
       }
       const roofC = new THREE.Color(tall ? 0x9b9a95 : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
       const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
+      const bb = { minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) };
       if (nv === 4 && !tall && kind !== 3) {          // pitched roof along the long side
         const k0 = lens[0] + lens[2] >= lens[1] + lens[3] ? 0 : 1, P = i => pts[(k0 + i) % 4];
         const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const r1 = mid(P(0), P(3)), r2 = mid(P(1), P(2)), rise = Math.min(1.6, Math.min(lens[1 - k0], lens[3 - k0]) * 0.28), ry = top + rise;
-        const q = (a, b, cc) => push(B, a, cc, b);
-        // two slopes
-        for (const [a, b, ra, rb] of [[P(0), P(1), r1, r2], [P(2), P(3), r2, r1]]) {
-          q([a[0], top, a[1]], [0, 0], roofC); q([b[0], top, b[1]], [1, 0], roofC); q([rb[0], ry, rb[1]], [1, 1], roofC);
-          q([a[0], top, a[1]], [0, 0], roofC); q([rb[0], ry, rb[1]], [1, 1], roofC); q([ra[0], ry, ra[1]], [0, 1], roofC);
+        for (const [a, b, ra, rb] of [[P(0), P(1), r1, r2], [P(2), P(3), r2, r1]]) {   // two slopes, facing up and out
+          const ox = (a[0] + b[0]) / 2 - cx, oz = (a[1] + b[1]) / 2 - cz;
+          face(B, [a[0], top, a[1]], [b[0], top, b[1]], [rb[0], ry, rb[1]], [0, 0], [1, 0], [1, 1], roofC, ox, 2, oz);
+          face(B, [a[0], top, a[1]], [rb[0], ry, rb[1]], [ra[0], ry, ra[1]], [0, 0], [1, 1], [0, 1], roofC, ox, 2, oz);
         }
-        // gable ends (wall colour)
-        q([P(1)[0], top, P(1)[1]], [0, 0], col); q([P(2)[0], top, P(2)[1]], [1, 0], col); q([r2[0], ry, r2[1]], [0.5, 0.4], col);
-        q([P(3)[0], top, P(3)[1]], [0, 0], col); q([P(0)[0], top, P(0)[1]], [1, 0], col); q([r1[0], ry, r1[1]], [0.5, 0.4], col);
-        c.bld.list.push({ pts, top: ry, base, minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) });
+        for (const [a, b, r] of [[P(1), P(2), r2], [P(3), P(0), r1]])   // gable ends (wall colour)
+          face(B, [a[0], top, a[1]], [b[0], top, b[1]], [r[0], ry, r[1]], [0, 0], [1, 0], [0.5, 0.4], col, r[0] - cx, 0, r[1] - cz);
+        c.bld.list.push({ pts, top: ry, base, ...bb });
         continue;
       }
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, -z)), []);
-      for (const [a, b, cc] of tri) for (const i of [a, cc, b]) push(B, [pts[i][0], top, pts[i][1]], roofC, [pts[i][0] / 8, pts[i][1] / 8]);
-      c.bld.list.push({ pts, top, base, minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) });
+      for (const [a, b, d] of tri) face(B, [pts[a][0], top, pts[a][1]], [pts[b][0], top, pts[b][1]], [pts[d][0], top, pts[d][1]],
+        [pts[a][0] / 8, pts[a][1] / 8], [pts[b][0] / 8, pts[b][1] / 8], [pts[d][0] / 8, pts[d][1] / 8], roofC, 0, 1, 0);
+      c.bld.list.push({ pts, top, base, ...bb });
     }
     for (const [T, m] of [[A, matWin], [B, matPlain]]) {
       if (!T.pos.length) continue;
@@ -317,7 +332,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; c.bld.group.add(mesh);
+      const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; c.bld.group.add(mesh);   // (no shadow casting: a city's worth of triangles twice a frame)
     }
     if (lp.length) {
       const g = new THREE.BufferGeometry();
@@ -342,7 +357,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         const [x0, z0] = raw[k - 1], [x1, z1] = raw[k], L = Math.hypot(x1 - x0, z1 - z0), steps = Math.max(1, Math.ceil(L / 12));
         for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
       }
-      if (pts.length < 2) continue;
+      if (pts.length < 2 || pts.some(([x, z]) => nearRunway(x, z, 90))) continue;   // (airport service roads would cross the runway)
       const T = cls <= 2 ? M : m, w = ROAD_W[cls] / 2, base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [];
       let along = 0, ok = true;
       for (let k = 0; k < pts.length; k++) {
@@ -352,7 +367,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         const nx = -dz, nz = dx, [x, z] = pts[k];
         const yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
         if (yl == null || yr == null) { ok = false; break; }
-        P.push(x + nx * w, yl + 0.25, z + nz * w, x - nx * w, yr + 0.25, z - nz * w);
+        const lift = 0.2 + (5 - cls) * 0.02;             // bigger roads a hair above smaller ones where they cross
+        P.push(x + nx * w, yl + lift, z + nz * w, x - nx * w, yr + lift, z - nz * w);
         U.push(0, along / 10, 1, along / 10);
         if (k) { const i = base + k * 2; I.push(i - 2, i - 1, i, i, i - 1, i + 1); }
         if (cls <= 3 && Math.floor(along / 45) !== Math.floor((along - 12.01) / 45)) {   // a lamp every ~45 m, alternate sides
@@ -368,7 +384,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
       g.setIndex(T.idx); g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; c.bld.group.add(mesh);
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = mat === roadMajor ? 2 : 1; c.bld.group.add(mesh);
     }
     if (lamps.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));
@@ -398,6 +414,14 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const p = new THREE.Points(g, rwMat); p.frustumCulled = false; p.renderOrder = 2; W.group.add(p); return p;
   }
+  // runway corridors (local metres): no buildings or roads on a real runway / its strip
+  function nearRunway(x, z, margin) {
+    for (const r of W.rwXZ) {
+      const px = x - r.ax, pz = z - r.az, t = Math.max(0, Math.min(r.L, px * r.ux + pz * r.uz));
+      if (Math.hypot(px - r.ux * t, pz - r.uz * t) < r.half + margin) return true;
+    }
+    return false;
+  }
   const inPoly = (x, z, pts) => { let s = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) s = !s; } return s; };
   function buildingAt(x, z) {
     const [lat, lon] = toLatLon(x, z), c = W.chunks.get(`${Math.floor(lon2tx(lon, ZC))}_${Math.floor(lat2ty(lat, ZC))}`);
@@ -412,9 +436,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     get on() { return W.on; }, get status() { return W.status; }, get runways() { return W.bIndex?.runways || []; },
     get regionName() { return W.region?.name || ''; },
     // the field moved, or the world switched on: start streaming around lat/lon
-    async enable(lat, lon) {
+    async enable(lat, lon, opts = {}) {
       api.disable();
-      Object.assign(W, { on: true, lat0: lat, lon0: lon, kx: K * Math.cos(lat * Math.PI / 180), ready: false, status: 'Loading terrain…' });
+      Object.assign(W, { on: true, flatten: opts.flatten !== false, rwXZ: [], lat0: lat, lon0: lon, kx: K * Math.cos(lat * Math.PI / 180), ready: false, status: 'Loading terrain…' });
       W.group.visible = true;
       const e = await elevTile(13, Math.floor(lon2tx(lon, 13)), Math.floor(lat2ty(lat, 13))).p;
       if (!W.on || W.lat0 !== lat) return false;
@@ -424,7 +448,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (W.region) {
         try {
           const ix = await fetch(`world/${W.region.name}/index.json`).then(r => r.json());
-          if (W.on && W.lat0 === lat && ix.format === 2) W.bIndex = ix;
+          if (W.on && W.lat0 === lat && ix.format === 2) {
+            W.bIndex = ix;
+            W.rwXZ = (ix.runways || []).map(r => { const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az); return { ax, az, ux: (bx - ax) / L, uz: (bz - az) / L, L, half: r.width / 2 }; });
+          }
         } catch { /* buildings are a bonus: terrain still works */ }
       }
       buildFar().catch(() => {});
@@ -438,7 +465,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
-      W.on = false; W.group.visible = false; W.bIndex = null; W.region = null;
+      W.on = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0;
     },
     elevationField: () => W.e0,
     // metres above sea level anywhere (loads the terrain tile; null offline)
@@ -447,6 +474,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     update(cam) {
       if (!W.on) return;
       camXZ = [cam.x, cam.z];
+      if (buildQ.length) buildQ.shift()();               // one heavy build per frame
       farUni.uCam.value.set(cam.x, cam.z);
       const now = performance.now();
       if (now - lastScan > 300) {
@@ -463,10 +491,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           if (!c) { c = { key, tx, ty, dist: d, res: 0, level: 0 }; W.chunks.set(key, c); }
           c.dist = d;
         }
-        for (const c of [...W.chunks.values()]) if (!want.has(c.key) && c.dist > R * 1.2) dropChunk(c);
+        for (const c of [...W.chunks.values()]) { if (!want.has(c.key) && c.dist > R * 1.2) dropChunk(c); else if (c.bld && c.dist > bRadius() * 1.25) dropDetail(c); }
         // nearest first; anything whose detail should change gets queued
         const todo = [...W.chunks.values()].filter(c => !c.busy && (c.res !== resFor(c.dist) || c.level !== levelFor(c.dist) || (W.bIndex && !c.bld && c.dist < bRadius())))
-          .sort((a, b) => a.dist - b.dist).slice(0, 4);
+          .sort((a, b) => a.dist - b.dist).slice(0, 2);
         for (const c of todo) ensureChunk(c);
         // the far horizon is hidden wherever every nearer chunk is already drawn
         let cover = R;

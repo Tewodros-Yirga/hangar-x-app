@@ -755,7 +755,7 @@ async function loadGround(lat, lon) {
   if ($('hwWorld').checked) {
     for (const g of satLayers.splice(0)) scene.remove(g);
     $('satCredit').textContent = 'Loading the real world…'; $('satCredit').hidden = false;
-    const ok = await world.enable(lat, lon);
+    const ok = await world.enable(lat, lon, { flatten: !onRealRunway });
     if (ok) { applyWorldLook(true); return; }
     UI.toast('The real 3D world needs an internet connection the first time: showing the practice field.', 4500);
   } else world.disable();
