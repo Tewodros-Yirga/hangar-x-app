@@ -224,6 +224,51 @@
     });
   }
 
+  // ---------- Health (newer flight recorders): vibration, IMU temperature, overruns, restarts ----------
+  const hasHealth = rows.length > 1 && rows.some(r => r.vib != null);
+  $('healthBox').hidden = !hasHealth;
+  if (hasHealth) {
+    const vib = rows.map(r => r.vib).filter(v => v != null), avg = vib.reduce((a, b) => a + b, 0) / vib.length;
+    const p95 = vib.slice().sort((a, b) => a - b)[Math.floor(vib.length * 0.95)] || 0;
+    const peak = Math.max(...rows.map(r => r.accPeak || 0));
+    // Rule of thumb for a small quad's IMU (not an official limit): under 0.15 g RMS is clean, over 0.3 g
+    // starts to upset the attitude estimate (balance the props, soften the IMU mount).
+    const verdict = p95 < 0.15 ? 'low: fine' : p95 < 0.3 ? 'moderate: worth balancing the props' : 'HIGH: balance the props and soft-mount the IMU before tuning';
+    const temps = rows.map(r => r.imuTemp).filter(v => v != null && v > -40);
+    const overruns = rows.length ? Math.max(0, (rows[rows.length - 1].overruns || 0) - (rows[0].overruns || 0)) : 0;
+    const IDF = { 3: 'software restart', 4: 'crash (panic)', 5: 'watchdog (interrupt)', 6: 'watchdog (task)', 7: 'watchdog', 9: 'power dip (brownout)' };
+    const PLANE = { 1: 'power dip (brownout)', 2: 'watchdog (task)', 3: 'watchdog (interrupt)', 4: 'crash (panic)', 5: 'software restart' };
+    const rs = rows.find(r => (r.bootIdf != null && IDF[r.bootIdf]) || (r.reset != null && PLANE[r.reset]));
+    const restart = rs ? (rs.bootIdf != null ? IDF[rs.bootIdf] : PLANE[rs.reset]) : null;
+    const notes = [
+      `<b>Vibration</b> average ${avg.toFixed(2)} g, 95 % under ${p95.toFixed(2)} g: ${verdict} (rule of thumb, not an official limit). Biggest jolt ${peak.toFixed(2)} g.`,
+      temps.length ? `<b>IMU temperature</b> ${Math.min(...temps)}–${Math.max(...temps)} °C${Math.max(...temps) - Math.min(...temps) > 15 ? ' (a big change: gyro drift follows it, recalibrate warm if level drifts)' : ''}.` : '',
+      `<b>Loop overruns</b> ${overruns}${overruns > 50 ? ': the 250 Hz loop ran late often (I²C trouble?)' : ''}.`,
+      restart ? `<b>Restarted in flight:</b> ${restart}. Check the power wiring / BEC before flying again.` : '',
+    ].filter(Boolean);
+    $('healthNotes').innerHTML = notes.join('<br>');
+  }
+  function drawHealth(t) {
+    drawScaled($('chart3'), (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
+      // Scale to the usual values (a touchdown jolt of 2-3 g would flatten everything): spikes above are clipped
+      const pk = rows.map(r => r.accPeak || 0).sort((x, y) => x - y);
+      const top = Math.min(3, Math.max(0.5, (pk[Math.floor(pk.length * 0.98)] || 0) * 1.3));
+      const X = tt => (tt / T) * w, Y = g => h - Math.min(g, top) / top * (h - 8) - 4;
+      c.strokeStyle = '#2a2a2a'; c.lineWidth = 1;
+      for (const g of [0.15, 0.3]) { c.beginPath(); c.moveTo(0, Y(g)); c.lineTo(w, Y(g)); c.stroke(); }
+      c.fillStyle = '#666'; c.font = '10px ui-monospace,Menlo,monospace';
+      c.fillText(`${top.toFixed(2)} g${pk[pk.length - 1] > top ? ' (jolts above: clipped)' : ''}`, 4, 12);
+      if (Y(0.15) - Y(0.3) > 12) { c.fillText('0.30', 4, Y(0.3) - 2); c.fillText('0.15', 4, Y(0.15) - 2); }
+      for (const [key, color, width] of [['accPeak', '#9a9a9a', 1], ['vib', '#f1ab15', 2]]) {
+        c.strokeStyle = color; c.lineWidth = width; c.beginPath(); let first = true;
+        rows.forEach(r => { if (r[key] == null) return; const y = Y(r[key]); first ? c.moveTo(X(r.t), y) : c.lineTo(X(r.t), y); first = false; });
+        c.stroke();
+      }
+      c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
+    });
+  }
+
   // ---------- Playback ----------
   let t = 0, playing = false, last = 0;
   function seek(ms) { t = Math.max(0, Math.min(T, ms)); }
@@ -257,6 +302,7 @@
     if (quad) dispatchEvent(new CustomEvent('replay-attitude', { detail: { pitch: s.pitch, roll: s.roll, heading: s.heading } }));   // 3D replay
     drawChart(t);
     if (hasMotors) drawMotors(t);
+    if (hasHealth) drawHealth(t);
     $('clock').textContent = `${fmt(t)} / ${fmt(T)}`;
     if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(t / T * 1000);
 

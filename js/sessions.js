@@ -24,6 +24,10 @@ const Sessions = (() => {
     const k = n => col.indexOf(n);
     if (k('t_s') < 0 || k('roll') < 0) throw new Error('not a flight-recorder file (no t_s / roll columns)');
     const plane = k('gs_mps') >= 0;
+    // Newer recorders add health columns (2026-12-23): kept when the file has them
+    const EXTRA = [['vib', 'vib_g'], ['accPeak', 'acc_peak_g'], ['overruns', 'overruns'], ['imuTemp', 'imu_temp_c'],
+                   ['bootIdf', 'boot_reason'], ['reset', 'reset'], ['inAir', 'in_air'], ['windN', 'wind_n'], ['windE', 'wind_e']]
+      .filter(([, c]) => k(c) >= 0);
     let hdg = 0, lastT = null;
     const frames = lines.map(r => r.split(',').map(Number)).filter(v => v.length === col.length).map(v => {
       const volts = v[k('batt_v')], pct = volts > 0 ? Math.max(0, Math.min(100, (volts / cells - 3.3) / 0.9 * 100)) : null;
@@ -38,13 +42,14 @@ const Sessions = (() => {
               plane ? v[k('sats')] : 0, null, lat, lon, null,
               k('phase') >= 0 ? v[k('phase')] : null, k('event') >= 0 ? v[k('event')] : null,
               // recorder extras for the replay's output chart (us, volts)
-              v[k('throttle')], v[k('m1')], v[k('m2')], v[k('m3')], v[k('m4')], volts || null];
+              v[k('throttle')], v[k('m1')], v[k('m2')], v[k('m3')], v[k('m4')], volts || null,
+              ...EXTRA.map(([, c]) => v[k(c)])];
     });
     if (frames.length < 2) throw new Error('too short to replay');
     const t0 = frames[0][0]; for (const f of frames) f[0] -= t0;   // the ring may start mid-flight: replay from 0
     const end = Date.now(), start = end - frames[frames.length - 1][0];
     return { id: end, start, end, aircraft: plane ? 'Plane (flight recorder)' : 'Quad (blackbox)', source: plane ? 'plane' : 'quad',
-             servos: plane, fields: [...FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts'], frames };
+             servos: plane, fields: [...FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts', ...EXTRA.map(([f]) => f)], frames };
   }
 
   // Headline numbers for the list

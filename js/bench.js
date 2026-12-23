@@ -123,7 +123,7 @@
         const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'Save';
         b.onclick = async () => {
           const r = await ask(`set ${name} ${inp.value}`, /saved|Not set/, 3000).catch(e => e.message);
-          UI.toast(/saved/.test(r) ? `${name} = ${inp.value} saved on the quad` : `Not saved: ${(r.match(/Not set: (.*)/) || [, r])[1]}`, 3500);
+          UI.toast(/saved/.test(r) ? `${name} = ${inp.value} saved on the board` : `Not saved: ${(r.match(/Not set: (.*)/) || [, r])[1]}`, 3500);
         };
         tr.insertCell().appendChild(b);
       }

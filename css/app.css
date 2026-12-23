@@ -2199,3 +2199,19 @@ body.tab-hidden .fx-front * { animation-play-state: paused !important; }
 @media (max-width: 700px) { .fx-pcb { opacity: .27; } }
 @media (prefers-reduced-motion: reduce) { .fx-led { animation: none; opacity: .6; } }
 html.daylight .fx-pcb { opacity: .2; }
+
+/* Sim transmitter card: model number + bind (protocol 7) */
+.tx-bind { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+.tx-bind small { color: var(--mute); letter-spacing: .5px; text-transform: uppercase; }
+.tx-bind > button { min-width: 30px; padding: 4px 8px; }
+.tx-bind #txModelV { font: 700 15px var(--display, inherit); color: var(--y); min-width: 28px; text-align: center; }
+.tx-bind #txBind { margin-left: 4px; }
+.tx-bind-st { color: var(--mute); }
+.tx-bind-st.warn { color: #ffb648; }
+.tx-bind-st.ok { color: #7fd88a; }
+body.no-realtx .tx-bind { opacity: .45; }
+/* Replay: flight-recorder health (vibration, temperature, overruns, restarts) */
+#healthBox { margin-top: 10px; }
+#healthBox canvas { width: 100%; height: 110px; display: block; border-radius: 6px; }
+.health-notes { font-size: 13px; line-height: 1.55; color: #cfd1d8; margin-top: 6px; }
+.health-notes b { color: var(--y); }

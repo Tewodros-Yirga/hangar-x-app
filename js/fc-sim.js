@@ -71,6 +71,9 @@ class FcSim {
   run(ms) { this.x.hx_run(ms); }
   sticks(c) { this.x.hx_sticks(c.roll, c.pitch, c.thr, c.yaw, c.arm, c.mode, c.aux); }
   link(s) { this.x.hx_link(s); }
+  // The receiver's binding: power it up again with the bind wire (A5 to GND), and what it's bound to
+  rxRebind() { this.x.hx_rx_rebind?.(); }
+  rxBindInfo() { const v = this.x.hx_rx_bind_info ? this.x.hx_rx_bind_info() : 0; return { bindMode: !!(v & 1), boundId: (v >>> 8) & 0xFFFF }; }
   wind(n, e, gust) { this.x.hx_wind(n, e, gust); }
   fault(id, v) { this.x.hx_fault(id, v); }
   key(text) { for (const ch of text) this.x.hx_key(ch.charCodeAt(0)); }

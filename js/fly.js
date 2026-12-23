@@ -1710,6 +1710,11 @@ const txUi = {
     $('txBattV').textContent = s.battState === 3 ? '--' : (s.battMv / 1000).toFixed(2);
     $('txBattV').className = s.battState === 2 ? 'crit' : s.battState === 1 ? 'warn' : '';
     $('txLinkV').className = s.linkState === 2 ? 'crit' : s.linkState === 1 ? 'warn' : '';
+    $('txModelV').textContent = `M${s.model | 0}`;
+    const rb = sim.rxBindInfo ? sim.rxBindInfo() : null;
+    const bindTxt = s.binding > 0 ? 'binding…' : rb?.bindMode ? 'receiver in bind mode' : rb && rb.boundId && rb.boundId !== (s.linkId | 0) ? `receiver bound to M${rb.boundId & 7}: ignores this model` : rb?.boundId ? 'receiver bound ✓' : '';
+    $('txBindSt').textContent = bindTxt;
+    $('txBindSt').className = `tx-bind-st${/ignores|bind mode/.test(bindTxt) ? ' warn' : /✓/.test(bindTxt) ? ' ok' : ''}`;
     $('txFace').classList.toggle('armed', s.armed > 0);
     $('txFace').classList.toggle('alarm', s.linkState === 2 || s.stickFault > 0 || s.battState === 2);
     Anim.set($('txRadio'), s.linkState === 2 || (!s.ever && s.calStep) ? 'radio-lost' : 'radio-link');
@@ -1779,6 +1784,24 @@ $('txSound').onclick = () => sound.toggle();
   b.addEventListener('pointerdown', down);
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, up);
 }
+// Model number and binding (rc-link-new protocol 7): the same serial commands the real transmitter takes
+const txModelStep = d => {
+  if (!sim?.tx) return;
+  const s = sim.tx.state({});
+  if (s.armed > 0) { UI.toast('Disarm first: changing the model pauses the link'); return; }
+  const m = (((s.model | 0) + d) % 8 + 8) % 8;
+  sim.tx.key(`m${m}\n`);
+  UI.toast(`Model ${m}: a receiver bound to another model now ignores this transmitter. Bind it to use this model.`, 4500);
+};
+$('txModelDown').onclick = () => txModelStep(-1);
+$('txModelUp').onclick = () => txModelStep(1);
+$('txBind').onclick = () => {
+  if (!sim?.tx) { UI.toast('Binding needs the real transmitter firmware: tick it in Power-up'); return; }
+  if (sim.tx.state({}).armed > 0) { UI.toast('Disarm first: binding pauses the link'); return; }
+  sim.rxRebind();                                    // receiver powered up with A5 to GND = bind mode
+  sim.tx.key('b\n');                                // transmitter: send its link ID (serial b / page 6, hold BOOT 5 s)
+  UI.toast('Receiver restarted with A5 to GND (bind mode) · transmitter binding… On real boards: remove the A5 wire afterwards.', 5000);
+};
 $('txSerialBtn').onclick = () => {
   const box = $('txSerial'); box.hidden = !box.hidden;
   $('txSerialBtn').classList.toggle('on', !box.hidden);

@@ -193,6 +193,12 @@
           <button type="button" id="txBoot" class="tx-boot" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>tap page · hold cal</small></button>
           <button type="button" id="txSerialBtn" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
         </div>
+        <div class="tx-bind" id="txBindRow">
+          <small>Model</small>
+          <button type="button" id="txModelDown" aria-label="Previous model number">−</button><b id="txModelV" title="The transmitter's model number (0-7): each aircraft's receiver is bound to one">M0</b><button type="button" id="txModelUp" aria-label="Next model number">+</button>
+          <button type="button" id="txBind" title="Power the receiver up with A5 wired to GND (bind mode), then the transmitter sends its link ID: the receiver learns this transmitter + model">Bind receiver</button>
+          <span class="tx-bind-st" id="txBindSt"></span>
+        </div>
         <div class="tx-serial" id="txSerial" hidden>
           <pre class="fly-console" id="txConsole"></pre>
           <form id="txCmdForm" class="fly-cmd">

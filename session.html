@@ -96,6 +96,11 @@
         <div class="legend motor-legend"><span><i style="background:#9a9a9a"></i>Throttle</span><span><i style="background:#ff6b6b"></i>M1</span><span><i style="background:#ffd166"></i>M2</span><span><i style="background:#6ee7b7"></i>M3</span><span><i style="background:#7cc4ff"></i>M4</span><span><i style="background:#c792ea"></i>Battery V</span></div>
         <canvas id="chart2"></canvas>
       </div>
+      <div id="healthBox" hidden>
+        <div class="legend health-legend"><span><i style="background:#f1ab15"></i>Vibration (RMS, g)</span><span><i style="background:#9a9a9a"></i>Peak jolt (g)</span></div>
+        <canvas id="chart3"></canvas>
+        <div class="health-notes" id="healthNotes"></div>
+      </div>
       <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
       <div class="devs" id="devs"></div>
       <div class="devs" id="events"></div>
