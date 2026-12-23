@@ -77,7 +77,7 @@ class FcSim {
   wind(n, e, gust) { this.x.hx_wind(n, e, gust); }
   ground(up) { if (this.x.hx_ground) this.x.hx_ground(up); }   // 3D world: terrain/roof height under the aircraft (m above the field)
   crash() { if (this.x.hx_crash) this.x.hx_crash(); }
-  air(on) { if (this.x.hx_air) this.x.hx_air(on ? 1 : 0); }   // real air near the ground (wind gradient, vertical gusts)
+  air(on, elevM = 0) { if (this.x.hx_air) this.x.hx_air(on ? 1 : 0, elevM); }   // real air: density at the field's elevation, wind gradient, ground effect, vertical gusts
   fault(id, v) { this.x.hx_fault(id, v); }
   key(text) { for (const ch of text) this.x.hx_key(ch.charCodeAt(0)); }
 

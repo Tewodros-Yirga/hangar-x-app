@@ -334,7 +334,7 @@ function updateSticks(dtS) {
   if (g) ({ thrY, yawX: yaw, rollX: roll, pitchY: pitch } = g);
   const us = v => Math.round(1500 + 500 * Math.max(-1, Math.min(1, v)));
   tx.thr = us(thrY); tx.yaw = us(yaw); tx.roll = us(roll);
-  tx.pitch = us(-pitch);                             // stick forward = nose down (as the Hangar-X transmitter sends it)
+  tx.pitch = us(-(pitch + trimE));                   // stick forward = nose down (as the Hangar-X transmitter sends it); + elevator trim
   drawPad($('padL'), yaw, thrY); drawPad($('padR'), roll, pitch);
 }
 
@@ -360,6 +360,7 @@ bindPad($('padR'), (x, y) => { pads.rollX = x; pads.pitchY = y; }, () => { pads.
 // Keys fly the quad wherever the focus is (a slider or button you just used kept
 // them before), except while typing in the console box.
 const typing = t => t.matches && t.matches('input[type=text], input:not([type]), textarea');
+let trimE = 0;                                         // elevator trim (stick share, + = nose up): ] and [
 addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
@@ -375,6 +376,10 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyO') click('[data-aux="1000"]');
   else if (e.code === 'KeyC') click(`[data-cam="${cam === 'pilot' ? 'chase' : cam === 'chase' ? 'cockpit' : cam === 'cockpit' ? 'top' : 'pilot'}"]`);
   else if (e.code === 'KeyV') resetCamView();
+  else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {   // elevator trim, like the trim tab on a real transmitter
+    trimE = Math.max(-0.3, Math.min(0.3, Math.round((trimE + (e.code === 'BracketRight' ? 0.02 : -0.02)) * 100) / 100));
+    UI.toast(`Elevator trim ${trimE > 0 ? 'nose up ' : trimE < 0 ? 'nose down ' : ''}${Math.abs(Math.round(trimE * 100))} %`, 900);
+  }
   else if (e.code === 'KeyF') { const f = document.getElementById('fpsMeter'); if (f) f.hidden = !f.hidden; }
   else if (e.code === 'KeyU') document.body.classList.toggle('fly-clean');   // hide the on-screen panels for a clean view
 });
@@ -418,7 +423,7 @@ const PLANE_MODES = ['Manual', 'Level', 'Cruise'];
 
 // Where the aircraft powers up: the field in Settings, or a real runway threshold
 // (from the OpenStreetMap runway in world/addis/index.json), lined up with it.
-let startHeading = 0, onRealRunway = false;
+let startHeading = 0, onRealRunway = false, fieldElev = 0;   // field elevation (m above sea level): the air's density
 async function startPlace() {
   const f = { ...(SET.field || { lat: 9, lon: 38.75 }), heading: 0 };
   onRealRunway = false;
@@ -435,6 +440,7 @@ async function startPlace() {
     } catch { UI.toast('Bole runway data not available: starting at your field', 3500); }
   }
   startHeading = f.heading; atmos.set({ lat: f.lat, lon: f.lon });
+  fieldElev = (await world.elevationAt(f.lat, f.lon)) ?? 0;
   return f;
 }
 let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
@@ -503,7 +509,7 @@ function applyWind() {
   const v = +$('wind').value, from = +$('windDir').value * Math.PI / 180, g = +$('gust').value;
   $('windV').textContent = v; $('gustV').textContent = g;
   sim?.wind(-v * Math.cos(from), -v * Math.sin(from), g);   // blowing FROM that direction
-  sim?.air?.($('simAir').checked);
+  sim?.air?.($('simAir').checked, fieldElev);
 }
 for (const id of ['wind', 'windDir', 'gust', 'simAir']) $(id).addEventListener('input', applyWind);
 $('loss').addEventListener('input', () => { $('lossV').textContent = $('loss').value; sim?.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100); });
@@ -1157,6 +1163,9 @@ function cockpitShake(eye, y, dtS = 1 / 60) {
   const gs = Math.hypot(st.vN || 0, st.vE || 0), ws = Math.hypot(st.windN || 0, st.windE || 0);
   const rumble = y < 0.3 ? 0.0005 * Math.min(1, gs / 10) : 0;   // tyres on asphalt
   const sway = y > 0.3 ? 0.0004 * Math.min(1, ws / 8) : 0;       // gusts
+  // stall buffet: the airframe shudders as the wing nears the stall (planes, airborne)
+  const buffet = aircraft > 0 && y > 0.5 ? 0.0006 * Math.max(0, Math.min(1, ((st.aoa || 0) - 10.5) / 4)) : 0;
+  eye.x += buffet * smoothNoise(t * 9.5, 3); eye.y += buffet * smoothNoise(t * 11, 5);
   eye.x += head.ox + rumble * smoothNoise(t * 3.2, 1) + sway * smoothNoise(t * 0.6, 4);
   eye.y += head.oy + rumble * smoothNoise(t * 3.6, 2) + sway * smoothNoise(t * 0.5, 7);
   eye.z += head.oz;

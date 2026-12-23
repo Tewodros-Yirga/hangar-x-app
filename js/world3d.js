@@ -373,6 +373,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       W.on = false; W.group.visible = false; W.bIndex = null; W.bData = null; W.region = null;
     },
     elevationField: () => W.e0,
+    // metres above sea level anywhere (loads the terrain tile; null offline)
+    async elevationAt(lat, lon) { await elevTile(13, Math.floor(lon2tx(lon, 13)), Math.floor(lat2ty(lat, 13))).p; return elevAt(lat, lon); },
     // call every frame with the camera position: picks the chunks to stream
     update(cam) {
       if (!W.on) return;
