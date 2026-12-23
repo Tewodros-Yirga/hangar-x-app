@@ -1318,7 +1318,7 @@ html.daylight body { font-weight: 500; }
 .fly-credit { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; bottom: 3px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 0 2px #000; pointer-events: none; }
 .fly-credit[hidden] { display: none; }
 .fly-checks .wide { grid-column: span 2; }
-.fly-marker { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid var(--y); border-radius: 50%; pointer-events: none; }
+.fly-marker { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border: 1px solid rgba(255,255,255,.7); border-radius: 50%; pointer-events: none; }
 .fly-marker[hidden] { display: none; }
 .fly-zoom { align-self: center; min-width: 38px; text-align: center; font: 600 11px var(--mono); color: var(--fg); background: rgba(11,13,18,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.12); border-radius: 7px; padding: 6px 4px; }
 .fly-doing { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: 46%; text-align: center; background: rgba(11,13,18,.74); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 6px 12px; font-size: 12px; color: var(--fg); pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.38); }

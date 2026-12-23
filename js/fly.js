@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
+import { createSimAudio } from './sim-audio.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
@@ -360,7 +361,7 @@ bindPad($('padR'), (x, y) => { pads.rollX = x; pads.pitchY = y; }, () => { pads.
 // Keys fly the quad wherever the focus is (a slider or button you just used kept
 // them before), except while typing in the console box.
 const typing = t => t.matches && t.matches('input[type=text], input:not([type]), textarea');
-let trimE = 0;                                         // elevator trim (stick share, + = nose up): ] and [
+let trimE = 0, audioVs = 0;                                         // elevator trim (stick share, + = nose up): ] and [
 addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
@@ -835,7 +836,7 @@ trailGeo.setDrawRange(0, 0);
 const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
 trail.frustumCulled = false; scene.add(trail);
 const crumbs = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
-crumbs.frustumCulled = false; scene.add(crumbs);
+crumbs.frustumCulled = false; crumbs.visible = false; scene.add(crumbs);   // (no dots: just the slim line)
 let trailN = 0, trailT = -1;
 function addTrail(x, y, z) {
   const a = trailGeo.attributes.position.array, c = trailGeo.attributes.color.array;
@@ -1549,7 +1550,7 @@ function draw3d(dtS) {
   shadow.material.opacity = Math.max(0.08, 0.45 - y * 0.02);
   shadow.scale.setScalar(1 + y * 0.03);
   if (st.armed && y > 0.6 && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x, y + 0.05, z); }
-  homeRing.visible = !!st.hasHome;
+  homeRing.visible = false;                         // home shows on the map, not as a ring on the ground
   if (homeRing.visible) {
     let hn = 0, he = 0;                               // home in the sim's metres (north/east of where it powered up)
     if (!replay.on && st.homeLat && st.lat0) { hn = (st.homeLat - st.lat0) * 111320; he = (st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180); }
@@ -1636,7 +1637,22 @@ function draw3d(dtS) {
     const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
     const nk = atmos.night; world.setNight(nk);
     { const m = runway.userData.surface, wet = atmos.rain; m.roughness = 0.92 - 0.6 * wet; m.color.setScalar(1 - 0.3 * wet); }
-    landLight.intensity = aircraft > 0 && st.armed ? 60 * Math.max(nk, atmos.overcast * 0.3) : 0;
+    landLight.intensity = aircraft > 0 && st.armed && nk > 0.35 ? 60 * nk : 0;   // only at night
+  }
+  if (sound.on && sound.sim) {
+    const d = camera.position.distanceTo(quad.position);
+    _vProj.copy(quad.position).project(camera);
+    const vx = -(st.vE || 0), vy = st.vUp || 0, vz = st.vN || 0;
+    const radial = d > 0.01 ? (vx * (quad.position.x - camera.position.x) + vy * (quad.position.y - camera.position.y) + vz * (quad.position.z - camera.position.z)) / d : 0;
+    const out = us => Math.max(0, ((us || 1000) - 1040) / 960);
+    if (!st.onGround) audioVs = Math.abs(Math.min(0, st.vUp || 0));
+    sound.sim.update({
+      kind: aircraft, outs: aircraft > 0 ? [out(st.esc3)] : [out(st.esc1), out(st.esc2), out(st.esc3), out(st.esc4)],
+      volts: st.volts, armed: !!st.armed, onGround: !!st.onGround, impact: audioVs,
+      tas: aircraft > 0 ? st.tas : Math.hypot(st.vN || 0, st.vE || 0), aoa: st.aoa || 0, stallAoa: aircraft === 2 ? 11.5 : 12.5,   // the horn sounds a few degrees before the stall
+      dist: d, panX: _vProj.z < 1 ? _vProj.x : 0, radialV: radial, cockpit: cam === 'cockpit', chase: cam === 'chase',
+      wind: Math.hypot(st.windN || 0, st.windE || 0), rain: atmos.rain,
+    });
   }
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
   skyMesh.position.set(camera.position.x, world.on ? camera.position.y : 0, camera.position.z);
@@ -1948,11 +1964,14 @@ const sound = {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       const mk = hz => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'square'; o.frequency.value = hz; g.gain.value = 0; o.connect(g).connect(this.ctx.destination); o.start(); return g; };
       this.tx = mk(2700); this.fc = mk(2050);
+      this.sim = createSimAudio(this.ctx);        // motors, props, air, weather, touchdowns, stall horn (js/sim-audio.js)
     }
     if (this.ctx) (this.on ? this.ctx.resume() : this.ctx.suspend());
-    $('txSound').textContent = this.on ? 'Sound on' : 'Sound off';
-    $('txSound').setAttribute('aria-pressed', String(this.on));
-    $('txSound').classList.toggle('on', this.on);
+    for (const b of [$('txSound'), $('simSoundBtn')]) {
+      if (!b) continue;
+      b.textContent = this.on ? 'Sound on' : 'Sound off';
+      b.setAttribute('aria-pressed', String(this.on)); b.classList.toggle('on', this.on);
+    }
   },
   set(txOn, fcOn) {
     if (!this.on || !this.ctx) return;
@@ -1962,6 +1981,7 @@ const sound = {
   },
 };
 $('txSound').onclick = () => sound.toggle();
+if ($('simSoundBtn')) $('simSoundBtn').onclick = () => sound.toggle();
 {
   // Spoken callouts (js/callouts.js), remembered on this device
   const vb = $('simVoice');
