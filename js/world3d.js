@@ -352,7 +352,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
   const roadMajor = roadMat(true), roadMinor = roadMat(false);
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  let night = 0, rwLights = null;
+  let night = 0, rwLights = null, airport = null;
   const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05 });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
@@ -576,6 +576,41 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const p = new THREE.Points(g, lampMat); p.renderOrder = 2; c.bld.group.add(p);
     }
   }
+  // A simple, recognizable airport beside the longest real runway: terminal, glass
+  // concourse, control tower and a row of hangars. Procedural (not exact buildings),
+  // placed in the runway-cleared corridor so it never collides with real footprints.
+  function abox(T, cx, y0, cz, sx, sy, sz, col) {
+    const x0 = cx - sx / 2, x1 = cx + sx / 2, z0 = cz - sz / 2, z1 = cz + sz / 2, y1 = y0 + sy;
+    const V = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
+    const q = (a, b, cc, d, nx, ny, nz) => { face(T, V[a], V[b], V[cc], [0, 0], [sx / 6, 0], [sx / 6, sy / 6], col, nx, ny, nz); face(T, V[a], V[cc], V[d], [0, 0], [sx / 6, sy / 6], [0, sy / 6], col, nx, ny, nz); };
+    q(0, 1, 5, 4, 0, 0, -1); q(1, 2, 6, 5, 1, 0, 0); q(2, 3, 7, 6, 0, 0, 1); q(3, 0, 4, 7, -1, 0, 0); q(4, 5, 6, 7, 0, 1, 0);
+  }
+  function buildAirport() {
+    if (!W.rwXZ || !W.rwXZ.length) return null;
+    let r = W.rwXZ[0]; for (const q of W.rwXZ) if (q.L > r.L) r = q;
+    if (r.L < 800) return null;                               // a real airport runway, not a short strip
+    const mx = r.ax + r.ux * r.L / 2, mz = r.az + r.uz * r.L / 2, ty = terrainAt(mx, mz);
+    if (ty == null) return null;                              // terrain there not loaded yet: try again next frame
+    const T = { pos: [], col: [], uv: [] };
+    const wall = new THREE.Color(0xdadce0), roof = new THREE.Color(0x9298a0), glass = new THREE.Color(0x46586a), metal = new THREE.Color(0xb6bbc2), tower = new THREE.Color(0xced1d5);
+    const off = r.half + 72;                                  // apron side, inside the cleared corridor
+    abox(T, 0, -5, off, 240, 20, 44, wall);                   // terminal (foundation 5 m down for slope)
+    abox(T, 0, 15, off, 246, 2.5, 48, roof);                 // roof band
+    abox(T, 0, -5, off - 23, 240, 16, 2.4, glass);           // glass concourse facing the runway
+    abox(T, 150, -5, off - 4, 9, 45, 9, tower);              // control tower shaft
+    abox(T, 150, 40, off - 4, 15, 7, 15, glass);             // tower cab
+    abox(T, 150, 47, off - 4, 16, 1.6, 16, roof);
+    for (const d of [-150, -92, 172]) { abox(T, d, -5, off + 58, 48, 21, 40, metal); abox(T, d, 16, off + 58, 50, 2, 42, roof); }  // hangars
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
+    g.computeVertexNormals();
+    const grp = new THREE.Group(); grp.add(new THREE.Mesh(g, matPlain));
+    grp.children[0].receiveShadow = true;
+    grp.rotation.y = Math.atan2(-r.uz, r.ux); grp.position.set(mx, ty, mz);
+    W.group.add(grp); return grp;
+  }
   // Runway edge lights (white, every 60 m), threshold/end bars (green / red), from the
   // OpenStreetMap runway: built once the terrain under the runway has loaded.
   function buildRunwayLights() {
@@ -648,6 +683,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     },
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
+      if (airport) { W.group.remove(airport); airport.traverse(o => o.geometry?.dispose()); airport = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
       W.on = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0;
@@ -688,6 +724,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         farUni.uCover.value = Math.max(0, cover - ts * 0.2);
         W.ready = cover > 1500;
         if (W.ready && W.bIndex && !rwLights) rwLights = buildRunwayLights();
+        if (W.ready && W.bIndex && !airport) airport = buildAirport();
       }
     },
     get ready() { return W.ready; },
