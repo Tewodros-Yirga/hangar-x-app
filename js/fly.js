@@ -768,7 +768,7 @@ function applyWorldLook(on) {
   skyMesh.scale.setScalar(on ? 60 : 1);
   const fog = on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
   scene.fog.near = fog[0]; scene.fog.far = fog[1];
-  $('satCredit').textContent = on ? world.credit : SAT_CREDIT;
+  $('satCredit').textContent = on ? (matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit) : SAT_CREDIT;
   if (on) $('satCredit').hidden = false;
 }
 async function loadGround(lat, lon) {
@@ -1226,9 +1226,8 @@ function buildCockpit(kind) {
   const face = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.6 });
   add(new THREE.PlaneGeometry(W, PH), face, 0, pcy, pz, 0, Math.PI, 0);
   add(new THREE.BoxGeometry(W + 0.3, PH + 0.5, 0.6), mat(panelCol), 0, pcy, pz + 0.32);
-  // glareshield over the panel, its rounded lip towards you
-  add(new THREE.BoxGeometry(W + 0.5, 0.35, 1.1), mat(dark, { r: 0.95 }), 0, top + 0.15, pz - 0.4);
-  add(new THREE.CylinderGeometry(0.14, 0.14, W + 0.5, 14), mat(dark, { r: 0.95 }), 0, top + 0.1, pz - 0.95, 0, 0, Math.PI / 2);
+  // glareshield: a thin padded top over the panel, sloping down towards you (no bar across the windshield)
+  add(new THREE.BoxGeometry(W + 0.3, 0.12, 1.0), mat(0x202226, { r: 1 }), 0, top + 0.04, pz - 0.35, -0.12, 0, 0);
   // lower panel (switches, breakers) and the centre pedestal
   add(new THREE.BoxGeometry(W, 2.6, 0.5), mat(0x2a2c2f), 0, top - PH - 1.4, pz + 0.1);
   // rocker switches you can click: battery (master), beacon, landing/taxi lights, nav, strobes, avionics, pitot heat, fuel pump
@@ -1895,13 +1894,13 @@ function cockpitUi(nowMs) {
     const thr = Math.max(0, (st.esc3 - 1000) / 1000);
     const g = 9.81, v = Math.max(1, st.tas);
     const coordinated = Math.tan(st.roll * Math.PI / 180) * g / v * 180 / Math.PI;    // the turn rate this bank "should" give
-    if (!ck) return;
+    if (!ck || (cam !== 'cockpit' && camBlend.t >= 1)) return;   // nobody is looking at it
     CockpitPanel.draw(ck.canvas, aircraft, {
       tas: st.tas, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
-    }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 1.6 : LIFE.q === 'medium' ? 1.25 : 1 });   // sharper panel on High (2048 px)
+    }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 2 : LIFE.q === 'medium' ? 1.5 : 1.1 });   // sharp panel: 2560 px on High (drawn only while you're in the cockpit)
     ck.tex.needsUpdate = true;
     // the pilot's hands: yoke turns with aileron and moves in/out with elevator; the DA-40 has a stick
     const r = (tx.roll - 1500) / 500, p = (tx.pitch - 1500) / 500;
