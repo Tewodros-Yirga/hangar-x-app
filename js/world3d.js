@@ -206,7 +206,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.roadBuf) {                                             // roads as ground marks (the near ones are also 3D ribbons)
       const dv = new DataView(c.roadBuf); let o = 0;
       const list = []; while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); list.push([cls, o + 4, n]); o += 4 + n * 4; }
-      for (const [cls, oo, n] of list.sort((a, b) => b[0] - a[0])) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#6e6a63'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
+      for (const [cls, oo, n] of list.sort((a, b) => b[0] - a[0])) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
     }
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
       const [ax, ay] = P(r.a[1], r.a[0]), [bx, by] = P(r.b[1], r.b[0]), L = Math.hypot(bx - ax, by - ay);
@@ -345,9 +345,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const rwMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const roadTex = (major) => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 64, 256);
-    for (let i = 0; i < 900; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
-    if (major) { g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120); }
+    if (major) {                                                // asphalt
+      g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 64, 256);
+      for (let i = 0; i < 900; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
+      g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120);   // lane markings
+    } else {                                                    // unpaved reddish-brown earth (most Addis side streets)
+      g.fillStyle = '#796149'; g.fillRect(0, 0, 64, 256);
+      for (let i = 0; i < 1100; i++) { const r = 110 + Math.random() * 40 | 0; g.fillStyle = `rgba(${r},${r * 0.78 | 0},${r * 0.55 | 0},.4)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
+      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(40,30,20,.18)'; g.fillRect(Math.random() * 64, 0, 1, 256); }   // ruts
+    }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
   // no depth writes: where roads overlap the later one simply paints over (no flicker); the terrain still hides them
