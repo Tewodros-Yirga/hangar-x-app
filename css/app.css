@@ -1315,7 +1315,7 @@ html.daylight body { font-weight: 500; }
 .fly-pad::after { top: 50%; left: 10px; right: 10px; height: 1px; }
 .fly-pad i { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); width: 28px; height: 28px; border-radius: 50%; background: var(--y); box-shadow: 0 0 0 3px rgba(0,0,0,.6); z-index: 1; }
 .fly-pad small { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font: 600 9px var(--mono); color: #cfd3da; text-shadow: 0 1px 2px #000; letter-spacing: .8px; }
-.fly-credit { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; bottom: 3px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 0 2px #000; pointer-events: none; }
+.fly-credit { position: absolute; left: 50%; transform: translateX(-50%); white-space: normal; text-align: center; width: max-content; max-width: min(62%, 640px); line-height: 1.3; bottom: 3px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 0 2px #000; pointer-events: none; }
 .fly-credit[hidden] { display: none; }
 .fly-checks .wide { grid-column: span 2; }
 .fly-marker { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border: 1px solid rgba(255,255,255,.7); border-radius: 50%; pointer-events: none; }

@@ -16,7 +16,7 @@ const K = 111320;
 const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const SAT_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86] }];
-export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Imagery © Esri, Maxar, Earthstar Geographics · Buildings © OpenStreetMap contributors';
+export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Imagery © Esri, Maxar, Earthstar Geographics · Buildings and roads © OpenStreetMap contributors, Google Open Buildings';
 
 const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
 const lat2ty = (lat, z) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z; };
@@ -79,7 +79,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const ZC = 15;
   const tileSize = () => 40075016 * Math.cos(W.lat0 * Math.PI / 180) / 2 ** ZC;
   const radius = () => ({ high: 7000, medium: 5000, low: 3200 }[quality()] || 5000);
-  const bRadius = () => ({ high: 3200, medium: 2200, low: 1300 }[quality()] || 2200);
+  const bRadius = () => ({ high: 2600, medium: 1700, low: 1000 }[quality()] || 1700);   // buildings + roads (about a million in Addis: only near you)
   const placeholder = new THREE.MeshStandardMaterial({ color: 0x7a6f55, roughness: 1 });
 
   function buildTerrainGeo(tx, ty, N) {
@@ -146,13 +146,13 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         }
         c.level = want.level;
       }
-      if (W.bIndex && c.dist < bRadius() && !c.bld) buildBuildings(c);
+      if (W.bIndex && c.dist < bRadius() && !c.bld) await loadDetail(c);
       c.ready = true;
     } finally { c.busy = false; }
   }
   function dropChunk(c) {
     if (c.mesh) { W.group.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material !== placeholder) { c.mesh.material.map?.dispose(); c.mesh.material.dispose(); } }
-    if (c.bld) { W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); }
+    if (c.bld) { W.group.remove(c.bld.group); c.bld.group.traverse(o => o.geometry?.dispose()); c.bld = null; }
     W.chunks.delete(c.key);
   }
 
@@ -233,20 +233,39 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   })();
   const cityMat = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const rwMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const roadTex = (major) => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 64, 256);
+    for (let i = 0; i < 900; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
+    if (major) { g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  };
+  const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const roadMajor = roadMat(true), roadMinor = roadMat(false);
+  const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   let night = 0, rwLights = null;
   const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0xa7a9a6];   // corrugated: zinc, rusty, painted
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6];
 
-  function buildBuildings(c) {
-    const ent = W.bIndex.tiles[`${c.tx}_${c.ty}`]; c.bld = { group: new THREE.Group(), list: [] };
-    if (!ent) return;
-    const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(W.bData);
+  // a tile's buildings and roads: its own small files (world/<region>/b/ and r/)
+  async function loadDetail(c) {
+    c.bld = { group: new THREE.Group(), list: [] };
+    const k = `${c.tx}_${c.ty}`, base = `world/${W.region.name}`;
+    const get = async (dir, n) => { if (!n) return null; try { const r = await fetch(`${base}/${dir}/${k}.bin`); return r.ok ? await r.arrayBuffer() : null; } catch { return null; } };
+    const [b, r] = await Promise.all([get('b', W.bIndex.tiles[k]), get('r', W.bIndex.roadTiles?.[k])]);
+    if (!W.chunks.has(c.key)) return;
+    if (r) buildRoads(c, r, W.bIndex.roadTiles[k]);
+    if (b) buildBuildings(c, b, W.bIndex.tiles[k]);
+    W.group.add(c.bld.group);
+  }
+  function buildBuildings(c, buf, count) {
+    const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
     const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
-      const nv = dv.getUint8(o), kind = dv.getUint8(o + 1), h = dv.getUint16(o + 2, true) / 10; o += 4;
+      const nv = dv.getUint8(o), kind = dv.getUint8(o + 1) & 0x7f, h = dv.getUint16(o + 2, true) / 10; o += 4;   // (0x80 = from Google Open Buildings)
       let pts = [];
       for (let k = 0; k < nv; k++, o += 4) pts.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
       let ar = 0; for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; }
@@ -305,7 +324,56 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
       const pts = new THREE.Points(g, cityMat); pts.renderOrder = 2; c.bld.group.add(pts);
     }
-    W.group.add(c.bld.group);
+  }
+  // Roads: asphalt ribbons laid on the terrain (main roads with lane markings), and
+  // street lamps along the bigger roads (lit at night).
+  const ROAD_W = [16, 12, 10, 8, 6, 4];
+  function buildRoads(c, buf, count) {
+    const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
+    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [];
+    let o = 0;
+    for (let n = 0; n < count; n++) {
+      const cls = dv.getUint8(o), np = dv.getUint16(o + 2, true); o += 4;
+      const raw = [];
+      for (let k = 0; k < np; k++, o += 4) raw.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
+      // points every ≤ 12 m so the road follows the ground
+      const pts = [raw[0]];
+      for (let k = 1; k < raw.length; k++) {
+        const [x0, z0] = raw[k - 1], [x1, z1] = raw[k], L = Math.hypot(x1 - x0, z1 - z0), steps = Math.max(1, Math.ceil(L / 12));
+        for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
+      }
+      if (pts.length < 2) continue;
+      const T = cls <= 2 ? M : m, w = ROAD_W[cls] / 2, base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [];
+      let along = 0, ok = true;
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+        let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        if (k) along += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        const nx = -dz, nz = dx, [x, z] = pts[k];
+        const yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
+        if (yl == null || yr == null) { ok = false; break; }
+        P.push(x + nx * w, yl + 0.25, z + nz * w, x - nx * w, yr + 0.25, z - nz * w);
+        U.push(0, along / 10, 1, along / 10);
+        if (k) { const i = base + k * 2; I.push(i - 2, i - 1, i, i, i - 1, i + 1); }
+        if (cls <= 3 && Math.floor(along / 45) !== Math.floor((along - 12.01) / 45)) {   // a lamp every ~45 m, alternate sides
+          const sd = Math.floor(along / 45) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
+          if (ly != null) lampsHere.push(lx, ly + 7, lz);
+        }
+      }
+      if (!ok) continue;                               // (terrain not loaded there yet)
+      for (const v of P) T.pos.push(v); for (const v of U) T.uv.push(v); for (const v of I) T.idx.push(v); for (const v of lampsHere) lamps.push(v);
+    }
+    for (const [T, mat] of [[M, roadMajor], [m, roadMinor]]) {
+      if (!T.idx.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
+      g.setIndex(T.idx); g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; c.bld.group.add(mesh);
+    }
+    if (lamps.length) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));
+      const p = new THREE.Points(g, lampMat); p.renderOrder = 2; c.bld.group.add(p);
+    }
   }
   // Runway edge lights (white, every 60 m), threshold/end bars (green / red), from the
   // OpenStreetMap runway: built once the terrain under the runway has loaded.
@@ -355,8 +423,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       W.region = REGIONS.find(r => lat >= r.bbox[0] && lat <= r.bbox[2] && lon >= r.bbox[1] && lon <= r.bbox[3]) || null;
       if (W.region) {
         try {
-          const [ix, bin] = await Promise.all([fetch(`world/${W.region.name}/index.json`).then(r => r.json()), fetch(`world/${W.region.name}/buildings.bin`).then(r => r.arrayBuffer())]);
-          if (W.on && W.lat0 === lat) { W.bIndex = ix; W.bData = bin; }
+          const ix = await fetch(`world/${W.region.name}/index.json`).then(r => r.json());
+          if (W.on && W.lat0 === lat && ix.format === 2) W.bIndex = ix;
         } catch { /* buildings are a bonus: terrain still works */ }
       }
       buildFar().catch(() => {});
@@ -364,13 +432,13 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     },
     setNight(k) {
       if (Math.abs(k - night) < 0.01) return; night = k;
-      matWin.emissiveIntensity = k * 1.3; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2);
+      matWin.emissiveIntensity = k * 1.3; cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
     },
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
-      W.on = false; W.group.visible = false; W.bIndex = null; W.bData = null; W.region = null;
+      W.on = false; W.group.visible = false; W.bIndex = null; W.region = null;
     },
     elevationField: () => W.e0,
     // metres above sea level anywhere (loads the terrain tile; null offline)
