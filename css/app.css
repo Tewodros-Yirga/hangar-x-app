@@ -1784,8 +1784,19 @@ body:has(> .fx-sky) { background: transparent !important; }
 .fx-quiet .fx-pilot { opacity: .35; width: 110px; height: 128px; }
 @media print { .fx-pilot-layer { display: none !important; } }
 /* panels are see-through glass, so the circuit board and the traffic show behind them */
-body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj-card, .hub-card, .proj-device, .kpi, .proj-phase, .proj-table-wrap, .proj-hero, .proj-panel, .pcard, .proj-sheet, .proj-road li, .set-row, .row-btn, .bitem) {
+html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj-card, .hub-card, .proj-device, .kpi, .proj-phase, .proj-table-wrap, .proj-hero, .proj-panel, .pcard, .proj-sheet, .proj-road li, .set-row, .row-btn, .bitem) {
   background: var(--fx-pcb-img, none) 0 0 / 260px 260px repeat, linear-gradient(180deg, rgba(24,25,29,.58), rgba(12,13,16,.64)) !important; }
+
+/* Lite backdrop (phones, low-end, or Effects = Light): keep the look, drop the parts
+   a weak GPU struggles with — the blur recomputed behind every panel, animated glow
+   filters, the lit traces, the pointer glow. Panels become cheap solid cards. */
+html.fx-lite *, html.fx-lite *::before, html.fx-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.fx-lite .fx-led, html.fx-lite .fx-mark, html.fx-lite .fx-glow { display: none !important; }
+html.fx-lite .fx-sig { filter: none !important; }
+html.fx-lite .fx-tr, html.fx-lite .fx-pilot { filter: none !important; }
+html.fx-lite .fx-pcb { opacity: .55; }
+html.fx-lite .fx-radar { opacity: .05; }
+html.fx-off .fx-sky, html.fx-off .fx-front { display: none !important; }
 @media (max-width: 700px) { .fx-pilot { width: 92px; height: 107px; opacity: .45; } .fx-radar { opacity: .05; } }
 .fx-mark { position: absolute; right: -40px; bottom: -30px; width: 380px; height: 380px; transform: rotate(-32deg); opacity: .035;
   animation: fxFloat 14s ease-in-out infinite; }

@@ -11,6 +11,20 @@
   // no backdrop there, it would only cost frames.
   const busy = body.classList.contains('fly-page') || /(?:design|schematic|sketch)\.html$/.test(location.pathname);
 
+  // How much of the backdrop to run, so the app stays smooth on a phone. "lite" cuts
+  // the heavy parts (the blur behind every panel, the glow filters, most of the
+  // traffic). Auto picks lite on phones / low-memory / data-saver devices; the pilot
+  // can force it (Settings → Display → Effects, saved as hx.fx = full | lite | off).
+  const conn = navigator.connection || {};
+  const coarse = matchMedia('(pointer: coarse)').matches;                 // touch = a phone/tablet GPU
+  const weak = coarse || conn.saveData || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+  let mode = localStorage.getItem('hx.fx') || 'auto';
+  if (mode === 'auto') mode = weak ? 'lite' : 'full';
+  const root = document.documentElement;
+  root.classList.toggle('fx-lite', mode === 'lite');
+  if (mode === 'off' || reduce && mode !== 'full') { root.classList.add('fx-off'); if (mode === 'off') return; }
+  const lite = mode === 'lite';
+
   // Top view of a high-wing single (nose up), 100 x 100.
   const PLANE = 'M50 6C53 6 54 12 54 20L54 34 94 38 94 44 54 46 53 70 66 74 66 79 52 80 50 88 48 80 34 79 34 74 47 70 46 46 6 44 6 38 46 34 46 20C46 12 47 6 50 6Z';
 
@@ -161,8 +175,8 @@
     fx.innerHTML = `
       <svg class="fx-pcb" width="100%" height="100%"><defs>${pcbTile}${pcbTile2}</defs><rect width="100%" height="100%" fill="url(#fxPcb)" /><rect class="fx-pcb2" width="100%" height="100%" fill="url(#fxPcb2)" /></svg>
       <svg class="fx-bus" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        ${BUS.map((d, i) => `<path d="${d}" />${busy && i > 8 ? '' : `<path class="fx-sig fx-glow" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" /><path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}`).join('')}
-        ${busy ? '' : LEDS.map(([x, y], i) => `<circle class="fx-led" cx="${x}" cy="${y}" r="4" style="--d:${(i * 0.73 % 5).toFixed(2)}s;--t:${(2.4 + (i % 4) * 0.9).toFixed(1)}s" />`).join('')}
+        ${BUS.map((d, i) => `<path d="${d}" />${(busy && i > 8) || (lite && i % 2) ? '' : `${lite ? '' : `<path class="fx-sig fx-glow" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}<path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}`).join('')}
+        ${busy || lite ? '' : LEDS.map(([x, y], i) => `<circle class="fx-led" cx="${x}" cy="${y}" r="4" style="--d:${(i * 0.73 % 5).toFixed(2)}s;--t:${(2.4 + (i % 4) * 0.9).toFixed(1)}s" />`).join('')}
       </svg>
       <div class="fx-radar"><i class="fx-sweep"></i></div>
       <div class="fx-traffic"></div>
@@ -174,7 +188,7 @@
     }
 
     let front = null, frontSky = null;
-    if (!fly) {
+    if (!fly && !lite) {
       front = document.createElement('div');
       front.className = 'fx-front fx-pilot-layer' + (busy ? ' fx-quiet' : '');
       front.setAttribute('aria-hidden', 'true');
@@ -218,7 +232,7 @@
     const sky = fx.querySelector('.fx-traffic');
     // No traffic over working surfaces: the live instruments and the editors' canvases.
     const live0 = /(?:\/|index\.html)$/.test(location.pathname);
-    const MAX = busy ? 16 : 44, MAX_F = fly || busy || live0 ? 0 : 9;
+    const MAX = lite ? 7 : busy ? 16 : 44, MAX_F = fly || busy || live0 || lite ? 0 : 9;
     let live = 0, liveF = 0;
     const launch = (progress = 0, top = false) => {
       if (document.hidden) return;
@@ -248,9 +262,9 @@
       a.onfinish = () => { el.remove(); top ? liveF-- : live--; };
     };
     if (!reduce) {
-      for (let i = 0; i < (busy ? 12 : 34); i++) launch(rnd(0.05, 0.95));
+      for (let i = 0; i < (lite ? 6 : busy ? 12 : 34); i++) launch(rnd(0.05, 0.95));
       if (MAX_F) for (let i = 0; i < 5; i++) launch(rnd(0.1, 0.9), true);
-      const next = () => { launch(); setTimeout(next, rnd(busy ? 1500 : 450, busy ? 3000 : 1000)); };
+      const next = () => { launch(); setTimeout(next, rnd(lite ? 2600 : busy ? 1500 : 450, lite ? 5200 : busy ? 3000 : 1000)); };
       const nextF = () => { launch(0, true); setTimeout(nextF, rnd(busy ? 5000 : 1800, busy ? 9000 : 3800)); };
       setTimeout(next, 1500);
       if (MAX_F) setTimeout(nextF, 2500);
@@ -408,9 +422,10 @@
     p.addEventListener('animationend', () => p.remove(), { once: true });
   }, { passive: true });
 
-  // ---------- Glow that follows the pointer over cards ----------
+  // ---------- Glow that follows the pointer over cards (skipped in lite) ----------
   const GLOW = '.hub-card, .proj-device, .kpi, .card, .pcard, .proj-sheet';
   let host = null, raf = 0, lx = 0, ly = 0;
+  if (lite) return;
   const paint = () => {
     raf = 0;
     if (!host) return;

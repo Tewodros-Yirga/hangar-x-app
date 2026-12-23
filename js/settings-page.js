@@ -270,10 +270,14 @@
       v => save({ units: v }, 'Units changed'));
     segmented(c, 'Screen', !!s.daylight, [{ value: false, label: 'Dark' }, { value: true, label: 'Daylight (sun)' }],
       v => save({ daylight: v }));
+    segmented(c, 'Effects', localStorage.getItem('hx.fx') || 'auto',
+      [{ value: 'auto', label: 'Auto' }, { value: 'full', label: 'Full' }, { value: 'lite', label: 'Light' }, { value: 'off', label: 'Off' }],
+      v => { v === 'auto' ? localStorage.removeItem('hx.fx') : localStorage.setItem('hx.fx', v); location.reload(); });
     segmented(c, 'Map view', s.mapLayer, [{ value: 'Satellite', label: 'Satellite' }, { value: 'Street', label: 'Street' }],
       v => save({ mapLayer: v }));
     segmented(c, 'Follow aircraft', s.mapFollow, [{ value: true, label: 'On' }, { value: false, label: 'Off' }],
       v => save({ mapFollow: v }));
+    hint(c, 'Effects: the moving aviation backdrop. Auto keeps it full on a computer and light on a phone (for speed). Light is calmer and much faster; Off removes it. The simulator has its own Graphics setting.');
     root.appendChild(c);
 
     c = card('Spoken alerts');
