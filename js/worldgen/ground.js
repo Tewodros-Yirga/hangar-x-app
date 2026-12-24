@@ -1,0 +1,77 @@
+// ground.js — the valley's shape: river, lake, airfield (exact formulas) on top of the baked mountains
+// (a height grid). One heightAt() for everything: the generator, the terrain worker, the trees, the
+// aircraft's wheels. World frame of the Sim: x = west, z = north, y = up, metres; runway threshold at 0,0.
+import { makeNoise, clamp, mix, smooth } from './noise.js';
+
+export const N = 2048, CELL = 20, HALF = N * CELL / 2;           // 41 km square
+export const SEED = 7;
+export const FIELD_ELEV = 420;                                    // the runway's height above sea level
+export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 22.5 };
+export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
+export const LAKE = { z0: -9800, z1: -3000, level: -16 };
+const bell = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
+const NZ = makeNoise(SEED + 99);
+
+export const valleyX = z => 750 * bell(z, 4400, 2300) - 300 * bell(z, -6000, 3000) + 2100 * smooth(7000, 11500, Math.abs(z)) * Math.sin(z / 4100 + 0.4);
+export const valleyHalf = z => 1250 + 1550 * bell(z, 4400, 2300) + 750 * bell(z, -6200, 2800) - 500 * smooth(8500, 12500, z);
+export const waterLevel = z => z < LAKE.z0 ? LAKE.level + 0.0018 * (z - LAKE.z0) : z < LAKE.z1 ? LAKE.level : LAKE.level + 0.0018 * (Math.min(z, 8000) - LAKE.z1) + 0.012 * Math.max(0, z - 8000);
+export function riverX(z) {
+  const a = 330 - 180 * bell(z, 800, 1700);
+  return -1080 + a * (Math.sin(z / 610) * 0.75 + Math.sin(z / 1370 + 1.1) * 0.6) + (valleyX(z) - 750 * bell(z, 4400, 2300)) * 0.95 + 700 * smooth(-1500, -4500, z);
+}
+export const riverHalf = z => (34 + 7 * Math.sin(z / 900) + 26 * smooth(1500, -2500, z)) * (1 - 0.72 * smooth(8000, 13000, z));
+export function riverDist(x, z) { const s = (riverX(z + 20) - riverX(z - 20)) / 40; return Math.abs(x - riverX(z)) / Math.sqrt(1 + s * s); }
+// > 0 inside the lake: metres from the shore (irregular bays, headlands, a few islands)
+export function lakeIn(x, z) {
+  if (z < LAKE.z0 - 900 || z > LAKE.z1 + 900) return -1e3;
+  const t = (z - LAKE.z0) / (LAKE.z1 - LAKE.z0), w = 1700 * Math.pow(Math.max(0, Math.sin(Math.PI * clamp(t, 0, 1))), 0.42) - 130;
+  const n = NZ.fbm(x / 1900, z / 1900, 5) * 1900;
+  let d = w - Math.abs(x + 450 - 500 * Math.sin(z / 1500)) + n;
+  const isl = NZ.fbm(x / 1100 + 40, z / 1100, 3) - 0.4;            // islands
+  if (isl > -0.2) d = Math.min(d, -isl * 900);
+  return Math.min(d, 1200);
+}
+export const floorAt = (x, z) => waterLevel(z) + 3.4 + Math.min(13, 0.0055 * Math.max(0, riverDist(x, z) - 60)) + NZ.fbm(x / 700, z / 700, 3) * 2.2;
+// plains around the mountains (endless: beyond the baked square)
+export const plains = (x, z) => -42 + 34 * NZ.fbm(x / 5200, z / 5200, 5) + 16 * smooth(0.1, 0.5, NZ.fbm(x / 9000 + 9, z / 9000, 3)) * NZ.ridged(x / 2600, z / 2600, 4) * 8;
+
+export function makeGround(H, calm) {                              // H: Float32 N², calm: Uint8 (N/2)² (0 = no small bumps)
+  const M = N / 2;
+  function grid(x, z) {                                            // smooth cubic B-spline over the grid
+    const gx = (x + HALF) / CELL, gz = (z + HALF) / CELL;
+    if (gx < 2 || gz < 2 || gx > N - 4 || gz > N - 4) return plains(x, z);
+    const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, a = 1 - u, b = 1 - v;
+    const wx0 = a * a * a / 6, wx1 = (3 * u * u * u - 6 * u * u + 4) / 6, wx3 = u * u * u / 6, wx2 = 1 - wx0 - wx1 - wx3;
+    const wz0 = b * b * b / 6, wz1 = (3 * v * v * v - 6 * v * v + 4) / 6, wz3 = v * v * v / 6, wz2 = 1 - wz0 - wz1 - wz3;
+    let k = (j - 1) * N + i, s = 0;
+    s += wz0 * (H[k - 1] * wx0 + H[k] * wx1 + H[k + 1] * wx2 + H[k + 2] * wx3); k += N;
+    s += wz1 * (H[k - 1] * wx0 + H[k] * wx1 + H[k + 1] * wx2 + H[k + 2] * wx3); k += N;
+    s += wz2 * (H[k - 1] * wx0 + H[k] * wx1 + H[k + 1] * wx2 + H[k + 2] * wx3); k += N;
+    return s + wz3 * (H[k - 1] * wx0 + H[k] * wx1 + H[k + 1] * wx2 + H[k + 2] * wx3);
+  }
+  function bump(x, z) {
+    if (!calm) return 0;
+    const gx = clamp((x + HALF) / CELL / 2, 0, M - 2), gz = clamp((z + HALF) / CELL / 2, 0, M - 2), i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i;
+    const c = mix(mix(calm[k], calm[k + 1], u), mix(calm[k + M], calm[k + M + 1], u), v) / 255;
+    return c < 0.01 ? 0 : c * (NZ.ridged(x / 95, z / 95, 4) * 13 - 5 + NZ.n2(x / 11, z / 11) * 0.8);
+  }
+  function heightAt(x, z) {
+    let h = grid(x, z) + bump(x, z);
+    const L = waterLevel(z), li = lakeIn(x, z);
+    if (li > -260) {                                               // lake: a gentle beach, then deeper
+      const shore = LAKE.level + (li > 0 ? -Math.min(17, 0.4 + li * 0.075) : Math.min(4, -li * 0.05));
+      h = li > 0 ? Math.min(h, shore) : mix(shore, h, smooth(0, 260, -li));
+    }
+    if (z < 13000 && z > -HALF) {
+      const d = riverDist(x, z), hw = riverHalf(z);
+      if (d < hw + 45) {
+        const bed = L - 0.4 - 3.4 * Math.sqrt(Math.max(0, 1 - (d / hw) ** 2)), bank = L - 0.4 + (d - hw) * 0.16;
+        h = Math.min(h, d < hw ? bed : mix(bank, Math.max(h, bank), smooth(hw, hw + 45, d)));
+      }
+    }
+    const ax = Math.abs(x - 60) - 480, az = Math.max(-420 - z, z - 2100), a = Math.max(ax, az);   // the graded airfield
+    if (a < 260) h = mix(0, h, smooth(0, 260, a));
+    return h;
+  }
+  return { heightAt, grid };
+}

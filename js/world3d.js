@@ -48,6 +48,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
 
   // ------------------------------------------------------------- terrain data ---
+  function calm(h) {
+    const o = Float32Array.from(h);
+    for (let y = 2; y < 254; y++) for (let x = 2; x < 254; x++) {
+      const i = y * 256 + x, f = Math.min(1, (Math.min(x, y, 255 - x, 255 - y) - 1) / 5);
+      const m = (h[i] * 2 + h[i - 2] + h[i + 2] + h[i - 512] + h[i + 512] + h[i - 514] + h[i - 510] + h[i + 510] + h[i + 514]) / 10;
+      o[i] = h[i] + (m - h[i]) * f;
+    }
+    return o;
+  }
   function elevTile(z, x, y) {
     const key = `${z}/${x}/${y}`;
     if (!W.elev.has(key)) {
@@ -56,7 +65,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         cv.width = cv.height = 256; cx2.drawImage(im, 0, 0);
         const d = cx2.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
         for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-        return h;
+        return z === 13 ? calm(h) : h;
       });
       const e = { p, h: null }; W.elev.set(key, e);
       p.then(h => { e.h = h; if (!h) setTimeout(() => { if (W.elev.get(key) === e) W.elev.delete(key); }, 8000); });   // a failed download is retried later, not kept as 'flat' forever
@@ -64,6 +73,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     return W.elev.get(key);
   }
   // metres above sea level at lat/lon from a loaded tile (null if not loaded yet)
+  // heights for the ground the city stands on: the raw elevation model is ~19 m per sample and
+  // carries building/tree clutter, which made roads and runways ripple up and down. A 3×3
+  // average over ±40 m keeps every hill and valley but irons out those bumps (done once per tile,
+  // see calm(); fading out at the tile's edge so neighbours still meet exactly).
   function elevAt(lat, lon, z = 13) {
     const fx = lon2tx(lon, z), fy = lat2ty(lat, z), x = Math.floor(fx), y = Math.floor(fy);
     const e = W.elev.get(`${z}/${x}/${y}`); if (!e || !e.h) return null;
@@ -457,23 +470,31 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   });
   const cityMat = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const rwMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  // real road paint (white, like the country's roads): 256 px = 10 m along the road
   const roadTex = (major) => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'), W2 = 128;
+    const paint = 'rgba(238,238,230,.92)';
     if (major) {                                                // asphalt
-      g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 64, 256);
-      for (let i = 0; i < 900; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
-      g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120);   // lane markings
+      g.fillStyle = '#46484c'; g.fillRect(0, 0, W2, 256);
+      for (let i = 0; i < 1800; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * W2, Math.random() * 256, 1, 1); }
+      g.fillStyle = 'rgba(28,29,31,.28)'; g.fillRect(W2 * 0.16, 0, W2 * 0.12, 256); g.fillRect(W2 * 0.72, 0, W2 * 0.12, 256);   // tyre tracks
+      g.fillStyle = paint; g.fillRect(4, 0, 3, 256); g.fillRect(W2 - 7, 0, 3, 256);                                            // solid edge lines
+      if (major === 'wide') {                                   // dual carriageway: solid double centre, dashed lane lines
+        g.fillRect(W2 / 2 - 4, 0, 2.5, 256); g.fillRect(W2 / 2 + 1.5, 0, 2.5, 256);
+        for (const fx of [0.27, 0.73]) g.fillRect(W2 * fx - 1.2, 0, 2.4, 77);
+      } else g.fillRect(W2 / 2 - 1.5, 0, 3, 77);              // dashed centre line: 3 m paint, 7 m gap
     } else {                                                    // side streets: older asphalt, patched, no lane paint
       g.fillStyle = '#56585b'; g.fillRect(0, 0, 64, 256);
       for (let i = 0; i < 900; i++) { const v = 62 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},.45)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
       for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '35,36,38' : '120,120,118'},.22)`; g.fillRect(4 + Math.random() * 40, Math.random() * 230, 8 + Math.random() * 14, 10 + Math.random() * 26); }   // patches
-      g.fillStyle = 'rgba(150,148,140,.5)'; g.fillRect(0, 0, 2, 256); g.fillRect(62, 0, 2, 256);   // kerb edges
+      g.fillStyle = 'rgba(150,148,140,.5)'; g.fillRect(0, 0, 3, 256); g.fillRect(W2 - 3, 0, 3, 256);   // kerb edges
+      g.fillStyle = 'rgba(232,232,222,.7)'; g.fillRect(W2 / 2 - 1, 0, 2, 52);                    // a thin dashed centre line
     }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
   // no depth writes: where roads overlap the later one simply paints over (no flicker); the terrain still hides them
   const roadMat = major => new THREE.MeshLambertMaterial({ map: roadTex(major), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
-  const roadMajor = roadMat(true), roadMinor = roadMat(false);
+  const roadMajor = roadMat(true), roadMinor = roadMat(false), roadWide = roadMat('wide');
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   cityMat.visible = lampMat.visible = rwMat.visible = false;     // daylight start: night lights off (setNight turns them on)
   let night = 0, rwLights = null, rwDeck = null;
@@ -705,6 +726,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       c.roadBuf !== undefined ? c.roadBuf : get('r', W.bIndex.roadTiles?.[k]),
       c.landBuf !== undefined ? c.landBuf : get('l', W.bIndex.landTiles?.[k])]);
     if (c.landBuf === undefined) c.landBuf = l;                 // share the land polygons with paintGround
+    if (c.roadBuf === undefined) c.roadBuf = r;                 // (buildings keep off the roads)
     // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
     const bld = c.bld;
     if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k], l); });
@@ -740,6 +762,30 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf), ent = [0, count];
     const A = { pos: [], col: [], uv: [] }, B = { pos: [], col: [], uv: [] }, C = { pos: [], col: [], uv: [] }, G = { pos: [], col: [], uv: [] }, col = new THREE.Color(), lp = [], lc = [];
     const push = (T, p, cc, u) => { T.pos.push(...p); T.col.push(cc.r, cc.g, cc.b); T.uv.push(...u); };
+    // the streets stay open: footprints (mostly the Google ones, traced from imagery) that sit
+    // on a road's carriageway are left out, so the city has its streets instead of a solid carpet
+    const segGrid = new Map(), SG = 40;
+    if (!lodOnly && c.roadBuf) {
+      const rd = new DataView(c.roadBuf); let ro = 0;
+      while (ro < c.roadBuf.byteLength) {
+        const cls = rd.getUint8(ro), rn = rd.getUint16(ro + 2, true), rp = ro + 4; ro = rp + rn * 4;
+        const hw = (ROAD_W[cls] ?? 6) / 2 + 1.2; let prev = null;
+        for (let k = 0; k < rn; k++) {
+          const q = toXZ(nwLat + rd.getInt16(rp + k * 4 + 2, true) / 1e6, nwLon + rd.getInt16(rp + k * 4, true) / 1e6);
+          if (prev) {
+            const sg = [prev[0], prev[1], q[0], q[1], hw];
+            const x0 = Math.floor((Math.min(prev[0], q[0]) - hw) / SG), x1 = Math.floor((Math.max(prev[0], q[0]) + hw) / SG), z0 = Math.floor((Math.min(prev[1], q[1]) - hw) / SG), z1 = Math.floor((Math.max(prev[1], q[1]) + hw) / SG);
+            for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) { const kk = gx * 100003 + gz; let a = segGrid.get(kk); if (!a) segGrid.set(kk, a = []); a.push(sg); }
+          }
+          prev = q;
+        }
+      }
+    }
+    const onRoad = (x, z) => {
+      const a = segGrid.get(Math.floor(x / SG) * 100003 + Math.floor(z / SG)); if (!a) return false;
+      for (const [ax, az, bx, bz, hw] of a) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < hw) return true; }
+      return false;
+    };
     let o = ent[0];
     for (let n = 0; n < ent[1]; n++) {
       if (n && n % 150 === 0) { yield; if (!valid()) return; }
@@ -751,6 +797,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (ar < 0) pts.reverse();                       // counter-clockwise seen from above (x = west, z = north)
       const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv;
       if (Math.hypot(cx, cz) < 160 || nearRunway(cx, cz, 70) || (kind !== 6 && apt && apt.inside(cx, cz))) continue;   // keep the field, runways and airside clear
+      if (segGrid.size && (fromG || area < 400) && (onRoad(cx, cz) || pts.some(([x, z]) => onRoad(x, z)))) continue;   // keep the streets open
+      if (fromG && area < 14) continue;                 // sheds and lean-tos: clutter at this scale
       let base = Infinity, hiT = -Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) { base = Math.min(base, t); hiT = Math.max(hiT, t); } }
       if (!isFinite(base)) { base = 0; hiT = 0; }
       const seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
@@ -858,7 +906,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   }
   function buildRoads(c, buf, count, landBuf) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
-    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] }, piers = { pos: [], col: [], uv: [] };
+    const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, WD = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] }, piers = { pos: [], col: [], uv: [] };
     // rivers in this tile (from the land data): a main road that crosses one rises onto a bridge
     const rivers = [];
     if (landBuf) {
@@ -897,7 +945,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
       }
       if (pts.length < 2 || pts.some(([x, z]) => nearRunway(x, z, 90) || (apt && apt.inside(x, z)))) continue;   // (no city roads airside)
-      const T = cls <= 3 ? M : m, w = ROAD_W[cls] / 2,   // tertiary and up: asphalt + lane paint; side streets: older asphalt, no paint
+      const T = cls <= 1 ? WD : cls <= 3 ? M : m, w = ROAD_W[cls] / 2,   // tertiary and up: asphalt + lane paint; side streets: older asphalt, no paint
       base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [], carsHere = [];
       let along = 0, ok = true;
       for (let k = 0; k < pts.length; k++) {
@@ -932,12 +980,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (const v of P) T.pos.push(v); for (const v of U) T.uv.push(v); for (const v of I) T.idx.push(v); for (const v of lampsHere) lamps.push(v);
       for (const [lx, ly, lz, ax, az, ci] of carsHere) carBox(cars, lx, ly, lz, ax, az, CARCOL[ci]);
     }
-    for (const [T, mat] of [[M, roadMajor], [m, roadMinor]]) {
+    for (const [T, mat] of [[WD, roadWide], [M, roadMajor], [m, roadMinor]]) {
       if (!T.idx.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
       g.setIndex(T.idx); g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = mat === roadMajor ? 2 : 1; c.bld.group.add(mesh);
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = mat === roadMinor ? 1 : 2; c.bld.group.add(mesh);
     }
     if (lamps.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3));

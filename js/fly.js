@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
+import { createValley } from './worldgen/engine.js';
 import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
 
@@ -450,6 +451,8 @@ let startHeading = 0, onRealRunway = false, fieldElev = 0;   // field elevation 
 async function startPlace() {
   const f = { ...(SET.field || { lat: 9, lon: 38.75 }), heading: 0 };
   onRealRunway = false;
+  const gen = $('hwPlace').value === 'valley' && $('hwWorld').checked; pickWorld(gen);
+  if (gen) { f.heading = 0; onRealRunway = true; }
   if ($('hwPlace').value === 'haab') {
     try {
       const ix = await (await fetch('world/addis/index.json')).json();
@@ -500,7 +503,7 @@ async function powerUp() {
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   { // the physics starts only on the final ground: the world (and an airport's graded field) can raise or lower the
     // terrain under the wheels as it loads, and a mid-run step used to spring the aircraft into the air and crash it
-    const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked}`;
+    const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked},${$('hwPlace').value === 'valley'}`;
     if (satFor !== k) { satFor = k; await Promise.race([loadGround(f.lat, f.lon), new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; } }
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
   runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !onRealRunway; fieldPosts.visible = sock.visible = !onRealRunway;
@@ -510,7 +513,7 @@ async function powerUp() {
 }
 $('power').onclick = () => { stopReplay(); if (rec.on) stopRec(); powerUp(); };
 $('hwSat').onchange = $('hwWorld').onchange = () => { stopReplay(); if (rec.on) stopRec(); satFor = ''; powerUp(); };
-$('hwPlace').onchange = () => { stopReplay(); if (rec.on) stopRec(); if ($('hwPlace').value === 'haab' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
+$('hwPlace').onchange = () => { localStorage.setItem('hx.simPlace', $('hwPlace').value); stopReplay(); if (rec.on) stopRec(); if ($('hwPlace').value !== 'field' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
 $('crashReset').onclick = () => { if (rec.on) stopRec(); powerUp(); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
 $('speed').onclick = () => { speed = speed >= 4 ? 1 : speed * 2; $('speed').textContent = `${speed}×`; };
@@ -767,26 +770,36 @@ async function loadSatellite(lat, lon) {
 
 // The real 3D world (js/world3d.js): real terrain, imagery draped on it, real
 // buildings. Off (or offline) = the practice field with flat satellite ground.
-const world = createWorld(THREE, { scene, renderer, quality: () => LIFE.q });
+// Two worlds behind the same calls: the real Addis map (world3d.js) and the generated valley
+// (js/worldgen/). `world` is whichever one you start in.
+const earth = createWorld(THREE, { scene, renderer, quality: () => LIFE.q });
+let valley = null, curWorld = earth;
+const inValley = () => curWorld === valley && !!valley;
+const world = new Proxy({}, { get: (_, k) => { const v = curWorld[k]; return typeof v === 'function' ? v.bind(curWorld) : v; } });
+function pickWorld(gen) {
+  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl })) : earth;
+  if (next !== curWorld) { curWorld.disable(); curWorld = next; }
+}
 let worldBuilding = null;                              // the footprint the aircraft is over (walls vs roofs)
 const SAT_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
 function applyWorldLook(on) {
   ground.visible = !on; grid.visible = trees.visible = !on && !satLayers.length;
   cloudShadows.visible = !on && LIFE.q !== 'low';
   camera.far = on ? 90000 : 2000; camera.updateProjectionMatrix();
-  skyMesh.scale.setScalar(on ? 60 : 1);
+  skyMesh.scale.setScalar(on ? 60 : 1); skyMesh.material.visible = !inValley(); for (const s of sunSprites) s.material.visible = !inValley();
+  cloudMesh.visible = !inValley(); if (renderer) renderer.setPixelRatio(qualDpr(LIFE.q));
   const fog = on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
   scene.fog.near = fog[0]; scene.fog.far = fog[1];
-  $('satCredit').textContent = on ? (matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit) : SAT_CREDIT;
+  $('satCredit').textContent = on && inValley() ? world.credit : on ? (matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit) : SAT_CREDIT;
   if (on) $('satCredit').hidden = false;
 }
 async function loadGround(lat, lon) {
   if ($('hwWorld').checked) {
     for (const g of satLayers.splice(0)) scene.remove(g);
-    $('satCredit').textContent = 'Loading the real world…'; $('satCredit').hidden = false;
-    const ok = await world.enable(lat, lon, { flatten: !onRealRunway });
+    $('satCredit').textContent = inValley() ? 'Building the valley…' : 'Loading the real world…'; $('satCredit').hidden = false;
+    const ok = await world.enable(lat, lon, { flatten: !onRealRunway }).catch(e => { console.error(e); return false; });
     if (ok) { applyWorldLook(true); return; }
-    UI.toast('The real 3D world needs an internet connection the first time: showing the practice field.', 4500);
+    UI.toast('The 3D world needs an internet connection the first time: showing the practice field.', 4500);
   } else world.disable();
   applyWorldLook(false);
   loadSatellite(lat, lon);
@@ -1384,7 +1397,7 @@ function buildCockpit(kind) {
   if (c172) {
     for (const sx of [ex, -ex]) {
       const y = new THREE.Group(); y.position.set(sx, pcy - 1.3, pz - 0.5); y.scale.setScalar(0.72); g.add(y);
-      const col = add(new THREE.CylinderGeometry(0.2, 0.2, 2.2, 10), mat(0x9ea3a8, { m: 0.7, r: 0.35 }), 0, 0, -1.1, Math.PI / 2, 0, 0, y);
+      const col = add(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 12), mat(0x3a3c40, { m: 0.6, r: 0.4 }), 0, 0, -1.1, Math.PI / 2, 0, 0, y);   // slim dark shaft (a pale thick one read as a pole standing in the view)
       const hub = new THREE.Group(); hub.position.set(0, 0, -2.2); y.add(hub);
       const k = mat(0x1a1b1d, { r: 0.5 });
       // ram's-horn yoke: a slim cross bar dipping in the middle, two grips rising and leaning out, round caps
@@ -1743,19 +1756,20 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 // world is drawn first (near ~ the eye's height above the ground) and then the aircraft and cockpit
 // (layer 1) on top with a millimetre near plane — the RC-scale panel is centimetres from your eye.
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
+const drawScene = () => { if (inValley() && world.on) world.render(camera); else renderer.render(scene, camera); };
 function renderFrame() {
   quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });   // the aircraft subtree (a few hundred nodes; models get rebuilt)
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
   if (cam === 'cockpit' && !window.__camOverride) {
     setNear(Math.max(0.02, Math.min(hag * 0.25, 2)));
-    camera.layers.set(0); renderer.render(scene, camera);
+    camera.layers.set(0); drawScene();
     renderer.autoClear = false; renderer.clearDepth();
     setNear(aircraft > 0 ? 0.003 : 0.02);
     camera.layers.set(1); renderer.render(scene, camera);
     renderer.autoClear = true; camera.layers.enableAll();
   } else {
     setNear(Math.max(0.05, Math.min(p.distanceTo(quad.position) * 0.5, hag * 0.5, 8)));
-    renderer.render(scene, camera);
+    drawScene();
   }
 }
 
@@ -1910,6 +1924,8 @@ function draw3d(dtS) {
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
   updateLife(dtS, x, y, z, h);
+  trail.visible = cam !== 'chase' && cam !== 'cockpit';   // from straight behind, the trail looks like a pole standing on the runway
+  crumbs.visible = trail.visible;
   renderFrame();
   // When the quad is far or you panned away, a ring marks where the quad is.
   const m = $('marker'), dist = camera.position.distanceTo(_vQuad);
@@ -2609,6 +2625,7 @@ function frame(now) {
   if (++uiCount % 2 === 0) updateUi(now);
 }
 
+{ const p = localStorage.getItem('hx.simPlace'); if (p && [...$('hwPlace').options].some(o => o.value === p)) $('hwPlace').value = p; }
 powerUp().then(async () => {
   if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }
   requestAnimationFrame(frame);
