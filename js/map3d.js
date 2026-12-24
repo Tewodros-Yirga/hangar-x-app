@@ -1,38 +1,45 @@
-// map3d.js — Standalone MapLibre GL 3D vector city & terrain explorer for Hangar-X.
-// Includes 3D Terrarium hill/mountain terrain, atmospheric sky, vibrant Day/Golden/Night
-// themes, 3D extruded buildings, and localStorage Style/API Key support.
+// map3d.js — Standalone MapLibre GL 5.1 3D vector city & terrain explorer for Hangar-X.
+// Includes MapLibre v5 atmospheric sky, 3D Terrarium hill/mountain terrain, vertical-gradient
+// 3D building shading, Addis Ababa Google Open Buildings + OSM binary tile overlay,
+// Day/Golden/Night themes, and localStorage Style/API Key support.
 (() => {
   const $ = id => document.getElementById(id);
   const DEFAULT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
   const TERRARIUM_TILES = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
   const LS_STYLE = 'hangarx.map3d.styleUrl';
   const LS_KEY = 'hangarx.map3d.apiKey';
+  const ADDIS_BBOX = [8.93, 38.68, 9.12, 38.86];
+  const ZC = 15;
+  const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
+  const lat2ty = (lat, z) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z; };
+  const tx2lon = (x, z) => x / 2 ** z * 360 - 180;
+  const ty2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return Math.atan(Math.sinh(n)) * 180 / Math.PI; };
 
   const PLACES = {
-    bole:   { center: [38.7997, 8.9778], zoom: 15.2, pitch: 62, bearing: -20 },
-    meskel: { center: [38.7613, 9.0108], zoom: 16.0, pitch: 64, bearing: 25 },
-    entoto: { center: [38.7610, 9.0840], zoom: 14.3, pitch: 68, bearing: 170 },
-    piassa: { center: [38.7525, 9.0332], zoom: 16.0, pitch: 62, bearing: -35 },
+    bole:   { center: [38.7997, 8.9778], zoom: 15.6, pitch: 65, bearing: -22 },
+    meskel: { center: [38.7613, 9.0108], zoom: 16.2, pitch: 68, bearing: 25 },
+    entoto: { center: [38.7610, 9.0840], zoom: 14.5, pitch: 72, bearing: 170 },
+    piassa: { center: [38.7525, 9.0332], zoom: 16.2, pitch: 66, bearing: -35 },
   };
 
   const THEMES = {
     day: {
-      sky: { 'sky-color': '#4da6ff', 'sky-horizon-blend': 0.55, 'horizon-color': '#d8ecff', 'horizon-fog-blend': 0.65, 'fog-color': '#cfe6fa', 'fog-ground-blend': 0.55 },
-      light: { anchor: 'viewport', color: '#fff8eb', intensity: 0.45, position: [1.3, 180, 35] },
-      land: '#d9d4c7', park: '#52995a', wood: '#3a7a47', water: '#2482c9', roadMajor: '#3a404d', roadMinor: '#5a606d',
-      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#d8c5a8', 10, '#c89b7b', 22, '#7d9db8', 45, '#4b7aa1', 85, '#f0b849'],
+      sky: { 'sky-color': '#3a95f5', 'sky-horizon-blend': 0.55, 'horizon-color': '#d9eeff', 'horizon-fog-blend': 0.65, 'fog-color': '#cce4fa', 'fog-ground-blend': 0.45, 'atmosphere-blend': 0.8 },
+      light: { anchor: 'viewport', color: '#fff8ea', intensity: 0.72, position: [1.35, 200, 32] },
+      land: '#d8d2c3', park: '#4b9454', wood: '#367543', water: '#1e7dc4', roadMajor: '#343b48', roadMinor: '#565d6b',
+      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#d9c6aa', 8, '#c89a78', 18, '#7ea0bd', 40, '#46769e', 80, '#f1ab15'],
     },
     golden: {
-      sky: { 'sky-color': '#355c96', 'sky-horizon-blend': 0.6, 'horizon-color': '#ff9d52', 'horizon-fog-blend': 0.72, 'fog-color': '#e8a26d', 'fog-ground-blend': 0.6 },
-      light: { anchor: 'viewport', color: '#ffb86c', intensity: 0.6, position: [1.4, 240, 22] },
-      land: '#b8a58e', park: '#4d7c49', wood: '#355f38', water: '#2a5f8a', roadMajor: '#33343d', roadMinor: '#514e55',
-      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#c99b72', 12, '#b86c52', 26, '#876d7c', 55, '#d98a4a', 90, '#ffd070'],
+      sky: { 'sky-color': '#2f538a', 'sky-horizon-blend': 0.62, 'horizon-color': '#ff9848', 'horizon-fog-blend': 0.75, 'fog-color': '#e89d68', 'fog-ground-blend': 0.55, 'atmosphere-blend': 0.85 },
+      light: { anchor: 'viewport', color: '#ffb464', intensity: 0.82, position: [1.45, 240, 20] },
+      land: '#b5a188', park: '#497845', wood: '#315b34', water: '#255982', roadMajor: '#2f313b', roadMinor: '#4e4b53',
+      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#cc9c72', 10, '#b8684e', 24, '#876b7c', 50, '#d98845', 85, '#ffd068'],
     },
     night: {
-      sky: { 'sky-color': '#070b18', 'sky-horizon-blend': 0.45, 'horizon-color': '#18294a', 'horizon-fog-blend': 0.6, 'fog-color': '#0c1324', 'fog-ground-blend': 0.55 },
-      light: { anchor: 'viewport', color: '#8ab4ff', intensity: 0.35, position: [1.2, 140, 45] },
-      land: '#141923', park: '#162b24', wood: '#10211c', water: '#0e2c4d', roadMajor: '#2e384d', roadMinor: '#1e2433',
-      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#1f283b', 14, '#2a3954', 32, '#3a547d', 65, '#f1ab15', 100, '#38bdf8'],
+      sky: { 'sky-color': '#060a16', 'sky-horizon-blend': 0.45, 'horizon-color': '#182b4f', 'horizon-fog-blend': 0.6, 'fog-color': '#0b1224', 'fog-ground-blend': 0.5, 'atmosphere-blend': 0.7 },
+      light: { anchor: 'viewport', color: '#84b0ff', intensity: 0.55, position: [1.2, 140, 42] },
+      land: '#121722', park: '#142922', wood: '#0e1f1a', water: '#0c2847', roadMajor: '#2d374d', roadMinor: '#1b2230',
+      bld: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 8], 0, '#1e283c', 12, '#2a3a56', 28, '#3b5882', 60, '#f1ab15', 95, '#38bdf8'],
     },
   };
 
@@ -105,6 +112,92 @@
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left');
 
+  // Stream Addis Ababa's Google Open Buildings (.bin tiles from world/addis) for dense 3D neighborhoods
+  let addisIndex = null;
+  const tileFeatCache = new Map();
+  let lastTileKey = '';
+
+  fetch('world/addis/index.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(ix => { if (ix && ix.tiles) { addisIndex = ix; refreshAddisBuildings(); } })
+    .catch(() => {});
+
+  async function loadAddisTileFeatures(tx, ty) {
+    const k = `${tx}_${ty}`;
+    if (tileFeatCache.has(k)) return tileFeatCache.get(k);
+    const count = addisIndex?.tiles?.[k];
+    if (!count) { tileFeatCache.set(k, []); return []; }
+    try {
+      const res = await fetch(`world/addis/b/${k}.bin`);
+      if (!res.ok) { tileFeatCache.set(k, []); return []; }
+      const dv = new DataView(await res.arrayBuffer());
+      const nwLon = tx2lon(tx, ZC), nwLat = ty2lat(ty, ZC);
+      const feats = [];
+      let o = 0;
+      for (let n = 0; n < count; n++) {
+        const nv = dv.getUint8(o), flags = dv.getUint8(o + 1), h = dv.getUint16(o + 2, true) / 10;
+        o += 4;
+        const ring = [];
+        for (let i = 0; i < nv; i++, o += 4) {
+          ring.push([nwLon + dv.getInt16(o, true) / 1e6, nwLat + dv.getInt16(o + 2, true) / 1e6]);
+        }
+        // Only add Google Open Buildings footprints (0x80) so we don't duplicate OSM vector buildings
+        if ((flags & 0x80) && ring.length >= 3) {
+          ring.push(ring[0]);
+          feats.push({
+            type: 'Feature',
+            properties: { height: h },
+            geometry: { type: 'Polygon', coordinates: [ring] },
+          });
+        }
+      }
+      tileFeatCache.set(k, feats);
+      return feats;
+    } catch {
+      tileFeatCache.set(k, []);
+      return [];
+    }
+  }
+
+  async function refreshAddisBuildings() {
+    if (!addisIndex || !map.isStyleLoaded() || !is3d || map.getZoom() < 13.5) return;
+    const c = map.getCenter();
+    if (c.lat < ADDIS_BBOX[0] || c.lat > ADDIS_BBOX[2] || c.lng < ADDIS_BBOX[1] || c.lng > ADDIS_BBOX[3]) return;
+    const ctx = Math.floor(lon2tx(c.lng, ZC)), cty = Math.floor(lat2ty(c.lat, ZC));
+    const key = `${ctx}_${cty}`;
+    if (key === lastTileKey && map.getSource('hx-google-bld')) return;
+    lastTileKey = key;
+
+    const tasks = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      tasks.push(loadAddisTileFeatures(ctx + dx, cty + dy));
+    }
+    const groups = await Promise.all(tasks);
+    const features = groups.flat().slice(0, 18000); // keep GPU smooth
+    const src = map.getSource('hx-google-bld');
+    const data = { type: 'FeatureCollection', features };
+    if (src) src.setData(data);
+    else {
+      const T = THEMES[theme] || THEMES.day;
+      const labelLayerId = (map.getStyle()?.layers || []).find(l => l.type === 'symbol' && l.layout && l.layout['text-field'])?.id;
+      map.addSource('hx-google-bld', { type: 'geojson', data });
+      map.addLayer({
+        id: 'hx-google-3d',
+        type: 'fill-extrusion',
+        source: 'hx-google-bld',
+        minzoom: 13.5,
+        layout: { visibility: is3d ? 'visible' : 'none' },
+        paint: {
+          'fill-extrusion-color': T.bld,
+          'fill-extrusion-height': ['coalesce', ['get', 'height'], 6],
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.94,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      }, labelLayerId);
+    }
+  }
+
   function applyTerrain() {
     if (!map.isStyleLoaded()) return;
     try {
@@ -117,7 +210,7 @@
           maxzoom: 14,
         });
       }
-      map.setTerrain(terrainOn ? { source: 'hx-terrain', exaggeration: 1.35 } : null);
+      map.setTerrain(terrainOn ? { source: 'hx-terrain', exaggeration: 1.8 } : null);
     } catch {}
   }
 
@@ -129,7 +222,6 @@
     const layers = map.getStyle()?.layers || [];
     const labelLayerId = layers.find(l => l.type === 'symbol' && l.layout && l.layout['text-field'])?.id;
 
-    // Restyle ground, parks, water, and roads so the 3D world pops cleanly
     for (const l of layers) {
       try {
         if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', T.land);
@@ -148,40 +240,43 @@
       } catch {}
     }
 
-    // Add or restyle 3D extruded buildings
     const existing = layers.filter(l => l.type === 'fill-extrusion');
     if (existing.length) {
       existing.forEach(l => {
         try {
           map.setLayoutProperty(l.id, 'visibility', is3d ? 'visible' : 'none');
           map.setPaintProperty(l.id, 'fill-extrusion-color', T.bld);
-          map.setPaintProperty(l.id, 'fill-extrusion-opacity', 0.92);
+          map.setPaintProperty(l.id, 'fill-extrusion-opacity', 0.94);
+          map.setPaintProperty(l.id, 'fill-extrusion-vertical-gradient', true);
         } catch {}
       });
-      return;
+    } else {
+      const bldLayer = layers.find(l => /building/i.test(l.id) && l.source);
+      if (bldLayer) {
+        try {
+          map.addLayer({
+            id: 'hx-3d-buildings',
+            source: bldLayer.source,
+            'source-layer': bldLayer['source-layer'] || 'building',
+            type: 'fill-extrusion',
+            minzoom: 13.0,
+            layout: { visibility: is3d ? 'visible' : 'none' },
+            paint: {
+              'fill-extrusion-color': T.bld,
+              'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 9],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+              'fill-extrusion-opacity': 0.94,
+              'fill-extrusion-vertical-gradient': true,
+            },
+          }, labelLayerId);
+        } catch {}
+      }
     }
-
-    const bldLayer = layers.find(l => /building/i.test(l.id) && l.source);
-    if (!bldLayer) return;
-    try {
-      map.addLayer({
-        id: 'hx-3d-buildings',
-        source: bldLayer.source,
-        'source-layer': bldLayer['source-layer'] || 'building',
-        type: 'fill-extrusion',
-        minzoom: 13.0,
-        layout: { visibility: is3d ? 'visible' : 'none' },
-        paint: {
-          'fill-extrusion-color': T.bld,
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 9],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
-          'fill-extrusion-opacity': 0.92,
-        },
-      }, labelLayerId);
-    } catch {}
+    refreshAddisBuildings();
   }
 
   map.on('style.load', () => {
+    lastTileKey = '';
     showStatus('');
     applyTerrain();
     applyThemeAnd3D();
@@ -202,6 +297,7 @@
     if ($('m3PitchV')) $('m3PitchV').textContent = `${p}°`;
   };
   map.on('move', syncHud);
+  map.on('moveend', refreshAddisBuildings);
   map.on('pitch', syncHud);
 
   document.querySelectorAll('[data-fly]').forEach(btn => {
@@ -224,7 +320,7 @@
   $('m3Toggle3d').onclick = () => {
     is3d = !is3d;
     $('m3Toggle3d').classList.toggle('on', is3d);
-    map.easeTo({ pitch: is3d ? 62 : 0, duration: 500 });
+    map.easeTo({ pitch: is3d ? 65 : 0, duration: 500 });
     applyThemeAnd3D();
   };
 
@@ -246,6 +342,6 @@
     else cancelAnimationFrame(orbitRaf);
   };
 
-  $('m3Reset').onclick = () => map.easeTo({ bearing: 0, pitch: is3d ? 62 : 0, duration: 600 });
+  $('m3Reset').onclick = () => map.easeTo({ bearing: 0, pitch: is3d ? 65 : 0, duration: 600 });
   $('m3Pitch').oninput = e => map.setPitch(+e.target.value);
 })();
