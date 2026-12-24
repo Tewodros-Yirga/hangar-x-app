@@ -1875,10 +1875,11 @@ function doingText() {
 const shown = { p: 0, r: 0, m: [1000, 1000, 1000, 1000] };
 // DOM writes only when the value changed: every write makes the browser recompute styles and repaint,
 // and on a phone that cost more per frame than the whole 3D world
-const _w = new Map(); let lastSlowAt = 0, modeBtns = null;
-const setT = (id, v) => { const k = 't' + id, s = String(v); if (_w.get(k) !== s) { _w.set(k, s); $(id).textContent = s; } };
-const setH = (id, v) => { const k = 'h' + id; if (_w.get(k) !== v) { _w.set(k, v); $(id).innerHTML = v; } };
-const setC = (id, v) => { const k = 'c' + id; if (_w.get(k) !== v) { _w.set(k, v); $(id).className = v; } };
+// (compared with the live value, not a remembered copy: other code also writes some of these elements)
+let lastSlowAt = 0, modeBtns = null;
+const setT = (id, v) => { const el = $(id), s = String(v); if (el.textContent !== s) el.textContent = s; };
+const setH = (id, v) => { const el = $(id); if (el.__h !== v || el.__hn !== el.childNodes.length) { el.innerHTML = v; el.__h = v; el.__hn = el.childNodes.length; } };
+const setC = (id, v) => { const el = $(id); if (el.className !== v) el.className = v; };
 const setS = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
 function updateUi(nowMs = performance.now()) {
   if (!st) return;

@@ -217,19 +217,27 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.landBuf === undefined) [c.landBuf, c.roadBuf] = await Promise.all([tileData('l', ix?.landTiles?.[k], k), tileData('r', ix?.roadTiles?.[k], k)]);
     const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d');
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), S = size;
-    const P = (lon, lat) => [(lon2tx(lon, ZC) - c.tx) * S, (lat2ty(lat, ZC) - c.ty) * S];
+    // linear inside one 1.2 km tile (the Mercator curve's error is < 0.05 px): no log/tan per vertex
+    const kxp = S / (tx2lon(c.tx + 1, ZC) - nwLon), kyp = S / (nwLat - ty2lat(c.ty + 1, ZC));
+    const P = (lon, lat) => [(lon - nwLon) * kxp, (nwLat - lat) * kyp];
+    // all the outlines of one colour go into ONE path, drawn with one call (it was one call per outline: thousands per tile)
+    const addTo = (p2, dv, o, n, close) => { for (let i = 0; i < n; i++, o += 4) { const x = dv.getInt16(o, true) * 1e-6 * kxp, y = -dv.getInt16(o + 2, true) * 1e-6 * kyp; i ? p2.lineTo(x, y) : p2.moveTo(x, y); } if (close) p2.closePath(); return o; };
+    const bucket = (map, key) => { let p2 = map.get(key); if (!p2) map.set(key, p2 = new Path2D()); return p2; };
     const mpp = tileSize() / S;                                  // metres per pixel
     const pat = g.createPattern(basePattern, 'repeat'); pat.setTransform(new DOMMatrix().scale(1.6 / mpp));   // ~410 m per repeat
     g.fillStyle = pat; g.fillRect(0, 0, S, S);
-    const path = (dv, o, n) => { g.beginPath(); for (let i = 0; i < n; i++, o += 4) { const [x, y] = P(nwLon + dv.getInt16(o, true) / 1e6, nwLat + dv.getInt16(o + 2, true) / 1e6); i ? g.lineTo(x, y) : g.moveTo(x, y); } return o; };
     g.lineJoin = g.lineCap = 'round';
-    if (c.landBuf) {                                             // areas (then lines on top: they're stored in that order)
-      const dv = new DataView(c.landBuf); let o = 0;
+    if (c.landBuf) {                                             // areas first (one path per class), then the lines on top
+      const dv = new DataView(c.landBuf), areas = new Map(), lines = new Map(); let o = 0;
       while (o < c.landBuf.byteLength) {
-        const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), n = dv.getUint16(o + 2, true); o = path(dv, o + 4, n);
-        if (kind === 0) { g.globalAlpha = cls === 4 || cls === 5 || cls === 6 ? 0.75 : 0.88; g.fillStyle = LAND_COL[cls] || '#777'; g.fill(); g.globalAlpha = 1; }
-        else if (cls === 22) { g.strokeStyle = '#5a5d61'; g.lineWidth = 23 / mpp; g.stroke(); g.strokeStyle = 'rgba(230,190,60,.9)'; g.lineWidth = Math.max(0.6, 0.3 / mpp); g.stroke(); }
-        else { g.strokeStyle = '#4a6c85'; g.lineWidth = Math.max(1, (cls === 20 ? 12 : 3) / mpp); g.stroke(); }
+        const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), n = dv.getUint16(o + 2, true);
+        o = addTo(bucket(kind === 0 ? areas : lines, cls), dv, o + 4, n, kind === 0);
+      }
+      for (const [cls, p2] of areas) { g.globalAlpha = cls === 4 || cls === 5 || cls === 6 ? 0.75 : 0.88; g.fillStyle = LAND_COL[cls] || '#777'; g.fill(p2); }
+      g.globalAlpha = 1;
+      for (const [cls, p2] of lines) {
+        if (cls === 22) { g.strokeStyle = '#5a5d61'; g.lineWidth = 23 / mpp; g.stroke(p2); g.strokeStyle = 'rgba(230,190,60,.9)'; g.lineWidth = Math.max(0.6, 0.3 / mpp); g.stroke(p2); }
+        else { g.strokeStyle = '#4a6c85'; g.lineWidth = Math.max(1, (cls === 20 ? 12 : 3) / mpp); g.stroke(p2); }
       }
     }
     // the airfield (grass, apron, gate lines), and the city kept outside its fence
@@ -247,24 +255,25 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.dist < 5200 && ix?.tiles?.[k]) {
       if (c.bBuf === undefined) c.bBuf = await tileData('b', ix.tiles[k], k);
       if (c.bBuf) {
-        const dv = new DataView(c.bBuf); let o = 0; const fps = [];
-        for (let n = 0; n < ix.tiles[k]; n++) { const nv = dv.getUint8(o), kd = dv.getUint8(o + 1) & 0x7f; fps.push([o + 4, nv, kd]); o += 4 + nv * 4; }
-        g.strokeStyle = 'rgba(38,34,28,.30)'; g.lineWidth = Math.max(2, 13 / mpp);   // soft shadow so buildings sit on the ground, not pasted on it
-        for (const [oo, nv] of fps) { path(dv, oo, nv); g.closePath(); g.stroke(); }
-        g.strokeStyle = 'rgba(138,124,104,.55)'; g.lineWidth = Math.max(1, 7 / mpp);
-        for (const [oo, nv] of fps) { path(dv, oo, nv); g.closePath(); g.stroke(); }
-        const roofs = ['#8f979e', '#7f878f', '#9c7056', '#5d7891', '#a9aba7', '#8b4f3e', '#b8b4ab'];
-        if (c.dist > bRadius() * 0.8)                       // (near tiles: the 3D roofs cover this pass, skip it)
-          for (const [oo, nv, kd] of fps) { path(dv, oo, nv); g.closePath(); g.fillStyle = kd === 0 ? roofs[(oo >> 3) % roofs.length] : '#a7a59f'; g.fill(); }
+        const dv = new DataView(c.bBuf), near = c.dist <= bRadius() * 0.8, roofs = ['#8f979e', '#7f878f', '#9c7056', '#5d7891', '#a9aba7', '#8b4f3e', '#b8b4ab'];
+        const all = new Path2D(), byRoof = new Map(); let o = 0;
+        for (let n = 0; n < ix.tiles[k]; n++) {
+          const nv = dv.getUint8(o), kd = dv.getUint8(o + 1) & 0x7f, oo = o + 4; o = oo + nv * 4;
+          addTo(near ? all : bucket(byRoof, kd === 0 ? roofs[(oo >> 3) % roofs.length] : '#a7a59f'), dv, oo, nv, true);
+        }
+        if (near) {                                          // near: the 3D buildings stand here; paint the soft shadow + yard they sit on
+          g.strokeStyle = 'rgba(38,34,28,.30)'; g.lineWidth = Math.max(2, 13 / mpp); g.stroke(all);
+          g.strokeStyle = 'rgba(138,124,104,.55)'; g.lineWidth = Math.max(1, 7 / mpp); g.stroke(all);
+        } else for (const [col, p2] of byRoof) { g.fillStyle = col; g.fill(p2); }   // far: the city seen from afar (roof colours)
       }
     }
     if (c.roadBuf) {                                             // roads as ground marks (the near ones are also 3D ribbons)
       const dv = new DataView(c.roadBuf); let o = 0;
-      const list = []; while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); list.push([cls, o + 4, n]); o += 4 + n * 4; }
-      const sorted = list.sort((a, b) => b[0] - a[0]);
+      const byCls = new Map(); while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); addTo(bucket(byCls, cls), dv, o + 4, n, false); o += 4 + n * 4; }
+      const order = [...byCls.keys()].sort((a, b) => b - a);    // small roads first, the big ones on top
       g.strokeStyle = '#8e8a82';                                 // a sidewalk flanks the main roads
-      for (const [cls, oo, n] of sorted) { if (cls > 2) continue; path(dv, oo, n); g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 4) / mpp); g.stroke(); }
-      for (const [cls, oo, n] of sorted) { path(dv, oo, n); g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(); }
+      for (const cls of order) if (cls <= 2) { g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 4) / mpp); g.stroke(byCls.get(cls)); }
+      for (const cls of order) { g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(byCls.get(cls)); }
     }
     if (clipped) g.restore();
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
@@ -290,11 +299,15 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // texture size by distance (1024 px ≈ 1.2 m per pixel; the detail shader sharpens it further)
   const levelFor = d => { const q = quality(); return q === 'low' ? (d < 1500 ? 512 : 256) : q === 'medium' ? (d < 2000 ? 1024 : d < 4500 ? 512 : 256) : d < 2500 ? 1024 : d < 5000 ? 512 : 256; };
   const resFor = d => d < 2600 ? 64 : 32;
+  // with hysteresis: a tile right at a boundary used to flip level every few frames as the camera swayed,
+  // repainting and re-uploading its texture (and rebuilding its terrain) over and over
+  const keep = (cur, f, d) => (cur === f(d * 0.9) || cur === f(d * 1.1)) ? cur : f(d);
+  const wantLevel = c => keep(c.level, levelFor, c.dist), wantRes = c => keep(c.res, resFor, c.dist);
 
   async function ensureChunk(c) {
     if (c.busy) return; c.busy = true;
     try {
-      const want = { res: resFor(c.dist), level: levelFor(c.dist) };
+      const want = { res: wantRes(c), level: wantLevel(c) };
       if (!c.mesh || c.res !== want.res) {
         await elevTile(13, c.tx >> 2, c.ty >> 2).p;
         if (!W.chunks.has(c.key)) return;
@@ -1036,7 +1049,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         }
         for (const c of [...W.chunks.values()]) { if (!want.has(c.key) && c.dist > R * 1.2) dropChunk(c); else { if (c.bld && c.dist > bRadius() * 1.25) dropDetail(c); if (c.lod && c.dist > tRadius() * 1.2) dropLod(c); } }
         // nearest first; anything whose detail should change gets queued
-        const todo = [...W.chunks.values()].filter(c => !c.busy && (c.res !== resFor(c.dist) || c.level !== levelFor(c.dist) || (W.bIndex && !c.bld && c.dist < bRadius()) || (W.bIndex && !c.bld && !c.lod && c.dist < tRadius())))
+        const todo = [...W.chunks.values()].filter(c => !c.busy && (c.res !== wantRes(c) || c.level !== wantLevel(c) || (W.bIndex && !c.bld && c.dist < bRadius()) || (W.bIndex && !c.bld && !c.lod && c.dist < tRadius())))
           .sort((a, b) => a.dist - b.dist).slice(0, 2);
         for (const c of todo) ensureChunk(c);
         // the far horizon is hidden wherever every nearer chunk is already drawn
@@ -1049,6 +1062,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       }
     },
     get ready() { return W.ready; },
+    get debug() { const cs = [...W.chunks.values()]; return { on: W.on, loading: !!W.loading, chunks: cs.length, ready: cs.filter(c => c.ready).length, busy: cs.filter(c => c.busy).length, notReady: cs.filter(c => !c.ready).map(c => Math.round(c.dist)).sort((a, b) => a - b).slice(0, 6), buildQ: buildQ.length, apt: !!(apt && apt.ok) }; },
     // ground (terrain or roof) under x/z, and whether a body at height y just flew into something
     groundAt(x, z, y) {
       const t = terrainAt(x, z) ?? 0;
