@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Hangar-X · 3D Map</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="map3d-page">
@@ -40,6 +40,7 @@
       <div class="map3d-ctl">
         <button type="button" class="btn sm on" id="m3Toggle3d">3D Buildings</button>
         <button type="button" class="btn sm on" id="m3Terrain">3D Hills</button>
+        <button type="button" class="btn sm" id="m3Labels">Labels</button>
         <div class="seg" role="group" aria-label="Lighting">
           <button type="button" class="seg-btn on" data-m3theme="day">Day</button>
           <button type="button" class="seg-btn" data-m3theme="golden">Golden</button>
@@ -74,7 +75,7 @@
     <div class="map3d-status" id="m3Status" hidden></div>
   </main>
 
-<script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/map3d.js"></script>
