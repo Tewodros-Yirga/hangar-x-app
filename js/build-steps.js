@@ -14,13 +14,9 @@
     'project-q/schematic-flight-controller.svg': 'hxfc',
     'project-q/schematic-transmitter.svg': 'hxtx',
     'project-q/schematic-receiver.svg': 'hxrx',
-    'project-q/schematic-transmitter-lora.svg': 'hxtxlora',
-    'project-q/schematic-receiver-lora.svg': 'hxrxlora',
     'project-c/schematic-flight-controller.svg': 'hxplanefc',
     'project-c/schematic-transmitter.svg': 'hxtx',
     'project-c/schematic-receiver.svg': 'hxrx',
-    'project-c/schematic-transmitter-lora.svg': 'hxtxlora',
-    'project-c/schematic-receiver-lora.svg': 'hxrxlora',
     'project-c/schematic-no-fc-servos.svg': 'hxplane',
     'project-c/schematic-receiver-pwm.svg': 'hxrxplane',
   };

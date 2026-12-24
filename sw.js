@@ -3,20 +3,20 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v121';
+const VERSION = 'hx-v122';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
 const NET_TIMEOUT_MS = 3000;            // don't hang on a flaky field connection
 
 const ASSETS = [
-  './', 'index.html', 'fly.html', 'map3d.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'project.html', 'project-q.html', 'project-c.html', 'manifest.webmanifest',
+  './', 'index.html', 'fly.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'project.html', 'project-q.html', 'project-c.html', 'manifest.webmanifest',
   'css/app.css',
   'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/cockpit-panel.js', 'js/oled-font.js', 'js/callouts.js', 'js/build-steps.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js',
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/settings.js',
-  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/anim.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/solder-guide.js', 'css/solder.css', 'js/quad-model.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/fly.js', 'js/map3d.js', 'js/world3d.js', 'js/airport3d.js', 'vendor/maplibre/maplibre-gl.js', 'vendor/maplibre/maplibre-gl.css', 'js/atmos.js', 'js/sim-audio.js', 'js/coach.js', 'sim/hangarx-fc.wasm', 'sim/hangarx-tx.wasm', 'sim/hangarx-plane.wasm',
-  'project-q/schematic-flight-controller.svg', 'project-q/schematic-transmitter.svg', 'project-q/schematic-receiver.svg', 'project-q/schematic-transmitter-lora.svg', 'project-q/schematic-receiver-lora.svg',
-  'project-c/schematic-flight-controller.svg', 'project-c/schematic-transmitter.svg', 'project-c/schematic-receiver.svg', 'project-c/schematic-transmitter-lora.svg', 'project-c/schematic-receiver-lora.svg', 'project-c/schematic-no-fc-servos.svg', 'project-c/schematic-receiver-pwm.svg',
+  'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/anim.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/solder-guide.js', 'css/solder.css', 'js/quad-model.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/fly.js', 'js/world3d.js', 'js/airport3d.js', 'js/atmos.js', 'js/sim-audio.js', 'js/coach.js', 'sim/hangarx-fc.wasm', 'sim/hangarx-tx.wasm', 'sim/hangarx-plane.wasm',
+  'project-q/schematic-flight-controller.svg', 'project-q/schematic-transmitter.svg', 'project-q/schematic-receiver.svg',
+  'project-c/schematic-flight-controller.svg', 'project-c/schematic-transmitter.svg', 'project-c/schematic-receiver.svg', 'project-c/schematic-no-fc-servos.svg', 'project-c/schematic-receiver-pwm.svg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',

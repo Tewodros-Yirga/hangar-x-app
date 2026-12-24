@@ -23,7 +23,6 @@
     <nav class="tabs" aria-label="Main">
       <a href="index.html">Live</a>
       <a href="fly.html">Sim</a>
-      <a href="map3d.html">3D Map</a>
       <a href="design.html" class="active" aria-current="page">Design</a>
       <a href="settings.html">Settings</a>
     </nav>
@@ -123,16 +122,6 @@
           <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-receiver">PDF</button></div>
         </div>
       </div>
-      <h4 class="proj-alt-head">Alternative: LoRa radio (Ra-01 / Ra-02, 433 MHz) <small>instead of BOTH nRF24s · same firmware, found at power-up</small></h4>
-      <div class="proj-sheets">
-        <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-q/schematic-transmitter-lora.svg" data-title="2b · Transmitter with LoRa"><img src="project-q/schematic-transmitter-lora.svg" alt="Transmitter schematic, LoRa alternative"><span>2b · Transmitter with LoRa</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-transmitter-lora.svg" data-dl-fmt="svg" data-dl-name="hangarx-transmitter-lora">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-transmitter-lora.svg" data-dl-fmt="png" data-dl-name="hangarx-transmitter-lora">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-transmitter-lora.svg" data-dl-fmt="pdf" data-dl-name="hangarx-transmitter-lora">PDF</button></div>
-        </div>
-        <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-q/schematic-receiver-lora.svg" data-title="3b · Receiver with LoRa (dividers)"><img src="project-q/schematic-receiver-lora.svg" alt="Receiver schematic, LoRa alternative with resistor dividers"><span>3b · Receiver with LoRa (dividers)</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver-lora.svg" data-dl-fmt="svg" data-dl-name="hangarx-receiver-lora">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver-lora.svg" data-dl-fmt="png" data-dl-name="hangarx-receiver-lora">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q/schematic-receiver-lora.svg" data-dl-fmt="pdf" data-dl-name="hangarx-receiver-lora">PDF</button></div>
-        </div>
       </div>
     </section>
 
@@ -144,7 +133,6 @@
       <div class="proj-3d-tools">
         <div class="seg" role="group" aria-label="View"><button class="seg-btn" data-view="iso" type="button">3D</button><button class="seg-btn" data-view="top" type="button">Top</button><button class="seg-btn" data-view="front" type="button">Front</button><button class="seg-btn" data-view="behind" type="button">Behind</button></div>
         <button class="seg-btn on" id="helpersBtn" type="button" title="Motor numbers and spin arrows">Labels</button>
-        <div class="seg" role="group" aria-label="Radio"><button class="seg-btn on" data-radio="nrf24" type="button" title="The main build">nRF24</button><button class="seg-btn" data-radio="lora" type="button" title="Alternative: LoRa Ra-01 (433 MHz)">LoRa</button></div>
       </div>
       <div class="proj-3d">
         <div class="proj-3d-view" id="view3d"><p class="hint" id="view3dNote">Loading the 3D view…</p></div>

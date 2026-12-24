@@ -20,7 +20,7 @@
 
   // ---------- Content ----------
   const DEVICES = isC ? [
-    { name: 'Transmitter (same as Project-Q)', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx · one transmitter for every aircraft', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
+    { name: 'Transmitter (same as Project-Q)', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx · one transmitter for every aircraft', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
@@ -28,12 +28,11 @@
         ['sim',  'Arm switch with power-on and throttle-low check'],
         ['done', 'Stick expo, broken-wire fault detection, band scanner (serial s), radio self-recovery'],
         ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated)'],
-        ['done', 'Optional LoRa radio (Ra-01/Ra-02, SX1278): found at power-up, 50 packets/s'],
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps) + BLE bridge (HangarX-TX)'],
         ['hw',   'First bench test'],
       ] },
-    { name: 'Receiver (same as Project-Q)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm · one receiver for every aircraft', links: [['Schematic', 'schematic.html?example=hxrx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxlora'], ['Without an FC: PWM receiver', 'schematic.html?example=hxrxplane']],
+    { name: 'Receiver (same as Project-Q)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm · one receiver for every aircraft', links: [['Schematic', 'schematic.html?example=hxrx'], ['Without an FC: PWM receiver', 'schematic.html?example=hxrxplane']],
       features: [
         ['done', 'Accepts only valid packets (link ID, protocol 5 CRC, range)'],
         ['sim',  'Two-stage failsafe: holds 250 ms, then tells the flight controller "link lost" (it flies home / glides)'],
@@ -66,7 +65,7 @@
         ['hw',   'Cut airframe, balance CG & first maiden glide/flight'],
       ] },
   ] : [
-    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxtxlora']],
+    { name: 'Transmitter', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
@@ -76,13 +75,12 @@
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
         ['done', 'Stick expo, broken-wire fault detection (Land now), band scanner (serial s), radio self-recovery'],
         ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated with drift, losses, jamming, restarts)'],
-        ['done', 'Optional LoRa radio (Ra-01/Ra-02, SX1278): found automatically in the nRF24\'s place, 50 packets/s (simulated, not yet on hardware)'],
         ['done', 'Link warnings: weak = beep every 2 s, lost = fast beeping'],
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps)'],
         ['sim',  'Telemetry bridge to this app over Bluetooth (HangarX-TX)'],
         ['hw',   'First bench test'],
       ] },
-    { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx'], ['Schematic: LoRa alternative', 'schematic.html?example=hxrxlora']],
+    { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx']],
       features: [
         ['done', 'Accepts only valid packets (link ID, protocol 4 CRC, range)'],
         ['sim',  'Two-stage failsafe: hold 250 ms, then failsafe'],
@@ -114,7 +112,7 @@
 
   const ROAD = isC ? [
     ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, 8 PWM outputs (target rx)'],
-    ['done', '16 Dec', 'Frequency hopping & optional LoRa', '16-channel hop + automatic Ra-01/Ra-02 SX1278 support in the same firmware'],
+    ['done', '16 Dec', 'Frequency hopping', '16-channel hop: a new channel every packet'],
     ['done', '21 Dec', 'Project-C Cessna manual, schematics & 3D', 'Foam-board Cessna 172 & DA-40 3D, ESC-BEC + servo schematics, checklist'],
     ['sim',  '22 Dec', 'Plane flight controller', 'Manual / Level / Cruise, Return home, Circle, link-loss glide: 15 simulated flights (plane-new, target fc)'],
     ['hw',   'When parts arrive', 'Buy in priority order', 'Transmitter + Nano rx first, then motor, ESC, 4× servos & 3S LiPo'],
@@ -138,7 +136,7 @@
   try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}').done || {}; } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
   const D = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]) || HX_PROJECT;
-  // Alternatives (e.g. the LoRa radio) are shown but never counted in progress or totals.
+  // Alternatives are shown but never counted in progress or totals.
   const allParts = D.PARTS.flatMap(g => g.items), allSteps = D.STEPS.flatMap(p => p.steps);
   const mainParts = allParts.filter(p => p[4] !== 'alt'), mainSteps = D.STEPS.filter(p => !p.alt).flatMap(p => p.steps);
   const NEED = { req: ['Required', 'need-req'], opt: ['Optional', 'need-opt'], own: ['Have it', 'need-own'], tool: ['Tool', 'need-tool'], alt: ['Alternative', 'need-alt'] };
@@ -302,7 +300,7 @@
     <div class="proj-table-wrap"><table class="proj-table wiring"><thead><tr><th>From</th><th>To</th><th class="col-info"></th></tr></thead>
       <tbody>${w.rows.map(r => `<tr><td>${dot(wireType(r))}${esc(r[0])}</td><td>${chips(r[1])}</td><td class="col-info">${r[2] ? `<button type="button" class="info-btn" data-info-title="${esc(r[0] + ' → ' + r[1])}" data-info-body="${esc(r[2])}" aria-label="Wiring note">i</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`).join('');
   $('wireKey').innerHTML = Object.values(WIRE).map(([c, l]) => `<span class="wk"><span class="wdot" style="background:${c}"></span>${l}</span>`).join('');
-  const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link|rc_hop|rc_lora|platformio/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : /Airframe/i.test(f) ? 'menu' : 'fc';
+  const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link|rc_hop|platformio/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : /Airframe/i.test(f) ? 'menu' : 'fc';
   let settingFilter = 'all';
   const matchSetting = r => settingFilter === 'all' ? true
     : settingFilter === 'fc' ? /^(FC config|FC \(flash\))/.test(r[0])
@@ -327,7 +325,7 @@
 
   const troubleCat = ([p, c, f]) => {
     const t = `${p} ${c} ${f}`.toLowerCase();
-    if (/nrf24|lora|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
+    if (/nrf24|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
     if (/arm|stick fault|gyro calibration|motors kept running/.test(t)) return ['arm', 'Arming & safety'];
     if (/motor|servo|aileron|elevator|rudder|prop|cg|tail-heavy|drift|wobbled|esc signal/.test(t)) return ['flight', isC ? 'Servos & flight' : 'Motors & flight'];
     if (/imu|battery|status light|gps|compass|barometer|mode|bec/.test(t)) return ['sensor', isC ? 'Power & BEC' : 'Sensors & power'];
@@ -427,7 +425,7 @@
     const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24 (rx_ppm)', 'Same as the quad', 'Alarm + RGB status light'], 'done');
     const fc  = node(svg, 665, 142, 205, 134, 'Plane flight controller', ['ESP32 · same board as quad', 'Level / Cruise / RTH / Circle', 'Link lost: home, then glide'], 'sim');
     const es  = node(svg, 895, 142, 100, 134, 'Airframe', ['ESC 30A BEC', '4 × servo', '2814 motor'], 'hw', { tag: 'To build' });
-    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', 'or LoRa 50/s']);
+    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', '16-channel hop']);
     arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
     arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
     arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });
@@ -447,7 +445,7 @@
     const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
     const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');
     const es  = node(svg, 895, 142, 100, 134, 'Motors', ['4 × ESC 30A', '4 × motor', 'F450'], 'hw', { tag: 'To buy' });
-    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', 'or LoRa 50/s']);
+    arrow(svg, tx.x + tx.w, tx.cy - 18, rx.x, rx.cy - 18, ['2.4 GHz · 100/s', '16-channel hop']);
     arrow(svg, rx.x, rx.cy + 20, tx.x + tx.w, tx.cy + 20, ['link quality', '+ telemetry'], { dy: 36 });
     arrow(svg, rx.x + rx.w, rx.cy - 18, fc.x, fc.cy - 18, 'PPM · 8 ch');
     arrow(svg, fc.x, fc.cy + 20, rx.x + rx.w, rx.cy + 20, 'telemetry', { dy: 22 });

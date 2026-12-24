@@ -98,7 +98,6 @@ export const LIBRARY = {
   esp01: B('Wireless', 'ESP-01 WiFi (ESP8266)', { left: ['GND','GPIO2','GPIO0','RXD'], right: ['TXD','CH_PD','RST','VCC'] }, { label: 'ESP-01 WiFi' }),
   nrf24: B('Wireless', 'nRF24L01 2.4 GHz radio', { left: ['GND','VCC','CE','CSN','SCK','MOSI','MISO','IRQ'] }, { label: 'nRF24L01' }),
   hc12: B('Wireless', 'HC-12 433 MHz radio', { left: ['VCC','GND','RXD','TXD','SET'] }, { label: 'HC-12' }),
-  lora: B('Wireless', 'LoRa SX1278 (Ra-02)', { left: ['3.3V','GND','NSS','SCK','MOSI','MISO','RST','DIO0'] }, { label: 'LoRa SX1278' }),
 
   // ================= RC & flight =================
   receiver: B('RC & flight', 'RC receiver (6 ch, generic)', { bottom: ['CH1','CH2','CH3','CH4','CH5','CH6'], left: ['+5V','GND'], minH: 6 }, { label: 'Receiver' }),
@@ -492,15 +491,14 @@ function hxRx() {
   const adp = P('ams1117', 98, 56, { label: 'nRF adapter 3.3V' });
   const cap = P('capacitor', 112, 26, { label: 'C1', value: '100uF' });
   const fc = P('custom', 118, 66, { label: 'Flight controller (PPM=GPIO34, TLM=GPIO4)', left: 'PPM, 5V, GND, TLM', right: '' });
-  const rp1 = P('resistor', 92, 70, { label: 'R1', value: '1k' }), rp2 = P('resistor', 104, 74, { label: 'R2', value: '2k' }, 90);
   const buz = P('buzzer', 30, 38, { label: 'Alarm buzzer (optional)' }, 180);
   const rl = P('resistor', 45, 50, { label: 'R3', value: '330' }), rr = P('resistor', 45, 54, { label: 'R4', value: '330' }), led = P('rgbled', 26, 50, { label: 'Status light' });
-  const parts = [nano, nrf, adp, cap, fc, rp1, rp2, buz, rl, rr, led];
+  const parts = [nano, nrf, adp, cap, fc, buz, rl, rr, led];
   const wires = [
     W(nrf, 'CE', nano, 'D7'), W(nrf, 'CSN', nano, 'D8'), W(nrf, 'MOSI', nano, 'D11', 'data'), W(nrf, 'MISO', nano, 'D12', 'data'), W(nrf, 'SCK', nano, 'D13', 'data'),
     W(adp, 'VIN', nano, '5V', 'power'), W(adp, 'GND', nano, 'GND_2', 'ground'), W(adp, 'VOUT', nrf, 'VCC', 'power'), W(nrf, 'GND', nano, 'GND_2', 'ground'),
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
-    W(nano, 'D2', rp1, '1'), W(rp1, '2', fc, 'PPM'), W(rp2, '1', fc, 'PPM'), W(rp2, '2', fc, 'GND', 'ground'),
+    W(nano, 'D2', fc, 'PPM'),          // 5 V PPM: the 1k/2k divider that makes it 3.3 V is on the flight-controller board (one divider only)
     W(fc, '5V', nano, '5V', 'power'), W(fc, 'GND', nano, 'GND_2', 'ground'), W(fc, 'TLM', nano, 'RX0', 'data'),
     ...buzzerDriver(parts, buz, nano, 'A2', nano, '5V', nano, 'GND'),
     W(nano, 'A3', rl, '2'), W(rl, '1', led, 'G'), W(nano, 'A4', rr, '2'), W(rr, '1', led, 'R'), W(led, 'GND', nano, 'GND', 'ground'),
@@ -514,64 +512,13 @@ function hxRx() {
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Receiver', author: 'Tewodros', page: 'Page 3 of 3' },
     notes: ['Firmware: rc-link-new, target rx_ppm. The SAME receiver for the quad and the planes: PPM on D2 to their flight controller.',
             'Moving it between aircraft needs no re-flashing. (Plane without a flight controller only: target rx, 8 PWM outputs: alternative sheet.)',
-            'R1/R2 drop the 5 V PPM to 3.3 V for the ESP32. nRF24 powered through the adapter + C1 100uF (same setup as TX).',
+            'PPM leaves D2 at 5 V: the 1k/2k divider is on the flight-controller board, NOT here (two in a row = 1.8 V, too low). nRF24 via the adapter + C1 100uF.',
+            'Bind: A5 to GND while powering up (a jumper or wire, then remove it) = listen for a new transmitter. Same in rx and rx_pwm.',
             'FC telemetry (GPIO4) into RX0 through D1 (Schottky, stripe to the FC): keeps 5 V off the ESP32. Unplug it while uploading over USB.',
             'C2 470uF on the Nano 5 V: rides through servo/radio dips (and set the brownout fuse to 4.3 V if you have an ISP programmer).',
             'Status light (A3 green, A4 red, 330 Ω) and buzzer (A2) are optional. Uploaded from Windows (Mac cannot run AVR compiler).'] };
 }
 
-// Alternative radio: a LoRa module (Ra-01/Ra-02, SX1278) in the nRF24's place.
-// Same sheets, radio swapped: NSS on the old CSN pin, RESET on the old CE pin,
-// 3.3 V from the same adapter. The 5 V Nano needs a divider on each line it drives.
-function swapToLora(sch, x, y) {
-  const nrf = sch.parts.find(p => p.kind === 'nrf24');
-  Object.assign(nrf, { kind: 'lora', x, y, rot: 0, props: { ...LIBRARY.lora.defaults, label: 'LoRa Ra-01 (SX1278)' } });
-  const ren = { CE: 'RST', CSN: 'NSS', VCC: '3.3V' };
-  for (const w of sch.wires) for (const e of [w.a, w.b]) if (e.part === nrf.id && ren[e.pin]) e.pin = ren[e.pin];
-  return nrf;
-}
-function hxTxLora() {
-  const sch = hxTx();
-  swapToLora(sch, 106, 36);
-  sch.meta = { ...sch.meta, title: 'Transmitter (LoRa)', page: 'Alt 2b' };
-  sch.notes = ['Alternative to page 2: LoRa Ra-01/Ra-02 (SX1278) instead of the nRF24. Same firmware: found at power-up.',
-               'NSS = GPIO5 (old CSN), RST = GPIO4 (old CE), SPI 18/23/19. ESP32 is 3.3 V: no dividers. DIO0-5 not connected.',
-               'Power from the adapter VOUT (3.3 V) + C1 100uF. 433 MHz antenna on BEFORE power.',
-               'Check 433.92 MHz / 10 dBm is allowed where you fly (rc_lora.h). Both sides must be LoRa.',
-               ...sch.notes.slice(1, 4)];
-  return sch;
-}
-// Replace the nRF24 on a Nano receiver with LoRa Ra-01 + 4x (1k + 2k) 5V -> 3.3V dividers
-function addNanoLoraDividers(sch, x, y, title, page, extraNotes) {
-  const lora = swapToLora(sch, x, y);
-  const nano = sch.parts.find(p => p.kind === 'arduino_nano');
-  const cap = sch.parts.find(p => p.kind === 'capacitor' && p.props.label === 'C1');
-  if (cap) Object.assign(cap, { x: x + 8, y: y + 30 });
-  const lines = [['D8', 'NSS'], ['D13', 'SCK'], ['D11', 'MOSI'], ['D7', 'RST']];
-  let prevGnd = null;
-  lines.forEach(([dpin, lpin], i) => {
-    const ix = sch.wires.findIndex(w => (w.a.part === lora.id && w.a.pin === lpin) || (w.b.part === lora.id && w.b.pin === lpin));
-    const type = sch.wires[ix].type;
-    sch.wires.splice(ix, 1);
-    const rs = P('resistor', 92, y + 2 + i * 4, { label: `R${5 + i}`, value: '1k' });
-    const rg = P('resistor', 96 + i * 6, y + 24, { label: `R${9 + i}`, value: '2k' }, 90);
-    sch.parts.push(rs, rg);
-    sch.wires.push(W(nano, dpin, rs, '1', type), W(rs, '2', lora, lpin, type), W(rg, '1', rs, '2', type));
-    sch.wires.push(prevGnd ? W(rg, '2', prevGnd, '2', 'ground') : W(rg, '2', nano, 'GND_2', 'ground'));
-    prevGnd = rg;
-  });
-  sch.meta = { ...sch.meta, title, page };
-  sch.notes = ['Alternative to page 3: LoRa Ra-01/Ra-02 (SX1278) instead of the nRF24. Same firmware: found at power-up.',
-               'The SX1278 is 3.3 V only: R5-R8 1k in series + R9-R12 2k (2 x 1k) to GND on NSS (D8), RST (D7), SCK (D13), MOSI (D11).',
-               'MISO to D12 direct. 3.3 V from the adapter VOUT (not the Nano 3V3 pin) + C1 100uF. DIO0-5 not connected.',
-               '433 MHz antenna on BEFORE power. Both sides must be LoRa. Check the band is allowed (rc_lora.h).',
-               ...extraNotes];
-  return sch;
-}
-function hxRxLora() {
-  const sch = hxRx();
-  return addNanoLoraDividers(sch, 122, 20, 'Receiver (LoRa)', 'Alt 3b', sch.notes.slice(0, 2));
-}
 
 // Cessna 172 (Project-C): 2814 motor, 30A ESC with 5 V BEC, Arduino Nano (target rx), 4x 9g servos
 function hxPlane() {
@@ -605,7 +552,7 @@ function hxPlane() {
     notes: ['ALTERNATIVE (no self-levelling, no return home): receiver flashed with target rx (8 PWM outputs) drives the servos directly.',
             'Unlike the quadcopter, KEEP the ESC red +5V BEC wire connected: it powers the Nano (5V pin) and all four 9 g servos.',
             'CH1 (D2) drives both aileron servos via a Y-harness; CH2 (D3) elevator; CH3 (D4) throttle ESC; CH4 (D5) rudder + nose wheel.',
-            'Radio module + 3.3 V adapter + 100 uF capacitor (and 1k/2k SPI dividers if using LoRa) are shown in full on Page 3 / Alt 3b.',
+            'Radio module + 3.3 V adapter + 100 uF capacitor are shown in full on Page 3.',
             'Swap any two of the 3 motor wires (A/B/C) if the prop spins backwards. Check CG at ~29% wing chord with battery inside.'] };
 }
 
@@ -683,11 +630,6 @@ function hxRxPlane() {
             'Failsafe (after 250 ms lost link): cuts throttle to 1000 us, disarms, centres surfaces to glide (tune RC_FAILSAFE_US for circling).',
             'Status light (A3 green, A4 red, 330 ohm) and lost-model alarm buzzer (A2) are optional. Uploaded from Windows PC.'] };
 }
-function hxRxPlaneLora() {
-  const sch = hxRxPlane();
-  Object.assign(sch.parts.find(p => p.kind === 'custom'), { x: 124, y: 62 });   // right, under the LoRa module: clear of the dividers and title block
-  return addNanoLoraDividers(sch, 122, 18, 'Receiver (LoRa PWM)', 'Alt 3b', sch.notes.slice(0, 2));
-}
 
 export const SCHEMATIC_TEMPLATES = {
   ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
@@ -699,9 +641,6 @@ export const SCHEMATIC_TEMPLATES = {
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: () => labelNets(hxTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
   hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: () => labelNets(hxRx(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: () => labelNets(hxRxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
-  hxtxlora: { label: 'Hangar-X RC transmitter, LoRa alternative (ESP32 + Ra-01)', build: () => labelNets(hxTxLora(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
-  hxrxlora: { label: 'Hangar-X RC receiver, LoRa alternative (Nano + Ra-01, dividers)', build: () => labelNets(hxRxLora(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
-  hxrxplanelora: { label: 'Hangar-X RC receiver, plane PWM + LoRa (Nano + Ra-01)', build: () => labelNets(hxRxPlaneLora(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

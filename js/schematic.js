@@ -17,7 +17,17 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'hangarx.schematics';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-const EXAMPLE_VER = 8;   // 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
+// Sheets made from a template that no longer exists (e.g. the removed alternative-radio sheets) go;
+// a part kind no longer in the library is dropped with its wires, so old saves still open.
+if (state && Array.isArray(state.list)) {
+  state.list = state.list.filter(x => x && (!x.template || SCHEMATIC_TEMPLATES[x.template] || x.template === 'blank' || !x.example));
+  for (const x of state.list) if (Array.isArray(x.parts)) {
+    const gone = new Set(x.parts.filter(p => !p || !LIBRARY[p.kind]).map(p => p?.id));
+    if (gone.size) { x.parts = x.parts.filter(p => p && LIBRARY[p.kind]); x.wires = (x.wires || []).filter(w => !gone.has(w?.a?.part) && !gone.has(w?.b?.part)); }
+  }
+  if (!state.list.some(x => x.id === state.currentId)) state.currentId = state.list[0]?.id;
+}
+const EXAMPLE_VER = 10;   // 10: PPM divider only on the FC sheet (receiver sends 5 V PPM), bind note; 9: alternative-radio sheets removed; 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,

@@ -66,11 +66,6 @@ const HX_PROJECTS = (() => {
       ['r-tx', 'Resistors 220 kΩ + 100 kΩ + capacitor 100 nF', 1, 0, 'req', 'Transmitter 4×AA monitor on GPIO 35 (220k/100k divides 6.4 V to 2.0 V; 100 nF steadies ADC)'],
       ['case', 'Case', 1, 0, 'own', 'The old toy transmitter case'],
     ] },
-    { group: 'Alternative radio: LoRa (optional experiment, instead of BOTH nRF24s)', alt: true, items: [
-      ['lora-mod', 'LoRa module AI-Thinker Ra-01 (SX1278, 433 MHz, spring antenna), one per side', 2, 1950, 'alt', `${V4}. Or Ra-02 (Br 2,250, needs a 433 MHz IPEX antenna). NOT the E32 (UART, too slow). Both boards find it by themselves`],
-      ['lora-res', 'Resistors 1 kΩ (receiver: 5 V → 3.3 V dividers on 4 lines)', 12, 0, 'alt', 'Per line: 1 kΩ in series + 2 × 1 kΩ to GND (2 kΩ isn\'t stocked). The transmitter needs none'],
-      ['lora-ant', 'Antenna for 433 MHz (comes with the Ra-01)', 2, 0, 'alt', 'Always on before power: transmitting without one can damage the chip'],
-    ] },
     { group: 'Tools', items: [
       ['iron', 'Soldering iron, solder, flux', 1, 0, 'tool', 'Thick wire for battery and ESC power'],
       ['meter', 'Multimeter', 1, 0, 'tool', 'Check every supply and every short before plugging in'],
@@ -102,15 +97,6 @@ const HX_PROJECTS = (() => {
       ['s2-3', 'Upload from Windows', ['rc-link-new, build target rx_ppm (the quad version).', 'If the telemetry wire is already on D0, unplug it for the upload.', 'Upload fails on an older Nano clone? Change board to nanoatmega328.'], ''],
       ['s2-3b', 'Bind to the transmitter', ['Pick a model number on the transmitter: screen page 6 (hold BOOT 2–4 s, release = next) or serial m0 … m7. One number per aircraft you fly.', 'Power the receiver with A5 wired to GND (a new receiver is in bind mode anyway): its light flashes yellow fast.', 'Transmitter on page 6: hold BOOT 5 s (or type b). Then remove the A5 wire.', 'After every firmware update of the radio: reflash transmitter AND receiver, then bind once.'], 'Receiver light green; the transmitter shows M0 (your model) and the RX link %. A receiver bound to another model ignores this transmitter.'],
       ['s2-4', 'First link test (props off, quad not needed)', ['Power the receiver from USB, the transmitter on its battery.'], 'Transmitter status: link 9x %, rx quality 9x %. Switch the transmitter off: the receiver alarm beeps and flashes.'],
-    ] },
-    { phase: '2b · Alternative: LoRa radio (instead of the nRF24s)', alt: true, steps: [
-      ['sL-1', 'Check before buying', ['433.92 MHz at 10 mW: check it is allowed where you fly (Ethiopia: the Ethiopian Communication Authority). Both values are in rc_lora.h.', 'Buy two Ra-01 (or Ra-02 with antennas): one for each side. An nRF24 and a LoRa module can\'t talk to each other.'], ''],
-      ['sL-2', 'Antenna and wires first', ['Solder the spring antenna to the ANT pad (Ra-01). Never power the module without it.', 'The pads are not breadboard pitch: solder thin wires to 3.3V, GND, NSS, RESET, SCK, MOSI, MISO. DIO0-DIO5 stay free.'], ''],
-      ['sL-3', 'Transmitter wiring', ['Unplug the nRF24. NSS → GPIO 5, RESET → GPIO 4, SCK → GPIO 18, MOSI → GPIO 23, MISO → GPIO 19.', '3.3V → nRF adapter VOUT (or ESP32 3V3), GND → GND, 100 µF across 3.3V/GND at the module.'], ''],
-      ['sL-4', 'Receiver wiring (with dividers)', ['Unplug the nRF24. Nano D8 → 1 kΩ → NSS, D7 → 1 kΩ → RESET, D13 → 1 kΩ → SCK, D11 → 1 kΩ → MOSI; from each of those 4 module pins 2 × 1 kΩ to GND.', 'MISO → D12 directly. 3.3V → nRF adapter VOUT (NOT the Nano 3V3 pin), 100 µF across it.'], 'Multimeter: about 3.3 V on NSS and RESET with the Nano powered.'],
-      ['sL-5', 'Power-up check', ['Same firmware, nothing to change: both boards find the radio at start-up.'], 'Transmitter serial monitor: "Radio: LoRa SX127x, 433.92 MHz, 50 packets/s".'],
-      ['sL-6', 'First LoRa link test (props off)', ['As step 2-4. The link runs at 50 packets/s; the status line ends with "LoRa -xx dBm" (signal strength of the replies).'], 'link 9x %, rx quality 9x %. Transmitter off: receiver alarm.'],
-      ['sL-7', 'Range walk', ['Walk away with the transmitter (receiver on the ground, props off) and watch link % and dBm.', 'Compare with the nRF24 at the same place, if you have both.'], 'You know your usable range.'],
     ] },
     { phase: '3 · Frame and power', steps: [
       ['s3-1', 'Assemble the F450', ['Arms onto the bottom plate (the PDB). Use the coloured arms for the FRONT.'], ''],
@@ -182,12 +168,13 @@ const HX_PROJECTS = (() => {
       ['nRF24 CE / CSN', 'D7 / D8', ''],
       ['nRF24 SCK / MOSI / MISO', 'D13 / D11 / D12', ''],
       ['nRF24 VCC', 'adapter board from 5 V', '100 µF across VCC/GND'],
-      ['PPM out (quad: rx_ppm)', 'D2', '→ 1 kΩ → FC GPIO 34'],
+      ['PPM out (rx_ppm, every aircraft)', 'D2', '5 V PPM to the FC cable; the 1 kΩ / 2 kΩ divider is on the FC board (only one)'],
+      ['Bind (once)', 'A5 → GND at power-up', 'a jumper or wire, removed after binding'],
       ['Telemetry in', 'D0 (RX0) via D1', 'from FC GPIO 4 through a Schottky (stripe toward the FC). Unplug to upload'],
       ['Power reservoir', '5 V / GND', '470 µF (C2), + to 5 V'],
       ['Alarm buzzer (optional)', 'A2 → 1 kΩ → NPN base', '+ → 5 V, − → NPN collector, emitter → GND'],
       ['Status light green / red (optional)', 'A3 / A4', 'RGB common cathode, 330 Ω each'],
-      ['Power', '5 V + GND', 'from the power module'],
+      ['Power', '5 V + GND', 'from the FC cable: quad = power module 5 V, plane = ESC BEC'],
     ] },
     { device: 'Transmitter (ESP32)', rows: [
       ['nRF24 CE / CSN', 'GPIO 4 / GPIO 5', ''],
@@ -210,23 +197,6 @@ const HX_PROJECTS = (() => {
   ];
 
   WIRING.push(
-    { device: 'Alternative: transmitter with LoRa (Ra-01 / Ra-02)', alt: true, rows: [
-      ['LoRa NSS', 'GPIO 5', 'where nRF24 CSN was'],
-      ['LoRa RESET', 'GPIO 4', 'where nRF24 CE was'],
-      ['LoRa SCK / MOSI / MISO', 'GPIO 18 / GPIO 23 / GPIO 19', 'same as the nRF24 (ESP32 is 3.3 V: no dividers)'],
-      ['LoRa 3.3V', 'nRF24 adapter VOUT (or ESP32 3V3)', '100 µF across 3.3V/GND'],
-      ['LoRa DIO0–DIO5', 'not connected', 'status is read over SPI'],
-      ['Antenna', '433 MHz on ANT', 'always on before power'],
-    ] },
-    { device: 'Alternative: receiver with LoRa (Ra-01 / Ra-02)', alt: true, rows: [
-      ['LoRa NSS', 'D8 → 1 kΩ', 'plus 2 × 1 kΩ from the module pin to GND'],
-      ['LoRa RESET', 'D7 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
-      ['LoRa SCK', 'D13 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
-      ['LoRa MOSI', 'D11 → 1 kΩ', 'plus 2 × 1 kΩ to GND'],
-      ['LoRa MISO', 'D12', 'direct (3.3 V out of the chip)'],
-      ['LoRa 3.3V', 'nRF24 adapter VOUT', 'NOT the Nano 3V3 pin (too weak); 100 µF across'],
-      ['Antenna', '433 MHz on ANT', 'always on before power'],
-    ] },
   );
 
   // ------------------------------------------------------------ Settings ----
@@ -244,7 +214,6 @@ const HX_PROJECTS = (() => {
     ['FC config.h', 'ALT_* / POS_*', 'starting values', 'Altitude/position hold: simulated only; adjust after steps 7-5 and 7-6.'],
     ['rc_link.h', 'RC_PA_BENCH / RC_PA_FLIGHT', 'LOW / HIGH', 'Automatic: LOW until the first arming, then HIGH until power-off. MAX (3) for the longest range.'],
     ['rc_hop.h', 'RC_HOP_TABLE', '16 channels, 2403-2478 MHz', 'The link hops every packet. Band scan at your field (transmitter serial monitor, type s): swap hop channels only if 4+ are busy.'],
-    ['rc_lora.h', 'LORA_FREQ_HZ / LORA_POWER_FLIGHT_DBM', '433.92 MHz / 10 dBm', 'Only with the optional LoRa module (Ra-01/Ra-02). Check the frequency and power are allowed where you fly. Never power it without its antenna.'],
     ['TX main.cpp', 'STICK_EXPO', '0.3 / 0.3 / 0 / 0.2', 'Softer sticks near the centre (roll, pitch, throttle, yaw). 0 = straight.'],
     ['TX main.cpp', 'BATTERY_CELLS / BATTERY_DIVIDER', '4 / 3.2', '4 × AA with 220k/100k (low 4.6 V / critical 4.4 V: NiMH sits near 1.2 V per cell, so warning lower; brownout below ~4.2 V).'],
     ['FC (flash)', 'Receiver channel order', 'Hangar-X order', 'Only for another brand of PPM receiver: setup command p.'],
@@ -253,10 +222,7 @@ const HX_PROJECTS = (() => {
 
   // ------------------------------------------------------ Troubleshooting ---
   const TROUBLE = [
-    ['Transmitter prints "No radio found (nRF24 or LoRa SX127x)"', 'Wiring or power of the radio', 'Check CE/CSN/SPI pins (LoRa: RESET/NSS); add the 100 µF capacitor or adapter board.'],
-    ['LoRa fitted but the transmitter says "Radio: nRF24…" or nothing', 'The LoRa chip didn\'t answer at start-up', 'Check NSS → GPIO 5, RESET → GPIO 4, 3.3 V; receiver: the 4 dividers (about 3.3 V on each line) and its 3.3 V from the adapter.'],
-    ['LoRa on both sides, link 0 %', 'Different radios or settings on the two sides', 'Both sides LoRa (not one nRF24)? Same LORA_FREQ_HZ and LORA_SYNC_WORD, same firmware (protocol 6)? Antennas on?'],
-    ['LoRa link works but weak (low dBm, link % drops)', 'Antenna, power level, or the dividers', 'Antennas straight and away from wires/ESCs; it uses 2 dBm until the first arming, then 10 dBm.'],
+    ['Transmitter prints "No nRF24 radio found"', 'Wiring or power of the radio', 'Check CE/CSN/SPI pins; add the 100 µF capacitor or adapter board.'],
     ['Link % low on the bench', 'Power level, power supply, channel', 'Capacitor at the radio; try another channel (0–83); LOW power is normal at 1 m.'],
     ['Receiver alarm flashing', 'Link lost (no valid packets)', 'Transmitter on? Same firmware version on all three devices (protocol 6)?'],
     ['Transmitter screen says "RX FW v…", light flashes red/yellow, trill + long low beep', 'Transmitter and receiver run different firmware versions (they ignore each other)', 'Reflash the transmitter AND the receiver (and the flight controller) from the same copy of the code; the app shows the same warning.'],
@@ -264,7 +230,7 @@ const HX_PROJECTS = (() => {
     ['Quad won\'t arm', 'It says why: transmitter beeps 3 times every 2 s', 'Read WHY on the transmitter status line or the app alert (throttle, AUX, upright, battery, IMU, switch cycle).'],
     ['Short chirp every 2 s while flying', 'The MODE you picked needs a sensor that isn\'t working', 'Position hold needs GPS fix + compass + barometer; Altitude hold needs the barometer. It flies the next mode down meanwhile.'],
     ['FC LED blinks fast at power-up (status light red)', 'IMU not found', 'Check SDA/SCL/VCC/GND (address 0x68/0x69 and MPU-6050/6500 are found automatically).'],
-    ['Transmitter or receiver status light solid red at power-up', 'No radio found (nRF24 or LoRa)', 'Check CE/CSN/SPI wires and the radio\'s power (adapter board / capacitor).'],
+    ['Transmitter or receiver status light solid red at power-up', 'No radio found (nRF24)', 'Check CE/CSN/SPI wires and the radio\'s power (adapter board / capacitor).'],
     ['Won\'t arm, setup s says GYRO CALIBRATION MOVED', 'The quad moved during the start-up gyro calibration (about 4 s)', 'Power-cycle and don\'t touch it until the yellow light turns green.'],
     ['Switched arm off in the air but the motors kept running', 'By design: switch off with throttle up = it lands itself (a brushed switch or a rebooted transmitter shouldn\'t drop it)', 'To stop the motors at once: throttle stick DOWN + arm switch OFF.'],
     ['Transmitter long-beeps, status says STICK FAULT', 'A stick pot reads the very end of its range: GND or 3.3 V wire broken', 'The quad is asked to Land now. Fix the wire (strain relief); clears when disarmed.'],
@@ -293,13 +259,6 @@ const HX_PROJECTS = (() => {
   // Shares the exact same DIY transmitter (target tx) & radio link as Project-Q.
   // =========================================================================
   const TX_GROUP = PARTS[3];
-  const LORA_GROUP = {
-    group: 'Alternative radio: LoRa (optional experiment, instead of BOTH nRF24s)', alt: true, items: [
-      PARTS[4].items[0],
-      ['lora-res', 'Resistors 1 kΩ (receiver: 5 V → 3.3 V dividers on 4 lines)', 12, 0, 'alt', 'Per line: 1 kΩ in series + 2 × 1 kΩ to GND on D8/D7/D13/D11 (2 kΩ isn\'t stocked). Transmitter needs none'],
-      PARTS[4].items[2],
-    ],
-  };
 
   const C_PARTS = [
     { group: 'Airframe: Cessna 172 (foam board)', items: [
@@ -339,8 +298,7 @@ const HX_PROJECTS = (() => {
       ['pfc-buzz', 'Buzzer (active) + NPN (S8050 / 2N2222) + 1 kΩ, RGB LED + 2 × 330 Ω', 1, 0, 'opt', 'Warnings, lost-model beeper and status light'],
     ] },
     TX_GROUP,
-    LORA_GROUP,
-    { group: 'Tools', items: [...PARTS[5].items.slice(0, 4), ['pc-rx', 'Windows PC with VS Code + PlatformIO', 1, 0, 'tool', 'For uploading the Nano (env rx_ppm; this Mac can\'t compile AVR)']] },
+    { group: 'Tools', items: [...PARTS[4].items.slice(0, 4), ['pc-rx', 'Windows PC with VS Code + PlatformIO', 1, 0, 'tool', 'For uploading the Nano (env rx_ppm; this Mac can\'t compile AVR)']] },
   ];
 
   const C_STEPS = [
@@ -353,10 +311,6 @@ const HX_PROJECTS = (() => {
       ['c2-1', 'Already built for the quad?', ['Then you\'re done: the same receiver (rx_ppm) flies the planes. No re-flashing.'], ''],
       ['c2-2', 'Otherwise: build it once', ['nRF24: CE → D7, CSN → D8, SCK → D13, MOSI → D11, MISO → D12, through the 3.3 V adapter + 100 µF.', '470 µF across the Nano 5 V / GND; telemetry from the FC into D0 through a Schottky diode (stripe toward the FC).', 'Buzzer + → 5 V, buzzer − switched by A2 through an NPN (1 kΩ to the base, emitter → GND); status light green → 330 Ω → A3, red → 330 Ω → A4.', 'Upload rc-link-new, target rx_ppm, from Windows (unplug the telemetry wire on D0 for the upload).', 'Bind it once (Project-Q step 2 · Bind): a receiver per aircraft gets its own model number on the transmitter (page 6); one receiver moved between aircraft keeps its binding.'], 'Transmitter shows link 9x %. TX off → the receiver beeps and flashes red.'],
     ] },
-    { phase: '2b · Alternative: LoRa radio (instead of the nRF24s)', alt: true, steps: [
-      STEPS[3].steps[0], STEPS[3].steps[1], STEPS[3].steps[2], STEPS[3].steps[3],
-      STEPS[3].steps[4], STEPS[3].steps[5], STEPS[3].steps[6],
-    ] },
     { phase: '3 · Airframe (Cessna 172 or DA-40 foam board)', steps: [
       ['c3-1', 'Print & cut 1:1 foam-board sheets', ['Open Sketch → Cut plans… (or the C172 / DA-40 template links at the top) and download Tiled PDF at 100 % for A4/Letter.', 'Verify the 100 mm calibration bar with a ruler, tape sheets together, and trace onto 5 mm foam board.'], 'Every part matches true scale before cutting.'],
       ['c3-2', 'Cut & glue fuselage + hardwood firewall', ['Glue the foam-board fuselage sides, cabin windshield frame, bottom & nose bay (or DA-40 pod + slender tailboom).', 'Epoxy/hot-glue the 3 mm plywood motor firewall squarely into the nose (~1–2° right/down thrust angle helps counter torque).'], ''],
@@ -366,7 +320,7 @@ const HX_PROJECTS = (() => {
     { phase: '4 · Install motor, ESC BEC & servos', steps: [
       ['c4-1', 'Motor & 30A ESC (PROPS OFF)', ['Bolt motor 2814 onto the firewall; run its 3 wires inside to the ESC.', 'Unlike the quad, KEEP the ESC red +5V BEC wire intact! ESC signal → flight controller GPIO 27; the BEC +5 V and GND feed the FC, the receiver and the servos.'], ''],
       ['c4-2', 'Install the 4 servos & pushrods', ['Aileron servos (L & R) in the wing → Y-harness → FC GPIO 25 (reverse arm direction by flipping servo orientation vs center).', 'Elevator servo → GPIO 26; rudder + nose gear servo → GPIO 23. Centre sticks, then tighten pushrod clevises at 90° servo arm.'], 'All 3 surfaces sit flush at trim when sticks are centred.'],
-      ['c4-3', 'Mount FC + receiver & balance CG (~29% MAC)', ['Flight controller with its IMU flat near the CG on foam tape; receiver (Nano + nRF24/LoRa) away from thick battery leads, antenna clear.', 'With the 3S battery strapped inside, lift the plane by your fingertips under the wing at ~28–30% chord back from the leading edge. Slide the battery forward/back until the nose sits level or 2° nose-down.'], 'Plane balances at 25–30% chord without adding dead weight! Never fly tail-heavy.'],
+      ['c4-3', 'Mount FC + receiver & balance CG (~29% MAC)', ['Flight controller with its IMU flat near the CG on foam tape; receiver (Nano + nRF24) away from thick battery leads, antenna clear.', 'With the 3S battery strapped inside, lift the plane by your fingertips under the wing at ~28–30% chord back from the leading edge. Slide the battery forward/back until the nose sits level or 2° nose-down.'], 'Plane balances at 25–30% chord without adding dead weight! Never fly tail-heavy.'],
     ] },
     { phase: '4b · Flight controller setup (PROPS OFF)', steps: [
       ['c4b-1', 'Flash and wire the flight controller', ['Mac: pio run -d plane-new -e fc -t upload (ESP32).', 'Wiring table: servos and ESC on GPIO 25/26/27/23, receiver PPM into GPIO 34 through 1 kΩ (+ 2 kΩ to GND), telemetry GPIO 4 → Nano RX0.'], 'Serial monitor (115200) says "Hangar-X plane FC ready".'],
@@ -406,8 +360,6 @@ const HX_PROJECTS = (() => {
     ] },
     WIRING[1],
     WIRING[2],
-    WIRING[3],
-    WIRING[4],
     { device: 'Alternative without a flight controller: receiver (target rx) straight to the servos', alt: true, rows: [
       ['ESC 30A signal (throttle)', 'Nano D4', 'CH3 throttle (starts at 1000 us / off at boot & disarm)'],
       ['ESC red +5 V BEC wire', 'Nano 5V + servo + rail', 'KEEP CONNECTED: powers Nano and all 4 servos (unlike the quad!)'],
@@ -424,7 +376,6 @@ const HX_PROJECTS = (() => {
     ['Receiver', 'build target', 'rx_ppm (same as the quad)', 'One receiver for every aircraft: link loss is flagged to the flight controller, which flies home or glides.'],
     ['rc_link.h', 'RC_PA_BENCH / RC_PA_FLIGHT', 'LOW / HIGH', 'Automatic: LOW until the first arming, then HIGH until power-off (MAX 3 for longest range).'],
     ['rc_hop.h', 'RC_HOP_TABLE', '16 channels, 2403–2478 MHz', 'Run TX band scan (serial s, disarmed): swap channels only if 4+ hop channels are busy.'],
-    ['rc_lora.h', 'LORA_FREQ_HZ / LORA_POWER_FLIGHT_DBM', '433.92 MHz / 10 dBm', 'Optional LoRa modules (Ra-01/Ra-02): check legal band, solder 17 cm wire / spring before powering.'],
     ['TX main.cpp', 'STICK_EXPO', '0.3 / 0.3 / 0 / 0.2', 'Softer stick response near centre; reduce to 0.1–0.2 if controls feel too numb.'],
     ['TX main.cpp', 'BATTERY_CELLS / BATTERY_DIVIDER', '4 / 3.2', '4 × AA with 220k/100k (low 4.6 V / critical 4.4 V). Compare with a multimeter once.'],
     ['Airframe', 'CG balance point', '28–30% wing chord', 'Measure back from leading edge. Slightly nose-heavy (~28%) flies peacefully; tail-heavy crashes.'],
@@ -443,8 +394,8 @@ const HX_PROJECTS = (() => {
     ['Motor won\'t spin when raising throttle', 'Arm switch OFF, throttle wasn\'t at bottom, or ESC needs endpoint calibration', 'Turn ARM ON with throttle at 0 and AUX off; check the ESC plug on FC GPIO 27. FC serial says why it won\'t arm.'],
     ['Prop blows air forwards instead of backwards', 'Two of the three motor wires swapped', 'Unplug battery, swap any two wires between the 30A ESC and the 2814 motor.'],
     ['Plane pitches violently up then stalls on launch', 'Tail-heavy CG (battery too far back)', 'NEVER fly tail-heavy: slide the 3S battery forward until the plane sits level/slightly nose-down at ~29% chord.'],
-    ['Transmitter prints "No radio found (nRF24 or LoRa SX127x)"', 'Wiring or 3.3 V power of the radio', 'Check CE/CSN/SPI pins; fit nRF adapter + 100 µF capacitor across VCC/GND.'],
-    ['Link % low / Receiver alarm flashing', 'Channel interference, radio mismatch or protocol version', 'Both sides flashed with the same version (the transmitter screen says "RX FW" if not)? Same radio type (both nRF24 or both LoRa)? Antennas fitted?'],
+    ['Transmitter prints "No nRF24 radio found"', 'Wiring or 3.3 V power of the radio', 'Check CE/CSN/SPI pins; fit nRF adapter + 100 µF capacitor across VCC/GND.'],
+    ['Link % low / Receiver alarm flashing', 'Channel interference, radio mismatch or protocol version', 'Both sides flashed with the same version (the transmitter screen says "RX FW" if not)? Antennas fitted?'],
     ['App can\'t find HangarX-TX', 'Browser or another phone connected', 'Chrome on Android/Windows/Mac/Linux (not Safari/Firefox); disconnect other devices.'],
   ];
 

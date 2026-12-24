@@ -1226,7 +1226,7 @@ html.daylight body { font-weight: 500; }
 .buy-items li.done .buy-links a { color: #6b6d75; border-bottom-color: transparent; }
 @media print { .buy-name, .buy-price, .buy-sum b, .buy-head h4 { color: #000 !important; } #buyHide, #buyClear { display: none !important; } }
 
-/* ---------- Build manual: alternatives (e.g. the LoRa radio), shown but not counted ---------- */
+/* ---------- Build manual: alternatives, shown but not counted ---------- */
 .need-alt { color: #7dd3fc; border-color: #2f6f8f; border-style: dashed; }
 .proj-phase.is-alt > summary { border-left: 3px dashed #2f6f8f; }
 .proj-phase.is-alt > summary .need-alt { margin-left: 8px; font-size: 11px; }
@@ -2288,18 +2288,3 @@ body.cam-cockpit .fly-doing { top: auto !important; bottom: 34px !important; fon
 @media (pointer: coarse) { .fly-pad small { display: none; } }
 @media (max-width: 700px) { body.cam-cockpit .fly-doing { display: none; } }
 
-/* ---------- Standalone 3D Map (MapLibre GL) ---------- */
-.map3d-page { overflow: hidden; }
-.map3d-main { position: relative; flex: 1; min-height: 0; background: #0b0e14; }
-.map3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map3d-hud { position: absolute; left: 14px; top: 14px; z-index: 10; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.map3d-places, .map3d-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: auto; background: rgba(11,14,22,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 7px 9px; box-shadow: 0 10px 28px rgba(0,0,0,.45); }
-.map3d-pitch { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--display); letter-spacing: .7px; text-transform: uppercase; color: #cfd3da; padding-left: 4px; }
-.map3d-pitch input { width: 88px; accent-color: var(--y); }
-.map3d-pitch em { font: 700 11px var(--mono); font-style: normal; color: var(--y); min-width: 28px; }
-.map3d-panel { position: fixed; right: 14px; top: 72px; z-index: 30; width: min(360px, calc(100vw - 28px)); background: rgba(14,17,26,.96); backdrop-filter: blur(12px); border: 1px solid rgba(241,171,21,.5); border-radius: 12px; padding: 14px 16px; box-shadow: 0 18px 48px rgba(0,0,0,.65); display: flex; flex-direction: column; gap: 10px; }
-.map3d-panel-head { display: flex; align-items: center; justify-content: space-between; }
-.map3d-panel-head b { font: 700 14px var(--display); letter-spacing: .8px; text-transform: uppercase; color: var(--y); }
-.map3d-status { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 12; background: rgba(14,17,26,.92); border: 1px solid var(--y); color: #fff; border-radius: 999px; padding: 8px 16px; font-size: 13px; box-shadow: 0 10px 28px rgba(0,0,0,.55); }
-.map3d-page .maplibregl-ctrl-group { background: rgba(14,17,26,.88); border: 1px solid rgba(255,255,255,.14); }
-.map3d-page .maplibregl-ctrl-group button { filter: invert(0.92); }

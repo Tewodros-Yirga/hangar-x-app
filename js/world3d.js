@@ -150,7 +150,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // cover, rivers, taxiways, roads and the runways, on a natural highland base; the
   // shader adds fine surface detail (sharp up close) and rock on steep slopes.
   const LAND_COL = { 0: '#3d5530', 1: '#6a8a44', 2: '#a08f5c', 3: '#7d7d4e', 4: '#8f877a', 5: '#938f88', 6: '#8a8780', 7: '#4c7290', 8: '#5d7556', 9: '#a5916d', 10: '#87925f', 11: '#6d7074' };
-  const ROAD_PAINT = [26, 18, 14, 10, 7, 5];                       // metres (a bit wider than the 3D ribbons: verges)
+  const ROAD_PAINT = [27, 20, 14.5, 14.5, 9.5, 6];                 // metres: real carriageway + pavements
   const basePattern = (() => {                                     // Addis highland ground: mostly dry earth & dust, only patches of green
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
     g.fillStyle = '#9b8e70'; g.fillRect(0, 0, 256, 256);           // dry earth, not lawn
@@ -272,8 +272,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const byCls = new Map(); while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); addTo(bucket(byCls, cls), dv, o + 4, n, false); o += 4 + n * 4; }
       const order = [...byCls.keys()].sort((a, b) => b - a);    // small roads first, the big ones on top
       g.strokeStyle = '#8e8a82';                                 // a sidewalk flanks the main roads
-      for (const cls of order) if (cls <= 2) { g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 4) / mpp); g.stroke(byCls.get(cls)); }
-      for (const cls of order) { g.strokeStyle = cls <= 2 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, ROAD_PAINT[cls] / mpp); g.stroke(byCls.get(cls)); }
+      for (const cls of order) if (cls <= 3) { g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 3) / mpp); g.stroke(byCls.get(cls)); }
+      for (const cls of order) { g.strokeStyle = cls <= 3 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, (ROAD_PAINT[cls] - (cls <= 3 ? 4.5 : 0)) / mpp); g.stroke(byCls.get(cls)); }
     }
     if (clipped) g.restore();
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
@@ -785,7 +785,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   }
   // Roads: asphalt ribbons laid on the terrain (main roads with lane markings), and
   // street lamps along the bigger roads (lit at night).
-  const ROAD_W = [16, 12, 10, 8, 6, 4];
+  const ROAD_W = [22, 15, 10.5, 10.5, 7, 4.5];   // real carriageway widths in metres: motorway/trunk, primary, secondary, tertiary, residential, service
   // a scatter of standing vehicles along the main roads, so the city looks lived-in
   // (from flying height movement is imperceptible, so static = realism with no glitch risk)
   const CARCOL = ['#dfe1e4', '#26282c', '#7d1114', '#1d3e70', '#5a5e63', '#a9acb0', '#c9ccce'].map(cc => new THREE.Color(cc));
@@ -838,7 +838,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
       }
       if (pts.length < 2 || pts.some(([x, z]) => nearRunway(x, z, 90) || (apt && apt.inside(x, z)))) continue;   // (no city roads airside)
-      const T = cls <= 2 ? M : m, w = ROAD_W[cls] / 2, base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [], carsHere = [];
+      const T = cls <= 3 ? M : m, w = ROAD_W[cls] / 2,   // tertiary and up are paved (asphalt + lane paint), smaller streets are dirt
+      base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [], carsHere = [];
       let along = 0, ok = true;
       for (let k = 0; k < pts.length; k++) {
         const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];

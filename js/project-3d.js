@@ -1,6 +1,6 @@
 // project-3d.js — 2-up side-by-side 3D cards (Transmitter + Quad/Cessna/DA-40)
 // + Fullscreen Interactive 3D Inspector (explode/disintegrate slider, X-ray,
-// click-to-highlight part raycasting, view presets, labels, nRF24/LoRa toggle).
+// click-to-highlight part raycasting, view presets, labels).
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { buildQuad, buildTransmitter, buildCessna, buildDa40 } from './quad-model.js';
@@ -50,7 +50,6 @@ modal.innerHTML = `
     <button type="button" class="btn sm" id="p3dSpin" title="Toggle turntable (S)">Spin</button>
     <button type="button" class="btn sm" id="p3dXray" hidden>X-ray</button>
     <button type="button" class="btn sm on" id="p3dLabels">Labels</button>
-    <div class="seg"><button type="button" class="seg-btn on" data-mradio="nrf24">nRF24</button><button type="button" class="seg-btn" data-mradio="lora">LoRa</button></div>
     <span class="spacer"></span>
     <button type="button" class="btn primary sm" id="p3dClose">Close ✕</button>
   </div>
@@ -439,11 +438,6 @@ $('p3dLabels').onclick = () => { helpers = !helpers; $('p3dLabels').classList.to
 modal.querySelectorAll('[data-mview]').forEach(b => b.onclick = () => {
   const st = $('p3dStage');
   frameModel(new THREE.Vector3(...VIEWS[b.dataset.mview]), Math.max(300, st.clientWidth), Math.max(240, st.clientHeight));
-});
-modal.querySelectorAll('[data-mradio]').forEach(b => b.onclick = () => {
-  radio = b.dataset.mradio;
-  modal.querySelectorAll('[data-mradio]').forEach(x => x.classList.toggle('on', x === b));
-  loadIntoScene(activeKey, { radio, xray }); applyExplode(+$('p3dExplode').value);
 });
 document.addEventListener('keydown', e => {
   if (modal.hidden) return;

@@ -42,10 +42,6 @@
         ['rx-led', 'Receiver status light: RGB LED (common cathode) + 2 × 330 Ω', 60, ''],
         ['rx-shifter', '3.3 V → 5 V logic level shifter', 0, 'Only if the quad\'s telemetry never shows up later (out of stock)'],
       ]},
-      { title: 'Optional experiment: LoRa instead of the nRF24 (both boards find it by themselves)', required: false, items: [
-        ['lora-mod', '2 × LoRa Ra-01 (SX1278, 433 MHz, spring antenna)', 3900, '2 × 1,950. Or Ra-02 (Br 2,250; needs a 433 MHz IPEX antenna). NOT the E32: UART, too slow for sticks'],
-        ['lora-res', '12 × 1 kΩ resistors (receiver: 3.3 V dividers on 4 lines)', 120, 'Each line: 1 kΩ in series, 2 × 1 kΩ to GND (no 2 kΩ stocked)'],
-      ]},
     ]},
     { id: 'fc', title: 'Flight controller (the quad)', n: 2, groups: [
       { title: 'Required', required: true, items: [
@@ -111,7 +107,7 @@
     'sh-pcb': ['pcb-board-1015cm'], 'sh-headers': ['pin-header'], 'sh-jumpers': ['40-pieces-jumper-wires'],
     'tx-buzzer': ['buzzer-3-24v-2'], 'tx-led': ['rgb-led-diode', ['330 Ω resistor', 'resistor']], 'tx-oled': ['0-96-inch-oled-module', ['1.3" OLED', '1-3-inch-oled']],
     'tx-exp': ['esp32-expansion-board-30pin'], 'rx-buzzer': ['buzzer'], 'rx-led': ['rgb-led-diode', ['330 Ω resistor', 'resistor']], 'rx-shifter': ['757-i2c'],
-      'lora-mod': ['ai-thinker-lora-ra-01', ['Ra-02', 'lora-module-ra-02']], 'lora-res': ['resistor'],
+      
     'fc-frame': ['f450'], 'fc-motors': ['brushless-dc-motor'], 'fc-esc': ['esc-30a'], 'fc-props': ['propeller'],
     'fc-lipo': ['lipo-battery-11-1v-3300mah', ['4000 mAh', 'lipo-battery-11-1v-4000mah']], 'fc-xt60': ['xt-60-connector'],
     'fc-charger': ['imax-b3-lipo-battery-charger', ['IMAX B6', 'imax-b6-v2-battery-charger']], 'fc-pm': ['power-module'],

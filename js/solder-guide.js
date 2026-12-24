@@ -209,7 +209,7 @@ function rxBoard() {
   return {
     key: 'rx', title: 'Receiver', template: 'hxrx', cols: 18, rows: 24, size: '5 × 7 cm (18 × 24 holes)', firmware: 'rc-link-new, target rx_ppm',
     parts: [
-      res('R3', 'B2', 'F2'), res('R4', 'B4', 'F4'), res('R5', 'J7', 'N7'), res('R1', 'J17', 'N17'), res('R2', 'J19', 'N19'),
+      res('R3', 'B2', 'F2'), res('R4', 'B4', 'F4'), res('R5', 'J7', 'N7'),
       npn('Q1', 'J9'), rgb('Status light', 'B7'),
       header('J1', 'To the flight controller', 'P16', [['PPM', [FC, 'PPM']], ['5V', [FC, '5V']], ['GND', [FC, 'GND']], ['TLM', [FC, 'TLM']]]),
       nano(NANO, 'B10'), adapter(ADP, NRF, 'J2'),
@@ -606,8 +606,8 @@ function bbRxBoard() {
     off: [], rails: { GND: ['L-', 'R-'], '5V': ['L+', 'R+'] },
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
-    omit: ['Flight controller (PPM=GPIO34, TLM=GPIO4)', 'R1', 'R2', 'D1'],
-    omitWhy: 'The PPM divider R1/R2, the telemetry diode D1 and the cable to the flight controller stay off: on the bench the receiver only has to hear the transmitter. USB powers it.',
+    omit: ['Flight controller (PPM=GPIO34, TLM=GPIO4)', 'D1'],
+    omitWhy: 'The telemetry diode D1 and the cable to the flight controller stay off: on the bench the receiver only has to hear the transmitter. USB powers it.',
   };
 }
 
