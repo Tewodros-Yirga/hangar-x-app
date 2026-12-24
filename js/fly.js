@@ -498,7 +498,7 @@ async function powerUp() {
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
   { const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked}`; if (satFor !== k) { satFor = k; loadGround(f.lat, f.lon); } }
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
-  runway.visible = aircraft > 0 && !onRealRunway;
+  runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !onRealRunway; fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state();
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
@@ -784,11 +784,12 @@ async function loadGround(lat, lon) {
 }
 
 // Posts every 10 m near home and a ring of trees further out: something to judge height and distance by
+const fieldPosts = new THREE.Group(); scene.add(fieldPosts);   // (a practice-field thing: hidden at a real airport)
 for (const [x, z] of [[10, 10], [-10, 10], [10, -10], [-10, -10], [0, 25], [25, 0], [-25, 0], [0, -25], [30, 30], [-30, 30]]) {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2, 8), new THREE.MeshStandardMaterial({ color: 0x8b93a2 }));
-  post.position.set(x, 1, z); scene.add(post);
+  post.position.set(x, 1, z); fieldPosts.add(post);
   const flag = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ab15 }));
-  flag.position.set(x, 1.85, z + 0.22); scene.add(flag);
+  flag.position.set(x, 1.85, z + 0.22); fieldPosts.add(flag);
 }
 {
   scene.add(trees);
@@ -902,7 +903,10 @@ let propPhase = 0;
 const QUAL_CHOICES = ['auto', 'high', 'medium', 'low'];
 const qualChoice = (() => { const v = localStorage.getItem('hx.simQuality'); return QUAL_CHOICES.includes(v) ? v : 'auto'; })();
 const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? 'high' : qualChoice, ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
-const qualDpr = q => { const d = devicePixelRatio || 1; return q === 'high' ? Math.min(2.5, d) : q === 'medium' ? Math.min(2, d) : Math.min(1.5, d); };   // sharp on phones; Auto steps down if slow
+// 3D resolution. GPU cost grows with the square of this, so phones (touch, often 3× screens) are capped
+// lower: 1.75 on High is still sharp, but ~2× fewer pixels than 2.5. (Instruments/map keep full sharpness.)
+const touchDev = matchMedia('(pointer: coarse)').matches;
+const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.5, low: 1 }; return Math.min(cap[q] || cap.medium, d); };
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1379,7 +1383,7 @@ function loadAircraftModel(kind) {
   bladeSets = kind === 0 ? hubs.map(h => h ? h.children.slice(0, 2).flatMap(c => bladeMeshes(c)) : [])
     : planeCtrls.prop ? [bladeMeshes(planeCtrls.prop)] : [];
   if (planeCtrls.propDisc) { const m = planeCtrls.propDisc.material; m.map = propBlurTex; m.color.set(0x262b33); m.needsUpdate = true; }
-  padGroup.visible = kind === 0;
+  padGroup.visible = kind === 0 && !onRealRunway;   // (no practice helipad painted on a real runway)
   runway.visible = kind > 0 && !onRealRunway;
   document.body.classList.toggle('is-plane', kind > 0);
   document.body.classList.toggle('ac-c172', kind === 1);
@@ -2386,7 +2390,9 @@ function frame(now) {
     sim.sticks(tx);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
     if (world.on && st) {                            // real ground under the aircraft: terrain or a roof; walls and hillsides = a crash
-      const g = world.groundAt(-st.east, st.north);
+      const g = world.groundAt(-st.east, st.north, st.height);
+      // solid things you can see — the tower, jet bridges, parked airliners, the fence, trees — are hit like the real thing
+      if (!st.crashed && st.armed && g.obstacle && (!st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6)) { sim.crash(); UI.toast(`Crashed into ${g.obstacle.name}`, 3000); }
       if (!st.crashed && !st.onGround && st.armed) {
         const wall = g.building && g.building !== worldBuilding && st.height < g.roof - 0.4;
         const hill = !g.building && g.ground - st.height > 0.8;
@@ -2418,4 +2424,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
+window.__fly = { get scene() { return scene; }, get renderer() { return renderer; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
