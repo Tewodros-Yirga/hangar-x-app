@@ -353,9 +353,11 @@ function updateSticks(dtS) {
 }
 
 function drawPad(el, x, y) {
-  const dot = el.firstElementChild, r = el.clientWidth / 2 - 14;
-  dot.style.transform = `translate(${x * r}px, ${-y * r}px)`;
+  const r = el._r ??= el.clientWidth / 2 - 14;          // (cached: reading the size each frame forced a layout)
+  const t = `translate(${(x * r).toFixed(1)}px, ${(-y * r).toFixed(1)}px)`;
+  if (el._t !== t) { el._t = t; el.firstElementChild.style.transform = t; }
 }
+addEventListener('resize', () => { for (const el of document.querySelectorAll('.fly-pad, [id^="pad"]')) el._r = undefined; });
 
 function bindPad(el, onMove, onUp) {
   let id = null;
@@ -496,7 +498,10 @@ async function powerUp() {
   if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
   txUi.reset();
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
-  { const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked}`; if (satFor !== k) { satFor = k; loadGround(f.lat, f.lon); } }
+  { // the physics starts only on the final ground: the world (and an airport's graded field) can raise or lower the
+    // terrain under the wheels as it loads, and a mid-run step used to spring the aircraft into the air and crash it
+    const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked}`;
+    if (satFor !== k) { satFor = k; await Promise.race([loadGround(f.lat, f.lon), new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; } }
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
   runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !onRealRunway; fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state();
@@ -604,7 +609,11 @@ $('rec').onclick = () => {
 // -------------------------------------------------------------- 3D scene ---
 const host = $('scene');
 let renderer = null;
-try { renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true }); }   // no flicker between the ground, grid and pad
+// No logarithmic depth buffer: it writes depth per pixel, which turns off the GPU's early depth test, so every
+// hidden surface got fully shaded (measured: the city ran ~2x slower at phone pixel loads). Precision comes from
+// an adaptive near plane instead (see renderFrame), and the cockpit is drawn in its own pass. No MSAA on touch
+// screens: their dense pixels hide the edges, and it costs fill rate.
+try { renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer: coarse)').matches, powerPreference: 'high-performance' }); }   // no flicker between the ground, grid and pad
 catch { host.textContent = 'This device can\'t show 3D (no WebGL). The instruments and map still work.'; }
 const scene = new THREE.Scene();
 // Sky: a big sphere, light blue at the horizon, deeper above
@@ -617,9 +626,9 @@ const skyMesh = (() => {
   scene.add(m); return m;
 })();
 scene.fog = new THREE.Fog(0xc9d8e6, 140, 800);   // distant haze, the colour of the horizon
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
-const hemi = new THREE.HemisphereLight(0xeaf2ff, 0x3a4a2a, 1.1); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(30, 60, -20); scene.add(sun); scene.add(sun.target);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000); camera.layers.enableAll();   // layer 1 = the aircraft + its cockpit (own pass in the cockpit view)
+const hemi = new THREE.HemisphereLight(0xeaf2ff, 0x3a4a2a, 1.1); scene.add(hemi); hemi.layers.enableAll();
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(30, 60, -20); scene.add(sun); scene.add(sun.target); sun.layers.enableAll(); sun.shadow.camera.layers.enableAll();
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 200 });
 sun.shadow.bias = -0.0005;
@@ -814,23 +823,32 @@ for (const [x, z] of [[10, 10], [-10, 10], [10, -10], [-10, -10], [0, 25], [25, 
   }
 }
 // Clouds: soft white sprites, high up (they drift with the wind; see updateLife)
-const CLOUDS = [];
+const CLOUDS = []; let cloudMesh = null; const _cm = new THREE.Matrix4();
 {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
   grad.addColorStop(0, 'rgba(255,255,255,.95)'); grad.addColorStop(0.6, 'rgba(255,255,255,.5)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-  const mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false });
+  // one instanced billboard mesh for every puff (it was ~100 sprites: ~100 draw calls on a phone CPU);
+  // each puff keeps a light handle (sp: position, scale, visible, the shared material) for the weather code
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), fog: false, depthWrite: false, transparent: true });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+      mvPosition.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));   // face the camera
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  mat.customProgramCacheKey = () => 'hxCloudBillboard';
+  cloudMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, 26 * 4); cloudMesh.frustumCulled = false; scene.add(cloudMesh);
   let r = 11;
   const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   for (let i = 0; i < 26; i++) {
     const cl = { puffs: [], x: 0, y: 0, z: 0, w: 0 };
     const a = rnd() * Math.PI * 2, d = 250 + rnd() * 450;
     for (let k = 0; k < 4; k++) {                 // each cloud = a few puffs
-      const sp = new THREE.Sprite(mat), w = 60 + rnd() * 70;
+      const sp = new THREE.Object3D(), w = 60 + rnd() * 70; sp.material = mat;
       sp.scale.set(w, w * 0.45, 1);
       sp.position.set(Math.cos(a) * d + (rnd() - 0.5) * 70, 160 + rnd() * 90, Math.sin(a) * d + (rnd() - 0.5) * 70);
-      scene.add(sp); cl.puffs.push({ sp, x: sp.position.x, z: sp.position.z, y: sp.position.y, w }); cl.w += w / 4;
+      cl.puffs.push({ sp, x: sp.position.x, z: sp.position.z, y: sp.position.y, w }); cl.w += w / 4;
       cl.x += sp.position.x / 4; cl.y += sp.position.y / 4; cl.z += sp.position.z / 4;
     }
     CLOUDS.push(cl);
@@ -902,7 +920,8 @@ let propPhase = 0;
 // Auto starts at High and steps down one tier at a time if frames stay slow for 3 s.
 const QUAL_CHOICES = ['auto', 'high', 'medium', 'low'];
 const qualChoice = (() => { const v = localStorage.getItem('hx.simQuality'); return QUAL_CHOICES.includes(v) ? v : 'auto'; })();
-const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? 'high' : qualChoice, ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
+const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : qualChoice,   // (phones start at Medium)
+  ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
 // 3D resolution. GPU cost grows with the square of this, so phones (touch, often 3× screens) are capped
 // lower: 1.75 on High is still sharp, but ~2× fewer pixels than 2.5. (Instruments/map keep full sharpness.)
 const touchDev = matchMedia('(pointer: coarse)').matches;
@@ -1149,11 +1168,16 @@ function updateLife(dtS, x, y, z, hdg) {
   const CS = world.on ? 7 : 1;
   const cx = camera.position.x, cz = camera.position.z, W = 1500 * CS, wrap = v => ((v % W) + W * 1.5) % W - W / 2;
   const sx = -SUN_DIR.x / SUN_DIR.y, sz = -SUN_DIR.z / SUN_DIR.y;
+  let ci = 0;
   for (const cl of CLOUDS) {
     const ox = wrap(cl.x * CS + cloudDrift.x - cx) - (cl.x * CS + cloudDrift.x - cx), oz = wrap(cl.z * CS + cloudDrift.z - cz) - (cl.z * CS + cloudDrift.z - cz);
-    for (const p of cl.puffs) { p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1); }
+    for (const p of cl.puffs) {
+      p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1);
+      const k = p.sp.visible ? 1 : 0; _cm.makeScale(p.sp.scale.x * k, p.sp.scale.y * k, 1).setPosition(p.sp.position); cloudMesh.setMatrixAt(ci++, _cm);
+    }
     if (cl.shadow) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
   }
+  cloudMesh.instanceMatrix.needsUpdate = true;
   // birds
   if (birds.visible) for (const b of birds.children) {
     const u = b.userData, a = t * 0.18 + u.ph;
@@ -1395,6 +1419,57 @@ function loadAircraftModel(kind) {
   ['ml4', 'ml1', 'ml3', 'ml2'].forEach((id, idx) => { $(id).textContent = labels[idx]; });
   for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
   setupLife(kind);
+  mergeAircraft(m.root);
+}
+// Draw calls: the RC models are built from ~100 small parts, each its own mesh — on a phone CPU that cost
+// more per frame than the whole city. Static parts are merged per material into a few meshes; moving parts
+// (props, control surfaces, the cockpit, parts the cockpit view hides) stay as they are. The originals stay
+// as invisible pick proxies, so tapping a part to inspect it still works.
+function mergeAircraft(root) {
+  const dyn = new Set([...hubs.filter(Boolean).map(h => h.parent), ...Object.values(planeCtrls).filter(Boolean), ...(ck ? [ck.g, ...(ck.inside || [])] : [])]);
+  const moving = o => { for (let q = o; q && q !== root; q = q.parent) if (dyn.has(q) || q.userData.ctrl || q.userData.helper || !q.visible) return true; return false; };
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.children.length || moving(o)) return;
+    const m = o.material, g = o.geometry;
+    if (Array.isArray(m) || m.transparent || !g.attributes.position || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return;
+    // untextured parts merge across colours (the colour goes into the vertices); finish is bucketed (matte/satin/metal/gloss)
+    const q = v => Math.round((v ?? 0.5) * 4) / 4, plain = !m.map && !m.vertexColors && !g.attributes.color;
+    const key = plain ? ['plain', m.type, q(m.roughness), q(m.metalness), m.emissive?.getHex(), m.emissiveIntensity, m.side, m.flatShading].join('|')
+      : [m.type, m.color?.getHex(), m.roughness, m.metalness, m.map?.uuid, m.emissive?.getHex(), m.emissiveIntensity, m.side, m.flatShading, m.vertexColors, !!g.attributes.uv, !!g.attributes.color].join('|');
+    if (!groups.has(key)) groups.set(key, { mat: m, plain, items: [] });
+    groups.get(key).items.push(o);
+  });
+  const M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const { mat, plain, items } of groups.values()) {
+    if (items.length < 2) continue;
+    const hasUv = !plain && !!items[0].geometry.attributes.uv, hasCol = plain || !!items[0].geometry.attributes.color, pos = [], nor = [], uv = [], col = [];
+    for (const o of items) {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      M.multiplyMatrices(inv, o.matrixWorld); N3.getNormalMatrix(M);
+      const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, flip = M.determinant() < 0;   // (mirrored parts: keep their faces facing out)
+      for (let t = 0; t + 2 < P.count; t += 3) for (const i of flip ? [t, t + 2, t + 1] : [t, t + 1, t + 2]) {
+        v.fromBufferAttribute(P, i).applyMatrix4(M); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(Nn, i).applyMatrix3(N3).normalize(); nor.push(v.x, v.y, v.z);
+        if (hasUv) uv.push(U.getX(i), U.getY(i));
+        if (plain) col.push(o.material.color.r, o.material.color.g, o.material.color.b);
+        else if (hasCol) col.push(C.getX(i), C.getY(i), C.getZ(i));
+      }
+      if (g !== o.geometry) g.dispose();
+      o.visible = false; o.userData.merged = true;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    if (hasUv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    if (hasCol) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeBoundingSphere();
+    let mm = mat;
+    if (plain) { mm = mat.clone(); mm.vertexColors = true; mm.color.set(0xffffff); }
+    const mesh = new THREE.Mesh(geo, mm); mesh.castShadow = true; mesh.receiveShadow = items[0].receiveShadow; mesh.userData.mergedMesh = true;
+    root.add(mesh);
+  }
 }
 function selectAircraft(kind) {
   stopReplay();
@@ -1443,8 +1518,7 @@ function syncCockpitOverlay() {
   document.body.classList.toggle('cam-cockpit', on);
   if ($('cockpitHud')) $('cockpitHud').hidden = !on;
   if (camera) {
-    const wantNear = on ? (aircraft > 0 ? 0.003 : 0.02) : 0.1;
-    if (Math.abs(camera.near - wantNear) > 0.001) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+    // (the near plane is set every frame in renderFrame)
   }
 }
 for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => {
@@ -1544,17 +1618,19 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
   };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up);
 }
+let hostW = 1, hostH = 1;                                 // (cached view size: reading it every frame forced layouts)
 const resize = () => {
   if (!renderer) return;
   const w = host.clientWidth, h = host.clientHeight;
   if (!w || !h) return;
+  hostW = w; hostH = h;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 };
 if (renderer) {
   renderer.setPixelRatio(qualDpr(LIFE.q));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(localStorage.getItem('hx.simBright') || 1.2);   // the Brightness control
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = matchMedia('(pointer: coarse)').matches ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // (only the aircraft casts; phones: the cheaper filter)
   host.appendChild(renderer.domElement);
   new ResizeObserver(resize).observe(host); resize();
 }
@@ -1577,6 +1653,27 @@ new ResizeObserver(() => {
 
 // Motor output for the eye: the ESC's idle (armed, throttle down) shows as a slow turn.
 const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
+// Depth precision without a logarithmic depth buffer: the near plane follows how close the nearest
+// thing is (half the way to the aircraft or to the ground, never more than 8 m). In the cockpit the
+// world is drawn first (near ~ the eye's height above the ground) and then the aircraft and cockpit
+// (layer 1) on top with a millimetre near plane — the RC-scale panel is centimetres from your eye.
+function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
+function renderFrame() {
+  quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });   // the aircraft subtree (a few hundred nodes; models get rebuilt)
+  const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
+  if (cam === 'cockpit' && !window.__camOverride) {
+    setNear(Math.max(0.02, Math.min(hag * 0.25, 2)));
+    camera.layers.set(0); renderer.render(scene, camera);
+    renderer.autoClear = false; renderer.clearDepth();
+    setNear(aircraft > 0 ? 0.003 : 0.02);
+    camera.layers.set(1); renderer.render(scene, camera);
+    renderer.autoClear = true; camera.layers.enableAll();
+  } else {
+    setNear(Math.max(0.05, Math.min(p.distanceTo(quad.position) * 0.5, hag * 0.5, 8)));
+    renderer.render(scene, camera);
+  }
+}
+
 function draw3d(dtS) {
   if (!renderer || !st) return;
   // between the previous and the latest step (see the loop): smooth motion
@@ -1728,13 +1825,13 @@ function draw3d(dtS) {
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
   updateLife(dtS, x, y, z, h);
-  renderer.render(scene, camera);
+  renderFrame();
   // When the quad is far or you panned away, a ring marks where the quad is.
   const m = $('marker'), dist = camera.position.distanceTo(_vQuad);
   _vProj.copy(_vQuad).project(camera);
   const show = cam !== 'cockpit' && (cam !== 'pilot' || hasCamOffset()) && dist > 25 && _vProj.z < 1 && Math.abs(_vProj.x) < 1.1 && Math.abs(_vProj.y) < 1.1;
-  m.hidden = !show;
-  if (show) m.style.transform = `translate(${(_vProj.x + 1) / 2 * host.clientWidth}px, ${(1 - _vProj.y) / 2 * host.clientHeight}px)`;
+  if (m.hidden === show) m.hidden = !show;
+  if (show) setS(m, 'transform', `translate(${Math.round((_vProj.x + 1) / 2 * hostW)}px, ${Math.round((1 - _vProj.y) / 2 * hostH)}px)`);
 }
 
 // ------------------------------------------------------------ instruments ---
@@ -1776,6 +1873,13 @@ function doingText() {
 }
 
 const shown = { p: 0, r: 0, m: [1000, 1000, 1000, 1000] };
+// DOM writes only when the value changed: every write makes the browser recompute styles and repaint,
+// and on a phone that cost more per frame than the whole 3D world
+const _w = new Map(); let lastSlowAt = 0, modeBtns = null;
+const setT = (id, v) => { const k = 't' + id, s = String(v); if (_w.get(k) !== s) { _w.set(k, s); $(id).textContent = s; } };
+const setH = (id, v) => { const k = 'h' + id; if (_w.get(k) !== v) { _w.set(k, v); $(id).innerHTML = v; } };
+const setC = (id, v) => { const k = 'c' + id; if (_w.get(k) !== v) { _w.set(k, v); $(id).className = v; } };
+const setS = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
 function updateUi(nowMs = performance.now()) {
   if (!st) return;
   const k = Math.min(1, 1 - Math.exp(-(nowMs - lastUiAt) * 0.014));
@@ -1783,21 +1887,23 @@ function updateUi(nowMs = performance.now()) {
   // (dt-independent exponential smoothing, like a real instrument needle)
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
-    const cv = $('flyAi'), want = Math.max(150, Math.round((cv.clientWidth || 148) * Math.min(3, devicePixelRatio || 1)));
+    const cv = $('flyAi'), want = Math.max(150, Math.round((cv.clientWidth || 148) * Math.min(touchDev ? 2 : 3, devicePixelRatio || 1)));
     if (cv.width !== want) { cv.width = cv.height = want; }
     const c2 = cv.getContext('2d'); c2.setTransform(want / 300, 0, 0, want / 300, 0, 0);
     Instruments.attitude(c2, 300, shown.p, shown.r);
   }
-  $('rAlt').textContent = num(st.baroH);
-  $('rVs').textContent = num(st.baroVs);
-  $('rGs').textContent = num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE));
-  $('rHome').textContent = aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--');
-  $('rBatt').textContent = num(st.fcVolts, 2);
-  $('rFuel').textContent = Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '';
+  const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
+  if (slow) {
+  setT('rAlt', num(st.baroH));
+  setT('rVs', num(st.baroVs));
+  setT('rGs', num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
+  setT('rHome', aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--'));
+  setT('rBatt', num(st.fcVolts, 2));
+  setT('rFuel', Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '');
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
   const modeTxt = aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
-  $('rMode').textContent = modeTxt;
+  setT('rMode', modeTxt);
   if (Callouts.enabled) {
     const ev = st.event | 0;
     Callouts.update({ armed: !!st.armed,
@@ -1807,43 +1913,44 @@ function updateUi(nowMs = performance.now()) {
       battLow: !!st.battLow, battCrit: !!st.battCrit, volts: st.fcVolts || st.volts,
       warn: QuadSource.WARN_EVENTS.has(ev) ? QuadSource.EVENTS[ev] : '' });
   }
-  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
-  $('doing').innerHTML = doingText();
+  for (const b of (modeBtns ||= [...document.querySelectorAll('[data-mode]')])) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
+  setH('doing', doingText());
   { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < 4;
     $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft > 0 ? 'Enter the cockpit' : 'FPV camera view'; }
   updatePreflight();
+  }
   if (st && !replay.on && !unpowered) {
     const dt = (nowMs - coachAt) / 1000; coachAt = nowMs;
     const plane = aircraft > 0, sigma = Math.pow(1 - 2.25577e-5 * fieldElev, 4.2559);   // approach speed rises in thin air
     coach.update(st, { x: -st.east, z: st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
       heading0: startHeading, thrOff: onRealRunway ? 60 : 15, halfWidth: onRealRunway ? 22.5 : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
   }
-  const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
+  if (slow) { const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
-  $('hoverTick').style.top = `${pl.clientHeight / 2 - hy * pr - 1}px`;
+  setS($('hoverTick'), 'top', `${Math.round(pl.clientHeight / 2 - hy * pr - 1)}px`); }
   if (aircraft > 0) {
     // Show live control deflections & throttle for Project-C
     const mapIds = [['m4', 'esc1'], ['m1', 'esc2'], ['m3', 'esc3'], ['m2', 'esc4']];
     mapIds.forEach(([elId, key], idx) => {
       shown.m[idx] += (st[key] - shown.m[idx]) * 0.35;
-      $(elId).style.height = `${Math.max(0, Math.min(100, (shown.m[idx] - 1000) / 10)).toFixed(1)}%`;
+      setS($(elId), 'height', `${Math.round(Math.max(0, Math.min(100, (shown.m[idx] - 1000) / 10)))}%`);
     });
   } else {
     for (let i = 1; i <= 4; i++) {
       shown.m[i - 1] += (st[`esc${i}`] - shown.m[i - 1]) * 0.3;
-      $(`m${i}`).style.height = `${Math.max(0, Math.min(100, (shown.m[i - 1] - 1000) / 10)).toFixed(1)}%`;
+      setS($(`m${i}`), 'height', `${Math.round(Math.max(0, Math.min(100, (shown.m[i - 1] - 1000) / 10)))}%`);
     }
   }
 
+  if (slow) {
   // top bar: phase (as the app shows the real quad), link badge, time
   let phase = QuadSource.SHORT[st.phase] || '';
   if (aircraft > 0 && planeFc && !st.armed) phase = 'Disarmed';
   if (st.phase === 0 && !(aircraft > 0 && planeFc)) phase = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? (st.onGround ? 'Takeoff roll' : 'Flying') : 'Ready') : (st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed');
-  $('phase').textContent = st.crashed ? 'Crashed' : phase;
-  const b = $('badge');
-  b.textContent = !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`;
-  b.className = `badge ${!st.rxOk || st.linkLost ? 'lost' : 'live'}`;
-  $('timer').textContent = fmtTime(st.t);
+  setT('phase', st.crashed ? 'Crashed' : phase);
+  setT('badge', !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`);
+  setC('badge', `badge ${!st.rxOk || st.linkLost ? 'lost' : 'live'}`);
+  setT('timer', fmtTime(st.t));
 
   // why (the FC's latest event), as the app would show it
   const ev = st.event | 0, autoPhase = (st.phase >= 1 && st.phase <= 8) || (st.phase >= 14 && st.phase <= 16);   // 9/10 = alt/pos hold: the pilot's own modes
@@ -1855,35 +1962,36 @@ function updateUi(nowMs = performance.now()) {
   else if (st.battLow) msg = 'Battery low · land soon';
   if (msg !== alertMsg) {
     alertMsg = msg;
-    $('alert').textContent = msg;
+    setT('alert', msg);
     $('alert').classList.toggle('show', !!msg);
     $('alert').classList.toggle('info', !!msg && !autoPhase && !st.imuFailed && !st.battCrit && !st.battLow && ev !== 1 && ev !== 2);
   }
 
   // status light and buzzer (what you'd see and hear on the quad)
   const red = !unpowered && st.ledRed > 0, green = !unpowered && st.ledGreen > 0;   // no battery: no light
-  $('led').className = `fly-led ${red && green ? 'yellow' : red ? 'red' : green ? 'green' : ''}`;
-  $('ledText').textContent = red && green ? 'FC light: yellow' : red ? 'FC light: red' : green ? 'FC light: green' : unpowered ? 'FC: no battery' : 'FC light: off';
+  setC('led', `fly-led ${red && green ? 'yellow' : red ? 'red' : green ? 'green' : ''}`);
+  setT('ledText', red && green ? 'FC light: yellow' : red ? 'FC light: red' : green ? 'FC light: green' : unpowered ? 'FC: no battery' : 'FC light: off');
   $('buzz').classList.toggle('on', st.buzzer > 0);
   // the receiver's own light and link quality (its real firmware decides them)
   const rr = st.rxLedRed > 0, rg = st.rxLedGreen > 0;
-  $('rxLed').className = `fly-led ${rr && rg ? 'yellow' : rr ? 'red' : rg ? 'green' : ''}`;
-  $('rxText').textContent = st.rxFailsafe ? 'RX: failsafe' : `RX ${Math.round(st.rxQuality)} %`;
+  setC('rxLed', `fly-led ${rr && rg ? 'yellow' : rr ? 'red' : rg ? 'green' : ''}`);
+  setT('rxText', st.rxFailsafe ? 'RX: failsafe' : `RX ${Math.round(st.rxQuality)} %`);
 
   // crash
   const crashed = st.crashed > 0;
   $('crash').hidden = !crashed;
-  if (crashed) $('crashWhy').textContent = st.impact > 3 ? `hit the ground at ${st.impact.toFixed(1)} m/s` : 'on its side';
+  if (crashed) setT('crashWhy', st.impact > 3 ? `hit the ground at ${st.impact.toFixed(1)} m/s` : 'on its side');
 
+  }
   // map: cached dimensions & throttled ~12 Hz to eliminate layout reflow / stutter
   const p = [st.east, st.north];
   if (!track.length || Math.hypot(p[0] - track[track.length - 1][0], p[1] - track[track.length - 1][1]) > 0.5) { track.push(p); if (track.length > 1500) track.shift(); }
   if (nowMs - lastMapAt >= 80) {
     lastMapAt = nowMs;
     Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true });
-    $('mapHint').textContent = st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted';
+    setT('mapHint', st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
   }
-  usbRadio.updateBenchUi();
+  if (slow) usbRadio.updateBenchUi();
   txUi.update(nowMs);
   if (cam === 'cockpit') cockpitUi(nowMs);
 
@@ -2283,7 +2391,7 @@ function placeWalker(fromCockpit) {
   }
   walker.yaw = Math.atan2(-(ax - walker.x), az - walker.z); walker.pitch = -0.45;
 }
-const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(); _ray.layers.enableAll();
 function tapScene(e) {
   const r = host.getBoundingClientRect();
   _ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
@@ -2293,7 +2401,7 @@ function tapScene(e) {
     if (hit) { flipSwitch(hit.object.userData.sw); return; }
   }
   if (cam === 'cockpit') return;
-  const hit = _ray.intersectObject(body, true).find(h => h.object.visible && !h.object.userData.helper);
+  const hit = _ray.intersectObject(body, true).find(h => !h.object.userData.mergedMesh && (h.object.visible || h.object.userData.merged) && !h.object.userData.helper);   // (merged parts: their invisible originals)
   if (!hit) return;
   let o = hit.object; while (o && !o.userData.partName && o !== body) o = o.parent;
   const name = o?.userData?.partName; if (!name) return;

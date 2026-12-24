@@ -47,6 +47,7 @@ const Anim = (() => {
         animationData: structuredClone(json),              // the player changes the data it's given
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet', progressiveLoad: true },
       });
+      a.setSubframe(false);                                // draw at the animation's own frame rate, not every screen frame (cheaper SVG updates)
       live.set(el, a);
       el.classList.add('anim-on');
       const cycle = (el.dataset.animCycle || '').split(',').filter(Boolean);

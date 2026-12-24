@@ -40,6 +40,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     region: null, bIndex: null, bData: null, far: null, ready: false, coverR: 0, status: '',
   };
   W.group.visible = false; scene.add(W.group);
+  // static world objects: their matrices are computed once, not every frame (thousands of objects on a phone CPU)
+  const freeze = o => { o.traverse(x => { x.matrixAutoUpdate = false; x.updateMatrix(); }); return o; };
+  freeze(W.group);
   let apt = null;                                   // the airport (js/airport3d.js), created once the light textures exist
   const net = limiter(8), cv = document.createElement('canvas'), cx2 = cv.getContext('2d', { willReadFrequently: true });
   const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
@@ -106,7 +109,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const radius = () => ({ high: 7000, medium: 5000, low: 3200 }[quality()] || 5000);
   const bRadius = () => ({ high: 2600, medium: 1700, low: 1000 }[quality()] || 1700);   // buildings + roads (about a million in Addis: only near you)
   const tRadius = () => ({ high: 6500, medium: 4500, low: 2600 }[quality()] || 4500);   // beyond bRadius: only the tall buildings (the skyline)
-  const placeholder = new THREE.MeshStandardMaterial({ color: 0x7a6f55, roughness: 1 });
+  const placeholder = new THREE.MeshLambertMaterial({ color: 0x7a6f55 });
 
   function buildTerrainGeo(tx, ty, N) {
     // vertices on the tile's own grid (Mercator), sampled from the zoom-13 elevation tile
@@ -177,7 +180,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; return t;
   })();
   function groundMat(map, vertexColors = false) {
-    const m = new THREE.MeshStandardMaterial({ map, vertexColors, roughness: 1, metalness: 0 });
+    const m = new THREE.MeshLambertMaterial({ map, vertexColors });   // matte ground: Lambert is far cheaper per pixel than PBR (phones)
     m.onBeforeCompile = sh => {
       sh.uniforms.uDetail = { value: detailTex }; sh.uniforms.uDtn = dtUni.uDtn;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -296,7 +299,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         await elevTile(13, c.tx >> 2, c.ty >> 2).p;
         if (!W.chunks.has(c.key)) return;
         const g = buildTerrainGeo(c.tx, c.ty, want.res);
-        if (!c.mesh) { c.mesh = new THREE.Mesh(g, placeholder); c.mesh.receiveShadow = true; W.group.add(c.mesh); }
+        if (!c.mesh) { c.mesh = new THREE.Mesh(g, placeholder); c.mesh.receiveShadow = true; W.group.add(freeze(c.mesh)); }
         else { c.mesh.geometry.dispose(); c.mesh.geometry = g; }
         c.res = want.res;
       }
@@ -355,7 +358,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         .replace('void main() {', 'void main() {\n  if (distance(vWorldXZ.xz, uCam) < uCover) discard;');
     };
     m.customProgramCacheKey = () => 'hxGroundFar';
-    W.far = new THREE.Mesh(g, m); W.far.renderOrder = -1; W.group.add(W.far);
+    W.far = new THREE.Mesh(g, m); W.far.renderOrder = -1; W.group.add(freeze(W.far));
   }
 
   // -------------------------------------------------------------- buildings ---
@@ -399,7 +402,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.globalAlpha = 1;
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const matWin = new THREE.MeshStandardMaterial({ map: winTex, vertexColors: true, roughness: 0.85, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
+  const matWin = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: 0xffffff, emissiveMap: winGlow, emissiveIntensity: 0 });
   // modern glass curtain-wall: reflects the sky (low roughness + metalness + env map),
   // a mullion grid, lit floors at night. Routed to the tallest downtown buildings.
   const glassTex = (() => {
@@ -448,9 +451,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
   // no depth writes: where roads overlap the later one simply paints over (no flicker); the terrain still hides them
-  const roadMat = major => new THREE.MeshStandardMaterial({ map: roadTex(major), roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
+  const roadMat = major => new THREE.MeshLambertMaterial({ map: roadTex(major), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: major ? -6 : -4 });
   const roadMajor = roadMat(true), roadMinor = roadMat(false);
   const lampMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: dotTex, color: 0xffb45c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  cityMat.visible = lampMat.visible = rwMat.visible = false;     // daylight start: night lights off (setNight turns them on)
   let night = 0, rwLights = null, rwDeck = null;
   // the runway as a real 3D asphalt deck (not just paint in the ground texture), so it is
   // always there the moment you leave the ground, even before the tiles ahead have streamed in
@@ -462,7 +466,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     for (let y = 24; y < 512; y += 96) { g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(61, y, 6, 54); }  // centreline dashes
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
-  const runwayMat = new THREE.MeshStandardMaterial({ map: runwayTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  const runwayMat = new THREE.MeshLambertMaterial({ map: runwayTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   function buildRunwayDeck() {
     const pos = [], uv = [], idx = [];
     for (const r of W.bIndex.runways) {
@@ -480,9 +484,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1; W.group.add(mesh); return mesh;
+    const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1; W.group.add(freeze(mesh)); return mesh;
   }
-  const matPlain = new THREE.MeshStandardMaterial({ map: plainTex, vertexColors: true, roughness: 0.8, metalness: 0.05 });
+  const matPlain = new THREE.MeshLambertMaterial({ map: plainTex, vertexColors: true });
   // house facade: a tileable unit (door + windows + a floor line) kept light so each
   // building's own wall colour (vertex colour) shows through — a house reads as designed,
   // not a blank box. UV on short houses is ~6 m wide × 3.2 m per storey.
@@ -497,7 +501,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     win(26, 14, 24, 26); win(78, 14, 24, 26);                           // upper-floor windows (show when it tiles taller)
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
-  const matHouse = new THREE.MeshStandardMaterial({ map: houseTex, vertexColors: true, roughness: 0.88, metalness: 0 });
+  const matHouse = new THREE.MeshLambertMaterial({ map: houseTex, vertexColors: true });
   const ROOF = [0x8a9299, 0x7d8790, 0x9aa1a4, 0x6f5a4b, 0x8b4b3a, 0x52708a, 0x6c7d5c, 0x3f5e3a, 0x9c6b2f, 0x2f6c9c, 0x8f2f2a, 0x2f7a4a, 0xb06a32, 0x7a3d2a, 0x3c5f8a];   // corrugated: zinc, rust, and the painted blue / red / green / orange that dominate Addis from the air
   const rotoCol = new THREE.Color(0x1d1e20);         // the black plastic water tank on so many Addis roofs
   const WALL = [0xe8e1d2, 0xd9cfbd, 0xcfc8bb, 0xe9e6df, 0xc9b9a3, 0xdcd3c3, 0xbfc4c6, 0xd9b48a, 0xb7c6cf, 0xd3b6ac, 0xcad2b4, 0xe3c98f];   // Addis walls: cream, tan, ochre, pale blue, pink, sage
@@ -510,7 +514,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const canopyGeo0 = new THREE.IcosahedronGeometry(1, 0);        // 20 facets = foliage clumps with flatShading
   const trunkGeo0 = (() => { const g = new THREE.CylinderGeometry(0.1, 0.16, 1, 5); g.translate(0, 0.5, 0); return g; })();  // base at y=0
   const treeTime = { value: 0 };
-  const canopyMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true });
+  const canopyMat = new THREE.MeshLambertMaterial({ flatShading: true });
   // gentle wind sway: the top of each canopy drifts, each tree on its own phase (from its
   // instance position). If this shader ever fails it only affects the canopy, never the world.
   canopyMat.onBeforeCompile = sh => {
@@ -525,7 +529,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         #endif`);
   };
   canopyMat.customProgramCacheKey = () => 'hxTreeCanopy';
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
   const TREE_CAP = () => ({ high: 1500, medium: 700, low: 0 }[quality()] || 700);
   function buildTrees(c, buf) {
     const cap = TREE_CAP(); if (!cap || !buf) return;
@@ -571,7 +575,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         canopy.instanceColor.setXYZ(i, col.r, col.g, col.b);
         if (trunk) { M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(0.8 + t.r2 * 0.5, th, 0.8 + t.r2 * 0.5)); M.setPosition(t.x, t.y, t.z); trunk.setMatrixAt(ti++, M); }
       }
-      canopy.instanceColor.needsUpdate = true; canopy.castShadow = false; canopy.receiveShadow = true;
+      canopy.instanceColor.needsUpdate = true; canopy.castShadow = false; canopy.receiveShadow = false;
       canopy.frustumCulled = false; c.bld.group.add(canopy);
       if (trunk) { trunk.frustumCulled = false; c.bld.group.add(trunk); }
     } catch { /* a bad polygon never breaks the world */ }
@@ -639,7 +643,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (b) buildQ.push(buildBuildings(c, b, W.bIndex.tiles[k], false, () => c.bld === bld && W.chunks.has(c.key)));
     if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildTrees(c, l); });
     if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildWater(c, l); });
-    buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) { W.group.add(bld.group); dropLod(c); } });
+    buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) { W.group.add(freeze(bld.group)); dropLod(c); } });
   }
   const buildQ = [];
   // the skyline from afar: the same tile's tall buildings only (same heights, same towers),
@@ -649,7 +653,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (!n) return;
     if (c.bBuf === undefined) c.bBuf = await tileData('b', n, k);
     const lod = c.lod;
-    if (c.bBuf) buildQ.push(buildBuildings(c, c.bBuf, n, true, () => c.lod === lod && !c.bld && W.chunks.has(c.key), () => W.group.add(lod.group)));
+    if (c.bBuf) buildQ.push(buildBuildings(c, c.bBuf, n, true, () => c.lod === lod && !c.bld && W.chunks.has(c.key), () => W.group.add(freeze(lod.group))));
   }
   function dropLod(c) { if (!c.lod) return; W.group.remove(c.lod.group); c.lod.group.traverse(o => o.geometry?.dispose()); c.lod = null; }
   function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); c.bld = null; }
@@ -757,7 +761,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; tgt.group.add(mesh);   // (no shadow casting: a city's worth of triangles twice a frame)
+      const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = false; tgt.group.add(mesh);   // (no shadow casting: a city's worth of triangles twice a frame)
     }
     if (lp.length) {
       const g = new THREE.BufferGeometry();
@@ -772,7 +776,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // a scatter of standing vehicles along the main roads, so the city looks lived-in
   // (from flying height movement is imperceptible, so static = realism with no glitch risk)
   const CARCOL = ['#dfe1e4', '#26282c', '#7d1114', '#1d3e70', '#5a5e63', '#a9acb0', '#c9ccce'].map(cc => new THREE.Color(cc));
-  const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+  const carMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   function carBox(T, x, y, z, ax, az, col) {
     const Lh = 2.2, Wh = 0.95, H = 1.5, nx = -az, nz = ax;
     const C = (sl, sw, sy) => [x + ax * Lh * sl + nx * Wh * sw, y + (sy ? H : 0), z + az * Lh * sl + nz * Wh * sw];
@@ -870,7 +874,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(cars.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cars.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(cars.uv, 2));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, carMat); mesh.receiveShadow = true; c.bld.group.add(mesh);
+      const mesh = new THREE.Mesh(g, carMat); c.bld.group.add(mesh);
     }
     if (piers.pos.length) {                              // bridge piers
       const g = new THREE.BufferGeometry();
@@ -907,7 +911,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const p = new THREE.Points(g, rwMat); p.frustumCulled = false; p.renderOrder = 2; W.group.add(p); return p;
+    const p = new THREE.Points(g, rwMat); p.frustumCulled = false; p.renderOrder = 2; W.group.add(freeze(p)); return p;
   }
   // runway corridors (local metres): no buildings or roads on a real runway / its strip
   function nearRunway(x, z, margin) {
@@ -974,7 +978,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         } catch { /* buildings are a bonus: terrain still works */ }
       }
       if (W.bIndex) {                                   // the airport: graded field, structures, taxiways
-        const ok = await apt.setup(W.rwXZ.map(r => ({ ax: r.ax, az: r.az, bx: r.ax + r.ux * r.L, bz: r.az + r.uz * r.L, ux: r.ux, uz: r.uz, L: r.L, half: r.half })));
+        const ok = await apt.setup(W.rwXZ.map(r => ({ ax: r.ax, az: r.az, bx: r.ax + r.ux * r.L, bz: r.az + r.uz * r.L, ux: r.ux, uz: r.uz, L: r.L, half: r.half })), () => W.on && W.lat0 === lat);
         if (!W.on || W.lat0 !== lat) return false;
         if (ok) {
           // starting on the airfield: make the graded runway under you height 0, so ALT reads 0 on the ground
@@ -989,6 +993,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     setNight(k) {
       if (Math.abs(k - night) < 0.01) return; night = k;
       matWin.emissiveIntensity = k * 1.3; matGlass.emissiveIntensity = k * 1.5; apt && apt.setNight(k); cityMat.opacity = k; rwMat.opacity = Math.min(1, k * 1.2); lampMat.opacity = k;
+      cityMat.visible = lampMat.visible = rwMat.visible = k > 0.01;   // (by day: not drawn at all, not drawn invisible)
     },
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }

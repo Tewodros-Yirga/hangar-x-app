@@ -72,16 +72,17 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
     g.fillStyle = 'rgba(244,196,48,.95)'; g.fillRect(62, 0, 4, 256);                                        // yellow centre line
     g.fillRect(4, 0, 3, 256); g.fillRect(121, 0, 3, 256);                                                   // edge lines
   });
-  const taxiMat = new THREE.MeshStandardMaterial({ map: taxiTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const taxiMat = new THREE.MeshLambertMaterial({ map: taxiTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const fenceTex = canvasTex(64, 64, (g) => {
     g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(190,196,200,1)'; g.lineWidth = 2;
     for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
   });
-  const fenceMat = new THREE.MeshStandardMaterial({ map: fenceTex, alphaTest: 0.45, transparent: false, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.5 });
-  const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08 });
+  const fenceMat = new THREE.MeshLambertMaterial({ map: fenceTex, alphaTest: 0.45, transparent: false, side: THREE.DoubleSide });
+  const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cabMat = new THREE.MeshStandardMaterial({ color: 0x2f5a5c, roughness: 0.08, metalness: 0.5, emissive: 0x9fe0cf, emissiveIntensity: 0, envMapIntensity: 1.5 });
   const lightMat = new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const papiMat = new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  lightMat.visible = false;                         // (night only)
 
   // --------------------------------------------------------------------- the frame ---
   let F = null;                                        // { ax, az, ux, uz, nx, nz, ... }
@@ -94,12 +95,13 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
   const api = {
     get ok() { return A.ok; }, get fence() { return F && F.fence; }, get frame() { return F; },
     // set up from the world's runways (local metres); returns false if no airport here
-    async setup(runways) {
+    // `still()` says whether this world load is still the current one: a stale load never commits
+    async setup(runways, still = () => true) {
       A.ok = false; F = null;
       const big = runways.filter(r => r.L > 1500).sort((a, b) => b.L - a.L);
       if (!big.length || Math.hypot(big[0].ax, big[0].az) > 30000) return false;
       const def = AIRPORTS.HAAB, R0 = big[0];
-      F = { ax: R0.ax, az: R0.az, ux: R0.ux, uz: R0.uz, nx: -R0.uz, nz: R0.ux };
+      const Fl = F = { ax: R0.ax, az: R0.az, ux: R0.ux, uz: R0.uz, nx: -R0.uz, nz: R0.ux };   // (built synchronously, committed at the end)
       const [tx, tz] = toXZ(...def.terminal); if (N(tx, tz) < 0) { F.nx = -F.nx; F.nz = -F.nz; }   // terminal side = +n
       if (Math.hypot(U(tx, tz) - R0.L / 2, N(tx, tz)) > 6000) { F = null; return false; }            // this isn't that airport
       F.rw = big.map(r => ({ a: [U(r.ax, r.az), N(r.ax, r.az)], b: [U(r.bx, r.bz), N(r.bx, r.bz)], half: r.half, L: r.L, r }));
@@ -117,19 +119,19 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       const north = F.fac.filter(f => f[1] > F.rwN + 200);
       F.apron = { u0: Math.min(...north.map(f => f[0])) - 130, u1: F.term[0] + 250, n0: F.rwN + 235, n1: F.front };
       // grade the airfield: a plane fitted to the real terrain along the runways (heights relative to the field)
+      const samples = [];                                // (positions fixed now: another load may change the frame while we wait)
+      for (const r of Fl.rw) for (let k = 0; k <= 12; k++) { const u = r.a[0] + (r.b[0] - r.a[0]) * k / 12, n = r.a[1] + (r.b[1] - r.a[1]) * k / 12; samples.push([u, n, ...XZ(u, n)]); }
       const pts = [];
-      for (const r of F.rw) for (let k = 0; k <= 12; k++) {
-        const u = r.a[0] + (r.b[0] - r.a[0]) * k / 12, n = r.a[1] + (r.b[1] - r.a[1]) * k / 12, [x, z] = XZ(u, n);
-        const e = await elevation(x, z); if (e != null) pts.push([u, n, e]);
-      }
-      if (pts.length < 6) { F = null; return false; }
+      for (const [u, n, x, z] of samples) { const e = await elevation(x, z); if (!still()) return false; if (e != null) pts.push([u, n, e]); }
+      if (pts.length < 6) return false;
       // least squares h = a + b u + c n
       let S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], T = [0, 0, 0];
       for (const [u, n, h] of pts) { const v = [1, u, n]; for (let i = 0; i < 3; i++) { T[i] += v[i] * h; for (let j = 0; j < 3; j++) S[i][j] += v[i] * v[j]; } }
       const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
       const D = det(S), col = (i) => S.map((row, r) => row.map((v, c) => c === i ? T[r] : v));
-      F.plane = [det(col(0)) / D, det(col(1)) / D, det(col(2)) / D];
-      A.ok = true; return true;
+      Fl.plane = [det(col(0)) / D, det(col(1)) / D, det(col(2)) / D];
+      if (!still()) return false;
+      F = Fl; A.ok = true; return true;
     },
     // the graded surface and how much of it applies here (1 inside the fence, fading to 0 by 300 m out)
     plane(x, z) { const u = U(x, z), n = N(x, z); return F.plane[0] + F.plane[1] * u + F.plane[2] * n; },
@@ -216,7 +218,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         flood.push(x, y + 25, z);
         solids.push({ kind: 'cyl', x, z, r: 1.6, top: y + 26, name: 'a floodlight mast' });
       }
-      const mesh = new THREE.Mesh(merge(parts), solidMat); mesh.receiveShadow = true; group.add(mesh); A.meshes.push(mesh);
+      const mesh = new THREE.Mesh(merge(parts), solidMat); group.add(mesh); A.meshes.push(mesh);
       // the perimeter fence: chain-link panels on posts, 2.4 m
       { const f = F.fence, c = [[f.u0, f.n0], [f.u1, f.n0], [f.u1, f.n1], [f.u0, f.n1], [f.u0, f.n0]], pos = [], uv = [], idx = [], postParts = [];
         let along = 0;
@@ -255,6 +257,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         A.papiUnits.forEach((p, i) => pos.set([p.x, p.y, p.z], i * 3));
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         A.papi = new THREE.Points(g, papiMat); A.papi.frustumCulled = false; A.papi.renderOrder = 3; group.add(A.papi); A.meshes.push(A.papi); }
+      for (const m of A.meshes) if (m !== A.radarArm) { m.matrixAutoUpdate = false; m.updateMatrix(); }   // static: matrices once, not per frame
     },
     // taxiways (OSM centre lines, local metres): asphalt ribbons on the graded field with yellow lines
     buildTaxiways(lines) {
@@ -282,7 +285,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       }
       if (!idx.length) return;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, taxiMat); m.receiveShadow = true; m.renderOrder = 1; group.add(m); A.meshes.push(m);
+      const m = new THREE.Mesh(g, taxiMat); m.receiveShadow = true; m.renderOrder = 1; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); A.meshes.push(m);
     },
     // what you would hit at x, z (null if nothing): fly or taxi into it below its top and it's a crash
     obstacleAt(x, z, y) {
@@ -310,7 +313,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         col.needsUpdate = true;
       }
     },
-    setNight(k) { lightMat.opacity = Math.min(1, k * 1.3); cabMat.emissiveIntensity = k * 0.9; papiMat.size = 5 + k * 3; },
+    setNight(k) { lightMat.visible = k > 0.01; lightMat.opacity = Math.min(1, k * 1.3); cabMat.emissiveIntensity = k * 0.9; papiMat.size = 5 + k * 3; },
     dispose() {
       for (const m of A.meshes) { group.remove(m); m.geometry?.dispose(); }
       A.meshes = []; A.solids = []; A.fenceSeg = []; A.papi = null; A.papiUnits = []; A.radarArm = null; A.ok = false; F = null;

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · 3D Map</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="map3d-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="map3d.html" class="active" aria-current="page">3D Map</a>
+      <a href="design.html">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="phase" id="m3Coords">8.9778, 38.7997</div>
+    <button type="button" class="btn sm" id="m3KeyBtn">Style / API Key</button>
+  </header>
+
+  <main class="map3d-main">
+    <div id="map3dCanvas" class="map3d-canvas" aria-label="Interactive 3D city and terrain map"></div>
+
+    <div class="map3d-hud">
+      <div class="map3d-places" role="group" aria-label="Addis Ababa presets">
+        <button type="button" class="btn sm primary" data-fly="bole">Bole Airport</button>
+        <button type="button" class="btn sm" data-fly="meskel">Meskel Sq</button>
+        <button type="button" class="btn sm" data-fly="entoto">Entoto</button>
+        <button type="button" class="btn sm" data-fly="piassa">Piassa</button>
+      </div>
+      <div class="map3d-ctl">
+        <button type="button" class="btn sm on" id="m3Toggle3d">3D Buildings</button>
+        <button type="button" class="btn sm" id="m3Orbit">Orbit</button>
+        <button type="button" class="btn sm" id="m3Reset">Reset North</button>
+        <label class="map3d-pitch"><span>Pitch</span><input type="range" id="m3Pitch" min="0" max="80" step="1" value="60"><em id="m3PitchV">60°</em></label>
+      </div>
+    </div>
+
+    <aside class="map3d-panel" id="m3Panel" hidden>
+      <div class="map3d-panel-head">
+        <b>3D Vector Source / Gebeta Key</b>
+        <button type="button" class="btn sm" id="m3ClosePanel">✕</button>
+      </div>
+      <p class="hint">Uses crisp 3D vector tiles (default: OpenFreeMap 3D) or your own Gebeta Maps / MapLibre style URL &amp; key stored only in this browser.</p>
+      <label class="field">
+        <span class="field-label">Style URL (optional)</span>
+        <input type="url" id="m3StyleUrl" placeholder="https://tiles.openfreemap.org/styles/liberty">
+      </label>
+      <label class="field">
+        <span class="field-label">Gebeta / Map API Key (stored locally)</span>
+        <input type="password" id="m3ApiKey" placeholder="Paste your own key (saved in localStorage)">
+      </label>
+      <div class="btn-row">
+        <button type="button" class="btn sm primary" id="m3Apply">Apply &amp; Reload</button>
+        <button type="button" class="btn sm" id="m3Clear">Reset Default</button>
+      </div>
+    </aside>
+
+    <div class="map3d-status" id="m3Status" hidden></div>
+  </main>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/map3d.js"></script>
+</body>
+</html>
