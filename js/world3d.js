@@ -58,7 +58,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
         return h;
       });
-      const e = { p, h: null }; p.then(h => { e.h = h; }); W.elev.set(key, e);
+      const e = { p, h: null }; W.elev.set(key, e);
+      p.then(h => { e.h = h; if (!h) setTimeout(() => { if (W.elev.get(key) === e) W.elev.delete(key); }, 8000); });   // a failed download is retried later, not kept as 'flat' forever
     }
     return W.elev.get(key);
   }
@@ -113,10 +114,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
 
   function buildTerrainGeo(tx, ty, N) {
     // vertices on the tile's own grid (Mercator), sampled from the zoom-13 elevation tile
-    const pos = [], uv = [], idx = [], row = N + 1;
+    const pos = [], uv = [], idx = [], row = N + 1, missing = new Set();
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const lon = tx2lon(tx + i / N, ZC), lat = ty2lat(ty + j / N, ZC), [x, z] = toXZ(lat, lon);
-      const e = elevAt(lat, lon); pos.push(x, hAt(e, x, z), z); uv.push(i / N, 1 - j / N);
+      let e = elevAt(lat, lon); if (e == null) { e = elevAt(lat, lon, 11); missing.add(`13/${Math.floor(lon2tx(lon, 13))}/${Math.floor(lat2ty(lat, 13))}`); }   // tile not there (yet): the coarse z11 height, never 'field level'
+      pos.push(x, hAt(e, x, z), z); uv.push(i / N, 1 - j / N);
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * row + i; idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); }
     // lighting normals from the ground surface ONLY. (They used to include the skirts below, which
@@ -143,7 +145,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx); g.computeBoundingSphere();
+    g.setIndex(idx); g.computeBoundingSphere(); g.userData.missing = [...missing];
     return g;
   }
   // ---- our own ground (no satellite photo): painted per tile from OpenStreetMap land
@@ -308,8 +310,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.busy) return; c.busy = true;
     try {
       const want = { res: wantRes(c), level: wantLevel(c) };
-      if (!c.mesh || c.res !== want.res) {
-        await elevTile(13, c.tx >> 2, c.ty >> 2).p;
+      const zt = elevTile(13, c.tx >> 2, c.ty >> 2);
+      if (!c.mesh || c.res !== want.res || c.mesh.geometry.userData.missing?.some(k => W.elev.get(k)?.h)) {   // (rebuilt once its real heights arrive)
+        await zt.p;
         if (!W.chunks.has(c.key)) return;
         const g = buildTerrainGeo(c.tx, c.ty, want.res);
         if (!c.mesh) { c.mesh = new THREE.Mesh(g, placeholder); c.mesh.receiveShadow = true; W.group.add(freeze(c.mesh)); }
@@ -347,7 +350,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const N = 3 * 48, pos = [], uv = [], idx = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const lon = tx2lon(cx - 1 + 3 * i / N, Z), lat = ty2lat(cy - 1 + 3 * j / N, Z), [x, z] = toXZ(lat, lon);
-      const e = elevAt(lat, lon, Z); pos.push(x, hAt(e, x, z) - 6, z); uv.push(i / N, 1 - j / N);
+      const e = elevAt(lat, lon, Z); pos.push(x, hAt(e, x, z) - 35, z);   // well under the detailed ground: its coarse hills stood up as a grey "wall" at the edge (35 m is invisible 7 km out) uv.push(i / N, 1 - j / N);
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
     const g = new THREE.BufferGeometry();
@@ -436,7 +439,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.globalAlpha = 1; const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const matGlass = new THREE.MeshStandardMaterial({ map: glassTex, vertexColors: true, roughness: 0.14, metalness: 0.3, emissive: 0xffffff, emissiveMap: glassGlow, emissiveIntensity: 0, envMapIntensity: 1.6 });
-  const GLASS_TINT = [0xd6e2ec, 0xd8e4dc, 0xcbd8e6, 0xe4e8ea, 0xc6d4de, 0xe0ddd0, 0xbfd6d4];   // blue, green, silver, bronze-ish glass
+  const GLASS_TINT = [0xd6e2ec, 0xc8dccf, 0xcbd8e6, 0xe4e8ea, 0xb9c9c4, 0xe0d6c0, 0xbfd6d4, 0x9fb7b2, 0xd2c8b4, 0xaab4bc];   // blue, green, silver, bronze, smoked glass   // blue, green, silver, bronze-ish glass
   const penthouseCol = new THREE.Color(0x40444a);
   // night: a light in (most) homes and on bigger roofs, and runway edge lights
   const dotTex = (() => {
@@ -475,8 +478,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const c = document.createElement('canvas'); c.width = 128; c.height = 512; const g = c.getContext('2d');
     g.fillStyle = '#3e4044'; g.fillRect(0, 0, 128, 512);
     for (let i = 0; i < 1600; i++) { const v = 52 + Math.random() * 26 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.4)`; g.fillRect(Math.random() * 128, Math.random() * 512, 1, 1); }
-    g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(6, 0, 3, 512); g.fillRect(119, 0, 3, 512);         // edge lines
-    for (let y = 24; y < 512; y += 96) { g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(61, y, 6, 54); }  // centreline dashes
+    for (let i = 0; i < 26; i++) { const x = Math.random() * 128, v = Math.random() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${0.025 + Math.random() * 0.04})`; g.fillRect(x, 0, 1 + Math.random() * 5, 512); }  // wear streaks along the runway
+    g.fillStyle = 'rgba(30,31,33,.35)'; g.fillRect(36, 0, 56, 512);                                       // darker wheel tracks near the centre
+    g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(6, 0, 3, 512); g.fillRect(119, 0, 3, 512);         // edge lines (centreline, keys, numbers: real geometry below)
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
   const runwayMat = new THREE.MeshLambertMaterial({ map: runwayTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
@@ -497,7 +501,54 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1; W.group.add(freeze(mesh)); return mesh;
+    const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1;
+    const grp = new THREE.Group(); grp.add(mesh);
+    try { runwayMarkings(grp); } catch (e) { console.warn('runway markings', e); }
+    W.group.add(freeze(grp)); return grp;
+  }
+  // ICAO runway markings as real geometry on the deck: threshold "piano keys", the runway number
+  // (+ L/R), touchdown-zone bars, aiming-point blocks, 30 m centreline dashes, and tyre rubber in
+  // the touchdown zones. Painted from each end so both approaches read correctly.
+  const markMat = new THREE.MeshLambertMaterial({ color: 0xeeeee6, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
+  const rubberMat = new THREE.MeshBasicMaterial({ color: 0x121214, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+  function numberTex(txt) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
+    const num = txt.replace(/[LRC]$/, ''), side = txt.slice(num.length);
+    g.fillStyle = '#eeeee6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 210px "Arial Narrow", Arial, sans-serif';
+    g.save(); g.translate(128, side ? 380 : 256); g.scale(1, 1.25); g.fillText(num, 0, 0); g.restore();     // the number nearest the threshold
+    if (side) { g.save(); g.translate(128, 120); g.scale(1, 1.25); g.fillText(side, 0, 0); g.restore(); } // the letter beyond it
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+  }
+  function runwayMarkings(grp) {
+    const M = [], R = [];
+    for (const r of W.bIndex.runways) {
+      const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az);
+      if (L < 200 || Math.hypot(ax, az) > 30000) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, half = r.width / 2;
+      const ends = (r.ref || '').split('/');
+      for (const e of [0, 1]) {
+        // runway frame from this end: along d (m from the threshold), across o (m, + = right of the approach)
+        const P = (d, o) => { const dd = e ? L - d : d, oo = e ? -o : o, x = ax + ux * dd + nx * oo, z = az + uz * dd + nz * oo; return [x, (terrainAt(x, z) ?? 0) + 0.1, z]; };
+        const quad = (T, d0, d1, o0, o1) => { const a = P(d0, o0), b = P(d0, o1), c = P(d1, o1), dq = P(d1, o0); T.push(...a, ...b, ...c, ...a, ...c, ...dq); };   // wound to face up
+        const bars = (d0, len, n) => { for (let k = 0; k < n; k++) { const o = 9 + k * 3.3; quad(M, d0, d0 + len, o, o + 1.8); quad(M, d0, d0 + len, -o - 1.8, -o); } };
+        for (let k = 0; k < Math.floor(half / 3.6); k++) { const o = 1.8 + k * 3.6; if (o + 1.8 > half - 1.5) break; quad(M, 6, 36, o, o + 1.8); quad(M, 6, 36, -o - 1.8, -o); }   // piano keys
+        bars(150, 22.5, 3); bars(300, 22.5, 3); bars(600, 22.5, 2); bars(750, 22.5, 1); bars(900, 22.5, 1);                                                            // touchdown zone
+        quad(M, 400, 450, 9, 19); quad(M, 400, 450, -19, -9);                                                                                                            // aiming point
+        if (e === 0) for (let d = 84; d + 30 < L - 84; d += 50) quad(M, d, d + 30, -0.45, 0.45);                                                                        // centreline
+        for (let k = 0; k < 7; k++) { const o = (k - 3) * 2.2 + (Math.random() - 0.5); quad(R, 180 + Math.random() * 80, 700 + Math.random() * 400, o - 0.6, o + 0.6); }  // tyre rubber
+        const txt = (ends[e] || '').trim();
+        if (/^\d{1,2}[LRC]?$/.test(txt)) {
+          const pos = [], uv = [], c0 = P(48, 6), c1 = P(48, -6), c2 = P(72, -6), c3 = P(72, 6);
+          pos.push(...c0, ...c2, ...c1, ...c0, ...c3, ...c2); uv.push(1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1);   // +o is the approach's right = the canvas's right edge
+          const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gq.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gq.computeVertexNormals();
+          const nm = new THREE.Mesh(gq, new THREE.MeshLambertMaterial({ map: numberTex(txt), transparent: true, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 }));
+          nm.renderOrder = 3; grp.add(nm);
+        }
+      }
+    }
+    const mk = (arr, m, ord) => { if (!arr.length) return; const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); gg.computeVertexNormals(); const o = new THREE.Mesh(gg, m); o.renderOrder = ord; grp.add(o); };
+    mk(R, rubberMat, 2); mk(M, markMat, 3);
   }
   const matPlain = new THREE.MeshLambertMaterial({ map: plainTex, vertexColors: true });
   // house facade: a tileable unit (door + windows + a floor line) kept light so each
@@ -708,10 +759,14 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       let glassB = false, office = false, hangar = false;
       if (kind === 6) {                                // the airport's own: a glass terminal, metal hangars
         glassB = !!(apt && apt.nearTerminal(cx, cz)); hangar = !glassB; h = Math.max(h, glassB ? 17 : 14);
-      } else if (canRise && (h > 9 || rnd(10) < 0.05 + dt * 0.5)) {
-        const maxStoreys = 3 + dt * (area > 700 ? 56 : area > 330 ? 30 : 13) + (kind === 2 ? 4 : 0);
-        h = Math.max(h, (3 + rnd(14) * (maxStoreys - 3)) * 3.4);   // ~3.4 m per storey
-        glassB = rnd(11) < 0.26 + dt * 0.55;           // glass dominates the centre
+      } else if (canRise && (h > 9 || rnd(10) < 0.04 + dt * 0.3)) {
+        // Addis, not Manhattan: mostly 4-12 storey concrete mid-rises; real towers (15-35
+        // storeys) are a minority on big plots in the centres; a landmark 40+ is rare.
+        let storeys = 3 + rnd(14) * (3 + dt * 9);
+        if (area > 500 && rnd(12) < 0.04 + dt * 0.16) storeys = 14 + rnd(13) * (6 + dt * 18);
+        if (area > 1200 && dt > 0.6 && rnd(15) < 0.06) storeys = 38 + rnd(13) * 14;
+        h = Math.max(h, storeys * 3.4 + (kind === 2 ? 2 : 0));   // ~3.4 m per storey
+        glassB = h > 30 ? rnd(11) < 0.35 + dt * 0.3 : rnd(11) < 0.08;   // glass mostly on the towers
         office = !glassB;
       } else if (h > 6.5 || kind === 1 || kind === 2) { office = true; }
       const tall = glassB || office || hangar, T = glassB ? G : office ? A : hangar ? B : C;
@@ -1012,7 +1067,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     disable() {
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       apt && apt.dispose();
-      if (rwDeck) { W.group.remove(rwDeck); rwDeck.geometry.dispose(); rwDeck = null; }
+      if (rwDeck) { W.group.remove(rwDeck); rwDeck.traverse(o => { o.geometry?.dispose(); if (o.material?.map && o.material !== runwayMat) { o.material.map.dispose(); o.material.dispose(); } }); rwDeck = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
       W.on = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0;

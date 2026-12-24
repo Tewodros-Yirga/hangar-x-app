@@ -2283,7 +2283,7 @@ body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacit
 .drill-list span { grid-column: 1 / -1; color: var(--mute); font-size: 11.5px; line-height: 1.4; }
 @media (max-width: 700px) { .fly-report { top: 150px; } }
 /* Sim: in the cockpit the hint sits low and small, out of the windshield */
-body.cam-cockpit .fly-doing { top: auto !important; bottom: 34px !important; font-size: 11.5px; opacity: .85; max-width: min(560px, 60%); }
+body.cam-cockpit .fly-doing { top: 12px !important; bottom: auto !important; font-size: 11.5px; opacity: .85; max-width: min(560px, 60%); }
 /* touch screens: no keyboard labels under the sticks; phones: no hint over the cockpit instruments */
 @media (pointer: coarse) { .fly-pad small { display: none; } }
 @media (max-width: 700px) { body.cam-cockpit .fly-doing { display: none; } }

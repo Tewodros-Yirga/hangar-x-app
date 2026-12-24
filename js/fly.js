@@ -1242,7 +1242,9 @@ const CK_EYE = { 1: [2.5, 19.6, 18.5], 2: [2.5, 19.2, 17.0] };
 let ck = null;
 function buildCockpit(kind) {
   const [ex, ey, ez] = CK_EYE[kind], g = new THREE.Group();
-  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide });
+  // interior surfaces get a little of their own colour as fill light (window light bouncing around the cabin):
+  // without it the roof lining faces the grass and turned olive green
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22 });
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
   const rod = (a, b, r, m) => {                          // a cylinder from point a to point b
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
@@ -1252,7 +1254,7 @@ function buildCockpit(kind) {
     g.add(o); return o;
   };
   const c172 = kind === 1;
-  const W = 10.6, PH = 4.2, pz = ez + 7.3, top = ey - 0.9, pcy = top - PH / 2;   // panel set further forward: the pilot sits back from it, not pressed against it
+  const W = 10.6, PH = 4.2, pz = ez + 7.3, top = ey - 1.5, pcy = top - PH / 2;   // the eye sits well above the glareshield: you see over the nose   // panel set further forward: the pilot sits back from it, not pressed against it
   const panelCol = c172 ? 0x3a3d40 : 0x2b2d31, trim = c172 ? 0xc9c1b0 : 0x55585e, dark = 0x15171a;
   // the panel and its live instruments
   const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas);
@@ -1285,18 +1287,52 @@ function buildCockpit(kind) {
   add(new THREE.SphereGeometry(0.26, 14, 10), mat(0x111111, { r: 0.4 }), -0.25, top - PH - 0.8, pz - 1.25);
   add(new THREE.SphereGeometry(0.22, 14, 10), mat(0xb3261e, { r: 0.4 }), 0.45, top - PH - 0.8, pz - 1.15);
   // side panels below the windows, floor
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.3, 8.4, 11), mat(trim), sx * (W / 2 + 0.4), ey - 4.9, ez + 1.2);   // walls up to the window sill
+  for (const sx of [-1, 1]) {                                     // door panels: lower than before (you look out over the sill), two-tone, armrest + handle
+    const wx = sx * (W / 2 + 0.4);
+    add(new THREE.BoxGeometry(0.3, 4.2, 11), mat(c172 ? 0x5a5852 : 0x3a3c40, { r: 0.9 }), wx, ey - 6.9, ez + 1.2);
+    add(new THREE.BoxGeometry(0.3, 2.6, 11), mat(c172 ? 0x8f897d : 0x44464b, { r: 0.85 }), wx, ey - 3.5, ez + 1.2);
+    add(new THREE.BoxGeometry(0.7, 0.45, 4.2), mat(c172 ? 0x4a4842 : 0x2c2e32, { r: 0.7 }), wx - sx * 0.45, ey - 4.6, ez - 0.4);   // armrest
+    add(new THREE.BoxGeometry(0.25, 0.25, 1.1), mat(0xa8abae, { m: 0.8, r: 0.3 }), wx - sx * 0.3, ey - 3.1, ez + 3.2);          // door handle
+  }
+  // the engine cowling ahead of the windshield: you look over it, like the real thing (lofted, white)
+  {
+    const S = [[pz + 0.2, 4.9, top + 0.45], [pz + 2.5, 4.7, top + 0.45], [pz + 5.0, 4.2, top + 0.3], [pz + 7.6, 3.5, top - 0.05], [pz + 9.4, 2.8, top - 0.6], [pz + 10.4, 2.45, top - 1.3], [pz + 10.9, 2.3, top - 2.2]];
+    const N = 18, pos = [], idx = [], bot = top - 7;
+    S.forEach(([z, hw, ty], i) => {
+      for (let j = 0; j <= N; j++) {
+        const a = Math.PI * j / N, c = Math.cos(a), sn = Math.sin(a);
+        const x = Math.sign(c) * Math.pow(Math.abs(c), 0.55) * hw, y = bot + (ty - bot) * Math.pow(sn, 0.35);     // a flat-topped, round-shouldered section
+        pos.push(x, y, z);
+        if (i && j) { const a0 = (i - 1) * (N + 1) + j - 1, a1 = a0 + 1, b0 = i * (N + 1) + j - 1, b1 = b0 + 1; idx.push(a0, b0, a1, a1, b0, b1); }
+      }
+    });
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals();
+    const cowl = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: c172 ? 0xf1efe8 : 0xeceef0, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.8 }));
+    g.add(cowl);
+  }
   add(new THREE.BoxGeometry(W + 1, 0.3, 11), mat(0x1d1f22), 0, ey - 9.0, ez + 1.2);
   // windshield frame: A-pillars from the glareshield corners up and back to the roof
-  const frame = mat(c172 ? 0xe3e0d6 : 0x2a2c30, { r: 0.7 });
-  for (const sx of [-1, 1]) rod([sx * (W / 2 + 0.1), top + 0.25, pz - 0.6], [sx * (W / 2 - 0.3), ey + 2.6, ez + 1.2], c172 ? 0.17 : 0.1, frame);
+  const frame = mat(c172 ? 0xbdb7aa : 0x2a2c30, { r: 0.7 });
   if (c172) {
-    rod([0, top + 0.2, pz - 1.6], [0, ey + 2.6, ez + 1.4], 0.07, frame);                         // the centre post
-    add(new THREE.BoxGeometry(W + 1.2, 0.3, 7), mat(trim), 0, ey + 2.75, ez - 2.0);              // headliner (under the high wing)
-    add(new THREE.BoxGeometry(W + 1.2, 0.5, 0.6), frame, 0, ey + 2.6, ez + 1.4);                  // windshield top frame
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.5, 4.8, 0.5), frame, sx * (W / 2 + 0.3), ey + 0.3, ez + 0.6);   // door posts
-    add(new THREE.BoxGeometry(0.3, 0.24, 0.22), mat(0x111111), 0, top + 0.4, pz - 0.9);          // the magnetic compass
+    // high-wing cabin: the windshield's top edge and the roof lining are IN the forward view (no open sky overhead)
+    const hy = ey + 1.25, hz = ez + 4.4;
+    for (const sx of [-1, 1]) rod([sx * (W / 2 + 0.1), top + 0.25, pz - 0.6], [sx * (W / 2 + 0.35), hy, hz], 0.13, frame);   // A-pillars, slim, cabin trim
+    add(new THREE.BoxGeometry(W + 1.3, 0.5, 0.7), frame, 0, hy, hz);                                   // windshield header
+    add(new THREE.BoxGeometry(W + 1.5, 0.25, 9.6), mat(0xd2ccbe, { r: 0.95 }), 0, hy + 0.3, ez - 0.6);  // headliner under the wing
+    for (const sx of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.45, 0.45, 8.6), frame, sx * (W / 2 + 0.4), hy, ez - 0.3);             // door tops / side-window frames
+      add(new THREE.BoxGeometry(0.45, 4.4, 0.45), frame, sx * (W / 2 + 0.4), ey - 0.2, ez - 1.2);       // door posts behind your shoulder
+      add(new THREE.CylinderGeometry(0.32, 0.38, 0.3, 16), mat(0x8d8a82, { r: 0.5 }), sx * 3.0, hy + 0.05, ez + 2.6);   // eyeball air vents
+    }
+    add(new THREE.BoxGeometry(2.2, 0.35, 1.6), mat(0xbcb6a9, { r: 0.8 }), 0, hy + 0.05, ez + 2.4);      // overhead console
+    rod([0, hy - 0.2, hz - 0.2], [0, hy - 0.5, hz - 0.4], 0.04, mat(0x222222));                        // compass bracket
+    add(new THREE.BoxGeometry(0.42, 0.34, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // the magnetic compass, hanging from the header
+    add(new THREE.PlaneGeometry(0.3, 0.18), new THREE.MeshBasicMaterial({ color: 0xf0e6c8 }), 0, hy - 0.68, hz - 0.64, 0, Math.PI, 0);
   } else {
+    // DA-40: one-piece windshield; a slim bow where it meets the forward-hinged canopy, ahead of your head,
+    // and the windshield's thin lower frame on the glareshield (no A-pillar rods across the view)
+    { const bow = add(new THREE.TorusGeometry(W / 2 + 0.5, 0.11, 8, 40, Math.PI), frame, 0, ey - 2.2, ez + 2.2); bow.scale.set(1, 0.92, 1); }
+    add(new THREE.TorusGeometry(W / 2 + 0.3, 0.06, 6, 40, Math.PI), frame, 0, top + 0.15, pz - 3.0, Math.PI / 2, 0, 0);   // curves forward around the glareshield
     for (const sx of [-1, 1]) rod([sx * (W / 2), ey - 2.0, ez + 4.2], [sx * (W / 2 - 0.8), ey - 2.0, ez - 4], 0.12, frame);  // canopy rails
     rod([-W / 2 + 0.6, ey - 2.0, ez - 2.5], [0, ey + 3.1, ez - 2.6], 0.13, frame); rod([0, ey + 3.1, ez - 2.6], [W / 2 - 0.6, ey - 2.0, ez - 2.5], 0.13, frame);   // bow behind you
   }
@@ -1304,13 +1340,19 @@ function buildCockpit(kind) {
   const ctrl = [];
   if (c172) {
     for (const sx of [ex, -ex]) {
-      const y = new THREE.Group(); y.position.set(sx, pcy - 0.7, pz - 0.5); g.add(y);
+      const y = new THREE.Group(); y.position.set(sx, pcy - 1.3, pz - 0.5); y.scale.setScalar(0.72); g.add(y);
       const col = add(new THREE.CylinderGeometry(0.2, 0.2, 2.2, 10), mat(0x9ea3a8, { m: 0.7, r: 0.35 }), 0, 0, -1.1, Math.PI / 2, 0, 0, y);
       const hub = new THREE.Group(); hub.position.set(0, 0, -2.2); y.add(hub);
-      const k = mat(0x0d0d0e, { r: 0.55 });
-      add(new THREE.BoxGeometry(3.0, 0.55, 0.45), k, 0, -0.25, 0, 0, 0, 0, hub);
-      for (const hx of [-1, 1]) { add(new THREE.BoxGeometry(0.5, 1.6, 0.5), k, hx * 1.45, 0.35, 0, 0, 0, hx * 0.12, hub); }
-      add(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 18), mat(0x2a2b2e, { r: 0.4 }), 0, -0.1, -0.25, Math.PI / 2, 0, 0, hub);
+      const k = mat(0x1a1b1d, { r: 0.5 });
+      // ram's-horn yoke: a slim cross bar dipping in the middle, two grips rising and leaning out, round caps
+      add(new THREE.CylinderGeometry(0.17, 0.17, 2.3, 14), k, 0, -0.35, 0, 0, 0, Math.PI / 2, hub);
+      for (const hx of [-1, 1]) {
+        add(new THREE.TorusGeometry(0.35, 0.17, 10, 14, Math.PI / 2), k, hx * 1.15, 0.0, 0, 0, hx > 0 ? 0 : Math.PI, -Math.PI / 2, hub);
+        add(new THREE.CylinderGeometry(0.2, 0.22, 1.25, 14), k, hx * 1.55, 0.6, 0, 0, 0, -hx * 0.22, hub);
+        add(new THREE.SphereGeometry(0.21, 12, 8), k, hx * 1.69, 1.22, 0, 0, 0, 0, hub);
+      }
+      add(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 18), mat(0x2a2b2e, { r: 0.4 }), 0, -0.35, -0.2, Math.PI / 2, 0, 0, hub);
+      add(new THREE.CircleGeometry(0.3, 18), new THREE.MeshBasicMaterial({ color: 0xb08d3a }), 0, -0.35, -0.32, 0, Math.PI, 0, hub);   // the brass-look centre badge
       ctrl.push({ y, hub, z0: pz - 0.5 });
     }
   } else {
@@ -1372,7 +1414,7 @@ function spinProp(blades, disc, f, dtS, state, inCockpit) {
   disc.material.opacity = dk * (inCockpit ? 0.12 + 0.1 * f : 0.35 + 0.4 * f);
   return state.a;
 }
-const propState = [0, 1, 2, 3, 4].map(i => ({ a: 0, d: 0, dir: i < 4 ? [1, -1, 1, -1][i] : 1 }));
+const propState = [0, 1, 2, 3, 4].map(i => ({ a: i === 4 ? Math.PI / 2 : 0, d: 0, dir: i < 4 ? [1, -1, 1, -1][i] : 1 }));   // a parked plane's prop rests level, not a blade standing up in the windshield
 let bladeSets = [];
 
 function loadAircraftModel(kind) {
