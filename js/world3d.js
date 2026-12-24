@@ -151,12 +151,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // ---- our own ground (no satellite photo): painted per tile from OpenStreetMap land
   // cover, rivers, taxiways, roads and the runways, on a natural highland base; the
   // shader adds fine surface detail (sharp up close) and rock on steep slopes.
-  const LAND_COL = { 0: '#3d5530', 1: '#6a8a44', 2: '#a08f5c', 3: '#7d7d4e', 4: '#8f877a', 5: '#938f88', 6: '#8a8780', 7: '#4c7290', 8: '#5d7556', 9: '#a5916d', 10: '#87925f', 11: '#6d7074' };
+  const LAND_COL = { 0: '#3d5530', 1: '#6a8a44', 2: '#8f9058', 3: '#73804a', 4: '#878580', 5: '#8d8c88', 6: '#8a8780', 7: '#4c7290', 8: '#5d7556', 9: '#a5916d', 10: '#87925f', 11: '#6d7074' };
   const ROAD_PAINT = [27, 20, 14.5, 14.5, 9.5, 6];                 // metres: real carriageway + pavements
   const basePattern = (() => {                                     // Addis highland ground: mostly dry earth & dust, only patches of green
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = '#9b8e70'; g.fillRect(0, 0, 256, 256);           // dry earth, not lawn
-    const tones = ['#a2957a', '#8d8064', '#9f9276', '#877a5c', '#b0a488', '#80764f', '#6f7a48', '#948a6a'];  // earth/dust; one green
+    g.fillStyle = '#7d8758'; g.fillRect(0, 0, 256, 256);           // highland grass and fields
+    const tones = ['#6f8048', '#8b8f5c', '#5f7a3e', '#9a8f68', '#76884c', '#a09373', '#56703a', '#869060'];  // greens, crop and earth patches
     for (let i = 0; i < 300; i++) {
       const x = Math.random() * 256, y = Math.random() * 256, r = 7 + Math.random() * 38, col = tones[i % tones.length];
       for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
@@ -263,9 +263,13 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           const nv = dv.getUint8(o), kd = dv.getUint8(o + 1) & 0x7f, oo = o + 4; o = oo + nv * 4;
           addTo(near ? all : bucket(byRoof, kd === 0 ? roofs[(oo >> 3) % roofs.length] : '#a7a59f'), dv, oo, nv, true);
         }
-        if (near) {                                          // near: the 3D buildings stand here; paint the soft shadow + yard they sit on
-          g.strokeStyle = 'rgba(38,34,28,.30)'; g.lineWidth = Math.max(2, 13 / mpp); g.stroke(all);
-          g.strokeStyle = 'rgba(138,124,104,.55)'; g.lineWidth = Math.max(1, 7 / mpp); g.stroke(all);
+        // the urban floor: paved compounds, lanes and alleys run between the buildings (a wide grey band
+        // around every footprint merges into a street fabric wherever buildings are close together)
+        const fab = near ? all : (() => { const a = new Path2D(); for (const p2 of byRoof.values()) a.addPath(p2); return a; })();
+        g.strokeStyle = 'rgba(112,112,110,.55)'; g.lineWidth = Math.max(2, 18 / mpp); g.stroke(fab);
+        g.strokeStyle = 'rgba(128,127,122,.6)'; g.lineWidth = Math.max(1, 9 / mpp); g.stroke(fab);
+        if (near) {                                          // near: the 3D buildings stand here; paint the soft shadow they sit on
+          g.strokeStyle = 'rgba(38,36,32,.32)'; g.lineWidth = Math.max(1, 3.5 / mpp); g.stroke(all);
         } else for (const [col, p2] of byRoof) { g.fillStyle = col; g.fill(p2); }   // far: the city seen from afar (roof colours)
       }
     }
@@ -274,8 +278,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const byCls = new Map(); while (o < c.roadBuf.byteLength) { const cls = dv.getUint8(o), n = dv.getUint16(o + 2, true); addTo(bucket(byCls, cls), dv, o + 4, n, false); o += 4 + n * 4; }
       const order = [...byCls.keys()].sort((a, b) => b - a);    // small roads first, the big ones on top
       g.strokeStyle = '#8e8a82';                                 // a sidewalk flanks the main roads
-      for (const cls of order) if (cls <= 3) { g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 3) / mpp); g.stroke(byCls.get(cls)); }
-      for (const cls of order) { g.strokeStyle = cls <= 3 ? '#5b5d60' : '#796149'; g.lineWidth = Math.max(0.8, (ROAD_PAINT[cls] - (cls <= 3 ? 4.5 : 0)) / mpp); g.stroke(byCls.get(cls)); }
+      for (const cls of order) { g.lineWidth = Math.max(1, (ROAD_PAINT[cls] + 3) / mpp); g.stroke(byCls.get(cls)); }
+      for (const cls of order) { g.strokeStyle = cls <= 3 ? '#55575b' : '#606265'; g.lineWidth = Math.max(0.8, (ROAD_PAINT[cls] - (cls <= 3 ? 4.5 : 2.5)) / mpp); g.stroke(byCls.get(cls)); }
     }
     if (clipped) g.restore();
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
@@ -459,10 +463,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 64, 256);
       for (let i = 0; i < 900; i++) { const v = 55 + Math.random() * 35 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.5)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
       g.fillStyle = 'rgba(235,235,225,.85)'; g.fillRect(2, 0, 2, 256); g.fillRect(60, 0, 2, 256); g.fillRect(31, 0, 2, 120);   // lane markings
-    } else {                                                    // unpaved reddish-brown earth (most Addis side streets)
-      g.fillStyle = '#796149'; g.fillRect(0, 0, 64, 256);
-      for (let i = 0; i < 1100; i++) { const r = 110 + Math.random() * 40 | 0; g.fillStyle = `rgba(${r},${r * 0.78 | 0},${r * 0.55 | 0},.4)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
-      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(40,30,20,.18)'; g.fillRect(Math.random() * 64, 0, 1, 256); }   // ruts
+    } else {                                                    // side streets: older asphalt, patched, no lane paint
+      g.fillStyle = '#56585b'; g.fillRect(0, 0, 64, 256);
+      for (let i = 0; i < 900; i++) { const v = 62 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},.45)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
+      for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '35,36,38' : '120,120,118'},.22)`; g.fillRect(4 + Math.random() * 40, Math.random() * 230, 8 + Math.random() * 14, 10 + Math.random() * 26); }   // patches
+      g.fillStyle = 'rgba(150,148,140,.5)'; g.fillRect(0, 0, 2, 256); g.fillRect(62, 0, 2, 256);   // kerb edges
     }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
@@ -479,7 +484,6 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     g.fillStyle = '#3e4044'; g.fillRect(0, 0, 128, 512);
     for (let i = 0; i < 1600; i++) { const v = 52 + Math.random() * 26 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},.4)`; g.fillRect(Math.random() * 128, Math.random() * 512, 1, 1); }
     for (let i = 0; i < 26; i++) { const x = Math.random() * 128, v = Math.random() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${0.025 + Math.random() * 0.04})`; g.fillRect(x, 0, 1 + Math.random() * 5, 512); }  // wear streaks along the runway
-    g.fillStyle = 'rgba(30,31,33,.35)'; g.fillRect(36, 0, 56, 512);                                       // darker wheel tracks near the centre
     g.fillStyle = 'rgba(236,236,228,.9)'; g.fillRect(6, 0, 3, 512); g.fillRect(119, 0, 3, 512);         // edge lines (centreline, keys, numbers: real geometry below)
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
@@ -510,7 +514,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // (+ L/R), touchdown-zone bars, aiming-point blocks, 30 m centreline dashes, and tyre rubber in
   // the touchdown zones. Painted from each end so both approaches read correctly.
   const markMat = new THREE.MeshLambertMaterial({ color: 0xeeeee6, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
-  const rubberMat = new THREE.MeshBasicMaterial({ color: 0x121214, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+  const rubberMat = new THREE.MeshBasicMaterial({ color: 0x121214, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
   function numberTex(txt) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
     const num = txt.replace(/[LRC]$/, ''), side = txt.slice(num.length);
@@ -893,7 +897,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (let q = 1; q <= steps; q++) pts.push([x0 + (x1 - x0) * q / steps, z0 + (z1 - z0) * q / steps]);
       }
       if (pts.length < 2 || pts.some(([x, z]) => nearRunway(x, z, 90) || (apt && apt.inside(x, z)))) continue;   // (no city roads airside)
-      const T = cls <= 3 ? M : m, w = ROAD_W[cls] / 2,   // tertiary and up are paved (asphalt + lane paint), smaller streets are dirt
+      const T = cls <= 3 ? M : m, w = ROAD_W[cls] / 2,   // tertiary and up: asphalt + lane paint; side streets: older asphalt, no paint
       base = T.pos.length / 3, P = [], U = [], I = [], lampsHere = [], carsHere = [];
       let along = 0, ok = true;
       for (let k = 0; k < pts.length; k++) {

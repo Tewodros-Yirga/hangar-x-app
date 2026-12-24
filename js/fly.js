@@ -1264,6 +1264,49 @@ function buildCockpit(kind) {
   const face = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.6 });
   add(new THREE.PlaneGeometry(W, PH), face, 0, pcy, pz, 0, Math.PI, 0);
   add(new THREE.BoxGeometry(W + 0.3, PH + 0.5, 0.6), mat(panelCol), 0, pcy, pz + 0.32);
+  // the panel in 3D: raised bezels, glass with reflections, knobs and screen frames on top of the live
+  // instrument texture (canvas 1280 × 508 → panel metres; the canvas's left = the pilot's left = +x)
+  {
+    const CW = 1280, CH = 508, PX = (u, v) => [(0.5 - u / CW) * W, pcy + (0.5 - v / CH) * PH];
+    const bezelM = mat(0x111214, { r: 0.45, m: 0.3 }), knobM = mat(0x1b1c1f, { r: 0.4, m: 0.2 }), screwM = mat(0x6d7075, { r: 0.35, m: 0.8 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x0a0c10, transparent: true, opacity: 0.14, roughness: 0.04, metalness: 0.9, envMapIntensity: 1.6, depthWrite: false });
+    const gauge = (u, v, rp, knob) => {
+      const [x, y] = PX(u, v), r = rp / CW * W;
+      add(new THREE.TorusGeometry(r * 1.03, r * 0.075, 10, 40), bezelM, x, y, pz - 0.06);                                   // bezel rim
+      add(new THREE.CylinderGeometry(r * 1.1, r * 1.12, 0.16, 40, 1, true), bezelM, x, y, pz - 0.02, Math.PI / 2, 0, 0);   // the case's lip, standing off the panel
+      add(new THREE.CircleGeometry(r * 1.01, 40), glassM, x, y, pz - 0.09, 0, Math.PI, 0);                                 // glass (catches the sky)
+      for (const [dx, dy] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) add(new THREE.CylinderGeometry(r * 0.05, r * 0.05, 0.06, 8), screwM, x + dx * r * 1.12, y + dy * r * 1.12, pz - 0.03, Math.PI / 2, 0, 0);
+      if (knob) { add(new THREE.CylinderGeometry(r * 0.15, r * 0.17, 0.32, 18), knobM, x - r * 0.88, y - r * 0.88, pz - 0.18, Math.PI / 2, 0, 0); }
+    };
+    if (c172) {
+      const r = 76.8, gx = 1280 * 0.29, gy = 508 * 0.29, sx = r * 2.5, sy = r * 2.3, er = r * 0.72, ex = 1280 * 0.66;
+      gauge(gx - sx, gy, r); gauge(gx, gy, r, true); gauge(gx + sx, gy, r, true);                  // airspeed, attitude (+ adjust knob), altimeter (+ Kollsman knob)
+      gauge(gx - sx, gy + sy, r); gauge(gx, gy + sy, r, true); gauge(gx + sx, gy + sy, r);         // turn coordinator, heading (+ bug knob), VSI
+      for (let i = 0; i < 3; i++) gauge(ex + er * 2.5 * i, gy, er);                                  // RPM, volts, amps
+      // a radio stack under the engine gauges: COM/NAV faces with lit frequency windows and twin knobs
+      for (let i = 0; i < 2; i++) {
+        const [x, y] = PX(ex + er * 2.5, gy + sy * 0.98 + i * 70), w = 3.0, h = 0.5;
+        add(new THREE.BoxGeometry(w, h, 0.3), mat(0x16171a, { r: 0.5 }), x, y, pz - 0.12);
+        for (const fx of [-0.6, 0.35]) add(new THREE.PlaneGeometry(0.75, 0.2), new THREE.MeshBasicMaterial({ color: 0x2b1d06 }), x + fx, y, pz - 0.28, 0, Math.PI, 0);
+        for (const fx of [-0.6, 0.35]) add(new THREE.PlaneGeometry(0.6, 0.12), new THREE.MeshBasicMaterial({ color: 0xffa31a, toneMapped: false }), x + fx, y, pz - 0.285, 0, Math.PI, 0);
+        add(new THREE.CylinderGeometry(0.16, 0.18, 0.3, 16), knobM, x - 1.25, y, pz - 0.38, Math.PI / 2, 0, 0);
+        add(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 12), knobM, x - 1.25, y, pz - 0.44, Math.PI / 2, 0, 0);
+      }
+    } else {
+      // G1000: two framed screens with soft keys along the bottom and the dual knobs at the corners
+      const sh = CH * 0.84, sy = CH * 0.1, pw = Math.min(CW * 0.4, sh * 1.45), px = CW * 0.08, mx = px + pw + CW * 0.04;
+      for (const x0 of [px, mx]) {
+        const [cx, cy] = PX(x0 + pw / 2, sy + sh / 2), fw = (pw + 40) / CW * W, fh = (sh + 24) / CH * PH, t = 0.14;
+        for (const [dx, dy, bw, bh] of [[0, fh / 2, fw, t], [0, -fh / 2, fw, t * 1.6], [fw / 2, 0, t, fh], [-fw / 2, 0, t, fh]]) add(new THREE.BoxGeometry(bw, bh, 0.3), bezelM, cx + dx, cy + dy, pz - 0.13);
+        add(new THREE.PlaneGeometry(fw - 0.2, fh - 0.2), glassM, cx, cy, pz - 0.1, 0, Math.PI, 0);
+        for (let k = 0; k < 12; k++) add(new THREE.BoxGeometry(0.16, 0.08, 0.1), mat(0x2a2c30, { r: 0.5 }), cx - fw / 2 + 0.45 + k * (fw - 0.9) / 11, cy - fh / 2 - 0.02, pz - 0.3);   // soft keys
+        for (const sx2 of [-1, 1]) for (const [ky, rr] of [[fh * 0.32, 0.15], [-fh * 0.3, 0.17]]) {
+          add(new THREE.CylinderGeometry(rr, rr * 1.1, 0.3, 18), knobM, cx + sx2 * (fw / 2 + 0.28), cy + ky, pz - 0.2, Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(rr * 0.6, rr * 0.6, 0.42, 14), knobM, cx + sx2 * (fw / 2 + 0.28), cy + ky, pz - 0.26, Math.PI / 2, 0, 0);
+        }
+      }
+    }
+  }
   // glareshield: a thin padded top over the panel, sloping down towards you (no bar across the windshield)
   add(new THREE.BoxGeometry(W + 0.3, 0.12, 1.0), mat(0x202226, { r: 1 }), 0, top + 0.04, pz - 0.35, -0.12, 0, 0);
   // lower panel (switches, breakers) and the centre pedestal
