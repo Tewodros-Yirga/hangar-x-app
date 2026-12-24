@@ -6,7 +6,7 @@ import { makeNoise, clamp, mix, smooth } from './noise.js';
 export const N = 2048, CELL = 20, HALF = N * CELL / 2;           // 41 km square
 export const SEED = 7;
 export const FIELD_ELEV = 420;                                    // the runway's height above sea level
-export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 22.5 };
+export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 10 };
 export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
 const bell = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));

@@ -787,7 +787,7 @@ function applyWorldLook(on) {
   cloudShadows.visible = !on && LIFE.q !== 'low';
   camera.far = on ? 90000 : 2000; camera.updateProjectionMatrix();
   skyMesh.scale.setScalar(on ? 60 : 1); skyMesh.material.visible = !inValley(); for (const s of sunSprites) s.material.visible = !inValley();
-  cloudMesh.visible = !inValley(); if (renderer) renderer.setPixelRatio(qualDpr(LIFE.q));
+  cloudMesh.visible = !inValley(); if (renderer) renderer.setPixelRatio(resNow());
   const fog = on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
   scene.fog.near = fog[0]; scene.fog.far = fog[1];
   $('satCredit').textContent = on && inValley() ? world.credit : on ? (matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit) : SAT_CREDIT;
@@ -938,6 +938,7 @@ const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? (matchMedia('(poin
 // 3D resolution. GPU cost grows with the square of this, so phones (touch, often 3× screens) are capped
 // lower: 1.75 on High is still sharp, but ~2× fewer pixels than 2.5. (Instruments/map keep full sharpness.)
 const touchDev = matchMedia('(pointer: coarse)').matches;
+const resNow = () => qualDpr(LIFE.q) * (inValley() ? LIFE.res || 1 : 1);   // (the valley trims resolution in small steps, see updateLife)
 const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.5, low: 1 }; return Math.min(cap[q] || cap.medium, d); };
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -1090,7 +1091,7 @@ function setQuality(q) {
   LIFE.q = q; LIFE.slowFor = 0; LIFE.t0 = performance.now();
   if (!renderer) return;
   const low = q === 'low';
-  renderer.setPixelRatio(qualDpr(q));
+  renderer.setPixelRatio(resNow());
   const sm = q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
   sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -1120,10 +1121,16 @@ function updateLife(dtS, x, y, z, hdg) {
     LIFE.ema += (dtS - LIFE.ema) * 0.05; LIFE.fps = 1 / LIFE.ema;
     if (dtS < 0.09 && now - LIFE.t0 > 5000 && LIFE.choice === 'auto') {
       LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
+      if (inValley()) {                                 // keep it smooth without a visible jump: resolution moves by a few percent
+        LIFE.res ||= 1; LIFE.dn = LIFE.ema > 1 / 43 ? (LIFE.dn || 0) + dtS : 0; LIFE.up = LIFE.ema < 1 / 57 ? (LIFE.up || 0) + dtS : 0;
+        if (LIFE.dn > 1 && LIFE.res > 0.76) { LIFE.res = Math.max(0.76, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
+        else if (LIFE.up > 3 && LIFE.res < 1 && now > (LIFE.hold || 0)) { LIFE.res = Math.min(1, LIFE.res * 1.06); LIFE.up = 0; renderer.setPixelRatio(resNow()); }
+        if (LIFE.res > 0.76) LIFE.slowFor = 0;
+      }
       if (LIFE.slowFor > 3 && LIFE.q !== 'low') setQuality(LIFE.q === 'high' ? 'medium' : 'low');
     }
   }
-  if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q}`; }
+  if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q} · ${renderer.domElement.width}×${renderer.domElement.height}`; }
   const armed = !!(st && st.armed), plane = aircraft > 0;
   // contact shadow
   const gy = world.on ? world.groundAt(x, z).ground : 0, hy = Math.max(0, y - gy);
@@ -1725,7 +1732,7 @@ const resize = () => {
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 };
 if (renderer) {
-  renderer.setPixelRatio(qualDpr(LIFE.q));
+  renderer.setPixelRatio(resNow());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(localStorage.getItem('hx.simBright') || 1.2);   // the Brightness control
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = matchMedia('(pointer: coarse)').matches ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // (only the aircraft casts; phones: the cheaper filter)

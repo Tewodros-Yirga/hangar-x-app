@@ -1,7 +1,9 @@
 // trees.js — two kinds of tree (conifer, broadleaf), each in three levels of detail. ~17 m tall at scale 1.
 import { rng } from './noise.js';
 export function treeModels(THREE) {
-  const mk = () => ({ p: [], n: [], c: [] }), out = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); return g; };
+  const mk = () => ({ p: [], n: [], c: [] }), out = o => {                          // shared corners: the graphics chip works out each point once, not six times
+    const map = new Map(), P = [], N = [], C = [], ix = []; for (let i = 0; i < o.p.length; i += 3) { const k = [o.p[i], o.p[i + 1], o.p[i + 2], o.n[i], o.n[i + 1], o.n[i + 2], o.c[i + 1]].map(v => Math.round(v * 200)).join(); let q = map.get(k); if (q === undefined) { q = P.length / 3; map.set(k, q); for (let e = 0; e < 3; e++) { P.push(o.p[i + e]); N.push(o.n[i + e]); C.push(o.c[i + e]); } } ix.push(q); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(ix); return g; };
   const V = (o, p, n, c) => { const l = Math.hypot(...n) || 1; o.p.push(...p); o.n.push(n[0] / l, n[1] / l, n[2] / l); o.c.push(...c); };
   const trunk = (o, r, h, s, c = [.11, .075, .05]) => { for (let i = 0; i < s; i++) { const a = i / s * 6.2832, b = (i + 1) / s * 6.2832, q = (t, y, k) => [Math.cos(t) * r * k, y, Math.sin(t) * r * k]; for (const [t, y, k] of [[b, 0, 1], [a, 0, 1], [a, h, .45], [b, 0, 1], [a, h, .45], [b, h, .45]]) V(o, q(t, y, k), [Math.cos(t), 0, Math.sin(t)], c); } };
   // conifer: drooping whorls of branches, ragged edge, dark inside and light at the tips
@@ -9,5 +11,5 @@ export function treeModels(THREE) {
   // broadleaf: a crown of lumpy clusters on branching wood
   const blob = (o, cx, cy, cz, R, det, seed, C) => { const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = R * (1 + .26 * Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + seed * 2) + .13 * Math.sin(z * 8.7 + seed * 3 + x * 6)), sh = .34 + .66 * Math.max(0, y * .55 + .5); V(o, [cx + x * k, cy + y * k * .86, cz + z * k], [x, y + .25, z], [C[0] * sh, C[1] * sh, C[2] * sh]); } };
   const C = [.072, .112, .030], broad = (n, det, tr, seed) => { const o = mk(), r = rng(seed); if (tr) trunk(o, .38, 6.5, tr); if (n === 1) { blob(o, 0, 7.6, 0, 4.1, det, 1, C); return out(o); } blob(o, 0, 8.6, 0, 3.3, det, 1, C); for (let i = 1; i < n; i++) { const a = i * 2.4 + r(), q = 1.5 + r() * 1.7; blob(o, Math.cos(a) * q, 5.2 + r() * 4.8, Math.sin(a) * q, 1.35 + r() * 1.05, det, i * 3.1, C); } return out(o); };
-  return [[conifer(9, 10, 5, 3), conifer(5, 7, 3, 4), conifer(2, 5, 0, 5)], [broad(10, 1, 5, 6), broad(5, 1, 3, 7), broad(1, 0, 0, 8)]];
+  return [[conifer(9, 10, 5, 3), conifer(5, 7, 3, 4), conifer(2, 5, 0, 5)], [broad(9, 1, 5, 6), broad(3, 1, 3, 7), broad(1, 0, 0, 8)]];
 }
