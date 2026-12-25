@@ -15,7 +15,7 @@ export function createLife(THREE, L, ground) {
   const flocks = [[-600, -3300, 60], [-1000, 900, 45], [300, 2500, 70], [-1500, 5200, 80], [2300, -700, 60], [-900, 3000, 40]].map(([x, z, h]) => ({ x, z, h, R: 60 + r() * 90, w: (.10 + r() * .08) * (r() < .5 ? -1 : 1) })), B = Array.from({ length: NB }, (_, i) => ({ f: flocks[i % flocks.length], a: r() * .9, d: (r() - .5) * 34, y: (r() - .5) * 14, s: .8 + r() * .5 }));
   // boats
   const toG = f => { const M = new Mesh(); f(M); const o = M.out(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(o.n, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(o.c, 4, true)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); return g; };
-  const kinds = [toG(M => sailYacht(M, true)), toG(dinghy), toG(M => motorYacht(M, 1))], bmat = inst(L.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'boat'));
+  const kinds = [toG(M => sailYacht(M, true)), toG(dinghy), toG(M => motorYacht(M, 1))], bmat = inst(L.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'boat', { fEmit: L.shine }));
   const boats = []; for (let i = 0; i < 400 && boats.length < 34; i++) { const x = -450 + (r() - .5) * 4200, z = LAKE.z0 + r() * (LAKE.z1 - LAKE.z0); if (lakeIn(x, z) < 170) continue; const k = r() < .6 ? 0 : 1; boats.push({ k, x, z, h: r() * 6.28, sp: k ? 5 + r() * 5 : 2.4 + r() * 1.6 }); }
   // the sea off the beach: yachts under sail, motor yachts, a few small boats
   const SEA = b => b.sea ? [2600 + (r() - .5) * 6400, -7700 - r() * 2600] : [-450 + (r() - .5) * 4200, LAKE.z0 + r() * (LAKE.z1 - LAKE.z0)];

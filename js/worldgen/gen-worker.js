@@ -3,6 +3,7 @@
 import * as G from './ground.js';
 import { makeNoise, rng, clamp, mix, smooth } from './noise.js';
 import { Mesh, S, hex, rect } from './mesh.js';
+import { carInto } from './cars.js';
 import { building, setBlocked } from './architecture.js';
 const { N, CELL, HALF } = G, M = N / 2, NZ = makeNoise(G.SEED + 3);
 let H, calm, flow, map, ground, forest, SH;
@@ -153,6 +154,7 @@ function furnish(D, k) {
     for (const s of [-1, 1]) for (const o of [.2, .7]) { const h = H(++n), off = s * (r.w / 2 + (r.c === 4 ? 2.7 : 1.3)), x = px + dx * o - dz / l * off, z = pz + dz * o + dx / l * off; if (inHouse(x, z, 1) || junctions().some(J => Math.abs(J.x - x) < 15 && Math.abs(J.z - z) < 15)) continue; const y = Math.max(ground.heightAt(x, z), r.p[i + 1] - .1), b = (w, d, y0, y1, c, u = 0, v = 0, t = 0) => D.prism(rect(x, z, a, w, d, u, v * s), y + y0, y + y1, c, t, .3, c, 0);
       if (r.c === 4 && H(n + .15) < .8) for (const u of [-2.6, 2.6]) { if (H(n + u) < .25) continue;   // cars parked along the kerb
         const cx2 = px + dx * o - dz / l * s * (r.w / 2 - .1) + Math.cos(a) * u, cz2 = pz + dz * o + dx / l * s * (r.w / 2 - .1) + Math.sin(a) * u, C = CARS[(H(n + u * 3) * CARS.length) | 0], y2 = r.p[i + 1] + (r.p[i + 5] - r.p[i + 1]) * o + .24, van = H(n + u * 5) < .16, q = (w, d, m = 0) => rect(cx2, cz2, a, w, d, m, 0), P = (A, y0, y1, c, T, B, t = 0) => D.prism(A, y2 + y0, y2 + y1, c, t, .3, T || c, 0, B), GL = [.03, .04, .05];
+        if (!van) { const f = H(n + u * 7) < .5 ? 1 : -1, ca = Math.cos(a) * f, sa = Math.sin(a) * f; carInto(D, (H(n + u * 9) * 3) | 0, C, p => [cx2 + ca * p[2] + sa * p[0], y2 + p[1], cz2 + sa * p[2] - ca * p[0]], p => [ca * p[2] + sa * p[0], p[1], sa * p[2] - ca * p[0]], 0); continue; }
         for (const m of [-1.32, 1.32]) P(q(.64, 1.76, m), 0, .62, [.012, .012, .013]);
         P(q(4.25, 1.72), .24, .55, C, C, q(4.35, 1.78)); P(q(4.35, 1.78), .55, van ? 1.05 : .82, C, C, q(van ? 4.3 : 4.1, 1.66)); if (van) { P(q(4.1, 1.62, -.05), 1.05, 1.55, GL, GL, q(3.7, 1.5, -.15)); P(q(3.7, 1.5, -.15), 1.55, 1.95, C, C, q(3.5, 1.4, -.15)); } else { P(q(2.75, 1.56, -.15), .82, 1.32, GL, GL, q(1.75, 1.3, -.2)); P(q(1.8, 1.34, -.2), 1.32, 1.38, C, C, q(1.6, 1.2, -.2)); }
         P(q(.05, 1.3, 2.16), .6, .72, [.75, .75, .68]); P(q(.05, 1.4, -2.16), .62, .74, [.35, .02, .015]); }

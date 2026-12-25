@@ -1,6 +1,7 @@
 // landside.js — the town side of the airport: the road that loops past the terminal doors, zebra crossings with
 // lights, a square with a great fountain, the car park and a hotel. Also the way cars drive in and out again.
 import { Mesh, S, hex, rect } from './mesh.js';
+import { carInto } from './cars.js';
 export const PLAZA = { x: 664, z: 800 };
 export const ZEBRA = { ph: 0, a: { x: 571.2, z: 790 }, b: { x: 612, z: 790 } };   // people cross on this light, cars on the other half
 const LOOP = [[655, 897], [612, 897], [612, 655], [571.2, 655], [571.2, 903], [655, 903]], KERB = [802, 884];
@@ -40,7 +41,7 @@ export function createLandside(THREE, L, solid, glowPoints) {
   // drop-off canopy signs, taxi rank sign
   for (const [z, w] of [[812, 9], [872, 9]]) { box(566, z, .2, .2, 0, 4.4, DK); box(566, z, .24, w, 3.4, 4.4, DK); box(565.85, z, .05, w - .6, 3.6, 4.2, Y, 11); }
   // car park: cars standing in the bays (some bays are free), trees between the rows, a ticket gate
-  const CARS = [0xe9eaec, 0x1c1f24, 0x8c9299, 0x9c1f22, 0x1f4377, 0xd8d2c2, 0x33513f].map(hex), bays = []; let k = 0; for (const z of [622, 652, 682, 712]) for (let x = 629.35; x < 710; x += 2.7) for (const s of [-1, 1]) { k++; const h = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1; if (h < .36) continue; const c = CARS[(h * 977 | 0) % 7], cz = z + s * 2.6, q = (w, d, m = 0) => rect(x, cz, Math.PI / 2, w, d, m * s, 0), GLS = [.03, .04, .05], P = (A, y0, y1, col, B, T = col) => M.prism(A, y0, y1, col, 0, .3, T, 0, B); for (const m of [-1.32, 1.32]) P(q(.64, 1.76, m), 0, .62, [.012, .012, .013]); P(q(4.25, 1.72), .24, .55, c, q(4.35, 1.78)); P(q(4.35, 1.78), .55, .82, c, q(4.1, 1.66)); P(q(2.75, 1.56, -.15), .82, 1.32, GLS, q(1.75, 1.3, -.2)); P(q(1.8, 1.34, -.2), 1.32, 1.38, c, q(1.6, 1.2, -.2)); bays.push([x + 1.35, z + s * 5.6]); }
+  const CARS = [0xe9eaec, 0x1c1f24, 0x8c9299, 0x9c1f22, 0x1f4377, 0xd8d2c2, 0x33513f].map(hex), bays = []; let k = 0; for (const z of [622, 652, 682, 712]) for (let x = 629.35; x < 710; x += 2.7) for (const s of [-1, 1]) { k++; const h = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1; if (h < .36) continue; const c = CARS[(h * 977 | 0) % 7], cz = z + s * 2.6; carInto(M, (h * 331 | 0) % 3, c, p => [x + s * p[0], .02 + p[1], cz + s * p[2]], p => [s * p[0], p[1], s * p[2]], 0); bays.push([x + 1.35, z + s * 5.6]); }
   box(619, 677.4, 1, .8, 0, 1.3, Y); box(619, 671.8, .12, 6.6, .95, 1.07, WH); solids.push([619, 677, 1, 2, 'the car park gate']);
   // the hotel: a curved slab with a glass lobby
   { const n = 16, cx = 668, cz = 1105, A = i => -2.15 + i / n * 1.16, pt = (i, r) => [cx + Math.cos(A(i)) * r, cz + Math.sin(A(i)) * r]; for (let i = 0; i < n; i++) { const q = [pt(i, 96), pt(i + 1, 96), pt(i + 1, 80), pt(i, 80)]; M.prism(q, 5, 62, WH, S.BAND, .3 + i * .01, hex(0x8f9296), S.ROOF); M.prism([pt(i, 98), pt(i + 1, 98), pt(i + 1, 78), pt(i, 78)], 0, 5, hex(0x4d7288), S.GLASS, .3, WH, 0); if (i % 2 === 0) solids.push([(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, 10, 62, 'the hotel']); } for (const r of [96.4, 79.6]) for (let i = 0; i < n; i++) { const a = pt(i, r), b = pt(i + 1, r), q = [[a[0], 62, a[1]], [b[0], 62, b[1]], [b[0], 63.2, b[1]], [a[0], 63.2, a[1]]]; M.quad(...q, Y, 11); M.quad(q[3], q[2], q[1], q[0], Y, 11); } }

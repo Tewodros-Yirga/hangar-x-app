@@ -1,7 +1,7 @@
 // ships.js — hulls and superstructures, shared by the port, the marina and everything that sails.
 // Every builder writes into a Mesh with the bow towards +z and the waterline at y = 0.
 import { S, hex, rect } from './mesh.js';
-const WH = hex(0xf4f4f1), GL = [.015, .022, .03], RED = hex(0x8c2a22), WD = hex(0xa9794a), DK = hex(0x2a2e33), ST = hex(0xb9bec4), Y = hex(0xf1ab15);
+const WH = hex(0xf4f4f1), GL = [.022, .036, .05], RED = hex(0x8c2a22), WD = hex(0xa9794a), DK = hex(0x2a2e33), ST = hex(0xb9bec4), Y = hex(0xf1ab15);
 // a round-bilged hull: stations from stern to bow, each a section from keel to rail
 export function hull(M, l, w, d, h, col, o = {}) {
   const n = o.n || 14, R = [], sheer = o.sheer ?? .25, fine = o.fine ?? .42;
@@ -17,6 +17,12 @@ export function motorYacht(M, k = 1) {                              // 22 m: rak
   bx(M, 0, -1.6 * k, 4.3 * k, 11.5 * k, 2.0 * k, 2.5 * k, WH); bx(M, 0, -1.4 * k, 4.1 * k, 11 * k, 2.5 * k, 3.6 * k, GL, 0, WH, 3.7 * k, 8.6 * k, -.9 * k); bx(M, 0, -2.2 * k, 4.4 * k, 9.6 * k, 3.6 * k, 3.85 * k, WH);
   bx(M, 0, -1.8 * k, 3.2 * k, 5.6 * k, 3.85 * k, 4.9 * k, GL, 0, WH, 2.8 * k, 3.8 * k, -.6 * k); bx(M, 0, -2.6 * k, 3.6 * k, 5.2 * k, 4.9 * k, 5.08 * k, WH); bx(M, 0, -3.4 * k, .18 * k, .5 * k, 5.08 * k, 7 * k, ST); bx(M, 0, -3.4 * k, 1.5 * k, .3 * k, 6.1 * k, 6.25 * k, WH);
   bx(M, 0, -9.6 * k, 3.9 * k, 2 * k, .5 * k, .72 * k, WD);
+  // white posts between the windows, a line of ports in the hull, cushions, a steel rail round the bow
+  const q = (a, b, c, d, col) => { const s = v => v.map(e => e * k); M.quad(s(a), s(b), s(c), s(d), col); M.quad(s(d), s(c), s(b), s(a), col); };
+  for (const s of [-1, 1]) { for (let i = 1; i < 5; i++) { const zb = -6.9 + 11 * i / 5, zt = -6.6 + 8.6 * i / 5; q([s * 2.07, 2.5, zb], [s * 2.07, 2.5, zb + .16], [s * 1.87, 3.6, zt + .16], [s * 1.87, 3.6, zt], WH); } for (let i = 1; i < 3; i++) { const zb = -4.6 + 5.6 * i / 3, zt = -4.3 + 3.8 * i / 3; q([s * 1.62, 3.85, zb], [s * 1.62, 3.85, zb + .13], [s * 1.42, 4.9, zt + .13], [s * 1.42, 4.9, zt], WH); }
+    for (let i = 0; i < 5; i++) { const z = -6.5 + i * 2; q([s * 2.72, 1.05, z], [s * 2.72, 1.05, z + 1.15], [s * 2.74, 1.38, z + 1.15], [s * 2.74, 1.38, z], [.022, .036, .05]); }
+    const R = [[2.45, 2.3, 3], [2.1, 2.45, 5.2], [1.6, 2.65, 7.4], [.95, 2.85, 9.3], [0, 3, 10.8]]; for (let i = 0; i < 4; i++) { const [a, b, c] = R[i], [d, e, f] = R[i + 1]; for (const h of [.42, .78]) q([s * a, b + h, c], [s * d, e + h, f], [s * d, e + h + .05, f], [s * a, b + h + .05, c], ST); q([s * a, b - .2, c], [s * a, b - .2, c + .05], [s * a, b + .8, c + .05], [s * a, b + .8, c], ST); } }
+  bx(M, 0, -7.4 * k, 3 * k, .9 * k, 2.5 * k, 2.95 * k, [.62, .55, .42]); bx(M, 0, 5.2 * k, 2.2 * k, 2.4 * k, 2.1 * k, 2.5 * k, [.62, .55, .42]); bx(M, 0, -3.9 * k, 2.4 * k, .8 * k, 5.08 * k, 5.5 * k, [.62, .55, .42]);
 }
 export function sailYacht(M, up = true) {                           // 13 m; sails set (up) or furled on the boom
   hull(M, 13, 3.7, 1.0, 1.15, WH, { sheer: .28, fine: .45, blunt: .75, under: hex(0x274a6b), boot: hex(0x24395a) }); bx(M, 0, .4, 1.9, 4.4, 1.1, 1.75, WH, 0, WH, 1.5, 3.4); bx(M, 0, .4, 1.96, 3.3, 1.28, 1.55, GL); bx(M, 0, 1.3, .14, .18, 1.1, 17.2, ST); bx(M, 0, -1.5, .12, 5.4, 2.25, 2.4, ST);

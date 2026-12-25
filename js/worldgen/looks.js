@@ -126,7 +126,7 @@ export function createLooks(THREE) {
         vec2 m=smoothstep(a-fw,a+fw,f)*(1.-smoothstep(b-fw,b+fw,f)); float in0=m.x*m.y; vec2 g=f+v.xy/v.z*dep; vec2 k=smoothstep(a-fw,a+fw,g)*(1.-smoothstep(b-fw,b+fw,g)); float in1=in0*k.x*k.y; float far=smoothstep(.35,1.4,max(fw.x,fw.y)); in1=mix(in1,in0,far);
         float fr=1.-smoothstep(.04,.09,min(min(g.x-a.x,b.x-g.x),min(g.y-a.y,min(b.y-g.y,abs(g.x-(a.x+b.x)*.5)+.02)))); vec3 wall=dc; vec3 reveal=wall*.5; vec3 room=glass*(.35+.5*hh(id+vF.w)); if(hh(id*1.7+vF.w)<.3) room=mix(room,vec3(.5,.47,.4),.55); 
         vec3 c=mix(wall,reveal,in0); c=mix(c,mix(room,vec3(.62),fr*(1.-far)*.8),in1); dc=c; gGl=in1*(1.-fr*.8*(1.-far)); gLit=gGl*step(1.-litP,hh(id*3.1+vF.w*9.)); }`,
-    fCol: /* glsl */`{ float t=vF.z+.01; vec3 wp=vWP; float n=texture2D(uWx,vec2(vF.x+vF.w*50.,vF.y)/23.).r, n2=texture2D(uWx,vF.xy/3.1).a; vec3 base=diffuseColor.rgb; vec3 gN=normalize(vNW);
+    fCol: /* glsl */`{ float t=vF.z+.01; vec3 wp=vWP; float n=texture2D(uWx,vec2(vF.x+vF.w*50.,vF.y)/23.).r, n2=texture2D(uWx,vF.xy/3.1).a; vec3 base=diffuseColor.rgb; vec3 gN=normalize(vNW); if(t<1.&&base.r<.035&&base.b>.022&&base.b<.07&&base.b>base.r*1.6) gGl=.95;
       if(t<8.9){ diffuseColor.rgb*=.86+.22*n+.1*(n2-.5); diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,2.4,vF.y+3.)); }
       if(t>1.&&t<2.){ vec2 sc=vec2(3.3,3.05), sf=fract(vF.xy/sc); if(fract(vF.w*5.3)<.45){ float sd=min(abs(sf.x-.235),abs(sf.x-.765)); float sm=(1.-smoothstep(.045,.055,sd))*step(.28,sf.y)*step(sf.y,.82); vec3 sh=fract(vF.w*9.1)<.33?vec3(.05,.12,.09):fract(vF.w*9.1)<.66?vec3(.07,.12,.2):vec3(.22,.08,.05); float lv=.75+.35*step(.5,fract(vF.y*14.)); diffuseColor.rgb=mix(diffuseColor.rgb,sh*mix(1.,lv,1.-smoothstep(.01,.05,fwidth(vF.y))),sm); }
         win(diffuseColor.rgb,vec2(3.3,3.05),vec4(.30,.30,.70,.80),.16,vec3(.05,.065,.08),.34); }
@@ -220,5 +220,7 @@ ${ATMO}
       vec3 n=min(texture2D(tC,vU+vec2(0.,uPx.y)).rgb,vec3(30.)), s=min(texture2D(tC,vU-vec2(0.,uPx.y)).rgb,vec3(30.)), w=min(texture2D(tC,vU-vec2(uPx.x,0.)).rgb,vec3(30.)), r=min(texture2D(tC,vU+vec2(uPx.x,0.)).rgb,vec3(30.)); vec3 lo=min(c,min(min(n,s),min(w,r))), hi=max(c,max(max(n,s),max(w,r))); vec3 sh=c+(c*4.-n-s-w-r)*uSh*.45; c=clamp(sh,lo*.86,hi*1.12);
       vec3 q=min(c,vec3(30.))*k.a+k.rgb; float y=dot(q,vec3(.25,.6,.15)); q=mix(vec3(y),q,1.12); q=q*mix(.82,1.,smoothstep(0.,.22,y)); gl_FragColor=vec4(max(q,0.),1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
   comp.fragmentShader = comp.fragmentShader.replace('; #include', ';\n#include');
-  return { U, dummyD, patch, terrain, tree, treeMid, treeFar, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
+  // paint and dark glass that mirror the sky: cars, boats, trains (glass is told by its colour)
+  const shine = '{ float D=distance(vWP,cameraPosition); if(D<400.){ vec3 V=normalize(vWP-cameraPosition), N=inverseTransformDirection(normalize(normal),viewMatrix), R=reflect(V,N); float gl=step(vColor.r,.035)*step(.022,vColor.b)*step(vColor.b,.07)*step(vColor.r*1.6,vColor.b), F=mix(.035,.16,gl)+.75*pow(1.-max(-dot(V,N),0.),5.)*mix(.55,1.,gl); vec3 s=R.y>0.?skyCol(R,.5):vec3(.05,.055,.05)*uDay; totalEmissiveRadiance+=s*F*(1.-smoothstep(250.,400.,D))*step(.03,max(vColor.r,vColor.b)); } }';
+  return { U, shine, dummyD, patch, terrain, tree, treeMid, treeFar, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
 }
