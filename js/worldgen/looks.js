@@ -3,7 +3,7 @@
 // into three.js's own materials, so ground, trees, houses, roads and water always agree.
 export function createLooks(THREE) {
   const dummy = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
-  const dummyD = new THREE.DepthTexture(1, 1); dummyD.compareFunction = THREE.LessEqualCompare;
+  const dummyD = new THREE.DepthTexture(1, 1); dummyD.compareFunction = THREE.LessEqualCompare; dummyD.needsUpdate = true;
   const v3 = (...a) => new THREE.Vector3(...a);
   const U = { uSun: { value: v3(0, 1, 0) }, uDay: { value: 1 }, uGold: { value: 0 }, uOver: { value: 0 }, uHaze: { value: 1 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(3, 1) }, uCov: { value: .45 }, uNight: { value: 0 }, uWet: { value: 0 },
     uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uRes: { value: new THREE.Vector2(1, 1) } };
@@ -47,7 +47,7 @@ export function createLooks(THREE) {
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + fCol).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + fNorm)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + fRough).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + fEmit)
         .replace('#include <lights_fragment_begin>', 'gSun=sunAt(vWP);\n' + light)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.52,.58,.68),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75;')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75;')
         .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n#include <tonemapping_fragment>');
     }; m.customProgramCacheKey = () => 'hxgen-' + key; return m;
   }
@@ -97,20 +97,21 @@ export function createLooks(THREE) {
     vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz-=uWind.yx*vec2(1.,-1.)*sw*.35; transformed+=iA.xyz; vT=iB.z;',
     fPars: 'varying float vT; varying vec3 vL,vON;',
     fCol: '{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); if(leaf>.5&&D<900.&&nz<.60-rim*.62) discard; diffuseColor.rgb*=mix(1.,(.42+smoothstep(.30,.70,nz)*1.25)*mix(.74,1.22,vT),leaf); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.06,.8),leaf*step(.8,fract(vT*7.3))); }',
-    fNorm: 'normal=normalize(normal+(viewMatrix*vec4(0.,.5,0.,0.)).xyz);' });
+    fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(0.,.5,0.,0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',
     fPars: /* glsl */`varying vec4 vF; varying vec3 vNW; float gGl=0., gLit=0.; vec3 gRef=vec3(0.); float hh(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       // window grid: cell size, opening (min/max), recess depth
-      void win(inout vec3 dc, vec2 cell, vec4 o, float dep, vec3 glass, float litP){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW), T=normalize(cross(N,vec3(0.,1.,0.))); vec3 v=vec3(dot(V,T),V.y,max(-dot(V,N),.08)); vec2 p=vF.xy, id=floor(p/cell), f=p-id*cell; vec2 fw=fwidth(p)*.7; vec2 a=o.xy*cell,b=o.zw*cell;
+      void win(inout vec3 dc, vec2 cell, vec4 o, float dep, vec3 glass, float litP){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW), T=normalize(cross(N,vec3(0.,1.,0.))); vec3 v=vec3(dot(V,T),V.y,max(-dot(V,N),.08)); vec2 p=vF.xy; if(p.y<0.) return; vec2 id=floor(p/cell), f=p-id*cell; vec2 fw=fwidth(p)*.7; vec2 a=o.xy*cell,b=o.zw*cell;
         vec2 m=smoothstep(a-fw,a+fw,f)*(1.-smoothstep(b-fw,b+fw,f)); float in0=m.x*m.y; vec2 g=f+v.xy/v.z*dep; vec2 k=smoothstep(a-fw,a+fw,g)*(1.-smoothstep(b-fw,b+fw,g)); float in1=in0*k.x*k.y; float far=smoothstep(.35,1.4,max(fw.x,fw.y)); in1=mix(in1,in0,far);
         float fr=1.-smoothstep(.04,.09,min(min(g.x-a.x,b.x-g.x),min(g.y-a.y,min(b.y-g.y,abs(g.x-(a.x+b.x)*.5)+.02)))); vec3 wall=dc; vec3 reveal=wall*.5; vec3 room=glass*(.35+.5*hh(id+vF.w)); if(hh(id*1.7+vF.w)<.3) room=mix(room,vec3(.5,.47,.4),.55); 
         vec3 c=mix(wall,reveal,in0); c=mix(c,mix(room,vec3(.62),fr*(1.-far)*.8),in1); dc=c; gGl=in1*(1.-fr*.8*(1.-far)); gLit=gGl*step(1.-litP,hh(id*3.1+vF.w*9.)); }`,
     fCol: /* glsl */`{ float t=vF.z+.01; vec3 wp=vWP; float n=texture2D(uWx,vec2(vF.x+vF.w*50.,vF.y)/23.).r, n2=texture2D(uWx,vF.xy/3.1).a; vec3 base=diffuseColor.rgb; vec3 gN=normalize(vNW);
       if(t<8.9){ diffuseColor.rgb*=.86+.22*n+.1*(n2-.5); diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,2.4,vF.y+3.)); }
-      if(t>1.&&t<2.) win(diffuseColor.rgb,vec2(3.3,3.05),vec4(.30,.30,.70,.80),.16,vec3(.05,.065,.08),.34);
+      if(t>1.&&t<2.){ vec2 sc=vec2(3.3,3.05), sf=fract(vF.xy/sc); if(fract(vF.w*5.3)<.45){ float sd=min(abs(sf.x-.235),abs(sf.x-.765)); float sm=(1.-smoothstep(.045,.055,sd))*step(.28,sf.y)*step(sf.y,.82); vec3 sh=fract(vF.w*9.1)<.33?vec3(.05,.12,.09):fract(vF.w*9.1)<.66?vec3(.07,.12,.2):vec3(.22,.08,.05); float lv=.75+.35*step(.5,fract(vF.y*14.)); diffuseColor.rgb=mix(diffuseColor.rgb,sh*mix(1.,lv,1.-smoothstep(.01,.05,fwidth(vF.y))),sm); }
+        win(diffuseColor.rgb,vec2(3.3,3.05),vec4(.30,.30,.70,.80),.16,vec3(.05,.065,.08),.34); }
       else if(t>2.&&t<3.) win(diffuseColor.rgb,vec2(3.2,3.2),vec4(.22,.24,.78,.82),.22,vec3(.045,.06,.08),.42);
       else if(t>3.&&t<4.) win(diffuseColor.rgb,vec2(4.2,3.5),vec4(.05,.27,.95,.86),.25,vec3(.04,.075,.10),.5);
       else if(t>4.&&t<5.){ vec2 c=vec2(1.55,3.7), id=floor(vF.xy/c), f=fract(vF.xy/c), fw=fwidth(vF.xy/c)*.7; float mu=max(1.-smoothstep(.03,.03+fw.x+.01,min(f.x,1.-f.x)),1.-smoothstep(.055,.055+fw.y+.01,f.y)); float r=hh(id+vF.w); vec3 gl=base*(.16+.2*r+.2*n); if(f.y<.24) gl*=.62; diffuseColor.rgb=mix(gl,vec3(.42,.45,.48),mu*.75); gGl=1.-mu; gLit=gGl*step(.62,hh(floor(vF.xy/vec2(6.2,3.7))+vF.w*7.)); }
@@ -128,7 +129,7 @@ export function createLooks(THREE) {
       else if(k<.5){ p=max(ln(A,1.75,.2),ln(A,11.6,.22)); p=max(p,max(ln(A,5.,.16),ln(A,8.3,.16))*d1); float wear=(ln(A,3.4,2.2)+ln(A,6.6,2.2)+ln(A,9.9,2.2))*.18; a*=1.-wear*.6; if(A<1.3) a=mix(vec3(.32,.31,.29),vec3(.10,.15,.045),smoothstep(.95,.8,A)); }
       else if(k<1.5){ p=max(max(ln(A,.18,.13),ln(A,9.1,.15)),ln(A,4.6,.14)*d1); }
       else if(k<2.5){ p=max(ln(u,0.,.14)*d1,ln(A,5.6,.12)*step(vWP.y,1e4)); }
-      else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
+      else if(k>4.5) p=ln(A,3.2,.14); else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
       if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) a=mix(a,vec3(.34,.33,.30),smoothstep(w-1.3,w-1.15,A)*(k<2.5?1.:.8)); }
       diffuseColor.rgb=mix(a,pc,p*.86)*(1.-uWet*.4); }`,
     fEmit: 'if(uNight>.05&&vR.z<2.5){ float s=abs(fract(vR.y/40.)-.5)*40.; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*1.6*exp(-s*s/90.); }' });
@@ -172,7 +173,7 @@ ${ATMO}
       vec4 e=uIP*vec4(vU*2.-1.,.5,1.); vec3 d=normalize((uCW*vec4(normalize(e.xyz),0.)).xyz); float t=clamp(abs((1900.-cameraPosition.y)/(abs(d.y)+.02)),600.,30000.); vec4 q=uPV*vec4(cameraPosition+d*t,1.); vec2 p=q.xy/q.w*.5+.5; bool ok=q.w>0.&&p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.; vec4 h=clamp(texture2D(tH,p),m-s,m+s); gl_FragColor=ok?mix(h,mix(a,m,.6),uK):m; }` });
   const comp = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tK: { value: null }, tD: { value: null }, uPx: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uSh: { value: .8 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK; uniform highp sampler2D tD; uniform vec2 uPx; uniform mat4 uIP,uCW; uniform float uSh; vec3 tm(vec3 c){ return c/(1.+c); }
-      void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(30.)); vec4 k=texture2D(tK,vU); float z=texture2D(tD,vU).r;
+      void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(30.)); vec2 kp=uPx*1.7; vec4 k=texture2D(tK,vU)*.32+(texture2D(tK,vU+kp)+texture2D(tK,vU-kp)+texture2D(tK,vU+kp*vec2(1.,-1.))+texture2D(tK,vU+kp*vec2(-1.,1.)))*.17; float z=texture2D(tD,vU).r;
       if(z<1.){ vec4 e=uIP*vec4(vU*2.-1.,z*2.-1.,1.); vec3 v=e.xyz/e.w; float l=length(v); vec3 d=(uCW*vec4(v/l,0.)).xyz; float o=cameraPosition.y, a=(1330.-o)/d.y, b=(3100.-o)/d.y, t0=(o>1330.&&o<3100.)?0.:(max(a,b)<0.?1e9:min(a,b)); if(l<t0) k=vec4(0.,0.,0.,1.); }
       // light sharpening: lifts fine detail, held back at strong edges so nothing rings
       vec3 n=min(texture2D(tC,vU+vec2(0.,uPx.y)).rgb,vec3(30.)), s=min(texture2D(tC,vU-vec2(0.,uPx.y)).rgb,vec3(30.)), w=min(texture2D(tC,vU-vec2(uPx.x,0.)).rgb,vec3(30.)), r=min(texture2D(tC,vU+vec2(uPx.x,0.)).rgb,vec3(30.)); vec3 lo=min(c,min(min(n,s),min(w,r))), hi=max(c,max(max(n,s),max(w,r))); vec3 sh=c+(c*4.-n-s-w-r)*uSh*.45; c=clamp(sh,lo*.86,hi*1.12);

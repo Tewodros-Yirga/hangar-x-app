@@ -9,6 +9,8 @@ import { createAirfield } from './airfield.js';
 import { createTraffic } from './traffic.js';
 import { createLife } from './life.js';
 import { createGrass } from './grass.js';
+import { createRail } from './rail.js';
+import { createPeople } from './people.js';
 
 export function createValley(THREE, { scene, renderer, quality, sunDir, weather, sunEl }) {
   const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
@@ -16,7 +18,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   const T = { cloud: 1, msaa: -1, shadow: 1, hide: null };   // (measuring: switch parts off)
   let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '';
   const wait = new Map(), ask = (w, m, t) => new Promise((ok, no) => { const id = ++seq; wait.set(id, { ok, no }); W[w].postMessage({ id, ...m }, t || []); });
-  const Q = { high: { tile: 1.55, near: 260, mid: 900, far: 3400, dpr: 1, cloud: 860, hist: 1, steps: 36, msaa: 4 }, medium: { tile: 1.2, near: 160, mid: 560, far: 1900, cloud: 560, hist: .8, steps: 28, msaa: 4 }, low: { tile: .95, near: 90, mid: 330, far: 1000, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => Q[quality()] || Q.medium;
+  const Q = { high: { tile: 1.55, near: 95, mid: 800, far: 3400, dpr: 1, cloud: 860, hist: 1, steps: 36, msaa: 4 }, medium: { tile: 1.2, near: 60, mid: 480, far: 1900, cloud: 560, hist: .8, steps: 28, msaa: 4 }, low: { tile: .95, near: 10, mid: 300, far: 1000, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => Q[quality()] || Q.medium;
 
   async function load() {
     if (loaded) return loaded;
@@ -39,15 +41,17 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   const geo = (o) => { const g = new THREE.BufferGeometry(); for (const [k, a, n, norm] of o) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!norm)); return g; };
   // once a shape is on the graphics chip, the page doesn't need its own copy
   const drop = function () { this.array = new this.array.constructor(0); }, lean = g => { for (const k in g.attributes) g.attributes[k].onUpload(drop); g.index?.onUpload(drop); return g; };
-  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null;
+  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null, rail = null, people = null;
   const cast = o => { o.layers.enable(3); return o; };
   async function build() {
     field = createAirfield(THREE, L, ground); root.add(still(field.group)); field.group.traverse(o => { if (o.isMesh && o.userData.cast) cast(o); });
     life = createLife(THREE, L, ground); root.add(life.group);
     grass = createGrass(THREE, L, ground, (x, z) => roadAt(x, z, null) != null || buildingAt(x, z)); root.add(grass.mesh);
+    rail = createRail(THREE, L, ground, solid); root.add(rail.group); rail.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh) cast(still(o)); });
+    people = createPeople(THREE, L, map); root.add(people.mesh);
     const w = ask(1, { t: 'water' }).then(o => { const g = geo([['position', o.P, 3], ['wd', o.F, 3]]); g.setIndex(new THREE.BufferAttribute(o.ix, 1)); const m = new THREE.Mesh(g, L.water); m.renderOrder = 5; root.add(still(m)); });
     const r = ask(1, { t: 'roads' }).then(o => { for (const t of o.tiles) { const g = geo([['position', t.p, 3], ['rd', t.f, 3]]); const n = new Float32Array(t.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.road); m.renderOrder = 1; root.add(still(m)); } root.add(cast(still(solid(o.br)))); traffic = createTraffic(THREE, L, map, o.lamps); root.add(traffic.group); });
-    const c = ask(1, { t: 'city' }).then(o => { for (const t of o.c) { const a = cast(still(solid(t.a))); root.add(a); if (t.d.p.length) { const d = cast(still(solid(t.d))); d.visible = false; root.add(d); details.push(d); } } dirtyShadow = true; });
+    const c = ask(1, { t: 'city' }).then(o => { for (const t of o.c) { const a = cast(still(solid(t.a))); root.add(a); details.push({ k: t.k, s: a.geometry.boundingSphere, m: null }); } dirtyShadow = true; });
     await Promise.all([w, r, c]); W[1].terminate();              // its job is done: gives back a few hundred MB
   }
   const solid = m => { const g = geo([['position', m.p, 3], ['normal', m.n, 4, true], ['color', m.c, 4, true], ['fac', m.f, 4]]); g.setIndex(new THREE.BufferAttribute(m.i, 1)); g.computeBoundingSphere(); lean(g); return new THREE.Mesh(g, L.bld); };
@@ -106,12 +110,12 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   // --- what the aircraft can stand on or hit ------------------------------------------------------------
   const grid = new Map(); function indexBuildings() { for (const b of map.buildings) { const r = Math.hypot(b[3], b[4]) / 2, o = { b, top: b[8] + b[5], name: 'a building' }; for (let i = Math.floor((b[0] - r) / 80); i <= Math.floor((b[0] + r) / 80); i++) for (let j = Math.floor((b[1] - r) / 80); j <= Math.floor((b[1] + r) / 80); j++) { const k = i * 1e5 + j; grid.has(k) ? grid.get(k).push(o) : grid.set(k, [o]); } } }
   // roads are solid too: land on the highway, drive over the viaduct, fly under it
-  const rgrid = new Map(), ORD = [.34, .3, .26, .2, .22]; function indexRoads() { for (const r of map.roads) for (let i = 0; i + 7 < r.p.length; i += 4) { const p = r.p, w = r.w / 2, o = [p[i], p[i + 1] + ORD[r.c], p[i + 2], p[i + 4], p[i + 5] + ORD[r.c], p[i + 6], w, p[i + 3] && p[i + 7]]; for (let a = Math.floor((Math.min(o[0], o[3]) - w) / 40); a <= Math.floor((Math.max(o[0], o[3]) + w) / 40); a++) for (let b = Math.floor((Math.min(o[2], o[5]) - w) / 40); b <= Math.floor((Math.max(o[2], o[5]) + w) / 40); b++) { const k = a * 1e5 + b; rgrid.has(k) ? rgrid.get(k).push(o) : rgrid.set(k, [o]); } } }
+  const rgrid = new Map(), ORD = [.34, .3, .26, .2, .22, .28]; function indexRoads() { for (const r of map.roads) for (let i = 0; i + 7 < r.p.length; i += 4) { const p = r.p, w = r.w / 2, o = [p[i], p[i + 1] + ORD[r.c], p[i + 2], p[i + 4], p[i + 5] + ORD[r.c], p[i + 6], w, p[i + 3] && p[i + 7]]; for (let a = Math.floor((Math.min(o[0], o[3]) - w) / 40); a <= Math.floor((Math.max(o[0], o[3]) + w) / 40); a++) for (let b = Math.floor((Math.min(o[2], o[5]) - w) / 40); b <= Math.floor((Math.max(o[2], o[5]) + w) / 40); b++) { const k = a * 1e5 + b; rgrid.has(k) ? rgrid.get(k).push(o) : rgrid.set(k, [o]); } } }
   function roadAt(x, z, y) { let h = null; for (const o of rgrid.get(Math.floor(x / 40) * 1e5 + Math.floor(z / 40)) || []) { const dx = o[3] - o[0], dz = o[5] - o[2], t = clamp(((x - o[0]) * dx + (z - o[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(o[0] + dx * t - x, o[2] + dz * t - z) > o[6]) continue; const d = o[1] + (o[4] - o[1]) * t; if (o[7] && (y == null || y < d - 1.2)) continue; h = h == null ? d : Math.max(h, d); } return h; }
   function buildingAt(x, z) { for (const o of grid.get(Math.floor(x / 80) * 1e5 + Math.floor(z / 80)) || []) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 && Math.abs(-X * s + Z * c) < d / 2) return o; } return null; }
   function treeAt(x, z, y) { const o = cells.get(Math.floor(x / 200) + '_' + Math.floor(z / 200)); if (!o?.m) return null; for (let sp = 0; sp < 2; sp++) { const m = o.m[sp]?.[0]; if (!m) continue; const a = m.geometry.attributes.iA.data.array; for (let i = 0; i < a.length; i += 8) { const dx = a[i] - x, dz = a[i + 2] - z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue; const h = (y - a[i + 1]) / (a[i + 3] * 17); if (h < 1 && h > (sp ? .22 : .08) && Math.hypot(dx, dz) < a[i + 3] * (sp ? 3.6 : 3.4 * (1 - h))) return { name: 'a tree' }; } } return null; }
 
-  let frame = 0, scan = 0, last = 0, colour = null, small = null, hist = [], fr = 0, cut = true; const PV = new THREE.Matrix4(), pD = new THREE.Vector3(), nD = new THREE.Vector3(); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), L.comp), qs = new THREE.Scene(), qc = new THREE.Camera(), size = new THREE.Vector2(); quad.frustumCulled = false; qs.add(quad);
+  let dbusy = 0, frame = 0, scan = 0, last = 0, colour = null, small = null, hist = [], fr = 0, cut = true; const PV = new THREE.Matrix4(), pD = new THREE.Vector3(), nD = new THREE.Vector3(); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), L.comp), qs = new THREE.Scene(), qc = new THREE.Camera(), size = new THREE.Vector2(); quad.frustumCulled = false; qs.add(quad);
   return {
     tune: T, looks: L, root, get on() { return on; }, get ready() { return ready; }, get status() { return err; }, get runways() { return []; }, regionName: 'valley', heading: 0,
     credit: 'Hangar-X Valley: a world generated for this simulator (no map data)',
@@ -120,13 +124,15 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     async enable() { await load(); on = true; root.visible = true; return true; },
     disable() { on = false; root.visible = false; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
-    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
+    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
     update(cam) {
-      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); field?.update(now / 1000, cam);
+      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); rail?.update(dt); people?.update(dt, now / 1000, cam, quality()); field?.update(now / 1000, cam);
       if (now - scan < 180) return; scan = now; frame++;
       const out = [], S = 8000, R = 6, bx = Math.floor(cam.x / S), bz = Math.floor(cam.z / S); let all = true; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (!walk((bx + i) * S, (bz + j) * S, S, cam, out) && Math.abs(i) < 2 && Math.abs(j) < 2) all = false; pump(); const show = new Set(out);
       for (const [k, t] of tiles) { if (t.mesh) t.mesh.visible = show.has(t); if (frame - t.seen > 25 && !t.busy) { if (t.mesh) { root.remove(t.mesh); t.mesh.geometry.dispose(); } tiles.delete(k); } }
-      plant(cam); for (const d of details) { const s = d.geometry.boundingSphere; d.visible = Math.hypot(s.center.x - cam.x, s.center.y - cam.y, s.center.z - cam.z) < s.radius + (quality() === 'high' ? 1300 : quality() === 'medium' ? 700 : 300); }
+      plant(cam); let ask1 = null; const far = quality() === 'high' ? 620 : quality() === 'medium' ? 380 : 170;
+      for (const d of details) { d.d = Math.hypot(d.s.center.x - cam.x, d.s.center.y - cam.y, d.s.center.z - cam.z) - d.s.radius; if (d.m) { d.m.visible = d.d < far; if (d.d > far * 1.6) { root.remove(d.m); d.m.geometry.dispose(); d.m = null; } } else if (!d.busy && d.d < far && (!ask1 || d.d < ask1.d)) ask1 = d; }
+      if (ask1 && dbusy < 2) { const d = ask1; d.busy = true; dbusy++; ask(0, { t: 'detail', k: d.k }).then(o => { d.busy = false; dbusy--; if (o.d.p.length && d.d < far * 1.6) { d.m = cast(still(solid(o.d))); root.add(d.m); dirtyShadow = true; } }, () => { dbusy--; }); }
       if (all) ready = true;
     },
     // world -> texture, clouds marched against its depth, both to the screen

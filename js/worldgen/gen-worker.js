@@ -3,7 +3,7 @@
 import * as G from './ground.js';
 import { makeNoise, rng, clamp, mix, smooth } from './noise.js';
 import { Mesh, S, hex, rect } from './mesh.js';
-import { building } from './architecture.js';
+import { building, setBlocked } from './architecture.js';
 const { N, CELL, HALF } = G, M = N / 2, NZ = makeNoise(G.SEED + 3);
 let H, calm, flow, map, ground, forest, SH;
 const hash = new Map(), HC = 100, key = (x, z) => Math.floor(x / HC) * 1e5 + Math.floor(z / HC), into = (x, z, o) => { const k = key(x, z); hash.has(k) ? hash.get(k).push(o) : hash.set(k, [o]); };
@@ -80,15 +80,20 @@ function trees(cx, cz) {
   return L.map(a => new Float32Array(a));
 }
 const blocked2 = (x, z) => { for (const o of hash.get(key(x, z)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
+const fence = () => setBlocked((x, z) => { for (const o of hash.get(key(x, z)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
-  const cells = new Map(); for (const b of map.buildings) { const k = Math.floor(b[0] / 500) + '_' + Math.floor(b[1] / 500); if (!cells.has(k)) cells.set(k, [new Mesh(), new Mesh()]); building(...cells.get(k), b); }
-  return [...cells].map(([k, [a, d]]) => ({ k, a: a.out(), d: d.out() }));
+  // the shapes for the whole city now; close-up detail (balconies, gardens, roof plant) later, block by block
+  const cells = new Map(), none = new Mesh(); for (const b of map.buildings) { const k = cellOf(b); if (!cells.has(k)) cells.set(k, new Mesh()); none.nv = none.ni = 0; building(cells.get(k), none, b); }
+  return [...cells].map(([k, m]) => ({ k, a: m.out() }));
+}
+const cellOf = b => Math.floor(b[0] / 250) + '_' + Math.floor(b[1] / 250); let byCell = null;
+function detail(k) { if (!byCell) { byCell = new Map(); for (const b of map.buildings) { const c = cellOf(b); byCell.has(c) ? byCell.get(c).push(b) : byCell.set(c, [b]); } fence(); } const D = new Mesh(), none = new Mesh(); for (const b of byCell.get(k) || []) { none.nv = none.ni = 0; building(none, D, b); } return D.out();
 }
 // roads as ribbons with shoulders; the shader paints the lanes from (metres across, metres along, class)
 function roads() {
   const out = new Map(), br = new Mesh(), conc = hex(0xbdb9b0), dark = hex(0x8b8881), lamps = [];
   for (const r of map.roads) {
-    const n = r.p.length / 4; let s = 0; const w = r.w / 2, ord = { 0: .34, 1: .3, 2: .26, 3: .2, 4: .22 }[r.c]; let prev = null;
+    const n = r.p.length / 4; let s = 0; const w = r.w / 2, ord = { 0: .34, 1: .3, 2: .26, 3: .2, 4: .22, 5: .28 }[r.c]; let prev = null;
     for (let i = 0; i < n; i++) {
       const g = k => { const q = clamp(k, 0, n - 1) * 4; return [r.p[q], r.p[q + 1], r.p[q + 2], r.p[q + 3]]; }, a = g(i - 1), b = g(i + 1), p = g(i); const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l; if (i) s += Math.hypot(p[0] - r.p[i * 4 - 4], p[2] - r.p[i * 4 - 2]);
       const y = p[1] + ord, e = { L: [p[0] + nx * w, y, p[2] + nz * w], R: [p[0] - nx * w, y, p[2] - nz * w], s, br: p[3], p, nx, nz, sh: p[3] ? .9 : 1.6 };
@@ -98,9 +103,9 @@ function roads() {
         const Q = (A, B, C, D, ua, ub, t) => { V(A, ua, prev.s, t); V(D, ua, s, t); V(C, ub, s, t); V(A, ua, prev.s, t); V(C, ub, s, t); V(B, ub, prev.s, t); };
         Q(prev.L, prev.R, e.R, e.L, w, -w, r.c); Q(prev.LL, prev.L, e.L, e.LL, 1.7, 0, 9); Q(prev.R, prev.RR, e.RR, e.R, 0, -1.7, 9);
         if (e.br && prev.br) { for (const [A, B, k2] of [[prev.L, e.L, 1], [prev.R, e.R, -1]]) { const t = [[A, 0], [B, 0]].map(([q]) => q), up = 1.05, th = .35 * k2; const a1 = t[0], b1 = t[1], a2 = [a1[0] - nx * th, a1[1], a1[2] - nz * th], b2 = [b1[0] - nx * th, b1[1], b1[2] - nz * th], hi = q => [q[0], q[1] + up, q[2]], lo = q => [q[0], q[1] - 1.6, q[2]]; const f = (p1, p2, p3, p4) => { br.quad(p1, p2, p3, p4, conc, 8, .3); br.quad(p4, p3, p2, p1, conc, 8, .3); }; f(lo(a1), lo(b1), hi(b1), hi(a1)); f(a2, b2, hi(b2), hi(a2)); f(hi(a1), hi(b1), hi(b2), hi(a2)); } br.quad([prev.L[0], prev.L[1] - 1.6, prev.L[2]], [e.L[0], e.L[1] - 1.6, e.L[2]], [e.R[0], e.R[1] - 1.6, e.R[2]], [prev.R[0], prev.R[1] - 1.6, prev.R[2]], dark, 8, .3); br.quad([prev.R[0], prev.R[1] - 1.6, prev.R[2]], [e.R[0], e.R[1] - 1.6, e.R[2]], [e.L[0], e.L[1] - 1.6, e.L[2]], [prev.L[0], prev.L[1] - 1.6, prev.L[2]], dark, 8, .3); }
-        if (e.br && i % 2 === 0) { const gy = ground.heightAt(p[0], p[2]) - 2, an = Math.atan2(dz, dx); if (y - gy > 4.5 && !(r.c && nearHighway(p[0], p[2]))) { for (const q of [-.55, .55]) br.prism(rect(p[0], p[2], an, 1.7, 1.7, 0, q * w), gy, y - 2.5, conc, 8, .3); br.prism(rect(p[0], p[2], an, 2.2, r.w * .86), y - 2.6, y - 1.5, conc, 8, .3, conc, 8); } }
+        if (e.br && i % (r.c === 5 ? 4 : 2) === 0) { const gy = ground.heightAt(p[0], p[2]) - 2, an = Math.atan2(dz, dx); if (y - gy > 4.5 && !(r.c && nearHighway(p[0], p[2]))) { for (const q of [-.55, .55]) br.prism(rect(p[0], p[2], an, 1.7, 1.7, 0, q * w), gy, y - 2.5, conc, 8, .3); br.prism(rect(p[0], p[2], an, 2.2, r.w * .86), y - 2.6, y - 1.5, conc, 8, .3, conc, 8); } }
       }
-      if (r.c <= 2 && i % 2 === 0) lamps.push(p[0] + nx * (w + .9) * (i % 4 ? 1 : -1), y, p[2] + nz * (w + .9) * (i % 4 ? 1 : -1), Math.atan2(nz, nx) + (i % 4 ? Math.PI : 0));
+      if ((r.c <= 2 && i % 2 === 0) || (r.c === 5 && i % 5 === 0)) lamps.push(p[0] + nx * (w + .9) * (i % 4 ? 1 : -1), y, p[2] + nz * (w + .9) * (i % 4 ? 1 : -1), Math.atan2(nz, nx) + (i % 4 ? Math.PI : 0));
       prev = e;
     }
   }
@@ -133,7 +138,8 @@ function groundTex(n = 256) {
 self.onmessage = async ({ data: q }) => {
   try {
     if (q.t === 'init') { await init(q.base); const { A, B } = masks(), c = cloudNoise(), g = groundTex(); post(q.id, { A, B, D: c.D, W: c.W, g, map }, [A.buffer, B.buffer, c.D.buffer, c.W.buffer, g.buffer]); }
-    else if (q.t === 'city') { const c = city(); post(q.id, { c }, c.flatMap(o => [o.a, o.d].flatMap(m => Object.values(m).map(v => v.buffer)))); }
+    else if (q.t === 'city') { const c = city(); post(q.id, { c }, c.flatMap(o => Object.values(o.a).map(v => v.buffer))); }
+    else if (q.t === 'detail') { const d = detail(q.k); post(q.id, { d }, Object.values(d).map(v => v.buffer)); }
     else if (q.t === 'roads') post(q.id, roads());
     else if (q.t === 'water') post(q.id, water());
     else if (q.t === 'tile') { const o = tile(q.x, q.z, q.s); post(q.id, o, [o.P.buffer, o.Q.buffer, o.W.buffer]); }
