@@ -9,6 +9,9 @@ export const FIELD_ELEV = 420;                                    // the runway'
 export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 10 };
 export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
+// waterfalls: where a mountain stream crosses a steep face, the slope is gathered into one cliff
+// (x, z, downhill direction, slope there, half length of the face it gathers)
+export const FALLS = [[-4520, 5480, .766, -.642, 1.05, 58], [-6200, 3680, .985, -.175, .93, 62], [5760, 160, -1, -.02, 1.3, 50]];
 const bell = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
 const NZ = makeNoise(SEED + 99);
 
@@ -56,7 +59,9 @@ export function makeGround(H, calm) {                              // H: Float32
     return c < 0.01 ? 0 : c * (NZ.ridged(x / 95, z / 95, 4) * 13 - 5 + NZ.n2(x / 11, z / 11) * 0.8);
   }
   function heightAt(x, z) {
-    let h = grid(x, z) + bump(x, z);
+    let h = grid(x, z), bk = 1;
+    for (const f of FALLS) { const dx = x - f[0], dz = z - f[1]; if (Math.abs(dx) > 170 || Math.abs(dz) > 170) continue; const t = dx * f[2] + dz * f[3], c = Math.abs(-dx * f[3] + dz * f[2]), R = f[5]; if (Math.abs(t) > R || c > 120) continue; const w = smooth(120, 45, c), u = smooth(-1, 9, t); h += w * mix(f[4] * (R + t), -f[4] * (R - t), u); bk = Math.min(bk, 1 - w); }
+    h += bk > 0.02 ? bump(x, z) * bk : 0;
     const L = waterLevel(z), li = lakeIn(x, z);
     if (li > -260) {                                               // lake: a gentle beach, then deeper
       const shore = LAKE.level + (li > 0 ? -Math.min(17, 0.4 + li * 0.075) : Math.min(4, -li * 0.05));

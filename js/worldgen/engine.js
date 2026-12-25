@@ -11,6 +11,7 @@ import { createLife } from './life.js';
 import { createGrass } from './grass.js';
 import { createRail } from './rail.js';
 import { createPeople } from './people.js';
+import { createFalls } from './falls.js';
 
 export function createValley(THREE, { scene, renderer, quality, sunDir, weather, sunEl }) {
   const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
@@ -18,7 +19,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   const T = { cloud: 1, msaa: -1, shadow: 1, hide: null };   // (measuring: switch parts off)
   let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '';
   const wait = new Map(), ask = (w, m, t) => new Promise((ok, no) => { const id = ++seq; wait.set(id, { ok, no }); W[w].postMessage({ id, ...m }, t || []); });
-  const Q = { high: { tile: 1.55, near: 95, mid: 800, far: 3400, dpr: 1, cloud: 860, hist: 1, steps: 36, msaa: 4 }, medium: { tile: 1.2, near: 60, mid: 480, far: 1900, cloud: 560, hist: .8, steps: 28, msaa: 4 }, low: { tile: .95, near: 10, mid: 300, far: 1000, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => Q[quality()] || Q.medium;
+  const Q = { high: { tile: 1.55, near: 95, mid: 620, far: 3400, dpr: 1, cloud: 860, hist: .7, steps: 36, msaa: 4 }, medium: { tile: 1.2, near: 60, mid: 480, far: 1900, cloud: 560, hist: .65, steps: 28, msaa: 4 }, low: { tile: .95, near: 10, mid: 300, far: 1000, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => Q[quality()] || Q.medium;
 
   async function load() {
     if (loaded) return loaded;
@@ -49,6 +50,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     grass = createGrass(THREE, L, ground, (x, z) => roadAt(x, z, null) != null || buildingAt(x, z)); root.add(grass.mesh);
     rail = createRail(THREE, L, ground, solid); root.add(rail.group); rail.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh) cast(still(o)); });
     people = createPeople(THREE, L, map); root.add(people.mesh);
+    root.add(still(createFalls(THREE, L, ground)));
     const w = ask(1, { t: 'water' }).then(o => { const g = geo([['position', o.P, 3], ['wd', o.F, 3]]); g.setIndex(new THREE.BufferAttribute(o.ix, 1)); const m = new THREE.Mesh(g, L.water); m.renderOrder = 5; root.add(still(m)); });
     const r = ask(1, { t: 'roads' }).then(o => { for (const t of o.tiles) { const g = geo([['position', t.p, 3], ['rd', t.f, 3]]); const n = new Float32Array(t.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.road); m.renderOrder = 1; root.add(still(m)); } root.add(cast(still(solid(o.br)))); traffic = createTraffic(THREE, L, map, o.lamps); root.add(traffic.group); });
     const c = ask(1, { t: 'city' }).then(o => { for (const t of o.c) { const a = cast(still(solid(t.a))); root.add(a); details.push({ k: t.k, s: a.geometry.boundingSphere, m: null }); } dirtyShadow = true; });
@@ -81,7 +83,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     const Z = q(), R = Math.ceil(Z.far / 200), cx = Math.floor(c.x / 200), cz = Math.floor(c.z / 200), want = [];
     const high = Math.max(0, c.y - 40);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = cx + i, z = cz + j, d = Math.hypot(Math.max(0, Math.abs((x + .5) * 200 - c.x) - 100), Math.max(0, Math.abs((z + .5) * 200 - c.z) - 100)); if (d > Z.far) continue; const k = x + '_' + z; let o = cells.get(k); if (!o) { o = { x, z, k, m: null }; cells.set(k, o); } o.seen = frame; o.d = Math.hypot(d, high); if (!o.m && !o.busy) want.push(o); }
-    want.sort((a, b) => a.d - b.d); for (const o of want) { if (tbusy >= 4) break; tbusy++; o.busy = true; ask(0, { t: 'trees', x: o.x, z: o.z }).then(r => { tbusy--; o.busy = false; if (!cells.has(o.k)) return; o.m = r.L.map((a, sp) => { if (!a.length) return null; const ib = new THREE.InstancedInterleavedBuffer(a, 8), A = new THREE.InterleavedBufferAttribute(ib, 4, 0), B = new THREE.InterleavedBufferAttribute(ib, 4, 4); return models[sp].map(src => { const g = new THREE.InstancedBufferGeometry(); g.index = src.index; for (const n in src.attributes) g.setAttribute(n, src.attributes[n]); g.setAttribute('iA', A); g.setAttribute('iB', B); g.instanceCount = a.length / 8; let lo = 1e9, hi = -1e9; for (let i = 1; i < a.length; i += 8) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3((o.x + .5) * 200, (lo + hi) / 2 + 9, (o.z + .5) * 200), 150 + (hi - lo) / 2 + 14); const m = new THREE.Mesh(g, L.tree); m.visible = false; still(m); root.add(m); return m; }); }); if (o.d < 700) dirtyShadow = true; }, () => { tbusy--; o.busy = false; }); }
+    want.sort((a, b) => a.d - b.d); for (const o of want) { if (tbusy >= 4) break; tbusy++; o.busy = true; ask(0, { t: 'trees', x: o.x, z: o.z }).then(r => { tbusy--; o.busy = false; if (!cells.has(o.k)) return; o.m = r.L.map((a, sp) => { if (!a.length) return null; const ib = new THREE.InstancedInterleavedBuffer(a, 8), A = new THREE.InterleavedBufferAttribute(ib, 4, 0), B = new THREE.InterleavedBufferAttribute(ib, 4, 4); return models[sp].map((src, li) => { const g = new THREE.InstancedBufferGeometry(); g.index = src.index; for (const n in src.attributes) g.setAttribute(n, src.attributes[n]); g.setAttribute('iA', A); g.setAttribute('iB', B); g.instanceCount = a.length / 8; let lo = 1e9, hi = -1e9; for (let i = 1; i < a.length; i += 8) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3((o.x + .5) * 200, (lo + hi) / 2 + 9, (o.z + .5) * 200), 150 + (hi - lo) / 2 + 14); const m = new THREE.Mesh(g, li === 2 ? L.treeFar : L.tree); m.visible = false; still(m); root.add(m); return m; }); }); if (o.d < 700) dirtyShadow = true; }, () => { tbusy--; o.busy = false; }); }
     for (const [k, o] of cells) { if (o.seen !== frame) { if (o.m) for (const l of o.m) l?.forEach(m => { root.remove(m); m.geometry.dispose(); }); cells.delete(k); continue; } if (!o.m) continue; const lod = o.d < Z.near ? 0 : o.d < Z.mid ? 1 : 2; if (o.lod !== lod) { o.lod = lod; for (const l of o.m) l?.forEach((m, i) => { m.visible = i === lod; if (i === lod && lod < 2) m.layers.enable(3); }); } }
   }
   // --- near shadows: buildings, trees and bridges drawn once from the sun, reused until you move on -----

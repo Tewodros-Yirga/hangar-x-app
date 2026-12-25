@@ -99,6 +99,8 @@ export function createLooks(THREE) {
     fCol: '{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); if(leaf>.5&&D<900.&&nz<.60-rim*.62) discard; diffuseColor.rgb*=mix(1.,(.42+smoothstep(.30,.70,nz)*1.25)*mix(.74,1.22,vT),leaf); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.06,.8),leaf*step(.8,fract(vT*7.3))); }',
     fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(0.,.5,0.,0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
+  // far trees: same light and sway, no cut-out edges (a shader that can drop pixels stops the chip hiding covered ones early)
+  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',
@@ -120,15 +122,15 @@ export function createLooks(THREE) {
       else if(t>7.&&t<8.) { float a=1.-smoothstep(.2,.9,fwidth(vF.x)*3.); diffuseColor.rgb=base*(.9+.14*sin(vF.x*18.)*a)*(.85+.25*n); }
       else if(t>10.) { vec2 f=fract(vF.xy/vec2(1.1,1.7)); float a=step(.04,f.x)*step(.03,f.y); vec2 b=fract(vF.xy/vec2(24.,16.)); if(gN.y>.2&&(vF.x<30.||b.x<.9)){ diffuseColor.rgb=mix(vec3(.3),vec3(.012,.022,.055),a); gGl=a*.7; } } }`,
     fEmit: /* glsl */`{ vec3 warm=mix(vec3(1.,.62,.27),vec3(.8,.9,1.),step(.78,hh(floor(vF.xy/4.)+vF.w))); totalEmissiveRadiance+=warm*gLit*uNight*1.5; if(vF.z>8.5&&vF.z<9.5) totalEmissiveRadiance+=vColor.rgb*6.*(.15+uNight)*step(.5,fract(uTime*.6));
-      if(gGl>.0){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW); N=normalize(N+(vec3(hh(floor(vF.xy/3.6)+1.),hh(floor(vF.xy/3.6)+2.),hh(floor(vF.xy/3.6)+3.))-.5)*.035); vec3 R=reflect(V,N); float F=.16+.8*pow(1.-max(-dot(V,N),0.),5.); vec3 s=R.y>0.02?skyCol(R,.6):mix(skyCol(vec3(R.x,.03,R.z),0.),vec3(.06,.075,.05)*uDay,smoothstep(.02,-.12,R.y)); float cl=R.y>.03?cloudCover(vWP.xz+R.xz/R.y*1500.)*.5*smoothstep(.03,.2,R.y):0.; s=mix(s,vec3(.85,.87,.9)*(uDay*.8+.02),cl); totalEmissiveRadiance+=s*F*gGl*.9; diffuseColor.rgb*=1.-gGl*.5; vec3 Hv=normalize(uSun-V); totalEmissiveRadiance+=uSunC*pow(max(dot(N,Hv),0.),420.)*5.*gGl*uDay*(1.-uOver)*sunAt(vWP); } }` });
+      if(gGl>.0){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW); N=normalize(N+(vec3(hh(floor(vF.xy/3.6)+1.),hh(floor(vF.xy/3.6)+2.),hh(floor(vF.xy/3.6)+3.))-.5)*.035); vec3 R=reflect(V,N); float F=.16+.8*pow(1.-max(-dot(V,N),0.),5.); vec3 s=R.y>0.02?skyCol(R,.6):mix(skyCol(vec3(R.x,.03,R.z),0.),vec3(.06,.075,.05)*uDay,smoothstep(.02,-.12,R.y)); float cl=R.y>.03&&distance(vWP,cameraPosition)<2500.?cloudCover(vWP.xz+R.xz/R.y*1500.)*.5*smoothstep(.03,.2,R.y):0.; s=mix(s,vec3(.85,.87,.9)*(uDay*.8+.02),cl); totalEmissiveRadiance+=s*F*gGl*.9; diffuseColor.rgb*=1.-gGl*.5; vec3 Hv=normalize(uSun-V); totalEmissiveRadiance+=uSunC*pow(max(dot(N,Hv),0.),420.)*5.*gGl*uDay*(1.-uOver)*sunAt(vWP); } }` });
   // --- roads: lanes are drawn from metres, so paint stays sharp at any distance ---
   const road = patch(new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), 'road', { pull: .003,
     vPars: 'attribute vec3 rd; varying vec3 vR;', vBody: 'vR=rd;', fPars: 'varying vec3 vR; float ln(float x,float c,float w){ float f=fwidth(x)*.8+.001; return (1.-smoothstep(w*.5,w*.5+f,abs(x-c)))*min(1.,w/f); }',
     fCol: /* glsl */`{ float u=vR.x, s=vR.y, k=vR.z, D=distance(vWP,cameraPosition); float n=texture2D(uWx,vWP.xz/43.).r, n2=texture2D(uWx,vWP.xz/2.3).a; vec3 a=mix(vec3(.075,.077,.081),vec3(.120,.119,.115),n)*(.8+.4*n2); if(D<90.) a*=1.+(texture2D(uWx,vWP.xz/.83).a-.5)*.9*(1.-smoothstep(25.,90.,D)); float p=0., A=abs(u); vec3 pc=vec3(.72,.72,.69); float d1=step(fract(s/12.),.33);
       if(k>8.5){ a=vec3(.20,.19,.15)*(.7+.6*n2); a=mix(a,vec3(.09,.13,.04),smoothstep(.5,1.5,A)); }
       else if(k<.5){ p=max(ln(A,1.75,.2),ln(A,11.6,.22)); p=max(p,max(ln(A,5.,.16),ln(A,8.3,.16))*d1); float wear=(ln(A,3.4,2.2)+ln(A,6.6,2.2)+ln(A,9.9,2.2))*.18; a*=1.-wear*.6; if(A<1.3) a=mix(vec3(.32,.31,.29),vec3(.10,.15,.045),smoothstep(.95,.8,A)); }
-      else if(k<1.5){ p=max(max(ln(A,.18,.13),ln(A,9.1,.15)),ln(A,4.6,.14)*d1); }
-      else if(k<2.5){ p=max(ln(u,0.,.14)*d1,ln(A,5.6,.12)*step(vWP.y,1e4)); }
+      else if(k<1.5){ p=max(max(ln(A,.18,.13),ln(A,7.95,.15)),ln(A,4.6,.14)*d1); }
+      else if(k<2.5){ p=max(ln(u,0.,.14)*d1,ln(A,4.45,.12)); }
       else if(k>4.5) p=ln(A,3.2,.14); else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
       if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) a=mix(a,vec3(.34,.33,.30),smoothstep(w-1.3,w-1.15,A)*(k<2.5?1.:.8)); }
       diffuseColor.rgb=mix(a,pc,p*.86)*(1.-uWet*.4); }`,
@@ -173,11 +175,11 @@ ${ATMO}
       vec4 e=uIP*vec4(vU*2.-1.,.5,1.); vec3 d=normalize((uCW*vec4(normalize(e.xyz),0.)).xyz); float t=clamp(abs((1900.-cameraPosition.y)/(abs(d.y)+.02)),600.,30000.); vec4 q=uPV*vec4(cameraPosition+d*t,1.); vec2 p=q.xy/q.w*.5+.5; bool ok=q.w>0.&&p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.; vec4 h=clamp(texture2D(tH,p),m-s,m+s); gl_FragColor=ok?mix(h,mix(a,m,.6),uK):m; }` });
   const comp = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tK: { value: null }, tD: { value: null }, uPx: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uSh: { value: .8 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK; uniform highp sampler2D tD; uniform vec2 uPx; uniform mat4 uIP,uCW; uniform float uSh; vec3 tm(vec3 c){ return c/(1.+c); }
-      void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(30.)); vec2 kp=uPx*1.7; vec4 k=texture2D(tK,vU)*.32+(texture2D(tK,vU+kp)+texture2D(tK,vU-kp)+texture2D(tK,vU+kp*vec2(1.,-1.))+texture2D(tK,vU+kp*vec2(-1.,1.)))*.17; float z=texture2D(tD,vU).r;
+      void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(30.)); vec4 k=texture2D(tK,vU); float z=texture2D(tD,vU).r;
       if(z<1.){ vec4 e=uIP*vec4(vU*2.-1.,z*2.-1.,1.); vec3 v=e.xyz/e.w; float l=length(v); vec3 d=(uCW*vec4(v/l,0.)).xyz; float o=cameraPosition.y, a=(1330.-o)/d.y, b=(3100.-o)/d.y, t0=(o>1330.&&o<3100.)?0.:(max(a,b)<0.?1e9:min(a,b)); if(l<t0) k=vec4(0.,0.,0.,1.); }
       // light sharpening: lifts fine detail, held back at strong edges so nothing rings
       vec3 n=min(texture2D(tC,vU+vec2(0.,uPx.y)).rgb,vec3(30.)), s=min(texture2D(tC,vU-vec2(0.,uPx.y)).rgb,vec3(30.)), w=min(texture2D(tC,vU-vec2(uPx.x,0.)).rgb,vec3(30.)), r=min(texture2D(tC,vU+vec2(uPx.x,0.)).rgb,vec3(30.)); vec3 lo=min(c,min(min(n,s),min(w,r))), hi=max(c,max(max(n,s),max(w,r))); vec3 sh=c+(c*4.-n-s-w-r)*uSh*.45; c=clamp(sh,lo*.86,hi*1.12);
       vec3 q=min(c,vec3(30.))*k.a+k.rgb; float y=dot(q,vec3(.25,.6,.15)); q=mix(vec3(y),q,1.12); q=q*mix(.82,1.,smoothstep(0.,.22,y)); gl_FragColor=vec4(max(q,0.),1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
   comp.fragmentShader = comp.fragmentShader.replace('; #include', ';\n#include');
-  return { U, dummyD, patch, terrain, tree, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
+  return { U, dummyD, patch, terrain, tree, treeFar, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
 }
