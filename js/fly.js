@@ -1054,7 +1054,13 @@ const atmos = createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, sun
 }
 // Landing light (planes) and the aircraft's own glow at night
 const landLight = new THREE.SpotLight(0xfff4e0, 0, 120, 0.32, 0.5, 1.2);
-landLight.position.set(0, 0.05, 0.3); landLight.target.position.set(0, -0.6, 6); quad.add(landLight, landLight.target);
+landLight.position.set(0, 0.14, 0.40); landLight.target.position.set(0, -0.35, 10); quad.add(landLight, landLight.target);
+// Touchdown tire smoke puffs (only triggered on fast wheel contact, fades quickly)
+const tsN = 28, tsPos = new Float32Array(tsN * 3), tsVel = Array.from({ length: tsN }, () => [0, 0, 0]), tsLife = new Float32Array(tsN), tsGeo = new THREE.BufferGeometry();
+tsGeo.setAttribute('position', new THREE.BufferAttribute(tsPos, 3));
+const tireSmoke = new THREE.Points(tsGeo, new THREE.PointsMaterial({ color: 0xe6eaef, size: 1.8, transparent: true, opacity: 0.48, depthWrite: false, sizeAttenuation: true }));
+tireSmoke.frustumCulled = false; tireSmoke.visible = false; scene.add(tireSmoke);
+let prevTireGround = true, tsIdx = 0;
 // Brand marks stay their true yellow (no tone mapping)
 for (const grp of [homeRing]) grp.traverse(o => { if (o.material && o.material.isMeshBasicMaterial) o.material.toneMapped = false; });
 trail.material.toneMapped = false; crumbs.material.toneMapped = false;
@@ -1408,7 +1414,7 @@ function buildCockpit(kind) {
   // rocker switches you can click: battery (master), beacon, landing/taxi lights, nav, strobes, avionics, pitot heat, fuel pump
   const SW = ['bat', 'bcn', 'land', 'taxi', 'nav', 'strb', 'avn', 'pitot', 'fuel'], SWL = ['BAT', 'BCN', 'LAND', 'TAXI', 'NAV', 'STRB', 'AVN', 'PITOT', 'FUEL'];
   const switches = SW.map((k, i) => {
-    const o = add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i === 0 ? 0xd23b3b : 0xe9e9e9, { r: 0.5 }), -3.6 + i * 0.9, top - PH - 1.1, pz - 0.25);
+    const o = add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i === 0 ? 0xd23b3b : 0xe9e9e9, { r: 0.5 }), 3.6 - i * 0.9, top - PH - 1.1, pz - 0.25);   // +x is pilot's left, matching canvas labels (BAT left .. FUEL right)
     o.userData.sw = k; o.rotation.x = ckSwitch[k] ? -0.35 : 0.35; return o;
   });
   { // the labels under them
@@ -1427,20 +1433,23 @@ function buildCockpit(kind) {
     add(new THREE.CylinderGeometry(0.055, 0.055, 0.26, 10), mat(0x18181b, { r: 0.5 }), bx, by, pz - 0.26, Math.PI / 2, 0, 0);
   }
   { const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); pg.fillStyle = '#111214'; pg.fillRect(0, 0, 256, 64); pg.strokeStyle = '#f1ab15'; pg.lineWidth = 4; pg.strokeRect(4, 4, 248, 56); pg.fillStyle = '#f8fafc'; pg.font = '700 32px sans-serif'; pg.textAlign = 'center'; pg.fillText(c172 ? 'HX-172' : 'HX-40', 128, 43); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; add(new THREE.PlaneGeometry(1.15, 0.28), new THREE.MeshBasicMaterial({ map: pt, toneMapped: false }), 3.2, top + 0.05, pz - 0.02, 0, Math.PI, 0); }
-  // centre pedestal with throttle (animated), mixture (with shaft!), prop pitch (blue), trim wheel, flap lever & fuel valve
+  // centre pedestal (+x = left): throttle left, prop pitch centre (DA-40), mixture right, trim left, flap right
   add(new THREE.BoxGeometry(1.75, 3.2, 3.6), mat(0x26282c), 0, top - PH - 3.0, pz - 1.9);
-  const thrGrp = new THREE.Group(); thrGrp.position.set(-0.42, top - PH - 0.85, pz - 0.6); g.add(thrGrp);
+  const thrGrp = new THREE.Group(); thrGrp.position.set(0.46, top - PH - 0.85, pz - 0.6); g.add(thrGrp);
   add(new THREE.CylinderGeometry(0.075, 0.075, 1.35, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0, 0, -0.35, Math.PI / 2, 0, 0, thrGrp);
   add(new THREE.SphereGeometry(0.24, 16, 12), mat(0x111111, { r: 0.35 }), 0, 0, -1.05, 0, 0, 0, thrGrp);
-  add(new THREE.CylinderGeometry(0.07, 0.07, 1.15, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0.05, top - PH - 0.85, pz - 0.72, Math.PI / 2, 0, 0);
-  add(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 12), mat(0x1d4ed8, { r: 0.35 }), 0.05, top - PH - 0.85, pz - 1.32, Math.PI / 2, 0, 0);   // blue prop pitch knob
-  add(new THREE.CylinderGeometry(0.07, 0.07, 1.15, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0.5, top - PH - 0.85, pz - 0.72, Math.PI / 2, 0, 0);
-  add(new THREE.SphereGeometry(0.21, 16, 12), mat(0xb3261e, { r: 0.35 }), 0.5, top - PH - 0.85, pz - 1.32);   // red mixture knob with shaft
-  const trimWheel = new THREE.Group(); trimWheel.position.set(-0.78, top - PH - 2.15, pz - 1.5); g.add(trimWheel);
+  if (!c172) {   // DA-40 constant-speed prop lever (C172 has a fixed-pitch prop)
+    add(new THREE.CylinderGeometry(0.07, 0.07, 1.15, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0, top - PH - 0.85, pz - 0.72, Math.PI / 2, 0, 0);
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 12), mat(0x1d4ed8, { r: 0.35 }), 0, top - PH - 0.85, pz - 1.32, Math.PI / 2, 0, 0);
+  }
+  const mixGrp = new THREE.Group(); mixGrp.position.set(-0.46, top - PH - 0.85, pz - 0.72); g.add(mixGrp);
+  add(new THREE.CylinderGeometry(0.07, 0.07, 1.15, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0, 0, 0, Math.PI / 2, 0, 0, mixGrp);
+  add(new THREE.SphereGeometry(0.21, 16, 12), mat(0xb3261e, { r: 0.35 }), 0, 0, -0.6, 0, 0, 0, mixGrp);   // red mixture knob with shaft
+  const trimWheel = new THREE.Group(); trimWheel.position.set(0.78, top - PH - 2.15, pz - 1.5); g.add(trimWheel);
   add(new THREE.CylinderGeometry(0.75, 0.75, 0.22, 24), mat(0x151618, { r: 0.65 }), 0, 0, 0, 0, 0, Math.PI / 2, trimWheel);
   add(new THREE.BoxGeometry(0.26, 0.14, 0.14), mat(0xf8fafc, { r: 0.4 }), 0, 0.72, 0, 0, 0, 0, trimWheel);   // trim marker
-  add(new THREE.BoxGeometry(0.08, 0.75, 0.12), mat(0x9ca3af, { m: 0.8, r: 0.3 }), 0.56, top - PH - 2.0, pz - 1.3, 0.35, 0, 0);   // flap lever
-  add(new THREE.BoxGeometry(0.32, 0.14, 0.2), mat(0xf4f4f2, { r: 0.4 }), 0.56, top - PH - 1.66, pz - 1.18, 0.35, 0, 0);
+  add(new THREE.BoxGeometry(0.08, 0.75, 0.12), mat(0x9ca3af, { m: 0.8, r: 0.3 }), -0.56, top - PH - 2.0, pz - 1.3, 0.35, 0, 0);   // flap lever
+  add(new THREE.BoxGeometry(0.32, 0.14, 0.2), mat(0xf4f4f2, { r: 0.4 }), -0.56, top - PH - 1.66, pz - 1.18, 0.35, 0, 0);
   add(new THREE.CylinderGeometry(0.36, 0.4, 0.18, 16), mat(0x141518, { r: 0.5 }), 0, top - PH - 3.65, pz - 3.1);   // fuel selector
   add(new THREE.BoxGeometry(0.14, 0.14, 0.55), mat(0xdc2626, { r: 0.4 }), 0, top - PH - 3.52, pz - 3.1);
   // side panels below the windows, floor
@@ -1491,8 +1500,10 @@ function buildCockpit(kind) {
   const drawCmp = hdg => {
     const g2 = cmpC.getContext('2d'); g2.fillStyle = '#0e1013'; g2.fillRect(0, 0, 256, 64);
     g2.fillStyle = '#f0e6c8'; g2.font = '700 22px monospace'; g2.textAlign = 'center';
-    for (let d = -60; d <= 60; d += 15) {
-      const x = 128 - d * 2.1, a = ((Math.round((hdg + d) / 15) * 15) % 360 + 360) % 360;
+    for (let a = 0; a < 360; a += 15) {
+      const d = ((a - hdg + 540) % 360) - 180;
+      if (Math.abs(d) > 66) continue;
+      const x = 128 - d * 2.1;
       g2.fillRect(x - 1, 8, 2, a % 30 === 0 ? 14 : 8);
       if (a % 30 === 0) g2.fillText(a === 0 ? 'N' : a === 90 ? 'E' : a === 180 ? 'S' : a === 270 ? 'W' : String(a / 10), x, 48);
     }
@@ -1576,7 +1587,7 @@ function buildCockpit(kind) {
   add(new THREE.BoxGeometry(c172 ? 1.6 : 2.4, 2.4, 5.0), mat(0x202327, { r: 0.9 }), 0, ey - 8.0, ez - 1.0);  // centre console between the seats
   add(new THREE.BoxGeometry(W + 2.4, 0.3, 14), mat(0x17191c, { r: 0.95 }), 0, ey - 9.2, ez - 3.2);           // cabin floor
   g.visible = false; g.userData.skipWreck = true;
-  return { g, tex, canvas, face, ctrl, kind, switches, thrGrp, trimWheel, pedals, drawCmp };
+  return { g, tex, canvas, face, ctrl, kind, switches, thrGrp, mixGrp, trimWheel, pedals, drawCmp, lastCmp: null };
 }
 
 // A spinning propeller as the eye (and a camera) sees it: two soft blade smears on a
@@ -2101,10 +2112,28 @@ function draw3d(dtS) {
     const nk = atmos.night; world.setNight(nk);
     { const m = runway.userData.surface, wet = atmos.rain; m.roughness = 0.92 - 0.6 * wet; m.color.setScalar(1 - 0.3 * wet); }
     if (runway.userData.lights) runway.userData.lights.opacity = nk;
-    const lOn = aircraft > 0 && st.armed && nk > 0.35 && ckSwitch.bat && !unpowered && (ckSwitch.land || ckSwitch.taxi);
+    const lOn = aircraft > 0 && nk > 0.15 && ckSwitch.bat && !unpowered && (ckSwitch.land || ckSwitch.taxi);
     landLight.angle = ckSwitch.land ? 0.32 : 0.55;
-    landLight.intensity = lOn ? (ckSwitch.land ? 60 : 25) * nk * S : 0;   // only at night, LAND or TAXI switch on
-    if (ck?.face) ck.face.emissiveIntensity = (ckSwitch.bat && !unpowered) ? (ckSwitch.avn ? 0.35 + 0.45 * nk : 0.04) : 0;
+    landLight.intensity = lOn ? (ckSwitch.land ? 60 : 28) * nk * S : 0;   // dusk/night, LAND or TAXI switch on
+    if (ck?.face) {
+      const pOn = ckSwitch.bat && !unpowered && ckSwitch.avn;
+      ck.face.emissive.setRGB(1, 0.94 - 0.16 * nk, 0.92 - 0.4 * nk);
+      ck.face.emissiveIntensity = (ckSwitch.bat && !unpowered) ? (pOn ? 0.36 + 0.48 * nk : 0.04) : 0;
+    }
+    if (aircraft > 0 && !prevTireGround && st.onGround && !st.crashed && st.tas > 6) {
+      for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
+        const i = tsIdx++ % tsN, wx = quad.position.x + Math.cos(h) * side * 0.14 * S, wz = quad.position.z + Math.sin(h) * side * 0.14 * S;
+        tsPos.set([wx + (Math.random() - 0.5) * 0.4, quad.position.y + 0.12 * S / 3, wz + (Math.random() - 0.5) * 0.4], i * 3);
+        tsVel[i] = [(Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4]; tsLife[i] = 1.1;
+      }
+    }
+    prevTireGround = !!st.onGround;
+    let alive = 0;
+    for (let i = 0; i < tsN; i++) {
+      if (tsLife[i] <= 0) { tsPos[i * 3 + 1] = -1e4; continue; }
+      tsLife[i] -= dtS; alive++; tsPos[i * 3] += tsVel[i][0] * dtS; tsPos[i * 3 + 1] += tsVel[i][1] * dtS; tsPos[i * 3 + 2] += tsVel[i][2] * dtS;
+    }
+    tireSmoke.visible = alive > 0; if (alive > 0) tsGeo.attributes.position.needsUpdate = true;
   }
   if (sound.on && sound.sim) {
     const d = camera.position.distanceTo(quad.position) / S;
@@ -2348,9 +2377,10 @@ function cockpitUi(nowMs) {
       if (c.stick) { c.stick.rotation.z = -r * 0.32; c.stick.rotation.x = -p * 0.32; }
     }
     if (ck.thrGrp) ck.thrGrp.position.z = (CK_EYE[aircraft][2] + 7.3) - 0.6 + thr * 0.95;
+    if (ck.mixGrp) ck.mixGrp.position.z = (CK_EYE[aircraft][2] + 7.3) - 0.72 + (st.armed ? 0.65 : 0);
     if (ck.trimWheel) ck.trimWheel.rotation.x = trimE * 6;
     if (ck.pedals) { const yw = (tx.yaw - 1500) / 500; for (const q of ck.pedals) q.g.position.z = q.z0 + q.side * yw * 0.42; }
-    if (ck.drawCmp && (!ck.lastCmp || Math.abs(hdg - ck.lastCmp) > 0.5)) { ck.lastCmp = hdg; ck.drawCmp(hdg); }
+    if (ck.drawCmp && (ck.lastCmp == null || Math.abs(((hdg - ck.lastCmp + 540) % 360) - 180) > 0.3)) { ck.lastCmp = hdg; ck.drawCmp(hdg); }
   } else {
     const fmtT = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     $('osdTl').textContent = `${num(st.fcVolts, 1)}V  ${Math.round(st.amps || 0)}A`;

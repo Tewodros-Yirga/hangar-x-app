@@ -22,7 +22,8 @@ export function createApron(THREE, L, solid, field) {
   add(fuel(), route([[446, 1088, 25], [396, 1088], ...[1000, 884, 768, 652].flatMap(z => [[396, z + 17], [412, z + 17], [412, z + 8, 34], [396, z + 8]]), [396, 622], [388, 622], [388, 1080], [446, 1080]]), 60, 7, { half: 4.7 });
   add(bus(), route([[463, 1190, 18], [463, 800, 16], [463, 592], [469.5, 592], [469.5, 800, 16], [469.5, 1198], [463, 1198]]), 300, 8, { half: 6 });
   const carts = items.flatMap(it => Array.from({ length: it.carts || 0 }, (_, k) => { const m = solid(cart()); m.layers.enable(3); group.add(m); return { m, it, k }; }));
-  const sky = [0, 1, 2].map(k => { const m = solid(field.makePlane(1, k + 1)); m.frustumCulled = false; group.add(m); return { m, k }; });
+  const ctMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fb, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
+  const sky = [0, 1, 2].map(k => { const m = solid(field.makePlane(1, k + 1)); m.frustumCulled = false; for (const sz of [-5.7, 5.7]) { const tr = new THREE.Mesh(new THREE.PlaneGeometry(780, 7.5), ctMat); tr.rotation.x = -Math.PI / 2; tr.position.set(-410, 1.8, sz); m.add(tr); } group.add(m); return { m, k }; });
   const LEN = P => P[P.length - 1][2], pos = (P, d) => { const a = at(P, d - .6), b = at(P, d + .6), c = at(P, d); return [c[0], c[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; };
   const drive = (it, dt) => { const P = it.P, T = LEN(P); if (it.w > 0) { it.w -= dt; it.u = 0; return; } let k = 1; while (P[k][2] < it.d) k++; let lim = it.v; for (let q = k - 1; q < P.length && P[q][2] - it.d < 7; q++) if (P.turn[q]) lim = Math.min(lim, 2.6);
     for (const [d, w] of P.stops) { const g = ((d - it.d) % T + T) % T; if (g < 40) lim = Math.min(lim, Math.sqrt(1.6 * g) + .02); if ((g < .12 || g > T - 1) && it.last !== d) { it.last = d; it.w = w; return; } if (g > .5 && g < T - 2 && it.last === d) it.last = null; }

@@ -18,7 +18,7 @@ const CockpitPanel = (() => {
 
   // A round "steam" gauge: dial, scale arc from a0 to a1 (degrees, 0 = up), needle.
   function dial(ctx, x, y, r, o) {
-    const { min, max, a0 = -135, a1 = 135, major, minor, label, unit, value, bands = [], fmt = v => v } = o;
+    const { min, max, a0 = -135, a1 = 135, major, minor, label, unit, value, bands = [], fmt = v => v, ticks = true, needle = true } = o;
     ctx.save(); ctx.translate(x, y);
     // bezel + face
     const g = ctx.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r * 1.08);
@@ -33,7 +33,7 @@ const CockpitPanel = (() => {
     }
     ctx.strokeStyle = W; ctx.fillStyle = W; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `600 ${Math.max(7, r * 0.17)}px ${MONO}`;
-    for (let v = min; v <= max + 1e-9; v += minor) {
+    if (ticks) for (let v = min; v <= max + 1e-9; v += minor) {
       const a = ang(v), isMaj = Math.abs((v - min) / major - Math.round((v - min) / major)) < 1e-6;
       const r0 = r * (isMaj ? 0.74 : 0.8), r1 = r * 0.9;
       ctx.lineWidth = isMaj ? r * 0.035 : r * 0.02;
@@ -43,13 +43,14 @@ const CockpitPanel = (() => {
     ctx.fillStyle = MUTE; ctx.font = `600 ${Math.max(6, r * 0.11)}px ${MONO}`;
     if (label) ctx.fillText(label, 0, -r * 0.2);
     if (unit) ctx.fillText(unit, 0, r * 0.22);
-    // needle
-    const a = ang(value);
-    ctx.save(); ctx.rotate(a);
-    ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(r * 0.82, 0); ctx.lineTo(-r * 0.12, -r * 0.045); ctx.lineTo(-r * 0.12, r * 0.045); ctx.closePath(); ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = '#1a1c21'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#4a4d55'; ctx.lineWidth = r * 0.02; ctx.stroke();
+    if (needle) {
+      const a = ang(value);
+      ctx.save(); ctx.rotate(a);
+      ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(r * 0.82, 0); ctx.lineTo(-r * 0.12, -r * 0.045); ctx.lineTo(-r * 0.12, r * 0.045); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#1a1c21'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#4a4d55'; ctx.lineWidth = r * 0.02; ctx.stroke();
+    }
     glass(ctx, r);
     ctx.restore();
   }
@@ -69,7 +70,7 @@ const CockpitPanel = (() => {
   }
   // Turn coordinator: little plane banks with the turn rate; the ball shows slip/skid
   function turnCoord(ctx, x, y, r, turnDps, slip) {
-    dial(ctx, x, y, r, { min: 0, max: 1, a0: 0, a1: 0, major: 2, minor: 2, value: -1, label: 'TURN', unit: '2 MIN' });
+    dial(ctx, x, y, r, { min: 0, max: 1, a0: 0, a1: 0, major: 2, minor: 2, value: 0, label: 'TURN', unit: '2 MIN', ticks: false, needle: false });
     ctx.save(); ctx.translate(x, y);
     ctx.strokeStyle = W; ctx.lineWidth = r * 0.04;
     for (const a of [-20, 20]) { ctx.save(); ctx.rotate(rad(a)); ctx.beginPath(); ctx.moveTo(-r * 0.9, 0); ctx.lineTo(-r * 0.72, 0); ctx.moveTo(r * 0.72, 0); ctx.lineTo(r * 0.9, 0); ctx.stroke(); ctx.restore(); }
@@ -86,7 +87,7 @@ const CockpitPanel = (() => {
   }
   // Heading indicator: a rotating compass card under a fixed lubber line
   function heading(ctx, x, y, r, hdg) {
-    dial(ctx, x, y, r, { min: 0, max: 1, a0: 0, a1: 0, major: 2, minor: 2, value: -1 });
+    dial(ctx, x, y, r, { min: 0, max: 1, a0: 0, a1: 0, major: 2, minor: 2, value: 0, ticks: false, needle: false });
     ctx.save(); ctx.translate(x, y); ctx.rotate(rad(-hdg));
     ctx.strokeStyle = W; ctx.fillStyle = W; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let d = 0; d < 360; d += 5) {

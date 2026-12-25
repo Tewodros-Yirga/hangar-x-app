@@ -47,11 +47,12 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
   moon.scale.setScalar(36); skyMesh.add(moon);
 
   // rain: streaks in a box around the camera, falling with the wind
-  const RAIN_N = 3000, rainPos = new Float32Array(RAIN_N * 6);
+  const RAIN_N = 3200, RAIN_W = 120, RAIN_H = 56, rainPos = new Float32Array(RAIN_N * 6);
   const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb8c2ce, transparent: true, opacity: 0.5, depthWrite: false }));
+  const rainMat = new THREE.LineBasicMaterial({ color: 0xb8c2ce, transparent: true, opacity: 0.45, depthWrite: false });
+  const rain = new THREE.LineSegments(rainGeo, rainMat);
   rain.frustumCulled = false; rain.visible = false; scene.add(rain);
-  const drops = Array.from({ length: RAIN_N }, () => [Math.random() * 60 - 30, Math.random() * 40 - 10, Math.random() * 60 - 30]);
+  const drops = Array.from({ length: RAIN_N }, () => [Math.random() * RAIN_W - RAIN_W / 2, Math.random() * RAIN_H - 16, Math.random() * RAIN_W - RAIN_W / 2]);
 
   // sky gradient, recoloured when the sun or the weather changes (a horizon glow towards the sun at twilight)
   const skyCol = skyMesh.geometry.attributes.color, skyPos = skyMesh.geometry.attributes.position;
@@ -141,12 +142,15 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
       const key = `${A.time}|${A.weather}|${A.lat.toFixed(2)}|${A.lon.toFixed(2)}|${A.time === 'now' ? Math.floor(Date.now() / 60000) : ''}`;
       if (key !== A.lastKey) { A.lastKey = key; apply(); }
       if (rain.visible) {
-        const fall = 9, vx = -windE, vz = windN;          // world x = west
+        const day = 1 - api.night; rainMat.color.setRGB(0.28 + 0.46 * day, 0.32 + 0.46 * day, 0.40 + 0.42 * day); rainMat.opacity = 0.28 + 0.24 * day;
+        const fall = 11, vx = -windE, vz = windN, hw = RAIN_W / 2;          // world x = west
         for (let i = 0; i < RAIN_N; i++) {
           const d = drops[i];
           d[1] -= fall * dtS; d[0] += vx * dtS; d[2] += vz * dtS;
-          if (d[1] < -12) { d[1] += 42; d[0] = Math.random() * 60 - 30; d[2] = Math.random() * 60 - 30; }
-          const x = cam.x + d[0], y = cam.y + d[1], z = cam.z + d[2], k = 0.06;
+          if (d[0] < -hw) d[0] += RAIN_W; else if (d[0] > hw) d[0] -= RAIN_W;
+          if (d[2] < -hw) d[2] += RAIN_W; else if (d[2] > hw) d[2] -= RAIN_W;
+          if (d[1] < -16) { d[1] += RAIN_H; d[0] = Math.random() * RAIN_W - hw; d[2] = Math.random() * RAIN_W - hw; }
+          const x = cam.x + d[0], y = cam.y + d[1], z = cam.z + d[2], k = 0.065;
           rainPos.set([x, y, z, x - vx * k, y + fall * k * 1.6, z - vz * k], i * 6);
         }
         rainGeo.attributes.position.needsUpdate = true;

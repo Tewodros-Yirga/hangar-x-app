@@ -18,6 +18,11 @@ export function createLooks(THREE) {
       hor=mix(hor,mix(vec3(.42,.36,.42),vec3(1.05,.56,.24),toward),uGold*.85); zen=mix(zen,vec3(.10,.17,.36),uGold*.6);
       vec3 c=mix(hor,zen,1.-exp(-h*mix(3.4,2.4,uGold)));
       c+=uSunC*(pow(mu,6.)*.07+pow(mu,48.)*.22+pow(mu,700.)*1.2*disc)*(uDay+uGold*.6)*(1.-uOver*.9);
+      if(uNight>.05){
+        vec3 mn=normalize(vec3(-uSun.x,max(-uSun.y,.35),-uSun.z)); float mm=max(dot(d,mn),0.);
+        c+=vec3(.78,.86,1.)*(pow(mm,24.)*.06+pow(mm,900.)*1.1*disc)*uNight*(1.-uOver*.9);
+        if(disc>.5&&d.y>.04){ vec2 sp=floor(d.xz/(d.y+.25)*260.); float sr=fract(sin(dot(sp,vec2(127.1,311.7)))*43758.5453); if(sr>.9965) c+=vec3(.92,.95,1.)*(sr-.9965)*240.*uNight*(1.-uOver)*smoothstep(.04,.22,d.y); }
+      }
       float g=dot(c,vec3(.3,.55,.15)); return mix(c,vec3(g)*vec3(.92,.97,1.04)*.85,uOver*.85);
     }
     vec3 aerial(vec3 c, vec3 p){
@@ -50,7 +55,7 @@ export function createLooks(THREE) {
           gCan=uCan*(1.-smoothstep(50.,170.,distance(vWP,cameraPosition))); vec2 sp=vWP.xz+uSun.xz/max(uSun.y,.2)*(12.-vWP.y)+sin(uTime*vec2(.5,.37))*.12; float k=texture2D(uWx,sp/29.).a*.6+texture2D(uWx,sp.yx/11.+.4).a*.4; gSun=max(gSun,gCan*(.10+.75*smoothstep(.54,.68,k))*uDay*(1.-uOver)); }
         ` + light)
         // (cg: streets in the shade of buildings get light bounced off sunlit walls and paving)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75; reflectedLight.indirectDiffuse*=1.+gCan*vec3(1.5,1.75,1.2); { float dn=max(0.,.5-.5*inverseTransformDirection(normal,viewMatrix).y); reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.27,.25,.205)*(dn*sqrt(dn)*uDay*(1.-.6*uOver)); } float cg=1.-smoothstep(2150.,2700.,distance(vWP.xz,vec2(1150.,4450.))); if(cg>0.) reflectedLight.indirectDiffuse*=1.+vec3(1.5,1.38,1.2)*(cg*uDay*(1.-gSun)*exp(-max(0.,vWP.y-uCy)/45.)*(1.-uOver*.7)); if(uNight>.05){ float sd=stD(vWP.xz); reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.67,.36)*uNight*cg*(.10+.55*exp(-sd*sd/170.))*exp(-max(0.,vWP.y-uCy-4.)/13.); }')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75; reflectedLight.indirectDiffuse*=1.+gCan*vec3(1.5,1.75,1.2); { float dn=max(0.,.5-.5*inverseTransformDirection(normal,viewMatrix).y); reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.27,.25,.205)*(dn*sqrt(dn)*uDay*(1.-.6*uOver)); } float cg=1.-smoothstep(3100.,3950.,distance(vWP.xz,vec2(1150.,4450.))); if(cg>0.) reflectedLight.indirectDiffuse*=1.+vec3(1.5,1.38,1.2)*(cg*uDay*(1.-gSun)*exp(-max(0.,vWP.y-uCy)/45.)*(1.-uOver*.7)); if(uNight>.05){ float cd=distance(vWP.xz,vec2(1150.,4450.)); float sd=cd<2200.?stD(vWP.xz):8.; reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.67,.36)*uNight*cg*(.12+.55*exp(-sd*sd/170.))*exp(-max(0.,vWP.y-uCy-4.)/13.); }')
         .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n#include <tonemapping_fragment>');
     }; m.customProgramCacheKey = () => 'hxgen-' + key; return m;
   }
@@ -118,9 +123,9 @@ export function createLooks(THREE) {
     fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(gLf+vec3(0.,.5,0.),0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
   // far trees: same light and sway, no cut-out edges (a shader that can drop pixels stops the chip hiding covered ones early)
-  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<75\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
+  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<260\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<65\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
   // the same tree without holes, for cells a little farther off: lets the chip skip everything behind it
-  const treeMid = tree.clone(); treeMid.onBeforeCompile = (f => sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<75\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeMid.customProgramCacheKey = () => 'hxgen-treemid';
+  const treeMid = tree.clone(); treeMid.onBeforeCompile = (f => sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<260\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<65\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeMid.customProgramCacheKey = () => 'hxgen-treemid';
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',
@@ -177,7 +182,7 @@ export function createLooks(THREE) {
       else if(k>4.5) p=ln(A,3.2,.14); else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
       if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) { float sw=smoothstep(w-1.3,w-1.27,A), jt=1.-smoothstep(.0,.025+fwidth(s),abs(fract(s/1.2)-.5)*-1.2+.6), kb=1.-smoothstep(w-1.12,w-1.09,A); a=mix(a,mix(vec3(.30,.29,.265)*(.72+.45*n2)*(1.-.35*jt*(1.-smoothstep(30.,90.,D))),vec3(.42,.41,.385),kb),sw*(k<2.5?1.:.9)); a*=1.-.35*smoothstep(w-1.6,w-1.3,A)*(1.-sw); } }
       diffuseColor.rgb=mix(a,pc,p*.86)*(1.-uWet*.4); }`,
-    fEmit: 'if(uNight>.05&&vR.z<2.5){ float s=abs(fract(vR.y/40.)-.5)*40.; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*1.6*exp(-s*s/90.); }' });
+    fEmit: 'if(uNight>.05&&(vR.z<2.5||vR.z>3.5)){ float sp=vR.z<2.5?40.:32.; float s=abs(fract(vR.y/sp)-.5)*sp; float k=vR.z>3.5?.65*(1.-smoothstep(2200.,3900.,distance(vWP.xz,vec2(1150.,4450.)))):1.6; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*k*exp(-s*s/90.); }' });
   // --- water: sky and hills reflected in moving ripples, green-blue depth, wet edge ---
   const water = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, uniforms: U,
     vertexShader: 'attribute vec3 wd; varying vec3 vWP; varying vec3 vD; void main(){ vWP=(modelMatrix*vec4(position,1.)).xyz; vD=wd; gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }',
@@ -185,13 +190,14 @@ export function createLooks(THREE) {
       void main(){ float D=distance(vWP,cameraPosition); vec3 V=normalize(vWP-cameraPosition); vec2 p=vWP.xz, fl=vD.z<-.5?vec2(0.,-1.)*uTime*.9:uWind*uTime*.12; vec2 e=vec2(.35,0.);
         #define HT(q) (texture2D(uWx,(q-fl)/23.).a*.55+texture2D(uWx,(q.yx+fl*.7)/9.3).a*.3+texture2D(uWx,(q-fl*1.6)/2.9).a*.12*(1.-smoothstep(40.,260.,D)))
         float h0=HT(p), hx=HT(p+e.xy), hz=HT(p+e.yx); float k=mix(1.,.28,smoothstep(150.,2500.,D)); vec3 N=normalize(vec3((h0-hx)*k*.75,1.,(h0-hz)*k*.75));
-        float sea=vD.z<-.5?0.:mix(.4,1.,smoothstep(-6600.,-7600.,p.y));
+        float sea=vD.z<-.5?0.:smoothstep(-6550.,-7500.,p.y);
         { vec2 w1=vec2(.35,.94)/61., w2=vec2(-.48,.88)/37., w3=vec2(.78,.62)/23.; float a=(texture2D(uWx,p/900.).r-.5)*9.; vec2 sl=w1*61.*cos(dot(p,w1)*6.283+uTime*.95+a)*.050+w2*37.*cos(dot(p,w2)*6.283+uTime*1.25-a*1.4)*.038+w3*23.*cos(dot(p,w3)*6.283+uTime*1.6+a*2.)*.026; N=normalize(N+vec3(sl.x,0.,sl.y)*sea*(1.-smoothstep(500.,2600.,D))*smoothstep(.4,5.,vD.x)); }
         vec3 R=reflect(V,N); R.y=abs(R.y)+.004; float F=.02+.98*pow(1.-max(dot(-V,N),0.),5.); vec3 s=skyCol(R,0.);
         float hill=0.; vec2 rd=normalize(R.xz); for(int i=1;i<7;i++){ float t=float(i*i)*110.; vec2 q=(p+rd*t+${HALF}.)/${HALF * 2}.; float g=texture2D(uB,q).a*2805.-60.; hill=max(hill,smoothstep(-30.,60.,g-(vWP.y+t*R.y/length(R.xz)))*exp(-t/9000.)); } vec3 hc=mix(vec3(.045,.075,.03)*(uDay+.02),s,.18); s=mix(s,hc,hill*.85);
         float cl=R.y>.05?cloudCover(p+R.xz/R.y*1500.)*smoothstep(.05,.25,R.y)*(1.-hill):0.; s=mix(s,vec3(.8,.84,.9)*(uDay*.75+.01),cl*.6);
         float sun=sunAt(vWP), dep=max(vD.x,0.); vec3 body=mix(mix(vec3(.13,.17,.10),vec3(.012,.055,.075),1.-exp(-dep*.32)),mix(vec3(.16,.42,.36),vec3(.008,.085,.135),1.-exp(-dep*.21)),smoothstep(-4200.,-6800.,p.y))*(uDay*.9+.02)*(.45+.55*sun); vec3 c=mix(body,s,F);
         vec3 Hh=normalize(uSun-V); float sp=pow(max(dot(N,Hh),0.),900.)*7.+pow(max(dot(N,Hh),0.),110.)*.28; c+=uSunC*sp*sun*uDay*(1.-uOver);
+        if(uNight>.05){ vec3 mn=normalize(vec3(-uSun.x,max(-uSun.y,.35),-uSun.z)); vec3 Hm=normalize(mn-V); c+=vec3(.65,.78,1.)*(pow(max(dot(N,Hm),0.),600.)*2.4+pow(max(dot(N,Hm),0.),80.)*.10)*uNight*(1.-uOver); }
         float foam=smoothstep(.62,.8,texture2D(uWx,(p-fl*.5)/6.).a+.35*(1.-smoothstep(.0,.45,dep)))*(1.-smoothstep(.1,.7,dep)); c=mix(c,vec3(.6)*(uDay+.02),foam*.5);
         // surf: crests that roll in and break on the sand, and the thin sheet of foam that runs up it
         float sf=0.; if(sea>.02&&D<5200.&&dep<4.){ float wob=texture2D(uWx,p/170.).g*1.6+texture2D(uWx,p/47.).a*.35, lace=texture2D(uWx,(p+N.xz*3.)/7.).a*.6+texture2D(uWx,p.yx/2.3).a*.4, s1=fract(dep*.52+uTime*.085+wob), cr=smoothstep(0.,.05,s1)*(1.-smoothstep(.05,.42,s1)); sf=cr*smoothstep(3.4,1.2,dep)*smoothstep(.30,.62,lace+cr*.35)*.95; float edge=.10+.34*(.5+.5*sin(uTime*.53+wob*6.)); sf=max(sf,(1.-smoothstep(edge*.5,edge+.28,dep))*smoothstep(.34,.60,lace+.12)); sf*=sea*(1.-smoothstep(3000.,5200.,D)); c=mix(c,vec3(.86,.90,.92)*(uDay*.95+.02)*(.55+.45*sun),sf); }
