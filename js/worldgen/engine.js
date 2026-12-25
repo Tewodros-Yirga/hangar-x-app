@@ -27,7 +27,7 @@ const fz = { x: 0, y: 0, z: 1, t: 0 }; let turn = 0;   // how fast the view turn
 export function createValley(THREE, { scene, renderer, quality, ultra = () => false, sunDir, weather, sunEl }) {
   const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
   const still = o => { o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; }); return o; };
-  const T = { cloud: 1, msaa: -1, shadow: 1, hide: null };   // (measuring: switch parts off)
+  const T = { cloud: 1, msaa: -1, steady: 1, shadow: 1, hide: null };   // (measuring: switch parts off)
   let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '';
   const low = { x: 0, z: 0, vx: 0, vz: 0, ux: 0, uz: 1, low: false, people: 0, cars: 0 };   // a low, fast aircraft: what people and drivers react to
   const you = { x: 0, y: 999, z: 0 };   // the aircraft being flown (whoever asks for the ground with a height)
@@ -85,7 +85,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   const distTo = (x, z, s, c) => { const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s); return Math.hypot(dx, dz, Math.max(0, c.y - 60) * .8); };
   function walk(x, z, s, c, out) {
     const d = distTo(x, z, s, c), t = tile(x, z, s); if (!t.mesh && !t.busy) need.push([d / s, t]);
-    if (s > 250 && d < s * q().tile) { const h = s / 2, k = [], mark = out.length; let all = true; for (const [a, b] of [[0, 0], [h, 0], [0, h], [h, h]]) if (!walk(x + a, z + b, h, c, out)) all = false; k; if (all) return true; out.length = mark; }
+    if (s > 250 && d < s * q().tile) { const h = s / 2, mark = out.length; let all = true; for (const [a, b] of [[0, 0], [h, 0], [0, h], [h, h]]) if (!walk(x + a, z + b, h, c, out)) all = false; if (all) return true; out.length = mark; }
     if (t.mesh) { out.push(t); return true; } return false;
   }
   function pump() {
@@ -115,7 +115,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   const sCam = new THREE.OrthographicCamera(-SR, SR, SR, -SR, 10, 6000); sCam.layers.set(3); let dirtyShadow = true, sAt = new THREE.Vector3(1e9, 0, 0), sSun = new THREE.Vector3(), sT = 0;
   function nearShadow(cam, now) {
     const go = quality() !== 'low' && U.uSun.value.y > .06 && cam.y - 0 < 1500; if (!go) { U.uLon.value = 0; return; }
-    cam.getWorldDirection ? 0 : 0; const f = _f.set(-_e[8], 0, -_e[10]).normalize(), cx = cam.x + f.x * SR * .55, cz = cam.z + f.z * SR * .55;
+    const f = _f.set(-_e[8], 0, -_e[10]).normalize(), cx = cam.x + f.x * SR * .55, cz = cam.z + f.z * SR * .55;
     if (!(dirtyShadow && now - sT > 900) && Math.hypot(cx - sAt.x, cz - sAt.z) < 170 && sSun.dot(U.uSun.value) > .99995) return;
     sT = now; dirtyShadow = false; sAt.set(cx, ground.heightAt(cx, cz), cz); sSun.copy(U.uSun.value); sCam.position.copy(sAt).addScaledVector(sSun, 3000); sCam.up.set(0, 1, 0); sCam.lookAt(sAt); sCam.updateMatrixWorld(); sCam.updateProjectionMatrix();
     U.uLS.value = L.dummyD; U.uLon.value = 0; const a = renderer.shadowMap.autoUpdate, rt = renderer.getRenderTarget(); renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(sRT); renderer.clear(); renderer.render(scene, sCam); renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = a;
@@ -141,14 +141,15 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   function buildingAt(x, z) { for (const o of grid.get(Math.floor(x / 80) * 1e5 + Math.floor(z / 80)) || []) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 && Math.abs(-X * s + Z * c) < d / 2) return o; } return null; }
   function treeAt(x, z, y) { const o = cells.get(Math.floor(x / 200) + '_' + Math.floor(z / 200)); if (!o?.m) return null; for (let sp = 0; sp < 2; sp++) { const a = o.a[sp]; for (let i = 0; i < a.length; i += 8) { const dx = a[i] - x, dz = a[i + 2] - z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue; const h = (y - a[i + 1]) / (a[i + 3] * 17); if (h < 1 && h > (sp ? .22 : .08) && Math.hypot(dx, dz) < a[i + 3] * (sp ? 3.6 : 3.4 * (1 - h))) return { name: 'a tree' }; } } return null; }
 
+  let keep = [], keepCut = true, sf = 0, actor = null; const JP = new THREE.Matrix4(), QV = new THREE.Matrix4(), CV = new THREE.Matrix4(), IV = new THREE.Matrix4(), AM = new THREE.Matrix4(), AI = new THREE.Matrix4(), lastP = new THREE.Vector3(1e9, 0, 0), aP = new THREE.Vector3();
   let dbusy = 0, frame = 0, scan = 0, last = 0, colour = null, small = null, hist = [], fr = 0, cut = true; const PV = new THREE.Matrix4(), pD = new THREE.Vector3(), nD = new THREE.Vector3(); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), L.comp), qs = new THREE.Scene(), qc = new THREE.Camera(), size = new THREE.Vector2(); quad.frustumCulled = false; qs.add(quad);
   return {
-    tune: T, looks: L, get danger() { return low; }, get living() { return { people, traffic }; }, root, get on() { return on; }, get ready() { return ready; }, get status() { return err; }, get runways() { return []; }, regionName: 'valley', heading: 0,
+    tune: T, looks: L, follow(o) { actor = o; }, get danger() { return low; }, get living() { return { people, traffic }; }, root, get on() { return on; }, get ready() { return ready; }, get status() { return err; }, get runways() { return []; }, regionName: 'valley', heading: 0,
     credit: 'Hangar-X Valley: a world generated for this simulator (no map data)',
     get debug() { return { tiles: tiles.size, shown: [...tiles.values()].filter(t => t.mesh?.visible).length, flying, cells: cells.size, planted: [...cells.values()].filter(c => c.m).length, tbusy, err }; },
     async elevationAt() { return G.FIELD_ELEV; }, elevationField: () => G.FIELD_ELEV,
     async enable() { await load(); on = true; root.visible = true; return true; },
-    disable() { on = false; root.visible = false; },
+    disable() { on = false; root.visible = false; keepCut = true; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
     get atc() { return air?.atc; }, get air() { return air; }, get life() { return { traffic, people, apron, metro, land, sights, jets, coast, boats: life }; }, get under() { return under; }, maskAt,
     groundAt(x, z, y) { if (y != null) { you.x = x; you.y = y; you.z = z; } const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; r.water = !b && t < water(x, z) - .3 && r.ground === water(x, z); if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || land?.hit(x, z, y) || sights?.hit(x, z, y) || coast?.hit(x, z, y) || life?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
@@ -175,9 +176,12 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   function metroNear(x, z) { return metro?.near?.(x, z); }
   function draw(camera) {
       _e = camera.matrixWorld.elements; camera.updateMatrixWorld(); nearShadow(camera.position, performance.now());
-      renderer.getDrawingBufferSize(size); const Z = q(), ms = T.msaa >= 0 ? T.msaa : Math.min(Z.msaa, !ultra() && renderer.getPixelRatio() > 1.7 ? 2 : 4); if (!colour || colour.width !== size.x || colour.height !== size.y || colour.samples !== ms) { colour?.dispose(); colour = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F', samples: ms, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) }); }
+      renderer.getDrawingBufferSize(size); const Z = q(), steady = T.steady && T.cloud && quality() !== 'low', ms = T.msaa >= 0 ? T.msaa : Math.min(Z.msaa, !ultra() && renderer.getPixelRatio() > 1.7 ? (steady ? 0 : 2) : steady && !ultra() ? 2 : 4); if (!colour || colour.width !== size.x || colour.height !== size.y || colour.samples !== ms) { colour?.dispose(); colour = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F', samples: ms, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) }); }
       const cs = Math.min(.62, (T.cw || Z.cloud) / Math.max(size.x, size.y)), w = Math.max(2, Math.round(size.x * cs)), h = Math.max(2, Math.round(size.y * cs)); if (!small || small.width !== w || small.height !== h) { small?.dispose(); small = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }); }
+      if (steady) { // a different fraction of a pixel aside each frame (8 places, evenly spread)
+        sf = sf % 8 + 1; const hl = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }; JP.copy(camera.projectionMatrix); const e = camera.projectionMatrix.elements; e[8] += hl(sf, 2) * 2 / size.x; e[9] += hl(sf, 3) * 2 / size.y; }
       renderer.setRenderTarget(colour); renderer.render(scene, camera);
+      if (steady) camera.projectionMatrix.copy(JP);
       const c = L.cloud.uniforms, A = L.accum.uniforms, C = L.comp.uniforms, a = renderer.shadowMap.autoUpdate, H = [Math.round(size.x * (T.hist || Z.hist)), Math.round(size.y * (T.hist || Z.hist))]; renderer.shadowMap.autoUpdate = false;
       if (!hist[0] || hist[0].width !== H[0] || hist[0].height !== H[1]) { hist.forEach(t => t.dispose()); hist = [0, 1].map(() => new THREE.WebGLRenderTarget(H[0], H[1], { type: THREE.HalfFloatType, depthBuffer: false })); cut = true; }
       // turning view: lean on the new picture more, so the old one doesn't smear behind it
@@ -187,7 +191,14 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
       if (T.cloud) { quad.material = L.cloud; renderer.setRenderTarget(small); renderer.render(qs, qc);
         A.tK.value = small.texture; A.tH.value = hist[0].texture; A.uPx.value.set(1 / w, 1 / h); A.uIP.value = c.uIP.value; A.uCW.value = c.uCW.value; A.uPV.value.copy(PV); A.uK.value = cut ? 1 : 1 - Math.pow(1 - (.032 + .11 * Math.min(1, turn * 1.4)), Math.max(.5, (fz.dt || .0167) * 60));   // (settles in the same time at 60 and 120 Hz)
          cut = false; quad.material = L.accum; renderer.setRenderTarget(hist[1]); renderer.render(qs, qc); hist.reverse(); PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); }
-      C.tC.value = colour.texture; C.tK.value = hist[0].texture; C.tD.value = colour.depthTexture; C.uIP.value = c.uIP.value; C.uCW.value = c.uCW.value; C.uPx.value.set(1 / size.x, 1 / size.y); quad.material = L.comp; renderer.setRenderTarget(null); renderer.render(qs, qc); renderer.shadowMap.autoUpdate = a;
+      if (steady) {
+        if (!keep[0] || keep[0].width !== size.x || keep[0].height !== size.y) { keep.forEach(t => t.dispose()); keep = [0, 1].map(() => new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false })); keepCut = true; }
+        const S = L.steady.uniforms;
+        CV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); IV.copy(CV).invert(); if (camera.position.distanceTo(lastP) > 60) keepCut = true; lastP.copy(camera.position); S.uM.value.multiplyMatrices(QV, IV);
+        if (actor) { actor.updateMatrixWorld(); S.uMa.value.copy(QV).multiply(AM).multiply(AI.copy(actor.matrixWorld).invert()).multiply(IV); AM.copy(actor.matrixWorld); aP.setFromMatrixPosition(AM); S.uAc.value.set(aP.x, aP.y, aP.z, actor.userData.steadyR || 0); } else S.uAc.value.w = 0;
+        S.tC.value = colour.texture; S.tK.value = hist[0].texture; S.tH.value = keep[0].texture; S.tD.value = colour.depthTexture; S.uIP.value = c.uIP.value; S.uCW.value = c.uCW.value; S.uPx.value.set(1 / size.x, 1 / size.y); S.uK.value = keepCut ? 1 : 1 - Math.pow(1 - (T.keep || .1), Math.max(.5, (fz.dt || .0167) * 60)); keepCut = false; quad.material = L.steady; renderer.setRenderTarget(keep[1]); renderer.render(qs, qc); keep.reverse(); QV.copy(CV);
+      } else keepCut = true;
+      C.uDone.value = steady ? 1 : 0; C.tC.value = steady ? keep[0].texture : colour.texture; C.tK.value = hist[0].texture; C.tD.value = colour.depthTexture; C.uIP.value = c.uIP.value; C.uCW.value = c.uCW.value; C.uPx.value.set(1 / size.x, 1 / size.y); quad.material = L.comp; renderer.setRenderTarget(null); renderer.render(qs, qc); renderer.shadowMap.autoUpdate = a;
   }
   function water(x, z) { return G.lakeIn(x, z) > 0 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z)) ? G.waterLevel(z) : -1e9; }
 }

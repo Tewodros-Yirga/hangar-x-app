@@ -19,6 +19,7 @@
         ['tx-holder', '4 × AA battery holder', 250, ''],
         ['tx-aa', '4 × AA batteries (alkaline or NiMH)', 0, 'Buy locally'],
         ['tx-div', 'Resistors 220 kΩ + 100 kΩ (battery monitor)', 20, ''],
+        ['tx-pd', '4 × 100 kΩ resistors (stick wiper pull-downs)', 40, 'Broken stick wire fault detection'],
         ['tx-cap100n', 'Capacitor 100 nF ceramic ("104")', 10, ''],
         ['tx-case', 'Case', 0, 'Reuse the old toy transmitter shell'],
       ]},
@@ -27,6 +28,8 @@
         ['rx-nrf', 'nRF24L01 radio module', 1250, ''],
         ['rx-adapter', 'nRF24 3.3 V adapter board', 500, ''],
         ['rx-cap100u', 'Capacitor 100 µF electrolytic (≥ 6.3 V)', 15, ''],
+        ['rx-c2', 'Capacitor 470 µF electrolytic (≥ 10 V)', 0, 'Across Nano 5 V / GND'],
+        ['rx-d1', 'Schottky diode BAT43 or 1N5819 (telemetry)', 0, 'From FC GPIO 4 to Nano D0 (stripe toward FC)'],
       ]},
       { title: 'Shared by both (one pack is enough)', required: true, items: [
         ['sh-pcb', 'PCB / perfboard 10 × 15 cm', 150, ''],
@@ -81,19 +84,25 @@
       ['c-esc', 'ESC 30 A (with 5 V BEC -> powers Nano + servos)', 3000, 'HW30A · keep the red +5 V BEC wire connected'],
       ['c-props', 'Propellers 9×6 or 10×4.5 + spinner (buy spares)', 2000, 'Ask whether price is 1 pc or 1 pair'],
       ['c-servos', '4 × micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 3000, '4 × 750 seen on Vector 4'],
-      ['c-ylead', 'Servo Y-harness (or split header for D2 ailerons)', 0, 'Links left & right aileron servos to CH1 (D2)'],
+      ['c-ylead', 'Servo Y-harness (or split header for GPIO 25 ailerons)', 0, 'Links left & right aileron servos to FC GPIO 25'],
+      ['c-esp32', 'ESP32 DevKit, 30-pin (Plane FC)', 2500, 'Flash plane-new target fc'],
+      ['c-imu', 'IMU: MPU-6500 (or MPU-6050 / GY-521)', 950, 'Required for Level / Cruise'],
+      ['c-ppmdiv', 'Resistors 1 kΩ + 2 kΩ (receiver PPM → ESP32)', 30, '2 kΩ isn\'t stocked: buy 3 × 1 kΩ, use 2 in series'],
       ['c-lipo', '3S LiPo 2200–3300 mAh, 25C+, XT60', 15500, '3300 mAh price (out of stock online; 2200 mAh is lighter if stocked locally)'],
       ['c-xt60', 'XT60 connectors', 300, ''],
       ['c-charger', 'LiPo balance charger (IMAX B3 or B6)', 2000, 'B3 price; B6 is Br 11,500. Both out of stock online'],
     ]},
     { title: 'Optional', required: false, items: [
+      ['c-baro', 'Barometer BMP280 / BME280', 600, 'Cruise height hold + Return home'],
+      ['c-gps', 'GPS NEO-6M (or M8N)', 0, 'Return home + circling over home'],
+      ['c-batt', 'Battery monitor: 33 kΩ + 10 kΩ + 100 nF', 30, ''],
       ['c-bag', 'LiPo safety bag', 0, 'Not on Vector 4, buy locally. Strongly recommended'],
     ]},
   ]};
 
   const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
   const ACTIVE_LIST = PID === 'c'
-    ? [{ ...LIST[0], title: 'Radio link: transmitter + receiver (target rx PWM)' }, LIST_C]
+    ? [{ ...LIST[0], title: 'Radio link: transmitter + receiver (target rx_ppm)' }, LIST_C]
     : LIST;
 
   // Vector 4 product pages (slug after /product/), from transmitter.md, receiver.md
@@ -102,8 +111,8 @@
   const LINKS = {
     'tx-esp32': ['esp32-wroom-wifi-board'], 'tx-nrf': ['nrf24l01-pa-lna', ['plain nRF24', 'nrf']], 'tx-adapter': ['nrf-adapter'],
     'tx-cap100u': ['electrolytic-capacitor'], 'tx-sticks': ['joystick-module'], 'tx-arm': ['toggle-switch'], 'tx-sw3': ['toggle-switch'],
-    'tx-power': ['slide-switch-2', ['rocker KCD11', 'kcd11']], 'tx-holder': ['battery-holder'], 'tx-div': ['resistor'], 'tx-cap100n': ['ceramic-capacitor'],
-    'rx-nano': ['arduino-nano', ['RF Nano', 'rf-nano']], 'rx-nrf': ['nrf'], 'rx-adapter': ['nrf-adapter'], 'rx-cap100u': ['electrolytic-capacitor'],
+    'tx-power': ['slide-switch-2', ['rocker KCD11', 'kcd11']], 'tx-holder': ['battery-holder'], 'tx-div': ['resistor'], 'tx-pd': ['resistor'], 'tx-cap100n': ['ceramic-capacitor'],
+    'rx-nano': ['arduino-nano', ['RF Nano', 'rf-nano']], 'rx-nrf': ['nrf'], 'rx-adapter': ['nrf-adapter'], 'rx-cap100u': ['electrolytic-capacitor'], 'rx-c2': ['electrolytic-capacitor'],
     'sh-pcb': ['pcb-board-1015cm'], 'sh-headers': ['pin-header'], 'sh-jumpers': ['40-pieces-jumper-wires'],
     'tx-buzzer': ['buzzer-3-24v-2'], 'tx-led': ['rgb-led-diode', ['330 Ω resistor', 'resistor']], 'tx-oled': ['0-96-inch-oled-module', ['1.3" OLED', '1-3-inch-oled']],
     'tx-exp': ['esp32-expansion-board-30pin'], 'rx-buzzer': ['buzzer'], 'rx-led': ['rgb-led-diode', ['330 Ω resistor', 'resistor']], 'rx-shifter': ['757-i2c'],
@@ -118,6 +127,8 @@
     'c-motor': ['brushless-dc-motor'], 'c-esc': ['esc-30a'], 'c-props': ['propeller'],
     'c-lipo': ['lipo-battery-11-1v-3300mah', ['4000 mAh', 'lipo-battery-11-1v-4000mah']],
     'c-xt60': ['xt-60-connector'], 'c-charger': ['imax-b3-lipo-battery-charger', ['IMAX B6', 'imax-b6-v2-battery-charger']],
+    'c-esp32': ['esp32-wroom-wifi-board'], 'c-imu': ['mpu6500', ['MPU-6050', 'mpu6050']], 'c-ppmdiv': ['resistor'],
+    'c-baro': ['gy-bme280'], 'c-gps': ['gps-module-neo-m8n'], 'c-batt': ['resistor', ['100 nF capacitor', 'ceramic-capacitor']],
   };
 
   const KEY = PID === 'c' ? 'hangarx.buying.c' : 'hangarx.buying';

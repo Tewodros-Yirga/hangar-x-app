@@ -22,7 +22,8 @@ export class Mesh {
   prism(pts, y0, y1, col, t, sd, topCol = col, topT = S.ROOF, pts1 = pts) {
     const n = pts.length; let u = 0;
     for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], A = pts1[i], B = pts1[(i + 1) % n], w = Math.hypot(b[0] - a[0], b[1] - a[1]); this.quad([b[0], y0, b[1]], [a[0], y0, a[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], col, t, sd + i * 0.013, w, y1 - y0, this.base == null ? 0 : y0 - this.base); u += w; }
-    if (topCol) for (let i = 1; i < n - 1; i++) this.tri([pts1[0][0], y1, pts1[0][1]], [pts1[i + 1][0], y1, pts1[i + 1][1]], [pts1[i][0], y1, pts1[i][1]], topCol, topT, sd, pts1[0], pts1[i + 1], pts1[i]);
+    const e0 = pts1[0], e1 = pts1[1], el = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1, ex = (e1[0] - e0[0]) / el, ez = (e1[1] - e0[1]) / el, lc = q => [(q[0] - e0[0]) * ex + (q[1] - e0[1]) * ez, (q[1] - e0[1]) * ex - (q[0] - e0[0]) * ez];   // (metres along the first edge)
+    if (topCol) for (let i = 1; i < n - 1; i++) this.tri([pts1[0][0], y1, pts1[0][1]], [pts1[i + 1][0], y1, pts1[i + 1][1]], [pts1[i][0], y1, pts1[i][1]], topCol, topT, sd, lc(pts1[0]), lc(pts1[i + 1]), lc(pts1[i]));
   }
   out() { return { p: this.p.slice(0, this.nv * 3), n: this.n.slice(0, this.nv * 4), c: this.c.slice(0, this.nv * 4), f: this.f.slice(0, this.nv * 4), i: this.nv < 65536 ? new Uint16Array(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni) }; }
 }

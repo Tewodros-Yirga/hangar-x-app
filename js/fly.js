@@ -1525,8 +1525,19 @@ function spinProp(blades, disc, f, dtS, state, inCockpit) {
 const propState = [0, 1, 2, 3, 4].map(i => ({ a: i === 4 ? Math.PI / 2 : 0, d: 0, dir: i < 4 ? [1, -1, 1, -1][i] : 1 }));   // a parked plane's prop rests level, not a blade standing up in the windshield
 let bladeSets = [];
 
+function disposeTree(obj) {
+  obj.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of mats) {
+      if (m.map && m.map !== propBlurTex) m.map.dispose();
+      m.dispose();
+    }
+  });
+}
+
 function loadAircraftModel(kind) {
-  body.clear(); hubs = []; discs = [];
+  disposeTree(body); body.clear(); hubs = []; discs = [];
   planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null };
   const m = kind === 1 ? buildCessna() : kind === 2 ? buildDa40() : buildQuad();
   m.root.traverse(o => {
@@ -1825,7 +1836,7 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 // world is drawn first (near ~ the eye's height above the ground) and then the aircraft and cockpit
 // (layer 1) on top with a millimetre near plane — the RC-scale panel is centimetres from your eye.
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
-const drawScene = () => { if (inValley() && world.on) world.render(camera); else renderer.render(scene, camera); };
+const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
 function renderFrame() {
   quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });   // the aircraft subtree (a few hundred nodes; models get rebuilt)
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
@@ -2017,7 +2028,6 @@ function draw3d(dtS) {
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
   updateLife(dtS, x * P + O.x, y * P, z * P + O.z, h);
   trail.visible = replay.on;                          // only when you look back at a recorded flight: in the air nothing follows the aircraft
-  crumbs.visible = trail.visible;
   renderFrame();
   // When the quad is far or you panned away, a ring marks where the quad is.
   const m = $('marker'), dist = camera.position.distanceTo(_vQuad);
@@ -2694,7 +2704,7 @@ function atcStep(dt) {
 }
 // "Taxi for me": works the same sticks you would, along the green lights, and waits when the tower says wait
 const autoTaxi = { on: false, i: 1, t: 0, thr: 0 };
-$('atcTaxi').onclick = () => { Object.assign(autoTaxi, { on: true, i: 1, t: 0, thr: 0 }); UI.toast('Taxiing for you: touch any stick to take over', 3000); };
+$('atcTaxi').onclick = () => { Object.assign(autoTaxi, { on: true, i: 1, t: 0, thr: 0, done: false }); UI.toast('Taxiing for you: touch any stick to take over', 3000); };
 function taxiStep(dt) {
   const A = world.atc, a = autoTaxi, off = m => { a.on = false; pads.thrY = -1; pads.yawX = 0; if (m) UI.toast(m, 5000); };
   if (!A?.on || !st || st.crashed || usbRadio.connected) return off();

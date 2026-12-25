@@ -283,8 +283,8 @@ const HX_PART_ART = (() => {
       <text x="60" y="46" text-anchor="middle" fill="#4ade80" font-size="7">[SUCCESS]</text>
       <polygon points="14,62 106,62 112,70 8,70" fill="#64748b"/>`,
     'pc-rx': () => `<rect x="22" y="16" width="76" height="44" rx="3" fill="#0f172a" stroke="#60a5fa" stroke-width="1.3"/>
-      <text x="60" y="34" text-anchor="middle" fill="#38bdf8" font-size="7.5" font-family="ui-monospace,monospace">pio run -e rx</text>
-      <text x="60" y="46" text-anchor="middle" fill="#4ade80" font-size="7">[SUCCESS] PWM</text>
+      <text x="60" y="34" text-anchor="middle" fill="#38bdf8" font-size="7.5" font-family="ui-monospace,monospace">pio run -e rx_ppm</text>
+      <text x="60" y="46" text-anchor="middle" fill="#4ade80" font-size="7">[SUCCESS] PPM</text>
       <polygon points="14,62 106,62 112,70 8,70" fill="#64748b"/>`,
     foamboard: () => `<path d="M16 42 L60 22 L104 42 L60 54 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
       <rect x="44" y="40" width="32" height="24" rx="2" fill="#cbd5e1" stroke="#475569"/>
@@ -309,7 +309,7 @@ const HX_PART_ART = (() => {
       <path d="M36 60 V76 M44 60 V76 M52 60 V76" stroke="#f59e0b" stroke-width="2.2"/><text x="64" y="75" fill="#fde047" font-size="8" font-weight="700">×4 9g</text>`,
     'aileron-y': () => `<path d="M16 42 H54 L86 24 M54 42 L86 60" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
       <rect x="10" y="36" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="18" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="54" width="10" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/>
-      <text x="54" y="74" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">Y-LEAD CH1</text>`,
+      <text x="54" y="74" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">Y-LEAD GPIO 25</text>`,
     pushrods: () => `<polygon points="18,62 42,62 34,34 26,34" fill="#f8fafc" stroke="#64748b"/>
       <circle cx="30" cy="40" r="2" fill="#0f172a"/><line x1="30" y1="40" x2="104" y2="28" stroke="#cbd5e1" stroke-width="2.2"/>
       <path d="M98 20 L106 28 L98 36" fill="none" stroke="#f1ab15" stroke-width="2"/>`,
@@ -321,6 +321,16 @@ const HX_PART_ART = (() => {
       <text x="49" y="45" text-anchor="middle" fill="#fde047" font-size="8.5" font-weight="700">3S 2200</text>
       <path d="M82 28 H102" stroke="#ef4444" stroke-width="3"/><path d="M82 52 H102" stroke="#1e293b" stroke-width="3"/>
       <rect x="100" y="23" width="9" height="34" rx="2" fill="#f59e0b"/>`,
+    'rx-c2': () => `${REAL['rx-cap']()}`,
+    'rx-d1': () => `<line x1="16" y1="42" x2="40" y2="42" stroke="#cbd5e1" stroke-width="2.4"/><rect x="40" y="31" width="40" height="22" rx="3" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/><rect x="43" y="32" width="7" height="20" fill="#cbd5e1"/><line x1="80" y1="42" x2="104" y2="42" stroke="#cbd5e1" stroke-width="2.4"/><text x="60" y="72" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">SCHOTTKY D1</text>`,
+    'tx-pd': () => `${axialResReal(15, 16, '#78350f', '#111', '#eab308', '100 kΩ ×4 (pull-downs)')}`,
+    'tx-npn': () => `<rect x="42" y="20" width="36" height="26" rx="5" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/><line x1="48" y1="46" x2="48" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><line x1="60" y1="46" x2="60" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><line x1="72" y1="46" x2="72" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><text x="60" y="36" text-anchor="middle" fill="#fde047" font-size="8" font-weight="700">NPN</text>`,
+    'pfc-esp': () => REAL['fc-esp'](),
+    'pfc-imu': () => REAL.mpu(),
+    'pfc-res': () => REAL['r-ppm'](),
+    'pfc-baro': () => REAL.baro(),
+    'pfc-gps': () => REAL.gps(),
+    'pfc-buzz': () => REAL['fc-buzz'](),
   };
 
   // ---------------- Schematic symbol + pinout helpers ----------------
@@ -443,16 +453,26 @@ const HX_PART_ART = (() => {
     shrink: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'INSULATION', ['ESC BEC'], ['JOINTS'], 'TAPE / SHRINK'),
     usb: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'USB DATA', ['115200'], ['SERIAL'], 'NOT CHARGE-ONLY'),
     pc: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'WINDOWS PC', ['PIO'], ['RX0 UNPLUG'], 'AVR UPLOAD'),
-    'pc-rx': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'WINDOWS PC', ['PIO -e rx'], ['NO TX WIRE'], 'PLANE PWM'),
+    'pc-rx': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'WINDOWS PC', ['PIO -e rx_ppm'], ['NO TX WIRE'], 'PLANE PPM'),
     foamboard: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'CESSNA BODY', ['HIGH WING'], ['TRICYCLE GEAR'], 'CG ~29% MAC'),
     motor2814: () => schBox('#261f10', '#f1ab15', '#ffd27a', 'MOTOR 2814', ['A', 'B', 'C'], ['PROP', 'FIREWALL'], '1400 KV'),
-    'esc-bec': () => schBox('#2b1714', '#f87171', '#fca5a5', 'ESC 30A BEC', ['D4 SIG', '5V -> NANO', 'GND'], ['BAT+/−', 'A B C'], 'KEEP RED +5V'),
+    'esc-bec': () => schBox('#2b1714', '#f87171', '#fca5a5', 'ESC 30A BEC', ['GPIO 27 SIG', '5V -> FC/RX', 'GND'], ['BAT+/−', 'A B C'], 'KEEP RED +5V'),
     'prop-plane': () => schBox('#261f10', '#f1ab15', '#ffd27a', '9×6 PROP', ['CW/CCW CHECK'], ['SPINNER'], 'BALANCE FIRST'),
-    servos: () => schBox('#12223a', '#4da3ff', '#84c5ff', '4 × 9g SERVO', ['CH1 D2 AIL', 'CH2 D3 ELE', 'CH4 D5 RUD'], ['+ 5V BEC', '− GND']),
-    'aileron-y': () => schBox('#13252a', '#60a5fa', '#93c5fd', 'Y-HARNESS', ['D2 CH1'], ['AIL L', 'AIL R']),
+    servos: () => schBox('#12223a', '#4da3ff', '#84c5ff', '4 × 9g SERVO', ['GPIO 25 AIL', 'GPIO 26 ELE', 'GPIO 23 RUD'], ['+ 5V BEC', '− GND']),
+    'aileron-y': () => schBox('#13252a', '#60a5fa', '#93c5fd', 'Y-HARNESS', ['GPIO 25'], ['AIL L', 'AIL R']),
     pushrods: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'LINKAGES', ['SERVO ARM'], ['CTRL HORN'], 'ZERO PLAY'),
-    'gear-tri': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'LANDING GEAR', ['MAIN LEGS'], ['NOSE STEER'], 'WITH D5 RUD'),
+    'gear-tri': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'LANDING GEAR', ['MAIN LEGS'], ['NOSE STEER'], 'WITH GPIO 23'),
     lipo2200: () => schBox('#2b1714', '#f87171', '#fca5a5', '3S 2200 mAh', ['XT60 +'], ['XT60 −'], 'AT 29% MAC'),
+    'rx-c2': () => schCap('470 µF', true, 'NANO 5V / GND'),
+    'rx-d1': () => schBox('#162432', '#38bdf8', '#7dd3fc', 'SCHOTTKY D1', ['A → D0 RX0'], ['K → FC 4'], 'BAT43 / 1N5819'),
+    'tx-pd': () => schRes('100 kΩ ×4', '36/39/33/32 → GND'),
+    'tx-npn': () => schBox('#231e14', '#fbbf24', '#fde68a', 'NPN DRIVER', ['B ← 1kΩ', 'C → BUZ −'], ['E → GND'], 'S8050 / 2N2222'),
+    'pfc-esp': () => SCH['fc-esp'](),
+    'pfc-imu': () => SCH.mpu(),
+    'pfc-res': () => SCH['r-ppm'](),
+    'pfc-baro': () => SCH.baro(),
+    'pfc-gps': () => SCH.gps(),
+    'pfc-buzz': () => SCH['fc-buzz'](),
   };
 
   function svgWrap(inner) {
