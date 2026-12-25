@@ -7,13 +7,13 @@ import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
 import { createValley } from './worldgen/engine.js';
+import { HELIPAD, RUNWAY } from './worldgen/ground.js';
 import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
 const SET = Settings.get();
-const STEP_MS = 4;                                   // one flight-controller loop (250 Hz) at a time: smooth motion on screen
 const CRAFT_NAMES = ['Hangar-X F450 Quad', 'Hangar-X Cessna 172', 'Hangar-X Diamond DA-40'];
 let aircraft = +(new URLSearchParams(location.search).get('aircraft') || 0) % 3;
 if (aircraft < 0 || !Number.isFinite(aircraft)) aircraft = 0;
@@ -328,7 +328,7 @@ function updateSticks(dtS) {
   const k = (a, b) => (keys.has(a) ? -1 : 0) + (keys.has(b) ? 1 : 0);
   const big = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const plane = aircraft > 0;
-  const lim = big ? 1 : plane ? { roll: 0.42, pitch: 0.32, yaw: 0.55 } : { roll: 0.5, pitch: 0.5, yaw: 0.6 };
+  const lim = big ? 1 : plane ? { roll: 0.42, pitch: 0.32, yaw: 0.55 } : { roll: 0.75, pitch: 0.75, yaw: 0.7 };
   const ease = (cur, target, max) => {
     const out = target !== 0, rate = out ? (plane ? 1.6 : 2.6) : 5;   // stick travel per second
     const goal = target * (typeof max === 'number' ? max : 1);
@@ -426,7 +426,7 @@ function seg(what, b) {
 // ---------------------------------------------------------- the simulator ---
 let satFor = '';
 let prevSt = null;
-let sim = null, st = null, paused = false, speed = 1, acc = 0, booting = false;
+let sim = null, st = null, paused = false, speed = 1, clockT = null, booting = false;
 const fault = { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false };
 const track = [];
 
@@ -462,6 +462,9 @@ async function startPlace() {
         const hd = Math.atan2(dE, dN) * 180 / Math.PI;           // true heading along the runway
         f.lat = rw.a[0] + dN / L * 60 / 111320; f.lon = rw.a[1] + dE / L * 60 / (111320 * c);   // 60 m in from the threshold
         f.heading = (hd + 360) % 360; onRealRunway = true;
+        if (aircraft === 0) {                                  // the quad: a helipad on the grass beside the runway
+          const un = dN / L, ue = dE / L; f.lat += (un * 200 - ue * 75) / 111320; f.lon += (ue * 200 + un * 75) / (111320 * c);
+        }
       }
     } catch { UI.toast('Bole runway data not available: starting at your field', 3500); }
   }
@@ -500,14 +503,14 @@ async function powerUp() {
   syncSwitchLabels();
   if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
   txUi.reset();
-  track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null;
+  track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null; clockT = null;
   { // the physics starts only on the final ground: the world (and an airport's graded field) can raise or lower the
     // terrain under the wheels as it loads, and a mid-run step used to spring the aircraft into the air and crash it
     const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked},${$('hwPlace').value === 'valley'}`;
     if (satFor !== k) { satFor = k; await Promise.race([loadGround(f.lat, f.lon), new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; } }
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
-  runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !onRealRunway; fieldPosts.visible = sock.visible = !onRealRunway;
-  st = sim.state();
+  runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
+  st = sim.state(); if (powerGen > 1) coach.fresh();
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
@@ -1017,7 +1020,7 @@ const lights = { nav: [], strobes: [], beacon: null, leds: [] };
 const _lv = new THREE.Vector3();
 function setupLife(kind) {
   navLights.clear(); lights.nav = []; lights.strobes = []; lights.beacon = null; lights.leds = [];
-  const sp = quad.position.clone(), sr = quad.rotation.clone();
+  const sp = quad.position.clone(), sr = quad.rotation.clone(), sc = quad.scale.x; quad.scale.setScalar(1);
   quad.position.set(0, 0, 0); quad.rotation.set(0, 0, 0); quad.updateMatrixWorld(true);
   const shown = o => { for (let q = o; q && q !== quad; q = q.parent) if (!q.visible || q.userData.helper) return false; return true; };
   let L = null, R = null, T = null, minZ = Infinity, maxZ = -Infinity;
@@ -1050,7 +1053,7 @@ function setupLife(kind) {
     });
     blobSize.w = blobSize.l = L && R ? Math.abs(L.x - R.x) * 1.05 : 0.75;
   }
-  quad.position.copy(sp); quad.rotation.copy(sr); quad.updateMatrixWorld(true);
+  quad.position.copy(sp); quad.rotation.copy(sr); quad.scale.setScalar(sc); quad.updateMatrixWorld(true);
 }
 
 // Prop-wash dust: little puffs kicked up when the rotors/prop blow on the ground
@@ -1115,6 +1118,7 @@ function chooseQuality(c) {
 
 const _fwd = new THREE.Vector3();
 function updateLife(dtS, x, y, z, hdg) {
+  const S = quad.scale.x;
   const now = performance.now(), t = now / 1000;
   // frame timing (FPS counter: F key) and Auto quality: under ~35 fps for 3 s = one tier down
   if (dtS > 0 && dtS < 0.25) {
@@ -1123,9 +1127,9 @@ function updateLife(dtS, x, y, z, hdg) {
       LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
       if (inValley()) {                                 // keep it smooth without a visible jump: resolution moves by a few percent
         LIFE.res ||= 1; LIFE.dn = LIFE.ema > 1 / 43 ? (LIFE.dn || 0) + dtS : 0; LIFE.up = LIFE.ema < 1 / 57 ? (LIFE.up || 0) + dtS : 0;
-        if (LIFE.dn > 1 && LIFE.res > 0.76) { LIFE.res = Math.max(0.76, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
+        if (LIFE.dn > 1 && LIFE.res > 0.84) { LIFE.res = Math.max(0.84, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
         else if (LIFE.up > 3 && LIFE.res < 1 && now > (LIFE.hold || 0)) { LIFE.res = Math.min(1, LIFE.res * 1.06); LIFE.up = 0; renderer.setPixelRatio(resNow()); }
-        if (LIFE.res > 0.76) LIFE.slowFor = 0;
+        if (LIFE.res > 0.84) LIFE.slowFor = 0;
       }
       if (LIFE.slowFor > 3 && LIFE.q !== 'low') setQuality(LIFE.q === 'high' ? 'medium' : 'low');
     }
@@ -1133,10 +1137,10 @@ function updateLife(dtS, x, y, z, hdg) {
   if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q} · ${renderer.domElement.width}×${renderer.domElement.height}`; }
   const armed = !!(st && st.armed), plane = aircraft > 0;
   // contact shadow
-  const gy = world.on ? world.groundAt(x, z).ground : 0, hy = Math.max(0, y - gy);
+  const gy = world.on ? world.groundAt(x, z).ground : 0, hy = Math.max(0, y - gy) / S;
   blob.position.set(x, gy + 0.035, z); blob.rotation.z = hdg;
   const k = Math.max(0, 1 - hy / 4);
-  blob.scale.set(blobSize.w * (1 + hy * 0.08), blobSize.l * (1 + hy * 0.08), 1);
+  blob.scale.set(blobSize.w * S * (1 + hy * 0.08), blobSize.l * S * (1 + hy * 0.08), 1); const yS = y / S; dust.material.size = 0.45 * S;
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
   // lights
   const pw = !unpowered && ckSwitch.bat;
@@ -1151,20 +1155,20 @@ function updateLife(dtS, x, y, z, hdg) {
     let rate = 0;
     if (plane) {
       const thr = Math.max(0, (st.esc3 - 1040) / 960);
-      if (armed && y < 0.4 && thr > 0.35) rate = thr * 90;
+      if (armed && yS < 0.4 && thr > 0.35 && !onDeck(x, z)) rate = thr * 70;
       if (rate) {
         _fwd.set(0, 0, 1).applyQuaternion(quad.quaternion);
         dustAcc += rate * dtS;
-        while (dustAcc >= 1) { dustAcc--; const s = 3 + thr * 4; spawnDust(x - _fwd.x * 0.5 + (Math.random() - 0.5) * 0.4, 0.05, z - _fwd.z * 0.5 + (Math.random() - 0.5) * 0.4, -_fwd.x * s + (Math.random() - 0.5) * 1.5, 0.3 + Math.random() * 0.4, -_fwd.z * s + (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.6); }
+        while (dustAcc >= 1) { dustAcc--; const s = (3 + thr * 4) * S; spawnDust(x - _fwd.x * 0.5 * S + (Math.random() - 0.5) * 0.4, gy + 0.05, z - _fwd.z * 0.5 * S + (Math.random() - 0.5) * 0.4, -_fwd.x * s + (Math.random() - 0.5) * 1.5, 0.3 + Math.random() * 0.4, -_fwd.z * s + (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.6); }
       }
     } else {
       const thr = [1, 2, 3, 4].reduce((a, i) => a + Math.max(0, (st[`esc${i}`] - 1040) / 960), 0) / 4;
-      if (armed && y < 2.5 && thr > 0.2) rate = thr * (1 - y / 2.5) * 220;
+      if (armed && yS < 1.6 && thr > 0.2 && !onDeck(x, z)) rate = thr * (1 - yS / 1.6) * 160;
       dustAcc += rate * dtS;
       while (dustAcc >= 1) {
         dustAcc--;
-        const a = Math.random() * Math.PI * 2, r = 0.2 + y * 0.25, s = 1.8 + thr * 3 + Math.random();
-        spawnDust(x + Math.cos(a) * r, 0.04, z + Math.sin(a) * r, Math.cos(a) * s, 0.25 + Math.random() * 0.5, Math.sin(a) * s, 0.8 + Math.random() * 0.7);
+        const a = Math.random() * Math.PI * 2, r = (0.2 + yS * 0.25) * S, s = (1.8 + thr * 3 + Math.random()) * S;
+        spawnDust(x + Math.cos(a) * r, gy + 0.04, z + Math.sin(a) * r, Math.cos(a) * s, 0.25 + Math.random() * 0.5, Math.sin(a) * s, 0.8 + Math.random() * 0.7);
       }
     }
     if (!rate) dustAcc = 0;
@@ -1176,8 +1180,8 @@ function updateLife(dtS, x, y, z, hdg) {
         d.vx *= dmp; d.vz *= dmp; d.vy = d.vy * dmp - 0.15 * dtS;
       }
       const f = d.age < d.life ? (1 - d.age / d.life) * Math.min(1, d.age * 8) : 0;
-      pa[i * 3] = d.x; pa[i * 3 + 1] = Math.max(0.02, d.y); pa[i * 3 + 2] = d.z;
-      ca[i * 4] = 0.74; ca[i * 4 + 1] = 0.66; ca[i * 4 + 2] = 0.52; ca[i * 4 + 3] = f * (plane ? 0.14 : 0.3);
+      pa[i * 3] = d.x; pa[i * 3 + 1] = Math.max(gy + 0.02, d.y); pa[i * 3 + 2] = d.z;
+      ca[i * 4] = 0.74; ca[i * 4 + 1] = 0.66; ca[i * 4 + 2] = 0.52; ca[i * 4 + 3] = f * f * (plane ? 0.08 : 0.1);
     }
     dustGeo.attributes.position.needsUpdate = true; dustGeo.attributes.color.needsUpdate = true;
   }
@@ -1512,7 +1516,7 @@ function loadAircraftModel(kind) {
   bladeSets = kind === 0 ? hubs.map(h => h ? h.children.slice(0, 2).flatMap(c => bladeMeshes(c)) : [])
     : planeCtrls.prop ? [bladeMeshes(planeCtrls.prop)] : [];
   if (planeCtrls.propDisc) { const m = planeCtrls.propDisc.material; m.map = propBlurTex; m.color.set(0x262b33); m.needsUpdate = true; }
-  padGroup.visible = kind === 0 && !onRealRunway;   // (no practice helipad painted on a real runway)
+  padGroup.visible = kind === 0 && !inValley();     // (the valley has its own helipad)
   runway.visible = kind > 0 && !onRealRunway;
   document.body.classList.toggle('is-plane', kind > 0);
   document.body.classList.toggle('ac-c172', kind === 1);
@@ -1588,6 +1592,17 @@ for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => { s
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
+// Full size: the flight controller always flies the real RC model (its metres, its speeds). In a life-size
+// world that model looked like a toy, so there it is SHOWN full size: the aircraft S times bigger, and the
+// ground it covers P times further (15 m/s of model flight looks like 60 m/s = 117 kt, a real 172's cruise).
+// All camera maths below stays in the model's own metres; draw3d turns the result into world metres.
+const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 7, P: 7 }, { S: 10, P: 4 }, { S: 10, P: 4 }];
+const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
+// where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
+const NO_ORG = { x: 0, z: 0 };
+const org = () => aircraft === 0 && inValley() ? HELIPAD : NO_ORG;
+const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1 || Math.abs(x) < 17.5 && z > RUNWAY.z0 - 40 && z < RUNWAY.z1 + 40 || Math.abs(x - 170) < 6.4 && z > RUNWAY.z0 && z < RUNWAY.z1 || x > 234 && x < 530 && z > 325 && z < 1335; };   // hard, swept ground: no dust
+const qSmall = new THREE.Vector3(), camSmall = new THREE.Vector3(0, 2, -6);
 const camBlend = { t: 1, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 50 };   // view changes glide, never snap
 let cam = 'pilot', zoom = 1;                                 // zoom: 1 = automatic size, more = closer
 let dragMode = 'orbit', draggingCam = false;                 // Top defaults to Google-Maps pan; Pilot/Chase default to 3D orbit
@@ -1598,7 +1613,7 @@ const hasCamOffset = () => pilotLock !== null || Math.abs(camOff.az) > 1e-4 || M
 function ensurePilotLock() {
   if (cam !== 'pilot' || pilotLock) return;
   const dzBase = aircraft > 0 ? -19 : -6, hd0 = startHeading * Math.PI / 180;
-  const dx = -Math.sin(hd0) * dzBase - quad.position.x, dy = (aircraft > 0 ? 2.0 : 1.6) - quad.position.y, dz = Math.cos(hd0) * dzBase - quad.position.z;
+  const dx = -Math.sin(hd0) * dzBase - qSmall.x, dy = (aircraft > 0 ? 2.0 : 1.6) - qSmall.y, dz = Math.cos(hd0) * dzBase - qSmall.z;
   const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
   pilotLock = {
     az0: Math.atan2(dx, dz),
@@ -1771,7 +1786,7 @@ function renderFrame() {
     setNear(Math.max(0.02, Math.min(hag * 0.25, 2)));
     camera.layers.set(0); drawScene();
     renderer.autoClear = false; renderer.clearDepth();
-    setNear(aircraft > 0 ? 0.003 : 0.02);
+    setNear((aircraft > 0 ? 0.003 : 0.02) * quad.scale.x);
     camera.layers.set(1); renderer.render(scene, camera);
     renderer.autoClear = true; camera.layers.enableAll();
   } else {
@@ -1780,15 +1795,19 @@ function renderFrame() {
   }
 }
 
+const chaseWant = { x: 0, y: 0, z: 0, on: false };
 function draw3d(dtS) {
+  if (cam !== 'chase') chaseWant.on = false;
   if (!renderer || !st) return;
+  const VS = viewScale(), { S, P } = VS, O = org();
   // between the previous and the latest step (see the loop): smooth motion
-  const p = prevSt || st, a = paused ? 1 : Math.min(1, acc / STEP_MS), L = (u, v) => u + (v - u) * a;
+  const p = prevSt || st, a = paused || !prevSt || clockT == null || st.t <= prevSt.t ? 1 : Math.max(0, Math.min(1, (clockT / 1000 - prevSt.t) / (st.t - prevSt.t))), L = (u, v) => u + (v - u) * a;
   const yawP = p.yaw + ((((st.yaw - p.yaw) % 360) + 540) % 360 - 180) * a;
   const x = -L(p.east, st.east), z = L(p.north, st.north), y = world.on ? L(p.height, st.height) : Math.max(0, L(p.height, st.height));
   // tyres and legs rest ON the surface: a compressed gear spring (or a rough step) never sinks them into it
-  const gy = st.crashed || replay.on ? -Infinity : (world.on ? world.groundAt(x, z, y).ground : 0) + (inValley() ? 0.009 : 0.021);
-  quad.position.set(x, Math.max(y, gy), z);
+  const gy = st.crashed || replay.on ? -Infinity : (world.on ? world.groundAt(x * P + O.x, z * P + O.z, y * P).ground / P : 0) + (inValley() ? 0.009 : 0.021) / P;
+  quad.position.set(x, Math.max(y, gy), z); qSmall.copy(quad.position); camera.position.copy(camSmall);
+  if (quad.scale.x !== S) { quad.scale.setScalar(S); Object.assign(sun.shadow.camera, { left: -4 * S, right: 4 * S, top: 4 * S, bottom: -4 * S, near: 1, far: 200 * Math.max(1, S / 3) }); sun.shadow.camera.updateProjectionMatrix(); landLight.distance = 120 * S; clearTrail(); }
   quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
   if (aircraft > 0) {
     // Animate single front propeller + blur disc and live aileron / elevator / rudder / nosewheel deflections
@@ -1814,10 +1833,10 @@ function draw3d(dtS) {
     }
   }
   shadow.position.set(x, 0.02, z);
-  sun.target.position.set(x, y, z); sun.position.set(x, y, z).addScaledVector(SUN_DIR, 60);   // the shadow box follows the quad
+  sun.target.position.set(x * P + O.x, y * P, z * P + O.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 60 * Math.max(1, S / 3));   // the shadow box follows the quad
   shadow.material.opacity = Math.max(0.08, 0.45 - y * 0.02);
   shadow.scale.setScalar(1 + y * 0.03);
-  if (st.armed && y > 0.6 && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x, y + 0.05, z); }
+  if (st.armed && y > 0.6 && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x * P + O.x, y * P + 0.05 * S, z * P + O.z); }
   homeRing.visible = false;                         // home shows on the map, not as a ring on the ground
   if (homeRing.visible) {
     let hn = 0, he = 0;                               // home in the sim's metres (north/east of where it powered up)
@@ -1830,7 +1849,7 @@ function draw3d(dtS) {
   const wn = st.windN, we = st.windE, ws = Math.hypot(wn, we), arm = sock.userData.arm;
   arm.rotation.set(0, Math.atan2(-wn, -we), -Math.max(0, 1 - ws / 6) * 1.2);   // local +x -> (east, north) of the wind (world x = west)
   { const tt = performance.now() / 1000, fl = Math.min(1, ws / 4); arm.rotation.y += Math.sin(tt * 5.3) * 0.07 * fl + Math.sin(tt * 11.7) * 0.03 * fl; arm.rotation.z += Math.sin(tt * 7.1) * 0.05 * fl; }
-  _vQuad.set(x, y + 0.1, z);
+  _vQuad.set(x * P + O.x, y * P + 0.1 * S, z * P + O.z);
   const h = yawP * Math.PI / 180;
   liveYaw = h;
   if (ck) { const inCk = cam === 'cockpit'; if (ck.g.visible !== inCk) { ck.g.visible = inCk; for (const o of ck.inside) o.visible = !inCk; } }
@@ -1874,17 +1893,23 @@ function draw3d(dtS) {
         liveAz = az; liveDist = r0;
         camera.position.set(_vTarget.x + r0 * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y + r0 * Math.sin(el)), _vTarget.z + r0 * Math.cos(az) * Math.cos(el));
         const dist = camera.position.distanceTo(_vTarget);
-        const want = Math.max(6, 2 * Math.atan((aircraft > 0 ? 0.62 : 0.45) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
+        const want = Math.max(6, 2 * Math.atan((aircraft > 0 ? 0.62 : 0.45) * (S / P) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
         setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
       }
     } else if (cam === 'chase') {
-      const back = (aircraft > 0 ? 3.8 : 2.4) / zoom, up = (aircraft > 0 ? 1.15 : 0.9) / zoom;
+      const back = (aircraft > 0 ? 3.0 : 1.65) / zoom, up = (aircraft > 0 ? 0.9 : 0.62) / zoom;
       const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
       const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.50, el0 + camOff.el));
       liveAz = az; liveDist = r;
       _vWant.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y - 0.1 + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
-      if (draggingCam || hasCamOffset() || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
-      else camera.position.lerp(_vWant, 1 - Math.exp(-dtS * 6 * speed));
+      // a follower that trails by a fixed time (0.05 s) whatever the frame rate: a plain "move part of the way each
+      // frame" shook the aircraft back and forth on screen whenever one frame took longer than the last
+      if (draggingCam || hasCamOffset() || !chaseWant.on || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
+      else if (dtS > 0) {
+        const TAU = 0.05, k = Math.exp(-dtS / TAU);
+        for (const c of ['x', 'y', 'z']) { const v = (_vWant[c] - chaseWant[c]) / dtS, lag = v * TAU; camera.position[c] = _vWant[c] - lag + (camera.position[c] - (chaseWant[c] - lag)) * k; }
+      }
+      Object.assign(chaseWant, { x: _vWant.x, y: _vWant.y, z: _vWant.z, on: true });
       setFov(55);
     } else {
       const r = 35 / zoom, az = Math.PI + camOff.az, el = Math.max(0.10, Math.min(Math.PI / 2 - 0.003, Math.PI / 2 - 0.003 + camOff.el));
@@ -1892,10 +1917,17 @@ function draw3d(dtS) {
       camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(world.on ? -1e6 : 0.4, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
       setFov(50);
     }
-    if (world.on) { const fl = world.groundAt(camera.position.x, camera.position.z).ground + 0.35; if (camera.position.y < fl) camera.position.y = fl; }
     camera.up.set(0, 1, 0);
     camera.lookAt(_vTarget);
   }
+  // model metres -> world metres: around the aircraft everything grows with it; the pilot on the ground stays put
+  camSmall.copy(camera.position);
+  if (S !== 1 || P !== 1 || O.x || O.z) {
+    const q = quad.position; if (cam === 'pilot' && !pilotLock) { camera.position.multiplyScalar(P); camera.position.x += O.x; camera.position.z += O.z; }
+    else if (cam !== 'walk') { camera.position.sub(q).multiplyScalar(S).add(_vWant.copy(q).multiplyScalar(P)); camera.position.x += O.x; camera.position.z += O.z; }
+    q.multiplyScalar(P); q.x += O.x; q.z += O.z;
+  }
+  if (world.on && cam !== 'walk' && cam !== 'cockpit') { const fl = world.groundAt(camera.position.x, camera.position.z, camera.position.y).ground + 0.35 * Math.sqrt(S); if (camera.position.y < fl) camera.position.y = fl; }
   if (camBlend.t < 1) {                                // glide from the old view to the new one (~0.7 s, eased)
     camBlend.t = Math.min(1, camBlend.t + dtS / 0.7);
     const e = camBlend.t < 0.5 ? 4 * camBlend.t ** 3 : 1 - (-2 * camBlend.t + 2) ** 3 / 2;
@@ -1910,13 +1942,13 @@ function draw3d(dtS) {
     const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
     const nk = atmos.night; world.setNight(nk);
     { const m = runway.userData.surface, wet = atmos.rain; m.roughness = 0.92 - 0.6 * wet; m.color.setScalar(1 - 0.3 * wet); }
-    landLight.intensity = aircraft > 0 && st.armed && nk > 0.35 && ckSwitch.land ? 60 * nk : 0;   // only at night, LAND switch on
+    landLight.intensity = aircraft > 0 && st.armed && nk > 0.35 && ckSwitch.land ? 60 * nk * S : 0;   // only at night, LAND switch on
   }
   if (sound.on && sound.sim) {
-    const d = camera.position.distanceTo(quad.position);
+    const d = camera.position.distanceTo(quad.position) / S;
     _vProj.copy(quad.position).project(camera);
     const vx = -(st.vE || 0), vy = st.vUp || 0, vz = st.vN || 0;
-    const radial = d > 0.01 ? (vx * (quad.position.x - camera.position.x) + vy * (quad.position.y - camera.position.y) + vz * (quad.position.z - camera.position.z)) / d : 0;
+    const radial = d > 0.01 ? (vx * (quad.position.x - camera.position.x) + vy * (quad.position.y - camera.position.y) + vz * (quad.position.z - camera.position.z)) / d / S : 0;
     const out = us => Math.max(0, ((us || 1000) - 1040) / 960);
     if (!st.onGround) audioVs = Math.abs(Math.min(0, st.vUp || 0));
     sound.sim.update({
@@ -1932,14 +1964,14 @@ function draw3d(dtS) {
   world.update(camera.position);
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
-  updateLife(dtS, x, y, z, h);
+  updateLife(dtS, x * P + O.x, y * P, z * P + O.z, h);
   trail.visible = cam !== 'chase' && cam !== 'cockpit';   // from straight behind, the trail looks like a pole standing on the runway
   crumbs.visible = trail.visible;
   renderFrame();
   // When the quad is far or you panned away, a ring marks where the quad is.
   const m = $('marker'), dist = camera.position.distanceTo(_vQuad);
   _vProj.copy(_vQuad).project(camera);
-  const show = cam !== 'cockpit' && (cam !== 'pilot' || hasCamOffset()) && dist > 25 && _vProj.z < 1 && Math.abs(_vProj.x) < 1.1 && Math.abs(_vProj.y) < 1.1;
+  const show = cam !== 'cockpit' && (cam !== 'pilot' || hasCamOffset()) && dist > 25 * S && _vProj.z < 1 && Math.abs(_vProj.x) < 1.1 && Math.abs(_vProj.y) < 1.1;
   if (m.hidden === show) m.hidden = !show;
   if (show) setS(m, 'transform', `translate(${Math.round((_vProj.x + 1) / 2 * hostW)}px, ${Math.round((1 - _vProj.y) / 2 * hostH)}px)`);
 }
@@ -2026,7 +2058,7 @@ function updateUi(nowMs = performance.now()) {
   }
   for (const b of (modeBtns ||= [...document.querySelectorAll('[data-mode]')])) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   setH('doing', doingText());
-  { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < 4;
+  { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < (viewScale().S > 1 ? 9 : 4);
     $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft > 0 ? 'Enter the cockpit' : 'FPV camera view'; }
   updatePreflight();
   }
@@ -2034,7 +2066,7 @@ function updateUi(nowMs = performance.now()) {
     const dt = (nowMs - coachAt) / 1000; coachAt = nowMs;
     const plane = aircraft > 0, sigma = Math.pow(1 - 2.25577e-5 * fieldElev, 4.2559);   // approach speed rises in thin air
     coach.update(st, { x: -st.east, z: st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
-      heading0: startHeading, thrOff: onRealRunway ? 60 : 15, halfWidth: onRealRunway ? 22.5 : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
+      heading0: startHeading, thrOff: onRealRunway ? (inValley() ? 110 : 60) / viewScale().P : 15, halfWidth: onRealRunway ? (inValley() ? 14 : 22.5) / viewScale().P : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
   }
   if (slow) { const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
@@ -2439,7 +2471,7 @@ function replayStep(dtS) {
     linkLost: A.event === 1 ? 1 : 0, rxFailsafe: 0, imuFailed: A.phase === 7 ? 1 : 0, windN: 0, windE: 0,
   });
   if (A.lat) { s.lat = A.lat; s.lon = A.lon; }
-  st = s; prevSt = null; acc = 0;
+  st = s; prevSt = null; clockT = null;
   // the timeline
   if (!replay.seeking) $('rpSeek').value = String(Math.round(replay.t / Math.max(0.001, replay.dur) * 1000));
   $('rpTime').textContent = `${fmtClock(replay.t)} / ${fmtClock(replay.dur)}`;
@@ -2493,11 +2525,12 @@ $('replayBtn').onclick = async e => {
 
 // --------------------------------------------- start choice, walk-around ---
 function placeWalker(fromCockpit) {
+  const VS = viewScale();
   // stand beside the aircraft (left side, a couple of metres away), looking at it
-  const d = aircraft > 0 ? 2.6 : 2.2, hd = (st ? st.yaw : startHeading) * Math.PI / 180;
+  const d = (aircraft > 0 ? 2.6 : 2.2) * (VS.S > 1 ? VS.S * 0.42 : 1), hd = (st ? st.yaw : startHeading) * Math.PI / 180;
   const ax = quad.position.x, az = quad.position.z;
   const sx = Math.cos(hd), sz = -Math.sin(hd);                   // the aircraft's left (x = west)
-  if (fromCockpit || Math.hypot(walker.x - ax, walker.z - az) > 25 || !walker.placed) {
+  if (fromCockpit || Math.hypot(walker.x - ax, walker.z - az) > 25 * (VS.S > 1 ? 3 : 1) || !walker.placed) {
     walker.x = ax + sx * d - (-Math.sin(hd)) * 0.6; walker.z = az + sz * d - Math.cos(hd) * 0.6; walker.placed = true;
   }
   walker.yaw = Math.atan2(-(ax - walker.x), az - walker.z); walker.pitch = -0.45;
@@ -2542,7 +2575,7 @@ function setStart(mode) {
   if (mode === 'full') { unpowered = true; ckSwitch.bat = false; setArm(false); pads.thrY = -1; }
   else { if (unpowered) plugBattery(); unpowered = false; ckSwitch.bat = true; }
   const o = ck?.switches?.find(x => x.userData.sw === 'bat'); if (o) o.rotation.x = ckSwitch.bat ? -0.35 : 0.35;
-  const want = mode === 'quick' ? 'pilot' : 'walk';
+  const want = mode === 'quick' ? 'chase' : 'walk';
   if (cam !== want) document.querySelector(`[data-cam="${want}"]`)?.click();
   localStorage.setItem('hx.simStart', mode);
 }
@@ -2604,12 +2637,12 @@ function frame(now) {
   updateSticks(dtS);
   if (replay.on && !booting) { if (!document.hidden) replayStep(dtS); }
   else if (sim && !booting && !paused && !document.hidden && !unpowered) {
-    acc += dtS * 1000 * speed;
     let steps = 0;
     sim.sticks(tx);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
     if (world.on && st) {                            // real ground under the aircraft: terrain or a roof; walls and hillsides = a crash
-      const g = world.groundAt(-st.east, st.north, st.height);
+      const { P } = viewScale(), O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P);
+      if (P !== 1) { g.ground /= P; g.terrain /= P; if (g.roof != null) g.roof /= P; }
       // solid things you can see — the tower, jet bridges, parked airliners, the fence, trees — are hit like the real thing
       if (!st.crashed && st.armed && g.obstacle && (!st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6)) { sim.crash(); UI.toast(`Crashed into ${g.obstacle.name}`, 3000); }
       if (!st.crashed && !st.onGround && st.armed) {
@@ -2622,19 +2655,21 @@ function frame(now) {
       if (!inside) worldBuilding = g.building;
       sim.ground(inside ? g.terrain : g.ground);
     }                    // the real transmitter reads the same sticks on its ADC/pins
-    while (acc >= STEP_MS && steps < 200) {
-      steps++;
-      if (acc < 2 * STEP_MS) prevSt = sim.state(prevSt || {});
-      sim.run(STEP_MS); acc -= STEP_MS;
-    }
-    if (steps >= 200) acc = 0;
-    if (steps) { st = sim.state(st || {}); record(); afterLanding(); }
+    // One flight-controller loop at a time until the aircraft's own clock reaches this frame's time (clockT). Counting
+    // calls instead ran up to 1.5x too fast, and unevenly: a call often fits two loops.
+    if (!st) st = sim.state({});
+    if (clockT == null || Math.abs(clockT - st.t * 1000) > 400) clockT = st.t * 1000;
+    clockT += dtS * 1000 * speed;
+    while (st.t * 1000 < clockT && steps < 200) { steps++; sim.run(1); const o = prevSt || {}; prevSt = st; st = sim.state(o); }
+    if (steps >= 200) clockT = null;
+    if (steps) { record(); afterLanding(); }
   }
   draw3d(dtS);
   if (++uiCount % 2 === 0) updateUi(now);
 }
 
 { const p = localStorage.getItem('hx.simPlace'); if (p && [...$('hwPlace').options].some(o => o.value === p)) $('hwPlace').value = p; }
+{ const z = $('hwSize'); z.value = localStorage.getItem('hx.simSize') || 'full'; z.onchange = () => { localStorage.setItem('hx.simSize', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
 powerUp().then(async () => {
   if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }
   requestAnimationFrame(frame);
@@ -2644,4 +2679,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get scene() { return scene; }, get renderer() { return renderer; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
+window.__fly = { get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing

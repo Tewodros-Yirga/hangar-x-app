@@ -13,7 +13,9 @@ import { createRail } from './rail.js';
 import { createPeople } from './people.js';
 import { createFalls } from './falls.js';
 import { createApron } from './apron.js';
+import { createMetro } from './metro.js';
 
+const fz = { x: 0, y: 0, z: 1, t: 0 }; let turn = 0;   // how fast the view turns (for the cloud history)
 export function createValley(THREE, { scene, renderer, quality, sunDir, weather, sunEl }) {
   const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
   const still = o => { o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; }); return o; };
@@ -43,7 +45,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   const geo = (o) => { const g = new THREE.BufferGeometry(); for (const [k, a, n, norm] of o) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!norm)); return g; };
   // once a shape is on the graphics chip, the page doesn't need its own copy
   const drop = function () { this.array = new this.array.constructor(0); }, lean = g => { for (const k in g.attributes) g.attributes[k].onUpload(drop); g.index?.onUpload(drop); return g; };
-  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null, rail = null, people = null, apron = null;
+  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null, rail = null, people = null, apron = null, metro = null;
   const cast = o => { o.layers.enable(3); return o; };
   async function build() {
     field = createAirfield(THREE, L, ground); root.add(still(field.group)); field.group.traverse(o => { if (o.isMesh && o.userData.cast) cast(o); });
@@ -53,6 +55,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     people = createPeople(THREE, L, map); root.add(people.mesh);
     root.add(still(createFalls(THREE, L, ground)));
     apron = createApron(THREE, L, solid, field); root.add(apron.group);
+    metro = createMetro(THREE, L, ground, solid, map); root.add(metro.group);
     const w = ask(1, { t: 'water' }).then(o => { const g = geo([['position', o.P, 3], ['wd', o.F, 3]]); g.setIndex(new THREE.BufferAttribute(o.ix, 1)); const m = new THREE.Mesh(g, L.water); m.renderOrder = 5; root.add(still(m)); });
     const r = ask(1, { t: 'roads' }).then(o => { for (const t of o.tiles) { const g = geo([['position', t.p, 3], ['rd', t.f, 3]]); const n = new Float32Array(t.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.road); m.renderOrder = 1; root.add(still(m)); } root.add(cast(still(solid(o.br)))); traffic = createTraffic(THREE, L, map, o.lamps); root.add(traffic.group); });
     const c = ask(1, { t: 'city' }).then(o => { for (const t of o.c) { const a = cast(still(solid(t.a))); root.add(a); } for (const k in o.det) { const q = o.det[k]; details.push({ k, s: { center: new THREE.Vector3(q[0] / q[3], q[1] / q[3] + 8, q[2] / q[3]), radius: 150 }, m: null }); } dirtyShadow = true; });
@@ -129,9 +132,9 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     async enable() { await load(); on = true; root.visible = true; return true; },
     disable() { on = false; root.visible = false; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
-    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
+    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || metro?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
     update(cam) {
-      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); rail?.update(dt); apron?.update(dt, now / 1000); people?.update(dt, now / 1000, cam, quality()); field?.update(now / 1000, cam);
+      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); rail?.update(dt); apron?.update(dt, now / 1000); metro?.update(dt); people?.update(dt, now / 1000, cam, quality()); field?.update(now / 1000, cam);
       if (now - scan < 180) return; scan = now; frame++;
       const out = [], S = 8000, R = 6, bx = Math.floor(cam.x / S), bz = Math.floor(cam.z / S); let all = true; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (!walk((bx + i) * S, (bz + j) * S, S, cam, out) && Math.abs(i) < 2 && Math.abs(j) < 2) all = false; pump(); const show = new Set(out);
       for (const [k, t] of tiles) { if (t.mesh) t.mesh.visible = show.has(t); if (frame - t.seen > 25 && !t.busy) { if (t.mesh) { root.remove(t.mesh); t.mesh.geometry.dispose(); } tiles.delete(k); } }
@@ -152,10 +155,12 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
       renderer.setRenderTarget(colour); renderer.render(scene, camera);
       const c = L.cloud.uniforms, A = L.accum.uniforms, C = L.comp.uniforms, a = renderer.shadowMap.autoUpdate, H = [Math.round(size.x * Z.hist), Math.round(size.y * Z.hist)]; renderer.shadowMap.autoUpdate = false;
       if (!hist[0] || hist[0].width !== H[0] || hist[0].height !== H[1]) { hist.forEach(t => t.dispose()); hist = [0, 1].map(() => new THREE.WebGLRenderTarget(H[0], H[1], { type: THREE.HalfFloatType, depthBuffer: false })); cut = true; }
+      // turning view: lean on the new picture more, so the old one doesn't smear behind it
+      { const e = camera.matrixWorld.elements, now = performance.now(), dt = Math.max(.004, (now - fz.t) / 1000), w = Math.acos(Math.min(1, Math.abs(e[8] * fz.x + e[9] * fz.y + e[10] * fz.z))) / dt; turn += (Math.min(2, w) - turn) * .2; Object.assign(fz, { x: e[8], y: e[9], z: e[10], t: now }); }
       fr = (fr + 1) % 64; const hal = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; };
       c.uJ.value.set(hal(fr % 16 + 1, 2) / w, hal(fr % 16 + 1, 3) / h); c.uF.value = fr; c.tD.value = colour.depthTexture; c.uIP.value.copy(camera.projectionMatrixInverse); c.uCW.value.copy(camera.matrixWorld); c.uSteps.value = Z.steps; qc.position.copy(camera.position); qc.updateMatrixWorld();
       if (T.cloud) { quad.material = L.cloud; renderer.setRenderTarget(small); renderer.render(qs, qc);
-        A.tK.value = small.texture; A.tH.value = hist[0].texture; A.uPx.value.set(1 / w, 1 / h); A.uIP.value = c.uIP.value; A.uCW.value = c.uCW.value; A.uPV.value.copy(PV); A.uK.value = cut ? 1 : .04; cut = false; quad.material = L.accum; renderer.setRenderTarget(hist[1]); renderer.render(qs, qc); hist.reverse(); PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); }
+        A.tK.value = small.texture; A.tH.value = hist[0].texture; A.uPx.value.set(1 / w, 1 / h); A.uIP.value = c.uIP.value; A.uCW.value = c.uCW.value; A.uPV.value.copy(PV); A.uK.value = cut ? 1 : .032 + .11 * Math.min(1, turn * 1.4); cut = false; quad.material = L.accum; renderer.setRenderTarget(hist[1]); renderer.render(qs, qc); hist.reverse(); PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); }
       C.tC.value = colour.texture; C.tK.value = hist[0].texture; C.tD.value = colour.depthTexture; C.uIP.value = c.uIP.value; C.uCW.value = c.uCW.value; C.uPx.value.set(1 / size.x, 1 / size.y); quad.material = L.comp; renderer.setRenderTarget(null); renderer.render(qs, qc); renderer.shadowMap.autoUpdate = a;
   }
   function water(x, z) { return G.lakeIn(x, z) > 0 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z)) ? G.waterLevel(z) : -1e9; }

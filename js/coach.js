@@ -113,6 +113,7 @@ export function createCoach(ctx) {
 
   return {
     render: renderDrills,
+    fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; },       // powered up again: not a landing
     stopDrill() { S.drill = null; ctx.cutLink(false); renderDrills(); },
     // every UI tick: st = sim state, extra = { x, z (world m), thr (0..1), vRef, halfWidth, heading0 }
     update(st, ex) {

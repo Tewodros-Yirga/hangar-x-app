@@ -14,6 +14,10 @@ export class Mesh {
   quad(a, b, c, d, col, t = 0, sd = 0, w = 0, h = 0, v0 = 0) {
     let n = Mesh.nrm(a, b, c); if (!n[0] && !n[1] && !n[2]) n = Mesh.nrm(a, c, d); const A = this.v(a, ...n, col, 0, v0, t, sd), B = this.v(b, ...n, col, w, v0, t, sd), C = this.v(c, ...n, col, w, v0 + h, t, sd), D = this.v(d, ...n, col, 0, v0 + h, t, sd); this.ix(A, B, C, A, C, D);
   }
+  // a quad with its own normals: rounded bodies look round
+  sq(p, n, col, t = 0, sd = 0, uv = [[0, 0], [0, 0], [0, 0], [0, 0]]) { const k = p.map((q, i) => this.v(q, ...n[i], col, uv[i][0], uv[i][1], t, sd)); this.ix(k[0], k[1], k[2], k[0], k[2], k[3]); }
+  // rings of points (each {p, n}) joined into a smooth skin; close = wrap around
+  skin(rings, col, t = 0, sd = 0, close = true, two = false) { let v = 0; for (let i = 0; i < rings.length - 1; i++) { const A = rings[i], B = rings[i + 1], N = A.length, dv = Math.hypot(...A[0].p.map((q, k) => q - B[0].p[k])); let u = 0; for (let j = 0; j < (close ? N : N - 1); j++) { const J = (j + 1) % N, du = Math.hypot(...A[j].p.map((q, k) => q - A[J].p[k])), uv = [[u, v], [u + du, v], [u + du, v + dv], [u, v + dv]], c = typeof col === 'function' ? col(i, j) : col, P = [A[j], A[J], B[J], B[j]]; this.sq(P.map(q => q.p), P.map(q => q.n), c, t, sd, uv); if (two) this.sq(P.map(q => q.p).reverse(), P.map(q => q.n.map(w => -w)).reverse(), c, 0, sd); u += du; } v += dv; } }
   // an upright prism over a polygon (counter-clockwise seen from above in x/z with x = west): walls + top
   prism(pts, y0, y1, col, t, sd, topCol = col, topT = S.ROOF, pts1 = pts) {
     const n = pts.length; let u = 0;

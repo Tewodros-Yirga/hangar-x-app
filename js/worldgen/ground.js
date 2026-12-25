@@ -6,12 +6,13 @@ import { makeNoise, clamp, mix, smooth } from './noise.js';
 export const N = 2048, CELL = 20, HALF = N * CELL / 2;           // 41 km square
 export const SEED = 7;
 export const FIELD_ELEV = 420;                                    // the runway's height above sea level
-export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 10 };
+export const RUNWAY = { x: 0, z0: -110, z1: 1740, half: 14 };
+export const HELIPAD = { x: 72, z: 60, r: 13 };          // beside the runway: where the quadcopter starts
 export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
 // waterfalls: where a mountain stream crosses a steep face, the slope is gathered into one cliff
 // (x, z, downhill direction, slope there, half length of the face it gathers)
-export const FALLS = [[-4520, 5480, .766, -.642, 1.05, 58], [-6200, 3680, .985, -.175, .93, 62], [5760, 160, -1, -.02, 1.3, 50]];
+export const FALLS = [[-4520, 5480, .766, -.642, 1.05, 58], [-6200, 3680, .985, -.175, .93, 62], [5760, 160, -1, -.02, 1.3, 50], [-5960, 1280, .932, -.362, 1.55, 55], [-4640, 2560, .999, .051, .6, 60], [3800, 10280, -.535, -.845, 1.52, 60], [3880, 2520, -.763, .646, 1.1, 38]];
 const bell = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
 const NZ = makeNoise(SEED + 99);
 
