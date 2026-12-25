@@ -494,7 +494,7 @@ async function startPlace() {
   fieldElev = (await world.elevationAt(f.lat, f.lon)) ?? 0;
   return f;
 }
-let powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
+let groundLoad = null, powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
 async function powerUp() {
   const gen = ++powerGen;
   booting = true;
@@ -529,13 +529,14 @@ async function powerUp() {
   { // the physics starts only on the final ground: the world (and an airport's graded field) can raise or lower the
     // terrain under the wheels as it loads, and a mid-run step used to spring the aircraft into the air and crash it
     const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked},${$('hwPlace').value === 'valley'}`;
-    if (satFor !== k) { satFor = k; await Promise.race([loadGround(f.lat, f.lon), new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; } }
+    if (satFor !== k) { satFor = k; groundLoad = loadGround(f.lat, f.lon); }
+    await Promise.race([groundLoad, new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; }   // (a second power-up waits for the same load)
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
   runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state(); if (powerGen > 1) coach.fresh();
   wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false;
-  { const P = viewScale().P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
-  if (world.atc) { if (aircraft > 0 && viewScale().S > 1) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
+  { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
+  if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
@@ -1942,7 +1943,7 @@ function draw3d(dtS) {
         setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
       }
     } else if (cam === 'chase') {
-      const back = (aircraft > 0 ? 3.0 : 1.65) / zoom, up = (aircraft > 0 ? 0.9 : 0.62) / zoom;
+      const back = (aircraft > 0 ? 1.9 : 1.65) / zoom, up = (aircraft > 0 ? 0.6 : 0.62) / zoom;
       const r = Math.hypot(back, up), az0 = Math.atan2(Math.sin(h), -Math.cos(h)), el0 = Math.atan2(up, back);
       const az = az0 + camOff.az, el = Math.max(-0.22, Math.min(1.50, el0 + camOff.el));
       liveAz = az; liveDist = r;
