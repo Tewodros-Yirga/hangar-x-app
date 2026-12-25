@@ -6,7 +6,7 @@ export function createLooks(THREE) {
   const dummyD = new THREE.DepthTexture(1, 1); dummyD.compareFunction = THREE.LessEqualCompare; dummyD.needsUpdate = true;
   const v3 = (...a) => new THREE.Vector3(...a);
   const U = { uSun: { value: v3(0, 1, 0) }, uDay: { value: 1 }, uGold: { value: 0 }, uOver: { value: 0 }, uHaze: { value: 1 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(3, 1) }, uCov: { value: .45 }, uNight: { value: 0 }, uWet: { value: 0 },
-    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uCan: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } };
+    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uSt: { value: dummy }, uCy: { value: 0 }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uCan: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } };
   const HALF = 20480;
   const ATMO = /* glsl */`
     uniform vec3 uSun, uSunC; uniform float uDay, uGold, uOver, uHaze, uTime, uNight, uCov; uniform sampler2D uWx; uniform vec2 uOff;
@@ -43,13 +43,13 @@ export function createLooks(THREE) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime; uniform vec2 uWind;\n' + vPars)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + vNorm).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vBody)
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;' + (pull ? `gl_Position=projectionMatrix*vec4(mvPosition.xyz*(1.-${pull}*smoothstep(12.,160.,-mvPosition.z)),1.);` : ''));
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; float gSun=1., gCan=0.; uniform float uWet,uCan;\n' + ATMO + SUN + fPars)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; float gSun=1., gCan=0.; uniform float uWet,uCan,uCy; uniform sampler2D uSt; float stD(vec2 p){ return texture2D(uSt,(p-vec2(1150.,4450.))/2900.+.5).r*24.; }\n' + ATMO + SUN + fPars)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + fCol).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + fNorm)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + fRough).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + fEmit)
         .replace('#include <lights_fragment_begin>', `gSun=sunAt(vWP); if(uCan>.01){ // under the trees: sun spots through the leaves, and eyes used to the shade
           gCan=uCan*(1.-smoothstep(50.,170.,distance(vWP,cameraPosition))); vec2 sp=vWP.xz+uSun.xz/max(uSun.y,.2)*(12.-vWP.y)+sin(uTime*vec2(.5,.37))*.12; float k=texture2D(uWx,sp/29.).a*.6+texture2D(uWx,sp.yx/11.+.4).a*.4; gSun=max(gSun,gCan*(.10+.75*smoothstep(.54,.68,k))*uDay*(1.-uOver)); }
         ` + light)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75; reflectedLight.indirectDiffuse*=1.+gCan*vec3(1.5,1.75,1.2);')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75; reflectedLight.indirectDiffuse*=1.+gCan*vec3(1.5,1.75,1.2); if(uNight>.05){ float sd=stD(vWP.xz), cg=1.-smoothstep(1250.,1450.,distance(vWP.xz,vec2(1150.,4450.))); reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.67,.36)*uNight*cg*(.10+.55*exp(-sd*sd/170.))*exp(-max(0.,vWP.y-uCy-4.)/13.); }')
         .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n#include <tonemapping_fragment>');
     }; m.customProgramCacheKey = () => 'hxgen-' + key; return m;
   }
@@ -92,6 +92,10 @@ export function createLooks(THREE) {
       c=mix(c,scree,max(alp*.85,smoothstep(.17,.30,sl+(w2.r-.5)*.2)*.35*(1.-forest))); c=mix(c,rock,kr);
       // town: paving, yards, lawns
       vec3 pav=mix(vec3(.15,.148,.14),vec3(.25,.235,.205),w3.r)*(gr.rgb*.6+.7)*(.75+.5*w3.a); c=mix(c,mix(grass*.95,pav,smoothstep(.60,.74,town*.38+w3.r*.52)),smoothstep(.04,.3,town));
+      // downtown: stone plazas in big slabs, with planted islands
+      { float core=(1.-smoothstep(560.,760.,distance(xz,vec2(1150.,4450.))+(w2.a-.5)*160.))*smoothstep(.02,.12,town); if(core>.01){ vec2 q=mat2(.9916,-.1296,.1296,.9916)*xz, sl2=vec2(1.8,1.2), id=floor(q/sl2), e=abs(fract(q/sl2)-.5)*sl2; float jn=1.-smoothstep(.0,.03+fwidth(q.x),min(sl2.x*.5-e.x,sl2.y*.5-e.y)); jn*=1.-smoothstep(40.,140.,D); float big=step(.5,fract((q.x+q.y)/28.8)); vec3 st=mix(vec3(.30,.285,.255),vec3(.225,.22,.21),big)*(.86+.22*ih(ivec2(id)))*(.8+.35*w3.a)*(gr.rgb*.3+.85); st*=1.-.45*jn; float isl=smoothstep(.57,.60,w3.r*.6+w2.g*.4); c=mix(c,mix(st,grass*1.05,isl),core); } }
+      // broad stone pavements from the kerb to the house fronts, everywhere in the inner city
+      { float sd=stD(xz), pv=(1.-smoothstep(12.6,12.6+max(.25,fwidth(sd)),sd))*step(.001,town); if(pv>.01){ vec2 q=mat2(.9916,-.1296,.1296,.9916)*xz, id=floor(q/.9), e=abs(fract(q/.9)-.5)*.9; float jn=(1.-smoothstep(.0,.02+fwidth(q.x),.45-max(e.x,e.y)))*(1.-smoothstep(25.,90.,D)); vec3 st=vec3(.275,.265,.24)*(.88+.16*ih(ivec2(id)))*(.8+.35*w3.a)*(gr.rgb*.25+.88)*(1.-.4*jn); c=mix(c,st,pv*(1.-smoothstep(1330.,1430.,distance(xz,vec2(1150.,4450.))))); } }
       float snow=smoothstep(1560.,1800.,y+(w2.r-.5)*420.+(w3.a-.5)*120.)*smoothstep(.62,.38,sl); c=mix(c,vec3(.80,.85,.93)*(.9+.12*g.r),snow);
       // shore: damp sand and pebbles, dark under water
       float sh=1.-smoothstep(.4,2.6,vWet+(w3.a-.5)*1.6); vec3 sand=mix(vec3(.33,.28,.19),vec3(.22,.2,.165),w3.r)*(gr.rgb*1.1+.45); c=mix(c,sand*mix(.5,1.,smoothstep(-.1,.7,vWet)),sh);
@@ -111,6 +115,8 @@ export function createLooks(THREE) {
   tree.side = THREE.DoubleSide;
   // far trees: same light and sway, no cut-out edges (a shader that can drop pixels stops the chip hiding covered ones early)
   const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<75\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
+  // the same tree without holes, for cells a little farther off: lets the chip skip everything behind it
+  const treeMid = tree.clone(); treeMid.onBeforeCompile = (f => sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<75\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeMid.customProgramCacheKey = () => 'hxgen-treemid';
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',
@@ -127,22 +133,31 @@ export function createLooks(THREE) {
       else if(t>2.&&t<3.) win(diffuseColor.rgb,vec2(3.2,3.2),vec4(.22,.24,.78,.82),.22,vec3(.045,.06,.08),.42);
       else if(t>3.&&t<4.) win(diffuseColor.rgb,vec2(4.2,3.5),vec4(.05,.27,.95,.86),.25,vec3(.04,.075,.10),.5);
       else if(t>4.&&t<5.){ vec2 c=vec2(1.55,3.7), id=floor(vF.xy/c), f=fract(vF.xy/c), fw=fwidth(vF.xy/c)*.7; float mu=max(1.-smoothstep(.03,.03+fw.x+.01,min(f.x,1.-f.x)),1.-smoothstep(.055,.055+fw.y+.01,f.y)); float r=hh(id+vF.w); vec3 gl=base*(.16+.2*r+.2*n); if(f.y<.24) gl*=.62; diffuseColor.rgb=mix(gl,vec3(.42,.45,.48),mu*.75); gGl=1.-mu; gLit=gGl*step(.62,hh(floor(vF.xy/vec2(6.2,3.7))+vF.w*7.)); }
+      else if(t>12.&&t<13.){ // shopfronts: big panes, a coloured sign over each, a stone foot
+        float cw=4.7, id=floor(vF.x/cw), h=hh(vec2(id,vF.w*31.)); win(diffuseColor.rgb,vec2(cw,4.4),vec4(.07,.09,.93,.68),.35,mix(vec3(.05,.06,.07),vec3(.20,.15,.09),h),.93); float f=fract(vF.x/cw), sg=smoothstep(3.1,3.14,vF.y)*(1.-smoothstep(3.78,3.82,vF.y))*step(.09,f)*step(f,.91);
+        vec3 sc=h<.2?vec3(.42,.05,.04):h<.4?vec3(.04,.16,.10):h<.6?vec3(.05,.09,.22):h<.8?vec3(.62,.36,.03):vec3(.05,.05,.055); float tx=step(.28,f)*step(f,.28+.44*hh(vec2(id,3.)))*step(3.28,vF.y)*step(vF.y,3.62)*step(.32,hh(vec2(floor(vF.x*5.5),id))); tx*=1.-smoothstep(.03,.15,fwidth(vF.x)); diffuseColor.rgb=mix(diffuseColor.rgb,mix(sc,vec3(.8,.76,.66),tx),sg); gLit=max(gLit,sg*(.12+tx)); }
+      else if(t>13.&&t<14.) win(diffuseColor.rgb,vec2(7.2,3.6),vec4(.0,.30,1.,.88),.3,vec3(.035,.065,.085),.5);
+      else if(t>14.&&t<15.) win(diffuseColor.rgb,vec2(1.7,3.6),vec4(.24,.10,.76,1.),.5,vec3(.035,.06,.08),.5);
       else if(t>5.&&t<6.){ vec2 q=vF.xy/vec2(.34,.42); float rw=floor(q.y); float w=abs(fract(q.x+mod(rw,2.)*.5)-.5)*2.; float a=1.-smoothstep(.25,1.1,fwidth(q.x)); diffuseColor.rgb=base*(.72+.5*n)*(1.+(hh(vec2(floor(q.x),rw))-.5)*.35*a)*mix(1.,.55+.6*(1.-w*w)*(.55+.45*fract(q.y)),a); }
       else if(t>6.&&t<7.) { float m=texture2D(uWx,vWP.xz/37.).g; diffuseColor.rgb=base*(.62+.75*m)*(.9+.2*n2); }
       else if(t>7.&&t<8.) { float a=1.-smoothstep(.2,.9,fwidth(vF.x)*3.); diffuseColor.rgb=base*(.9+.14*sin(vF.x*18.)*a)*(.85+.25*n); }
       else if(t>10.&&t<11.) { vec2 f=fract(vF.xy/vec2(1.1,1.7)); float a=step(.04,f.x)*step(.03,f.y); vec2 b=fract(vF.xy/vec2(24.,16.)); if(gN.y>.2&&(vF.x<30.||b.x<.9)){ diffuseColor.rgb=mix(vec3(.3),vec3(.012,.022,.055),a); gGl=a*.7; } } }`,
-    fEmit: /* glsl */`{ vec3 warm=mix(vec3(1.,.62,.27),vec3(.8,.9,1.),step(.78,hh(floor(vF.xy/4.)+vF.w))); totalEmissiveRadiance+=warm*gLit*uNight*1.5; if(vF.z>10.5) totalEmissiveRadiance+=vColor.rgb*(.35+2.6*uNight+uOver*.5); if(vF.z>8.5&&vF.z<9.5) totalEmissiveRadiance+=vColor.rgb*6.*(.15+uNight)*step(.5,fract(uTime*.6));
+    fEmit: /* glsl */`{ vec3 warm=mix(vec3(1.,.62,.27),vec3(.8,.9,1.),step(.78,hh(floor(vF.xy/4.)+vF.w))); totalEmissiveRadiance+=warm*gLit*uNight*1.5; if(vF.z>10.5&&vF.z<11.5) totalEmissiveRadiance+=vColor.rgb*(.35+2.6*uNight+uOver*.5); if(vF.z>8.5&&vF.z<9.5) totalEmissiveRadiance+=vColor.rgb*6.*(.15+uNight)*step(.5,fract(uTime*.6));
       if(gGl>.0){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW); N=normalize(N+(vec3(hh(floor(vF.xy/3.6)+1.),hh(floor(vF.xy/3.6)+2.),hh(floor(vF.xy/3.6)+3.))-.5)*.035); vec3 R=reflect(V,N); float F=.16+.8*pow(1.-max(-dot(V,N),0.),5.); vec3 s=R.y>0.02?skyCol(R,.6):mix(skyCol(vec3(R.x,.03,R.z),0.),vec3(.06,.075,.05)*uDay,smoothstep(.02,-.12,R.y)); float cl=R.y>.03&&distance(vWP,cameraPosition)<2500.?cloudCover(vWP.xz+R.xz/R.y*1500.)*.5*smoothstep(.03,.2,R.y):0.; s=mix(s,vec3(.85,.87,.9)*(uDay*.8+.02),cl); totalEmissiveRadiance+=s*F*gGl*.9; diffuseColor.rgb*=1.-gGl*.5; vec3 Hv=normalize(uSun-V); totalEmissiveRadiance+=uSunC*pow(max(dot(N,Hv),0.),420.)*5.*gGl*uDay*(1.-uOver)*sunAt(vWP); } }` });
   // --- roads: lanes are drawn from metres, so paint stays sharp at any distance ---
   const road = patch(new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), 'road', { pull: .003,
     vPars: 'attribute vec3 rd; varying vec3 vR;', vBody: 'vR=rd;', fPars: 'varying vec3 vR; float ln(float x,float c,float w){ float f=fwidth(x)*.8+.001; return (1.-smoothstep(w*.5,w*.5+f,abs(x-c)))*min(1.,w/f); }',
     fCol: /* glsl */`{ float u=vR.x, s=vR.y, k=vR.z, D=distance(vWP,cameraPosition); float n=texture2D(uWx,vWP.xz/43.).r, n2=texture2D(uWx,vWP.xz/2.3).a; vec3 a=mix(vec3(.075,.077,.081),vec3(.120,.119,.115),n)*(.8+.4*n2); if(D<90.) a*=1.+(texture2D(uWx,vWP.xz/.83).a-.5)*.9*(1.-smoothstep(25.,90.,D)); float p=0., A=abs(u); vec3 pc=vec3(.72,.72,.69); float d1=step(fract(s/12.),.33);
-      if(k>8.5){ a=vec3(.20,.19,.15)*(.7+.6*n2); a=mix(a,vec3(.09,.13,.04),smoothstep(.5,1.5,A)); }
+      float city=1.-smoothstep(1300.,1500.,distance(vWP.xz,vec2(1150.,4450.)));
+      if(k>11.5){ a*=.95; }                                          // the middle of a junction: plain asphalt
+      else if(k>10.5){ p=step(.5,fract(u/1.1))*step(.12,s)*step(s,.88)*(.8+.3*n2); }   // zebra crossing
+      else if(k>8.5&&city>.5){ a=vec3(.36,.35,.32)*(.75+.4*n2); float jy=abs(fract(s/1.2)-.5)*1.2; a*=1.-.35*(1.-smoothstep(0.,.03+fwidth(s),.6-jy))*(1.-smoothstep(30.,90.,D)); }
+      else if(k>8.5){ a=vec3(.20,.19,.15)*(.7+.6*n2); a=mix(a,vec3(.09,.13,.04),smoothstep(.5,1.5,A)); }
       else if(k<.5){ p=max(ln(A,1.75,.2),ln(A,11.6,.22)); p=max(p,max(ln(A,5.,.16),ln(A,8.3,.16))*d1); float wear=(ln(A,3.4,2.2)+ln(A,6.6,2.2)+ln(A,9.9,2.2))*.18; a*=1.-wear*.6; if(A<1.3) a=mix(vec3(.32,.31,.29),vec3(.10,.15,.045),smoothstep(.95,.8,A)); }
       else if(k<1.5){ p=max(max(ln(A,.18,.13),ln(A,7.95,.15)),ln(A,4.6,.14)*d1); }
       else if(k<2.5){ p=max(ln(u,0.,.14)*d1,ln(A,4.45,.12)); }
       else if(k>4.5) p=ln(A,3.2,.14); else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
-      if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) a=mix(a,vec3(.34,.33,.30),smoothstep(w-1.3,w-1.15,A)*(k<2.5?1.:.8)); }
+      if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) { float sw=smoothstep(w-1.3,w-1.27,A), jt=1.-smoothstep(.0,.025+fwidth(s),abs(fract(s/1.2)-.5)*-1.2+.6), kb=1.-smoothstep(w-1.12,w-1.09,A); a=mix(a,mix(vec3(.30,.29,.265)*(.72+.45*n2)*(1.-.35*jt*(1.-smoothstep(30.,90.,D))),vec3(.42,.41,.385),kb),sw*(k<2.5?1.:.9)); a*=1.-.35*smoothstep(w-1.6,w-1.3,A)*(1.-sw); } }
       diffuseColor.rgb=mix(a,pc,p*.86)*(1.-uWet*.4); }`,
     fEmit: 'if(uNight>.05&&vR.z<2.5){ float s=abs(fract(vR.y/40.)-.5)*40.; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*1.6*exp(-s*s/90.); }' });
   // --- water: sky and hills reflected in moving ripples, green-blue depth, wet edge ---
@@ -171,13 +186,14 @@ ${ATMO}
       // smooth lookup: the noise volume is coarse, and plain filtering let its grid show as stripes
       float sN(vec3 q){ vec3 u=q*64.+.5, i=floor(u), f=u-i; f=f*f*f*(f*(f*6.-15.)+10.); return texture(uN,(i+f-.5)/64.).r; }
       float sG(vec3 q){ vec3 u=q*64.+.5, i=floor(u), f=u-i; f=f*f*(3.-2.*f); return texture(uN,(i+f-.5)/64.).g; }
-      float dens(vec3 p, int fine){ float h=(p.y-B0)/(B1-B0); if(h<0.||h>1.) return 0.; float c=cloudCover(p.xz); if(c<.02) return 0.; float top=.22+.78*c; float pr=smoothstep(0.,.07,h)*(1.-smoothstep(top*.55,top,h)); vec3 q=(p+vec3(uOff.x,0.,uOff.y))*vec3(1.,1.45,1.); float n=sN(q/4600.)*.70+sN(q.zxy/1700.+.4)*.30; float d=n*.98+c*.62-.90-(1.-pr)*.75; if(d<=0.) return 0.;
-        if(fine>0){ vec3 r=vec3(dot(q,vec3(.60,.48,.64)),dot(q,vec3(-.80,.36,.48)),dot(q,vec3(0.,-.80,.60))), r2=vec3(dot(q,vec3(.36,-.80,.48)),dot(q,vec3(.48,.60,.64)),dot(q,vec3(-.80,0.,.60))); float ed=1.-min(1.,d*1.1); d-=(1.-sG(r/870.+vec3(0.,uTime*.001,0.)))*.34*ed; if(fine>1){ d-=(1.-texture(uN,r2/530.).g)*.17*ed; d-=(1.-texture(uN,r.yzx/233.).g)*.07*ed; } else d-=.07*ed; } return clamp(d*6.,0.,1.); }
+      float dens(vec3 p, int fine){ float h=(p.y-B0)/(B1-B0); if(h<0.||h>1.) return 0.; float c=cloudCover(p.xz); if(c<.02) return 0.; float top=.16+.62*c*c+.12*c; float pr=smoothstep(0.,.035,h)*(1.-smoothstep(top*.5,top,h)); vec3 q=(p+vec3(uOff.x,0.,uOff.y))*vec3(1.,1.45,1.); vec3 q0=q; q.y=1.45*(B0+max(h-.09,0.)*(B1-B0));   // straight-sided near the bottom: the base is cut flat, as real ones are
+        float n=sN(q/4600.)*.70+sN(q.zxy/1700.+.4)*.30; float d=n*.98+c*.62-.90+.13*(1.-smoothstep(0.,.32,h))-(1.-pr)*.75; if(d<=0.) return 0.;
+        if(fine>0){ q=q0; vec3 r=vec3(dot(q,vec3(.60,.48,.64)),dot(q,vec3(-.80,.36,.48)),dot(q,vec3(0.,-.80,.60))), r2=vec3(dot(q,vec3(.36,-.80,.48)),dot(q,vec3(.48,.60,.64)),dot(q,vec3(-.80,0.,.60))); float ed=1.-min(1.,d*1.1); d-=(1.-sG(r/870.+vec3(0.,uTime*.001,0.)))*.34*ed; if(fine>1){ d-=(1.-texture(uN,r2/530.).g)*.17*ed; d-=(1.-texture(uN,r.yzx/233.).g)*.07*ed; } else d-=.07*ed; } return clamp(d*6.,0.,1.); }
       void main(){ float z=texture2D(tD,vU).r; vec2 ju=vU+uJ; vec4 e=uIP*vec4(ju*2.-1.,.5,1.); vec3 d=normalize((uCW*vec4(normalize(e.xyz),0.)).xyz); vec4 w=uIP*vec4(vU*2.-1.,z*2.-1.,1.); float lim=z>=1.?1e6:length(w.xyz/w.w);
         vec3 o=cameraPosition; float a=(B0-o.y)/d.y, b=(B1-o.y)/d.y, t0=min(a,b), t1=max(a,b); if(abs(d.y)<1e-4){ t0=(o.y>B0&&o.y<B1)?0.:1e6; t1=4e4; } t0=max(t0,0.); if(lim<t0) lim=1e6; t1=min(min(t1,42000.),lim); if(t1<=t0){ gl_FragColor=vec4(0.,0.,0.,1.); return; }
         float jit=fract(sin(dot(gl_FragCoord.xy+uF*vec2(17.13,9.71),vec2(12.9898,78.233)))*43758.5453); float st=max(55.,t0*.016)*46./uSteps; float t=t0+st*2.*jit; int inC=0; float T=1., tm=0., wm=0.; vec3 S=vec3(0.); float mu=dot(d,uSun); float ph=mix(.62,1.,0.)+.55*pow(max(mu,0.),3.)+1.6*pow(max(mu,0.),24.);
         vec3 amb=mix(vec3(.012,.016,.028),vec3(.42,.52,.68),uDay)*mix(1.,.62,uOver)+vec3(.20,.10,.07)*uGold; vec3 sc=uSunC*(uDay+.35*uGold)*(1.-uOver*.75)*1.02;
-        for(int i=0;i<110;i++){ if(t>=t1||T<.02) break; vec3 p=o+d*t; st=max(55.,t*.016)*46./uSteps; float q=dens(p,2); if(q>.005&&inC==0&&i>0){ inC=4; t-=st*1.999*fract(jit*13.7); continue; } if(q>.005){ inC=4; float s=0.; s+=dens(p+uSun*50.,1)*75.; s+=dens(p+uSun*140.,1)*120.; s+=dens(p+uSun*340.,0)*260.; float tr=exp(-s*.034)*.80+exp(-s*.0075)*.20; float h=clamp((p.y-B0)/(B1-B0),0.,1.); vec3 c=sc*1.18*tr*ph*(1.-exp(-(q*3.+h*1.5+.35)*1.6))*1.12+amb*(.10+.72*h)*(1.-.45*q); float dt=exp(-q*st*.0085); S+=T*(1.-dt)*c; tm+=T*(1.-dt)*t; wm+=T*(1.-dt); T*=dt; t+=st*(.55+.9*fract(jit*7.13+float(i)*.754877)); } else if(inC>0){ inC--; t+=st; } else t+=st*2.; }
+        for(int i=0;i<110;i++){ if(t>=t1||T<.02) break; vec3 p=o+d*t; st=max(55.,t*.016)*46./uSteps; float q=dens(p,2); if(q>.005&&inC==0&&i>0){ inC=4; t-=st*1.999*fract(jit*13.7); continue; } if(q>.005){ inC=4; float s=0.; s+=dens(p+uSun*50.,1)*75.; s+=dens(p+uSun*140.,1)*120.; s+=dens(p+uSun*340.,0)*260.; float tr=exp(-s*.030)*.86+exp(-s*.0065)*.14; float h=clamp((p.y-B0)/(B1-B0),0.,1.); vec3 c=sc*1.18*tr*ph*(1.-exp(-(q*3.+h*1.5+.35)*1.6))*1.12+amb*(.13+.95*smoothstep(0.,.42,h))*(1.-.35*q); float dt=exp(-q*st*.0085); S+=T*(1.-dt)*c; tm+=T*(1.-dt)*t; wm+=T*(1.-dt); T*=dt; t+=st*(.55+.9*fract(jit*7.13+float(i)*.754877)); } else if(inC>0){ inC--; t+=st; } else t+=st*2.; }
         if(wm>0.){ float td=tm/wm; float f=exp(-td*uHaze/30000.); vec3 far=skyCol(normalize(vec3(d.x,max(d.y,.02),d.z)),0.); S=mix(far*(1.-T),S,f); }
         gl_FragColor=vec4(S,T); }` });
   const accum = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tK: { value: null }, tH: { value: null }, uJ: L0, uPx: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uPV: { value: new THREE.Matrix4() }, uK: { value: .08 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
@@ -191,5 +207,5 @@ ${ATMO}
       vec3 n=min(texture2D(tC,vU+vec2(0.,uPx.y)).rgb,vec3(30.)), s=min(texture2D(tC,vU-vec2(0.,uPx.y)).rgb,vec3(30.)), w=min(texture2D(tC,vU-vec2(uPx.x,0.)).rgb,vec3(30.)), r=min(texture2D(tC,vU+vec2(uPx.x,0.)).rgb,vec3(30.)); vec3 lo=min(c,min(min(n,s),min(w,r))), hi=max(c,max(max(n,s),max(w,r))); vec3 sh=c+(c*4.-n-s-w-r)*uSh*.45; c=clamp(sh,lo*.86,hi*1.12);
       vec3 q=min(c,vec3(30.))*k.a+k.rgb; float y=dot(q,vec3(.25,.6,.15)); q=mix(vec3(y),q,1.12); q=q*mix(.82,1.,smoothstep(0.,.22,y)); gl_FragColor=vec4(max(q,0.),1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
   comp.fragmentShader = comp.fragmentShader.replace('; #include', ';\n#include');
-  return { U, dummyD, patch, terrain, tree, treeFar, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
+  return { U, dummyD, patch, terrain, tree, treeMid, treeFar, bld, road, water, sky, cloud, accum, comp, ATMO, SUN };
 }

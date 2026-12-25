@@ -75,12 +75,16 @@ function trees(cx, cz) {
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i, f = mix(mix(forest[k], forest[k + 1], u), mix(forest[k + M], forest[k + M + 1], u), v) / 255, h = SH[k];
     const cityish = mix(0, .5, smooth(3300, 2300, Math.hypot(x - G.CITY.x, z - G.CITY.z))) * smooth(90, 20, farmA[k]), clump = smooth(.0, .35, f + NZ.n2(x / 60, z / 60) * .28) * f;
     if (q > Math.max(clump * .95 + f * .1, cityish, .004, hedge(x, z, k))) continue;
-    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250) continue; if (G.lakeIn(x, z) > -9 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6)) continue;
+    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250) continue; if (G.lakeIn(x, z) > -9 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6) || map.parks.some(p => Math.hypot(p[0] - x, p[1] - z) < 15)) continue;
     const coni = smooth(10, 330, h + NZ.n2(x / 420, z / 420) * 210) * .88 + .07; add(x, z, q2 < coni && cityish < .02 ? 0 : 1, (cityish > .02 ? .55 : .75) + q3 * .6);
   }
+  // trees along the smaller streets, in the wide pavement
+  for (const rd of map.roads) if (rd.c === 4) for (let i = 0; i < rd.p.length - 4; i += 4) { const px = rd.p[i], pz = rd.p[i + 2]; if (px < x0 || px >= x0 + TREE || pz < z0 || pz >= z0 + TREE || rd.p[i + 3] || Math.hypot(px - G.CITY.x, pz - G.CITY.z) > 1450) continue; const dx = rd.p[i + 4] - px, dz = rd.p[i + 6] - pz, l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) for (const o of [.05, .55]) { const X = px + dx * o - dz / l * s * (rd.w / 2 + 5), Z = pz + dz * o + dx / l * s * (rd.w / 2 + 5); if (r() < .78 && !inHouse(X, Z, 2.2) && !nearJ(X, Z, 13)) add(X, Z, 1, .44 + r() * .16); } }
   for (const rd of map.roads) if (rd.c >= 1 && rd.c <= 2) for (let i = 0; i < rd.p.length - 4; i += 4) { const x = rd.p[i], z = rd.p[i + 2]; if (x < x0 || x >= x0 + TREE || z < z0 || z >= z0 + TREE || rd.p[i + 3]) continue; const dx = rd.p[i + 4] - x, dz = rd.p[i + 6] - z, l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) { const X = x - dz / l * s * (rd.w / 2 + 3.4), Z = z + dx / l * s * (rd.w / 2 + 3.4); if (!blocked2(X, Z)) add(X, Z, 1, .62 + r() * .2); } }
   return L.map(a => new Float32Array(a));
 }
+const nearJ = (x, z, r) => junctions().some(J => Math.abs(J.x - x) < r && Math.abs(J.z - z) < r);
+const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * 40, z + j * 40)) || []) if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } return false; };
 const blocked2 = (x, z) => { for (const o of hash.get(key(x, z)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
 const fence = () => setBlocked((x, z) => { for (const o of hash.get(key(x, z)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
@@ -89,7 +93,7 @@ function city() {
   return { c: [...cells].map(([k, m]) => ({ k, a: m.out() })), det };
 }
 const cellOf = b => Math.floor(b[0] / 250) + '_' + Math.floor(b[1] / 250); let byCell = null;
-function detail(k) { if (!byCell) { byCell = new Map(); for (const b of map.buildings) { const c = cellOf(b); byCell.has(c) ? byCell.get(c).push(b) : byCell.set(c, [b]); } fence(); } const D = new Mesh(), none = new Mesh(); for (const b of byCell.get(k) || []) { none.nv = none.ni = 0; building(none, D, b); } return D.out();
+function detail(k) { if (!byCell) { byCell = new Map(); for (const b of map.buildings) { const c = cellOf(b); byCell.has(c) ? byCell.get(c).push(b) : byCell.set(c, [b]); } fence(); } const D = new Mesh(), none = new Mesh(); for (const b of byCell.get(k) || []) { none.nv = none.ni = 0; building(none, D, b); } furnish(D, k); return D.out();
 }
 // roads as ribbons with shoulders; the shader paints the lanes from (metres across, metres along, class)
 function roads() {
@@ -107,11 +111,54 @@ function roads() {
         if (e.br && prev.br) { for (const [A, B, k2] of [[prev.L, e.L, 1], [prev.R, e.R, -1]]) { const t = [[A, 0], [B, 0]].map(([q]) => q), up = 1.05, th = .35 * k2; const a1 = t[0], b1 = t[1], a2 = [a1[0] - nx * th, a1[1], a1[2] - nz * th], b2 = [b1[0] - nx * th, b1[1], b1[2] - nz * th], hi = q => [q[0], q[1] + up, q[2]], lo = q => [q[0], q[1] - 1.6, q[2]]; const f = (p1, p2, p3, p4) => { br.quad(p1, p2, p3, p4, conc, 8, .3); br.quad(p4, p3, p2, p1, conc, 8, .3); }; f(lo(a1), lo(b1), hi(b1), hi(a1)); f(a2, b2, hi(b2), hi(a2)); f(hi(a1), hi(b1), hi(b2), hi(a2)); } br.quad([prev.L[0], prev.L[1] - 1.6, prev.L[2]], [e.L[0], e.L[1] - 1.6, e.L[2]], [e.R[0], e.R[1] - 1.6, e.R[2]], [prev.R[0], prev.R[1] - 1.6, prev.R[2]], dark, 8, .3); br.quad([prev.R[0], prev.R[1] - 1.6, prev.R[2]], [e.R[0], e.R[1] - 1.6, e.R[2]], [e.L[0], e.L[1] - 1.6, e.L[2]], [prev.L[0], prev.L[1] - 1.6, prev.L[2]], dark, 8, .3); }
         if (e.br && i % (r.c === 5 ? 4 : 2) === 0) { const gy = ground.heightAt(p[0], p[2]) - 2, an = Math.atan2(dz, dx); if (y - gy > 4.5 && !(r.c && nearHighway(p[0], p[2]))) { for (const q of [-.55, .55]) br.prism(rect(p[0], p[2], an, 1.7, 1.7, 0, q * w), gy, y - 2.5, conc, 8, .3); br.prism(rect(p[0], p[2], an, 2.2, r.w * .86), y - 2.6, y - 1.5, conc, 8, .3, conc, 8); } }
       }
-      if ((r.c <= 2 && i % 2 === 0) || (r.c === 5 && i % 5 === 0)) lamps.push(p[0] + nx * (w + .9) * (i % 4 ? 1 : -1), y, p[2] + nz * (w + .9) * (i % 4 ? 1 : -1), Math.atan2(nz, nx) + (i % 4 ? Math.PI : 0));
+      if (((r.c <= 2 && i % 2 === 0) || (r.c === 5 && i % 5 === 0) || (r.c === 4 && i % 2 === 0 && Math.hypot(p[0] - G.CITY.x, p[2] - G.CITY.z) < 1400)) && !(r.c && r.c < 5 && nearJ(p[0], p[2], 11))) lamps.push(p[0] + nx * (w + .9) * (i % 4 ? 1 : -1), y, p[2] + nz * (w + .9) * (i % 4 ? 1 : -1), Math.atan2(nz, nx) + (i % 4 ? Math.PI : 0));
       prev = e;
     }
   }
-  return { tiles: [...out].map(([k, o]) => ({ k, p: new Float32Array(o.p), f: new Float32Array(o.f) })), br: br.out(), lamps: new Float32Array(lamps) };
+  // junctions: a clean patch of asphalt over the crossing lines, and a zebra on every arm
+  for (const J of junctions()) { const { x, z, A, B } = J, Y = (e, f) => J.y + .05 + A.g * e + B.g * f, at = (e, f, up = 0) => [x + A.x * e + B.x * f, Y(e, f) + up, z + A.z * e + B.z * f], key = Math.floor(x / 1000) + '_' + Math.floor(z / 1000); if (!out.has(key)) out.set(key, { p: [], f: [] }); const O = out.get(key);
+    const Q = (e0, e1, f0, f1, swap, t, up) => { const v = [[e0, f0], [e1, f0], [e1, f1], [e0, f1]], c = v.map(([e, f]) => at(e, f, up)), w = swap ? [[f0, 0], [f0, 1], [f1, 1], [f1, 0]] : [[e0, 0], [e1, 0], [e1, 1], [e0, 1]], cr = (c[1][0] - c[0][0]) * (c[2][2] - c[0][2]) - (c[1][2] - c[0][2]) * (c[2][0] - c[0][0]); for (const i of cr < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { O.p.push(...c[i]); O.f.push(...w[i], t); } };
+    const ha = A.w / 2 - 1.3, hb = B.w / 2 - 1.3; Q(-hb - 5.2, hb + 5.2, -ha, ha, false, 12, 0); Q(-hb, hb, -ha - 5.2, ha + 5.2, false, 12, 0);
+    for (const q of [-1, 1]) { const e = q * (hb + 3.1), f = q * (ha + 3.1); Q(e - 1.7, e + 1.7, -ha + .3, ha - .3, true, 11, .025); Q(-hb + .3, hb - .3, f - 1.7, f + 1.7, false, 11, .025); } }
+  // how far each spot of the city is from the middle of the nearest street (0..24 m): pavements by day, lamp light by night
+  const SN = 1024, SH = 1450, st = new Uint8Array(SN * SN).fill(255), px = 2 * SH / SN;
+  for (const r of map.roads) if (r.c === 2 || r.c === 4) for (let i = 4; i < r.p.length; i += 4) {
+    const ax = r.p[i - 4] - G.CITY.x + SH, az = r.p[i - 2] - G.CITY.z + SH, bx = r.p[i] - G.CITY.x + SH, bz = r.p[i + 2] - G.CITY.z + SH, X = bx - ax, Z = bz - az, q = X * X + Z * Z || 1, off = r.c === 2 ? 2.75 : 0;
+    for (let v = Math.max(1, Math.floor((Math.min(az, bz) - 27) / px)); v <= Math.min(SN - 2, (Math.max(az, bz) + 27) / px); v++) for (let u = Math.max(1, Math.floor((Math.min(ax, bx) - 27) / px)); u <= Math.min(SN - 2, (Math.max(ax, bx) + 27) / px); u++) {
+      const x = (u + .5) * px, z = (v + .5) * px, t = clamp(((x - ax) * X + (z - az) * Z) / q, 0, 1), d = Math.max(0, Math.hypot(ax + X * t - x, az + Z * t - z) - off) / 24 * 255, k = v * SN + u; if (d < st[k]) st[k] = d;
+    }
+  }
+  return { st, tiles: [...out].map(([k, o]) => ({ k, p: new Float32Array(o.p), f: new Float32Array(o.f) })), br: br.out(), lamps: new Float32Array(lamps) };
+}
+// where two streets cross at ground level: the point, both directions, widths and slopes
+let JN = null; function junctions() { if (JN) return JN; JN = []; const st = map.roads.filter(r => r.c === 1 || r.c === 2 || r.c === 4), gr = new Map();
+  st.forEach((r, n) => { for (let i = 0; i + 7 < r.p.length; i += 4) { const k = Math.floor((r.p[i] + r.p[i + 4]) / 60) * 1e5 + Math.floor((r.p[i + 2] + r.p[i + 6]) / 60); gr.has(k) ? gr.get(k).push([n, i]) : gr.set(k, [[n, i]]); } });
+  st.forEach((r, n) => { for (let i = 8; i + 15 < r.p.length; i += 4) { const p = r.p, kx = Math.floor((p[i] + p[i + 4]) / 60), kz = Math.floor((p[i + 2] + p[i + 6]) / 60); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [m, j] of gr.get((kx + u) * 1e5 + kz + v) || []) { if (m <= n) continue; const q = st[m].p; if (j < 8 || j + 15 >= q.length || p[i + 3] || p[i + 7] || q[j + 3] || q[j + 7]) continue;
+    const ax = p[i + 4] - p[i], az = p[i + 6] - p[i + 2], bx = q[j + 4] - q[j], bz = q[j + 6] - q[j + 2], d = ax * bz - az * bx; if (Math.abs(d) < 120) continue; const wx = q[j] - p[i], wz = q[j + 2] - p[i + 2], s = (wx * bz - wz * bx) / d, t = (wx * az - wz * ax) / d; if (s < 0 || s >= 1 || t < 0 || t >= 1) continue;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), O = { 1: .3, 2: .26, 4: .22 }; JN.push({ x: p[i] + ax * s, z: p[i + 2] + az * s, y: Math.max(p[i + 1] + (p[i + 5] - p[i + 1]) * s + O[r.c], q[j + 1] + (q[j + 5] - q[j + 1]) * t + O[st[m].c]), A: { x: ax / la, z: az / la, w: r.w, g: (p[i + 5] - p[i + 1]) / la, c: r.c }, B: { x: bx / lb, z: bz / lb, w: st[m].w, g: (q[j + 5] - q[j + 1]) / lb, c: st[m].c } }); } } });
+  return JN; }
+const CARS = [0xe9eaec, 0x1c1f24, 0x8c9299, 0x9c1f22, 0x1f4377, 0xd8d2c2, 0x33513f, 0xf1ab15].map(hex);
+// what stands along the streets of one block: benches, planters, café tables, shelters, bins, signals, a fountain in the park
+function furnish(D, k) {
+  const [cx, cz] = k.split('_').map(Number), inC = (x, z) => Math.floor(x / 250) === cx && Math.floor(z / 250) === cz, DK = hex(0x2a2e33), WD = hex(0x8a5a34), ST = hex(0xb9b4a8), WH = hex(0xeceae4), LF = [.040, .078, .022], H = n => { const v = Math.sin(n * 91.7 + cx * 13.1 + cz * 7.7) * 43758.5453; return v - Math.floor(v); }; let n = 0;
+  for (const r of map.roads) { if (r.c !== 1 && r.c !== 2 && r.c !== 4) continue; for (let i = 4; i + 7 < r.p.length; i += 4) { const px = r.p[i], pz = r.p[i + 2]; if (!inC(px, pz) || r.p[i + 3]) continue; const dc = Math.hypot(px - G.CITY.x, pz - G.CITY.z); if (dc > 1650) continue; const dx = r.p[i + 4] - px, dz = r.p[i + 6] - pz, l = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx);
+    for (const s of [-1, 1]) for (const o of [.2, .7]) { const h = H(++n), off = s * (r.w / 2 + (r.c === 4 ? 2.7 : 1.3)), x = px + dx * o - dz / l * off, z = pz + dz * o + dx / l * off; if (inHouse(x, z, 1) || junctions().some(J => Math.abs(J.x - x) < 15 && Math.abs(J.z - z) < 15)) continue; const y = Math.max(ground.heightAt(x, z), r.p[i + 1] - .1), b = (w, d, y0, y1, c, u = 0, v = 0, t = 0) => D.prism(rect(x, z, a, w, d, u, v * s), y + y0, y + y1, c, t, .3, c, 0);
+      if (r.c === 4 && H(n + .15) < .8) for (const u of [-2.6, 2.6]) { if (H(n + u) < .25) continue;   // cars parked along the kerb
+        const cx2 = px + dx * o - dz / l * s * (r.w / 2 - .1) + Math.cos(a) * u, cz2 = pz + dz * o + dx / l * s * (r.w / 2 - .1) + Math.sin(a) * u, C = CARS[(H(n + u * 3) * CARS.length) | 0], y2 = r.p[i + 1] + (r.p[i + 5] - r.p[i + 1]) * o + .24, van = H(n + u * 5) < .16, q = (w, d, m = 0) => rect(cx2, cz2, a, w, d, m, 0), P = (A, y0, y1, c, T, B, t = 0) => D.prism(A, y2 + y0, y2 + y1, c, t, .3, T || c, 0, B), GL = [.03, .04, .05];
+        for (const m of [-1.32, 1.32]) P(q(.64, 1.76, m), 0, .62, [.012, .012, .013]);
+        P(q(4.25, 1.72), .24, .55, C, C, q(4.35, 1.78)); P(q(4.35, 1.78), .55, van ? 1.05 : .82, C, C, q(van ? 4.3 : 4.1, 1.66)); if (van) { P(q(4.1, 1.62, -.05), 1.05, 1.55, GL, GL, q(3.7, 1.5, -.15)); P(q(3.7, 1.5, -.15), 1.55, 1.95, C, C, q(3.5, 1.4, -.15)); } else { P(q(2.75, 1.56, -.15), .82, 1.32, GL, GL, q(1.75, 1.3, -.2)); P(q(1.8, 1.34, -.2), 1.32, 1.38, C, C, q(1.6, 1.2, -.2)); }
+        P(q(.05, 1.3, 2.16), .6, .72, [.75, .75, .68]); P(q(.05, 1.4, -2.16), .62, .74, [.35, .02, .015]); }
+      if (h < .2) { b(1.8, .5, .42, .48, WD); b(1.8, .06, .6, .95, WD, 0, .26); for (const u of [-.75, .75]) b(.08, .45, -.3, .42, DK, u); }
+      else if (h < .42) { b(1.5, 1.1, -.4, .55, ST); b(1.25, .85, .55, 1.15 + H(n + .3) * .5, [LF[0] * 1.2, LF[1] * 1.2, LF[2]]); if (H(n + .6) < .5) b(1, .6, 1.1, 1.75, [.30 * H(n + .7) + .1, .05, .10 * H(n + .8)]); }
+      else if (h < .62 && dc < 1400) { const c = [[.42, .05, .04], [.6, .36, .03], [.05, .16, .12], [.7, .68, .62]][(H(n + .2) * 4) | 0]; for (const u of [-1.7, 1.7]) { b(.7, .7, .70, .74, WH, u); b(.07, .07, -.3, 2.35, WH, u); for (const v of [-.65, .65]) { b(.4, .4, .42, .46, WD, u, v); b(.05, .05, -.3, .42, DK, u, v); } const R0 = rect(x, z, a, 2.5, 2.5, u, 0), top = [x + Math.cos(a) * u, y + 2.75, z + Math.sin(a) * u]; for (let e = 0; e < 4; e++) { const p = R0[e], q = R0[(e + 1) % 4]; D.tri([q[0], y + 2.2, q[1]], [p[0], y + 2.2, p[1]], top, e % 2 ? c : WH); D.tri([p[0], y + 2.2, p[1]], [q[0], y + 2.2, q[1]], top, c); } } }
+      else if (h < .70) { b(.5, .5, -.3, .9, DK); b(.56, .56, .9, .98, ST); }
+      else if (h < .76 && r.c <= 2) { b(4.2, 1.6, 2.45, 2.58, DK, 0, .2); b(4, .06, .3, 2.45, [.10, .15, .17], 0, .9); for (const u of [-1.95, 1.95]) b(.1, .1, -.3, 2.45, DK, u, .8); b(2.6, .4, .44, .5, WD, 0, .6); b(.12, 1.2, .4, 2.1, [.75, .75, .70], 2.05, .3, 11); }
+      else if (h < .80 && dc < 900) { b(2.2, 2.2, -.4, 2.5, [.05, .13, .10]); b(2.7, 2.7, 2.5, 2.7, WH); b(1.6, .1, 1.1, 2.1, [.7, .55, .3], 0, -1.12, 11); }
+      else if (h < .86) for (const u of [-1.6, -.8, 0, .8, 1.6]) b(.16, .16, -.3, .85, DK, u); } } }
+  for (const J of junctions()) if (inC(J.x, J.z) && (J.A.c <= 2 || J.B.c <= 2)) for (const [p, q] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { const e = p * (J.B.w / 2 + .5), f = q * (J.A.w / 2 + .5), x = J.x + J.A.x * e + J.B.x * f, z = J.z + J.A.z * e + J.B.z * f, y = J.y - .2, al = p * q > 0, U = al ? J.B : J.A, sg = al ? -q : -p, a = Math.atan2(U.z * sg, U.x * sg), L = al ? J.A.w * .36 : J.B.w * .36, b = (w, d, y0, y1, c, u = 0, v = 0, t = 0) => D.prism(rect(x, z, a, w, d, u, v), y + y0, y + y1, c, t, .3, c, 0);
+    b(.13, .13, -.5, 5.7, DK); b(.3, .3, -.5, .35, DK); b(L, .07, 5.6, 5.68, DK, L / 2); for (const u of [0, L]) { const Y = u ? 4.55 : 2.5; b(.27, .2, Y, Y + .92, DK, u + (u ? 0 : .2)); for (const v of [-.12, .12]) for (const [q, c, on] of [[.66, [1, .04, .02], al], [.38, [.5, .3, .02], 0], [.1, [.05, 1, .25], !al]]) b(.16, .03, Y + q, Y + q + .16, on ? c : c.map(e => e * .12), u + (u ? 0 : .2), v, on ? 11 : 0); } }
+  for (const [x, z] of map.parks) if (inC(x, z)) { const y = ground.heightAt(x, z) + .1, N = 28, ring = q => Array.from({ length: N }, (_, i) => [x + Math.cos(i / N * 6.2832) * q, z + Math.sin(i / N * 6.2832) * q]); D.prism(ring(12.5), y - 3, y + .12, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6); D.prism(ring(5.4), y, y + .75, ST, 0, .2, ST, 0); D.prism(ring(4.9), y + .7, y + .76, [.05, .19, .25], 0, .2, [.05, .19, .25], 0); D.prism(ring(1), y, y + 1.8, ST, 0, .2, ST, 0); D.prism(ring(2.1), y + 1.8, y + 2.1, ST, 0, .2, [.09, .28, .34], 0); D.prism(ring(.35), y + 2, y + 4.6, [.65, .75, .8], 0, .2, [.8, .85, .9], 0, ring(.08));
+    for (let i = 0; i < 8; i++) { const t = i / 8 * 6.2832 + .2, X = x + Math.cos(t) * 10.4, Z = z + Math.sin(t) * 10.4, a = t + Math.PI / 2, b = (w, d, y0, y1, c, v = 0) => D.prism(rect(X, Z, a, w, d, 0, v), y + y0, y + y1, c, 0, .3, c, 0); b(1.9, .5, .55, .62, WD); b(1.9, .06, .75, 1.1, WD, -.27); b(1.6, .3, 0, .55, DK); } }
 }
 let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p; for (let i = 0; i < HP.length; i += 4) if (Math.hypot(HP[i] - x, HP[i + 2] - z) < 17) return true; return false; };
 function water() {
