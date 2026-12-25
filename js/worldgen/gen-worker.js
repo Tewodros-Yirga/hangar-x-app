@@ -173,8 +173,25 @@ function furnish(D, k) {
     b(.09, .09, -.3, 3.1, DK, -4.2, -.7); b(.62, .1, 2.5, 3.1, YL, -4.2, -.7); b(.42, .12, 2.68, 2.92, DK, -4.2, -.7); b(.5, .5, -.3, .9, DK, 4.1, .3); }
   for (const J of junctions()) if (inC(J.x, J.z) && (J.A.c <= 2 || J.B.c <= 2)) for (const [p, q] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { const e = p * (J.B.w / 2 + .5), f = q * (J.A.w / 2 + .5), x = J.x + J.A.x * e + J.B.x * f, z = J.z + J.A.z * e + J.B.z * f, y = J.y - .2, al = p * q > 0, U = al ? J.B : J.A, sg = al ? -q : -p, a = Math.atan2(U.z * sg, U.x * sg), L = al ? J.A.w * .36 : J.B.w * .36, b = (w, d, y0, y1, c, u = 0, v = 0, t = 0) => D.prism(rect(x, z, a, w, d, u, v), y + y0, y + y1, c, t, .3, c, 0);
     b(.13, .13, -.5, 5.7, DK); b(.3, .3, -.5, .35, DK); b(L, .07, 5.6, 5.68, DK, L / 2); for (const u of [0, L]) { const Y = u ? 4.55 : 2.5; b(.27, .2, Y, Y + .92, DK, u + (u ? 0 : .2)); for (const v of [-.12, .12]) for (const [q, c, on] of [[.66, [1, .04, .02], al], [.38, [.5, .3, .02], 0], [.1, [.05, 1, .25], !al]]) D.prism(rect(x, z, a, .16, .03, u + (u ? 0 : .2), v), y + Y + q, y + Y + q + .16, c, 16 + (al ? 0 : 3) + (q > .6 ? 0 : q > .3 ? 1 : 2), J.ph / 8 + .01, c, 0); } }
-  for (const [x, z] of map.parks) if (inC(x, z)) { const y = ground.heightAt(x, z) + .1, N = 28, ring = q => Array.from({ length: N }, (_, i) => [x + Math.cos(i / N * 6.2832) * q, z + Math.sin(i / N * 6.2832) * q]); D.prism(ring(12.5), y - 3, y + .12, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6); D.prism(ring(5.4), y, y + .75, ST, 0, .2, ST, 0); D.prism(ring(4.9), y + .7, y + .76, [.05, .19, .25], 0, .2, [.05, .19, .25], 0); D.prism(ring(1), y, y + 1.8, ST, 0, .2, ST, 0); D.prism(ring(2.1), y + 1.8, y + 2.1, ST, 0, .2, [.09, .28, .34], 0); D.prism(ring(.35), y + 2, y + 4.6, [.65, .75, .8], 0, .2, [.8, .85, .9], 0, ring(.08));
-    for (let i = 0; i < 8; i++) { const t = i / 8 * 6.2832 + .2, X = x + Math.cos(t) * 10.4, Z = z + Math.sin(t) * 10.4, a = t + Math.PI / 2, b = (w, d, y0, y1, c, v = 0) => D.prism(rect(X, Z, a, w, d, 0, v), y + y0, y + y1, c, 0, .3, c, 0); b(1.9, .5, .55, .62, WD); b(1.9, .06, .75, 1.1, WD, -.27); b(1.6, .3, 0, .55, DK); } }
+  for (const [x, z] of map.parks) if (inC(x, z)) {
+    const y = ground.heightAt(x, z) + .1, N = 32, ring = q => Array.from({ length: N }, (_, i) => [x + Math.cos(i / N * 6.2832) * q, z + Math.sin(i / N * 6.2832) * q]);
+    // wider stone plaza, 4 cross walkways, sculpted dual-tier turquoise fountain with lit rim
+    D.prism(ring(16), y - 3, y + .12, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6);
+    for (const a of [0, Math.PI / 2]) D.prism(rect(x, z, a, 76, 4.6), y - 2, y + .11, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6);
+    D.prism(ring(6.8), y, y + .82, ST, 0, .2, ST, 0); D.prism(ring(6.2), y + .76, y + .84, [.05, .24, .32], 0, .2, [.05, .24, .32], 0);
+    D.prism(ring(6.35), y + .78, y + .86, hex(0x7fd4ff), 11, .2, hex(0x7fd4ff), 11);
+    D.prism(ring(1.25), y, y + 2.1, ST, 0, .2, ST, 0); D.prism(ring(2.7), y + 2.1, y + 2.45, ST, 0, .2, [.09, .32, .38], 0); D.prism(ring(.45), y + 2.35, y + 5.2, [.68, .78, .82], 0, .2, [.82, .88, .92], 0, ring(.1));
+    // vibrant flowerbeds in all 4 park quadrants + ornamental lamp posts + 12 wooden benches
+    const FL = [[.76, .14, .18], [.88, .62, .08], [.58, .18, .64], [.92, .42, .12], [.88, .82, .22]];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const fx = x + sx * 19, fz = z + sz * 19, fy = ground.heightAt(fx, fz);
+      D.prism(rect(fx, fz, 0, 14, 14), fy - 1.5, fy + .22, ST, 0, .2, LF, 0);
+      for (let k = 0; k < 24; k++) { const ox = (Math.sin(k * 7.3 + sx * 3) * .5) * 11, oz = (Math.cos(k * 5.9 + sz * 4) * .5) * 11, c = FL[(k + (sx > 0 ? 1 : 0) + (sz > 0 ? 2 : 0)) % 5]; D.prism(rect(fx + ox, fz + oz, k * .4, 1.3, 1.3), fy + .18, fy + .55 + (k % 3) * .16, LF, 0, .2, c, 0); }
+      const lx = x + sx * 13.5, lz = z + sz * 13.5, ly = ground.heightAt(lx, lz);
+      D.prism(rect(lx, lz, 0, .22, .22), ly - .5, ly + 4.8, DK, 0, .2); D.prism(rect(lx, lz, 0, .65, .65), ly + 4.8, ly + 5.2, [1, .86, .58], 11, .2);
+    }
+    for (let i = 0; i < 12; i++) { const t = i / 12 * 6.2832 + .18, X = x + Math.cos(t) * 12.6, Z = z + Math.sin(t) * 12.6, a = t + Math.PI / 2, b = (w, d, y0, y1, c, v = 0) => D.prism(rect(X, Z, a, w, d, 0, v), y + y0, y + y1, c, 0, .3, c, 0); b(2.1, .52, .55, .62, WD); b(2.1, .07, .75, 1.12, WD, -.28); b(1.75, .3, 0, .55, DK); }
+  }
 }
 let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p; for (let i = 0; i < HP.length; i += 4) if (Math.hypot(HP[i] - x, HP[i + 2] - z) < 17) return true; return false; };
 function water() {

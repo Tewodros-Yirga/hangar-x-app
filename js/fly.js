@@ -1346,9 +1346,10 @@ const CK_EYE = { 1: [2.5, 19.6, 18.5], 2: [2.5, 19.2, 17.0] };
 let ck = null;
 function buildCockpit(kind) {
   const [ex, ey, ez] = CK_EYE[kind], g = new THREE.Group();
-  // interior surfaces get a little of their own colour as fill light (window light bouncing around the cabin):
-  // without it the roof lining faces the grass and turned olive green
-  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22 });
+  // interior surfaces get subtle woven/leather grain + window bounce fill so no wall looks flat plastic
+  const trimC = document.createElement('canvas'); trimC.width = trimC.height = 128; { const tg = trimC.getContext('2d'); tg.fillStyle = '#e8e8e8'; tg.fillRect(0, 0, 128, 128); for (let i = 0; i < 2400; i++) { const v = 216 + ((i * 37) % 30); tg.fillStyle = `rgb(${v},${v},${v})`; tg.fillRect((i * 53) & 127, (i * 97) & 127, 2, 2); } }
+  const trimTex = new THREE.CanvasTexture(trimC); trimTex.wrapS = trimTex.wrapT = THREE.RepeatWrapping; trimTex.repeat.set(6, 6);
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22, ...(o.tex ? { bumpMap: trimTex, bumpScale: 0.015 } : {}) });
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
   const rod = (a, b, r, m) => {                          // a cylinder from point a to point b
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
@@ -1422,14 +1423,17 @@ function buildCockpit(kind) {
       }
     }
   }
-  // glareshield: a thin padded top over the panel, sloping down towards you (no bar across the windshield)
-  { const pr = [[1.7, 0.02], [0.9, 0.2], [0.1, 0.3], [-0.5, 0.29], [-0.85, 0.22], [-1.02, 0.08], [-1.0, -0.06], [-0.85, -0.14], [-0.1, -0.1]], n = 24, o = new THREE.BufferGeometry(), v = [], ix = []; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, d = 0.75 * Math.abs(u) ** 7, k = 1 - 0.22 * Math.abs(u) ** 5; for (const [z, y] of pr) v.push(u * (W / 2 + 0.28), top + y - d * (y > 0 ? 1 : 0.8), pz + z * k); } for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const a0 = i * 9 + j, b0 = a0 + 9; ix.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); } o.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); o.setIndex(ix); o.computeVertexNormals(); g.add(new THREE.Mesh(o, mat(0x1c1e21, { r: 1, side: THREE.DoubleSide }))); }
+  // glareshield: a thin padded top over the panel + twin defrost louver vents
+  { const pr = [[1.7, 0.02], [0.9, 0.2], [0.1, 0.3], [-0.5, 0.29], [-0.85, 0.22], [-1.02, 0.08], [-1.0, -0.06], [-0.85, -0.14], [-0.1, -0.1]], n = 24, o = new THREE.BufferGeometry(), v = [], ix = []; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, d = 0.75 * Math.abs(u) ** 7, k = 1 - 0.22 * Math.abs(u) ** 5; for (const [z, y] of pr) v.push(u * (W / 2 + 0.28), top + y - d * (y > 0 ? 1 : 0.8), pz + z * k); } for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const a0 = i * 9 + j, b0 = a0 + 9; ix.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); } o.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); o.setIndex(ix); o.computeVertexNormals(); g.add(new THREE.Mesh(o, mat(0x1c1e21, { r: 0.96, tex: true, side: THREE.DoubleSide }))); }
+  for (const sx of [-2.4, 2.4]) for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(1.4, 0.05, 0.06), mat(0x3a3e44, { m: 0.65, r: 0.35 }), sx, top + 0.28, pz + 0.65 + k * 0.14);   // defrost louver grilles
   // lower panel (switches, breakers) and the centre pedestal
   add(new THREE.BoxGeometry(W, 2.6, 0.5), mat(0x2a2c2f), 0, top - PH - 1.4, pz + 0.1);
-  // rocker switches you can click: battery (master), beacon, landing/taxi lights, nav, strobes, avionics, pitot heat, fuel pump
+  // rocker switches with brass collar nuts & red safety guard on BAT
   const SW = ['bat', 'bcn', 'land', 'taxi', 'nav', 'strb', 'avn', 'pitot', 'fuel'], SWL = ['BAT', 'BCN', 'LAND', 'TAXI', 'NAV', 'STRB', 'AVN', 'PITOT', 'FUEL'];
   const switches = SW.map((k, i) => {
-    const o = add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i === 0 ? 0xd23b3b : 0xe9e9e9, { r: 0.5 }), 3.6 - i * 0.9, top - PH - 1.1, pz - 0.25);   // +x is pilot's left, matching canvas labels (BAT left .. FUEL right)
+    const sx = 3.6 - i * 0.9;
+    add(new THREE.BoxGeometry(0.42, 0.62, 0.08), mat(i === 0 ? 0x991b1b : 0xb89644, { m: 0.72, r: 0.34 }), sx, top - PH - 1.1, pz - 0.175);
+    const o = add(new THREE.BoxGeometry(0.28, 0.5, 0.25), mat(i === 0 ? 0xd23b3b : 0xe9e9e9, { r: 0.5 }), sx, top - PH - 1.1, pz - 0.25);   // +x is pilot's left, matching canvas labels (BAT left .. FUEL right)
     o.userData.sw = k; o.rotation.x = ckSwitch[k] ? -0.35 : 0.35; return o;
   });
   { // the labels under them
@@ -1450,7 +1454,15 @@ function buildCockpit(kind) {
   }
   { const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); pg.fillStyle = '#111214'; pg.fillRect(0, 0, 256, 64); pg.strokeStyle = '#f1ab15'; pg.lineWidth = 4; pg.strokeRect(4, 4, 248, 56); pg.fillStyle = '#f8fafc'; pg.font = '700 32px sans-serif'; pg.textAlign = 'center'; pg.fillText(c172 ? 'HX-172' : 'HX-40', 128, 43); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.MeshBasicMaterial({ map: pt, toneMapped: false }); litMats.push({ m: pm, k: 'bat' }); add(new THREE.PlaneGeometry(1.15, 0.28), pm, 3.2, top + 0.05, pz - 0.02, 0, Math.PI, 0); }
   // centre pedestal (+x = left): throttle left, prop pitch centre (DA-40), mixture right, trim left, flap right
-  add(new THREE.BoxGeometry(1.75, 3.2, 3.6), mat(0x26282c), 0, top - PH - 3.0, pz - 1.9);
+  add(new THREE.BoxGeometry(1.75, 3.2, 3.6), mat(0x26282c, { tex: true }), 0, top - PH - 3.0, pz - 1.9);
+  { // printed quadrant label strip on top edge of pedestal
+    const qc = document.createElement('canvas'); qc.width = 256; qc.height = 64; const qg = qc.getContext('2d');
+    qg.fillStyle = '#181a1e'; qg.fillRect(0, 0, 256, 64); qg.fillStyle = '#e5e7eb'; qg.font = '700 20px sans-serif'; qg.textAlign = 'center';
+    qg.fillText('THR', 54, 40); if (!c172) qg.fillText('PROP', 128, 40); qg.fillText('MIX', 202, 40);
+    const qt = new THREE.CanvasTexture(qc); qt.colorSpace = THREE.SRGBColorSpace;
+    const qm = new THREE.MeshBasicMaterial({ map: qt, toneMapped: false }); litMats.push({ m: qm, k: 'bat' });
+    add(new THREE.PlaneGeometry(1.45, 0.36), qm, 0, top - PH - 1.38, pz - 2.05, -Math.PI / 2, 0, Math.PI);
+  }
   const thrGrp = new THREE.Group(); thrGrp.position.set(0.46, top - PH - 0.85, pz - 0.6); g.add(thrGrp);
   add(new THREE.CylinderGeometry(0.075, 0.075, 1.35, 10), mat(0xb4b7ba, { m: 0.85, r: 0.25 }), 0, 0, -0.35, Math.PI / 2, 0, 0, thrGrp);
   add(new THREE.SphereGeometry(0.24, 16, 12), mat(0x111111, { r: 0.35 }), 0, 0, -1.05, 0, 0, 0, thrGrp);
@@ -1474,11 +1486,14 @@ function buildCockpit(kind) {
   const tube = (p, r, m) => { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(...q))), 28, r, 12), m); g.add(o); return o; };
   const zs = Array.from({ length: 19 }, (_, i) => ez - 5.4 + i * (pz + 0.7 - (ez - 5.4)) / 18), fwd = z => Math.max(0, Math.min(1, (z - ez - 2) / (pz - ez - 2)));
   const hwAt = z => W / 2 + 0.5 - 0.32 * fwd(z) ** 2, sillAt = z => ey - 2.35 + 0.75 * fwd(z) ** 2;
-  for (const sx of [-1, 1]) {                                     // doors: one curved skin from the floor to a rounded sill, right up to the dashboard
+  for (const sx of [-1, 1]) {                                     // doors: textured curved skin, weatherstripping seal, map pocket, armrest, chrome handle
     const lo = [[-1.3, -9], [-0.35, -8.5], [-0.05, -7.4], [0, -6.2], [-0.02, -5.3]], ds = (m, pts) => loft(zs.map(z => pts(z).map(([dx, y]) => [sx * (hwAt(z) + dx), y, z])), m), up = z => { const q = sillAt(z); return [[-0.02, ey - 5.3], [-0.05, ey - 4.2], [-0.12, q - 0.75], [-0.14, q - 0.3], [-0.04, q - 0.07], [0.14, q], [0.4, q - 0.06], [0.52, q - 0.4], [0.54, q - 2.5]]; };
-    ds(mat(c172 ? 0x57544d : 0x313338, { r: 0.92, side: THREE.DoubleSide }), () => lo.map(([dx, y]) => [dx, ey + y])); ds(mat(c172 ? 0xa39b8c : 0x4a4d53, { r: 0.8, side: THREE.DoubleSide }), up);
+    ds(mat(c172 ? 0x57544d : 0x313338, { r: 0.92, tex: true, side: THREE.DoubleSide }), () => lo.map(([dx, y]) => [dx, ey + y])); ds(mat(c172 ? 0xa39b8c : 0x4a4d53, { r: 0.8, tex: true, side: THREE.DoubleSide }), up);
+    tube(zs.slice(1, -1).map(z => [sx * (hwAt(z) + 0.02), sillAt(z) + 0.02, z]), 0.065, mat(0x16181c, { r: 0.95 }));   // rubber window weatherstripping
     const wx = sx * (hwAt(ez) - 0.02);
-    { const a = [[-0.02, -4.75], [-0.55, -4.62], [-0.78, -4.72], [-0.82, -4.95], [-0.6, -5.15], [-0.02, -5.5]], zz = Array.from({ length: 13 }, (_, i) => i / 12); loft(zz.map(t => a.map(([dx, y]) => [sx * (hwAt(ez) + dx * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.02 + 0.96 * t)))) ** 0.7), ey + y, ez - 2.6 + t * 4.6])), mat(c172 ? 0x3f3c36 : 0x202226, { r: 0.75, side: THREE.DoubleSide })); }   // armrest
+    add(new THREE.BoxGeometry(0.18, 1.35, 3.6), mat(c172 ? 0x3a3731 : 0x1e2024, { r: 0.88, tex: true }), wx - sx * 0.14, ey - 6.7, ez + 0.8);   // molded map pocket
+    { const a = [[-0.02, -4.75], [-0.55, -4.62], [-0.78, -4.72], [-0.82, -4.95], [-0.6, -5.15], [-0.02, -5.5]], zz = Array.from({ length: 13 }, (_, i) => i / 12); loft(zz.map(t => a.map(([dx, y]) => [sx * (hwAt(ez) + dx * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.02 + 0.96 * t)))) ** 0.7), ey + y, ez - 2.6 + t * 4.6])), mat(c172 ? 0x3f3c36 : 0x202226, { r: 0.75, tex: true, side: THREE.DoubleSide })); }   // armrest
+    add(new THREE.BoxGeometry(0.08, 0.42, 1.8), mat(0x272a2f, { r: 0.6 }), wx - sx * 0.04, ey - 3.45, ez + 3.15);   // handle recess bezel
     tube([[wx - sx * 0.05, ey - 3.6, ez + 2.4], [wx - sx * 0.38, ey - 3.5, ez + 2.7], [wx - sx * 0.38, ey - 3.45, ez + 3.6], [wx - sx * 0.05, ey - 3.4, ez + 3.9]], 0.09, mat(0xb4b7ba, { m: 0.85, r: 0.25 }));   // door handle
   }
   // the engine cowling ahead of the windshield: you look over it, like the real thing (lofted, white)
@@ -1544,9 +1559,12 @@ function buildCockpit(kind) {
       tube([[sx * 3.4, hy + 0.35, ez + 0.6], [sx * 3.4, hy - 0.02, ez + 0.9], [sx * 3.4, hy - 0.02, ez + 1.7], [sx * 3.4, hy + 0.35, ez + 2.0]], 0.07, mat(0x8d8a82, { r: 0.6 }));   // grab handle
       const vis = add(new THREE.PlaneGeometry(3.2, 0.85), visorM, sx * 2.5, hy + 0.02, hz - 0.25, -0.35, 0, 0); vis.renderOrder = 3;   // hinged sun visor
     }
-    { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8 }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
+    { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8, tex: true }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
+    const domeM = new THREE.MeshBasicMaterial({ color: 0xffe4b2, toneMapped: false }); litMats.push({ m: domeM, k: 'bat' });
+    add(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 16), domeM, 0, hy + 0.34, ez + 1.5);             // overhead cabin dome lamp
     rod([0, hy - 0.2, hz - 0.2], [0, hy - 0.5, hz - 0.4], 0.04, mat(0x222222));                        // compass bracket
-    add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // the magnetic compass, hanging from the header
+    add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // magnetic compass housing
+    add(new THREE.BoxGeometry(0.62, 0.05, 0.42), mat(0x2a2c30, { r: 0.4, m: 0.5 }), 0, hy - 0.5, hz - 0.45);
     const cm = new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }); litMats.push({ m: cm, k: 'cmp' });
     add(new THREE.PlaneGeometry(0.46, 0.14), cm, 0, hy - 0.68, hz - 0.65, 0, Math.PI, 0).renderOrder = 2;
   } else {
@@ -1771,7 +1789,7 @@ shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   /
 // world that model looked like a toy, so there it is SHOWN full size: the aircraft S times bigger, and the
 // ground it covers P times further (15 m/s of model flight looks like 60 m/s = 117 kt, a real 172's cruise).
 // All camera maths below stays in the model's own metres; draw3d turns the result into world metres.
-const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 7, P: 5 }, { S: 10, P: 3 }, { S: 10, P: 3 }];
+const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 8, P: 5 }, { S: 12, P: 3.2 }, { S: 12, P: 3.2 }];
 const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
 // where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
 const NO_ORG = { x: 0, z: 0 };
