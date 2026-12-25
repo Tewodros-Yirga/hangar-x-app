@@ -31,3 +31,39 @@ export function carInto(M, kind, col, at = p => p, turn = n => n, fine = 1) {
     for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, ar = (t, r) => { const p = P(t, r, .922); p[1] = Math.max(.235, p[1]); return p; }; if (Math.sin((a + b) / 2) > -.35) tri([s * .922, r0, z], ar(a, r0 + .06), ar(b, r0 + .06), BK);
       const hub = [s * .928, r0, z], o = r0 * .68; tri(hub, P(a, o, .934), P(b, o, .934), i % 4 < 2 ? RIM : GR); tri(P(a, o, .934), P(a, r0, .93), P(b, r0, .93), BK); tri(P(a, o, .934), P(b, r0, .93), P(b, o, .934), BK); tri(P(a, r0, .93), P(a, r0, .70), P(b, r0, .70), BK); tri(P(a, r0, .93), P(b, r0, .70), P(b, r0, .93), BK); } }
 }
+
+// --- bigger vehicles: 0 = city bus (11.8 m), 1 = box lorry (8.6 m), 2 = panel van (5.9 m). Painted parts are pure white
+// (traffic.js tints those), everything else has its own colour.
+export function bigInto(M, kind) {
+  const W = [1, 1, 1], BOX = [.80, .80, .78], AMB = [.95, .55, .08], both = (a, b, c, d, q) => M.quad(a, b, c, d, q);
+  // a hull from [z, half width, floor, roof, corner] rings; the corners are cut in two steps
+  const ring = ([z, w, a, b, r]) => { const h = [[w * .92, a], [w, a + .10], [w, b - r], [w - r * .30, b - r * .30], [w - r, b]]; return [...h, ...h.map(p => [-p[0], p[1]]).reverse()].map(p => [p[0], p[1], z]); };
+  const hull = (st, col) => { const R = st.map(ring), n = R[0].length; for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < n; j++) { const k = (j + 1) % n; both(R[i + 1][j], R[i + 1][k], R[i][k], R[i][j], j === n - 1 ? BK : col); } for (const [r, d] of [[R[0], 1], [R.at(-1), -1]]) for (let j = 1; j < n - 1; j++) d > 0 ? M.tri(r[0], r[j], r[j + 1], col) : M.tri(r[0], r[j + 1], r[j], col); };
+  const side = (s, x, z0, z1, y0, y1, q) => { const a = [s * x, y0, z0], b = [s * x, y0, z1], c = [s * x, y1, z1], d = [s * x, y1, z0]; s > 0 ? both(b, a, d, c, q) : both(a, b, c, d, q); };        // z0 < z1
+  const front = (x0, x1, y0, y1, z, q, d = 1, lean = 0) => { const a = [x0, y0, z], b = [x1, y0, z], c = [x1, y1, z - lean], e = [x0, y1, z - lean]; d > 0 ? both(a, b, c, e, q) : both(b, a, e, c, q); };
+  const box = (x0, x1, y0, y1, z0, z1, q) => { front(x0, x1, y0, y1, z1, q); front(x0, x1, y0, y1, z0, q, -1); both([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], q); both([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], q); both([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], q); };
+  const wheel = (x, z, r) => { for (const s of [-1, 1]) { const N = 14, P = (t, q, e) => [s * (x + e), r + Math.sin(t) * q, z + Math.cos(t) * q], T = (a, b, c, q) => s > 0 ? M.tri(a, c, b, q) : M.tri(a, b, c, q); for (let i = 0; i < N; i++) { const a = i / N * 6.2832, b = (i + 1) / N * 6.2832; T(P(a, 0, .02), P(a, r * .58, .02), P(b, r * .58, .02), i % 4 < 2 ? RIM : GR); T(P(a, r * .58, .02), P(a, r, .015), P(b, r, .015), BK); T(P(a, r * .58, .02), P(b, r, .015), P(b, r * .58, .02), BK); T(P(a, r, .015), P(a, r, -.3), P(b, r, -.3), BK); T(P(a, r, .015), P(b, r, -.3), P(b, r, .015), BK); if (Math.sin((a + b) / 2) > -.3) T([s * (x + .008), r, z], P(a, r + .09, .008), P(b, r + .09, .008), BK); } } };
+  const lamps = (x, y, zf, zb, yb) => { for (const s of [-1, 1]) { const f = (a, b) => s > 0 ? [a, b] : [-b, -a]; front(...f(x - .38, x + .02), y - .04, y + .19, zf, GL); front(...f(x - .32, x - .04), y + .01, y + .14, zf + .008, LAMP); front(...f(x - .20, x), yb, yb + .34, zb, RED, -1); front(...f(x - .20, x), yb + .36, yb + .46, zb, AMB, -1); } };
+  const mirrors = (x, y, z) => { for (const s of [-1, 1]) box(Math.min(s * x, s * (x + .22)), Math.max(s * x, s * (x + .22)), y, y + .42, z - .06, z + .06, BK); };
+  if (kind === 0) {
+    hull([[5.88, 1.16, .42, 2.98, .20], [5.72, 1.24, .32, 3.08, .20], [-5.76, 1.24, .32, 3.08, .20], [-5.88, 1.18, .42, 3.0, .20]], W);
+    front(-1.08, 1.08, 1.05, 2.52, 5.895, GL); front(-.9, .9, 2.58, 2.88, 5.9, BK); front(-.72, .3, 2.65, 2.81, 5.905, AMB); front(-1.0, 1.0, .50, .62, 5.895, BK); front(-.26, .26, .66, .78, 5.9, PL); front(-1.0, 1.0, 1.65, 2.6, -5.89, GL, -1); front(-.85, .85, .75, 1.35, -5.89, GR, -1);
+    for (const s of [-1, 1]) { side(s, 1.248, -5.5, 5.45, 1.18, 2.62, GL); for (let z = -4.2; z < 5; z += 1.42) side(s, 1.254, z - .035, z + .035, 1.18, 2.62, GR); side(s, 1.25, -5.6, 5.6, .98, 1.06, GR); side(s, 1.25, -5.6, 5.6, .40, .44, GR);
+      for (const z of [4.75, -.35]) { side(s, 1.258, z - .62, z + .62, .42, 2.66, BK); for (const q of [-1, 1]) side(s, 1.264, z + q * .30 - .25, z + q * .30 + .25, .55, 2.56, GL); } }
+    box(-.85, .85, 3.08, 3.30, -3.6, -.6, BOX); box(-.7, .7, 3.08, 3.24, 1.6, 3.4, BOX); wheel(1.245, 3.45, .48); wheel(1.245, -3.35, .48); lamps(1.08, .72, 5.9, -5.892, .85); mirrors(1.24, 2.0, 5.95);
+  } else if (kind === 1) {
+    hull([[4.28, .98, .52, 1.55, .10], [4.22, 1.10, .46, 1.72, .14], [3.92, 1.12, .44, 2.52, .16], [3.70, 1.12, .44, 2.66, .16], [2.42, 1.12, .44, 2.66, .16], [2.36, 1.08, .50, 2.60, .16]], W);   // cab
+    both([-.98, 1.66, 4.27], [.98, 1.66, 4.27], [.96, 2.46, 3.975], [-.96, 2.46, 3.975], GL); front(-.72, .72, .92, 1.38, 4.295, GR); front(-1.06, 1.06, .44, .74, 4.31, BK); front(-.26, .26, .52, .64, 4.32, PL);
+    for (const s of [-1, 1]) { const x = s * 1.128, a = [x, 1.62, 3.98], b = [x, 1.62, 2.86], c = [x, 2.40, 2.86], d = [x, 2.40, 3.76]; s > 0 ? both(a, b, c, d, GL) : both(d, c, b, a, GL); side(s, 1.127, 2.74, 2.76, .62, 2.5, GR); side(s, 1.13, 2.86, 3.05, 1.42, 1.47, BK); side(s, 1.02, 1.0, 2.2, .52, .98, GR); }
+    box(-1.0, 1.0, .80, 1.02, -4.25, 2.4, BK); box(-1.22, 1.22, 1.02, 3.32, -4.3, 2.16, BOX);        // frame, box
+    for (const s of [-1, 1]) { side(s, 1.226, -4.3, 2.16, 1.02, 1.10, GR); side(s, 1.226, -4.3, 2.16, 3.24, 3.32, GR); side(s, 1.228, -3.4, 1.2, 1.75, 2.45, W); side(s, 1.232, -3.2, -1.6, 1.98, 2.22, BOX); side(s, 1.14, -1.1, 1.0, .46, .84, GR); }
+    front(-.012, .012, 1.05, 3.28, -4.31, BK, -1); for (const x of [-.32, .32]) front(x - .02, x + .02, 1.1, 3.2, -4.32, GR, -1); front(-1.15, 1.15, .50, .64, -4.33, GR, -1); front(-.26, .26, .66, .78, -4.33, PL, -1);
+    wheel(1.13, 3.28, .46); wheel(1.16, -2.75, .46); lamps(1.04, .80, 4.32, -4.33, .66); mirrors(1.12, 1.85, 4.02);
+  } else {
+    hull([[2.96, .72, .46, .98, .14], [2.86, .90, .36, 1.12, .16], [2.55, .97, .32, 1.30, .16], [2.08, .98, .32, 1.44, .16], [1.32, .97, .32, 2.26, .20], [1.02, .97, .32, 2.42, .20], [-2.84, .97, .32, 2.42, .20], [-2.94, .92, .40, 2.36, .20]], W);
+    both([-.80, 1.50, 2.045], [.80, 1.50, 2.045], [.76, 2.22, 1.385], [-.76, 2.22, 1.385], GL); front(-.42, .42, .62, .90, 2.965, GR); front(-.84, .84, .36, .50, 2.93, BK); front(-.26, .26, .50, .60, 2.97, PL);
+    for (const s of [-1, 1]) { const x = s * .982, a = [x, 1.40, 1.92], b = [x, 1.40, .72], c = [x, 2.08, .72], d = [x, 2.08, 1.36]; s > 0 ? both(a, b, c, d, GL) : both(d, c, b, a, GL); for (const z of [.62, -1.0]) side(s, .980, z - .01, z + .01, .5, 2.2, GR); side(s, .982, -2.7, -1.0, 1.36, 1.385, GR); side(s, .982, .72, .92, 1.22, 1.27, BK); side(s, .982, -2.8, 2.3, .52, .62, GR); front(s > 0 ? .46 : -.72, s > 0 ? .72 : -.46, .64, .90, 2.966, GL); front(s > 0 ? .50 : -.68, s > 0 ? .68 : -.50, .70, .85, 2.974, LAMP); }
+    front(-.01, .01, .5, 2.3, -2.952, GR, -1); for (const x of [-.44, .44]) front(x - .32, x + .32, 1.5, 2.12, -2.95, GL, -1); front(-.26, .26, .62, .74, -2.955, PL, -1); front(-.92, .92, .36, .50, -2.96, BK, -1);
+    wheel(.975, 1.98, .36); wheel(.975, -1.85, .36); for (const s of [-1, 1]) front(s > 0 ? .74 : -.90, s > 0 ? .90 : -.74, .95, 1.45, -2.955, RED, -1); mirrors(.97, 1.42, 1.72);
+  }
+}
