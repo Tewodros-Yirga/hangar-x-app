@@ -824,7 +824,7 @@ function buildPlane(kind, opts = {}) {
   bLbl.position.set(0, yThrust + 0.34, 12.0); bat.add(bLbl);
   const srv = M.part('4 × Micro servos 9 g (2× aileron, elevator, rudder)', 36);
   for (const sx of [-1, 1]) {
-    add(srv, new THREE.BoxGeometry(2.3, 1.2, 2.2), mat(0x2563eb), sx * 25, wingRefY - 0.1, wingRefZ - 8.5);
+    add(srv, new THREE.BoxGeometry(2.3, 1.0, 2.2), mat(0x2563eb), sx * 25, wingRefY - 0.1 + 25 * Math.tan((isC ? 1.8 : 5.0) * Math.PI / 180), wingRefZ - 8.5);   // in the wing: it rises outboard (dihedral), so the servo does too
   }
   add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb), -1.6, yThrust - 0.6, -2.5);
   add(srv, new THREE.BoxGeometry(1.2, 2.2, 2.3), mat(0x2563eb),  1.6, yThrust - 0.6, -2.5);

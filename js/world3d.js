@@ -518,7 +518,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (let s = 0; s <= steps; s++) {
         const d = L * s / steps, x = ax + ux * d, z = az + uz * d, yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
         if (yl == null || yr == null) return null;             // wait until the runway's terrain has loaded
-        pos.push(x + nx * w, yl + 0.06, z + nz * w, x - nx * w, yr + 0.06, z - nz * w); uv.push(0, d / 40, 1, d / 40);
+        pos.push(x + nx * w, yl + 0.012, z + nz * w, x - nx * w, yr + 0.012, z - nz * w); uv.push(0, d / 40, 1, d / 40);
         if (s) { const i = base + s * 2; idx.push(i - 2, i, i - 1, i, i + 1, i - 1); }   // wound to face up (front side from above)
       }
     }
@@ -554,7 +554,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const ends = (r.ref || '').split('/');
       for (const e of [0, 1]) {
         // runway frame from this end: along d (m from the threshold), across o (m, + = right of the approach)
-        const P = (d, o) => { const dd = e ? L - d : d, oo = e ? -o : o, x = ax + ux * dd + nx * oo, z = az + uz * dd + nz * oo; return [x, (terrainAt(x, z) ?? 0) + 0.1, z]; };
+        const P = (d, o) => { const dd = e ? L - d : d, oo = e ? -o : o, x = ax + ux * dd + nx * oo, z = az + uz * dd + nz * oo; return [x, (terrainAt(x, z) ?? 0) + 0.02, z]; };
         const quad = (T, d0, d1, o0, o1) => { const a = P(d0, o0), b = P(d0, o1), c = P(d1, o1), dq = P(d1, o0); T.push(...a, ...b, ...c, ...a, ...c, ...dq); };   // wound to face up
         const bars = (d0, len, n) => { for (let k = 0; k < n; k++) { const o = 9 + k * 3.3; quad(M, d0, d0 + len, o, o + 1.8); quad(M, d0, d0 + len, -o - 1.8, -o); } };
         for (let k = 0; k < Math.floor(half / 3.6); k++) { const o = 1.8 + k * 3.6; if (o + 1.8 > half - 1.5) break; quad(M, 6, 36, o, o + 1.8); quad(M, 6, 36, -o - 1.8, -o); }   // piano keys

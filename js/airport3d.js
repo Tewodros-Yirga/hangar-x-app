@@ -279,7 +279,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
           const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)]; let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
           if (k) along += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
           const nx = -dz, nz = dx, [x, z] = pts[k], wt = api.weight(x, z), yb = wt > 0 ? api.plane(x, z) : 0;
-          pos.push(x + nx * w, yb + 0.02, z + nz * w, x - nx * w, yb + 0.02, z - nz * w); uv.push(0, along / 24, 1, along / 24);   // just below the runway deck (+0.06)
+          pos.push(x + nx * w, yb + 0.004, z + nz * w, x - nx * w, yb + 0.004, z - nz * w); uv.push(0, along / 24, 1, along / 24);   // just below the runway deck (+0.012)
           if (k) { const i = base + k * 2; idx.push(i - 2, i, i - 1, i, i + 1, i - 1); }   // facing up
         }
       }

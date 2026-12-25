@@ -939,7 +939,7 @@ const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? (matchMedia('(poin
 // lower: 1.75 on High is still sharp, but ~2× fewer pixels than 2.5. (Instruments/map keep full sharpness.)
 const touchDev = matchMedia('(pointer: coarse)').matches;
 const resNow = () => qualDpr(LIFE.q) * (inValley() ? LIFE.res || 1 : 1);   // (the valley trims resolution in small steps, see updateLife)
-const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.5, low: 1 }; return Math.min(cap[q] || cap.medium, d); };
+const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.5, low: 1 }; return Math.min(cap[q] || cap.medium, !touchDev && q === 'high' && inValley() ? Math.max(d, 1.4) : d); };   // (ordinary screens: drawn a little larger, then scaled down = crisper)
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1140,7 +1140,7 @@ function updateLife(dtS, x, y, z, hdg) {
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
   // lights
   const pw = !unpowered && ckSwitch.bat;
-  for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; n.userData.hs.material.opacity = 0.9; }
+  for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; const dk = 0.3 + 0.7 * atmos.night; n.userData.hs.material.opacity = 0.9 * dk; n.userData.hs.scale.setScalar(n.userData.halo * dk); }   // by day a small bright dot, at night the full glow
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
   for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; }
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
@@ -1786,7 +1786,9 @@ function draw3d(dtS) {
   const p = prevSt || st, a = paused ? 1 : Math.min(1, acc / STEP_MS), L = (u, v) => u + (v - u) * a;
   const yawP = p.yaw + ((((st.yaw - p.yaw) % 360) + 540) % 360 - 180) * a;
   const x = -L(p.east, st.east), z = L(p.north, st.north), y = world.on ? L(p.height, st.height) : Math.max(0, L(p.height, st.height));
-  quad.position.set(x, y, z);
+  // tyres and legs rest ON the surface: a compressed gear spring (or a rough step) never sinks them into it
+  const gy = st.crashed || replay.on ? -Infinity : (world.on ? world.groundAt(x, z, y).ground : 0) + (inValley() ? 0.009 : 0.021);
+  quad.position.set(x, Math.max(y, gy), z);
   quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
   if (aircraft > 0) {
     // Animate single front propeller + blur disc and live aileron / elevator / rudder / nosewheel deflections
