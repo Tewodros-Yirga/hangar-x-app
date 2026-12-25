@@ -2243,18 +2243,29 @@ body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacit
 
 @media (max-width: 700px) { .fly-credit { white-space: normal; text-align: center; width: calc(100% - 16px); font-size: 8px; line-height: 1.25; } }
 
-/* Sim: full screen = only the flight. Buttons come back while the mouse moves (.fly-peek). */
+/* Sim: full screen keeps all flight controls visible and usable. Press U to hide panels for a clean view. */
+.fly-fsbar { display: none; }
 body.fly-full { overflow: hidden; }
 body.fly-full .fly { animation: none; }   /* (its finished animation would trap the fixed view inside the page) */
 body.fly-full .fly-view { position: fixed; inset: 0; z-index: 2400; min-height: 0; border: 0; border-radius: 0; }
 body.fly-full :is(.topbar, .fly-side) { visibility: hidden; }
-body.fly-full :is(.fly-hud, .fly-status, .fly-doing, .fly-credit, .fly-cam, .fly-atc, .fly-sticks, .fly-marker) { opacity: 0; pointer-events: none; transition: opacity .35s ease; }
-body.fly-full .fly-sticks * { pointer-events: none; }
-body.fly-full.fly-peek .fly-cam { opacity: 1; pointer-events: auto; }
-body.fly-full:is(.fly-peek, .fly-atcnew) .fly-atc { opacity: 1; pointer-events: auto; top: 18px; }
-body.fly-full.fly-peek .fly-credit { opacity: .7; }
-body.fly-full:not(.fly-peek) .fly-scene { cursor: none; }
-@media (pointer: coarse) { body.fly-full .fly-sticks { opacity: .4; } body.fly-full .fly-sticks .fly-pad { pointer-events: auto; } }
+body.fly-full :is(.fly-hud, .fly-status, .fly-doing, .fly-credit, .fly-cam, .fly-atc, .fly-sticks, .fly-marker) { opacity: 1; transition: opacity .25s ease; }
+body.fly-full :is(.fly-cam, .fly-atc, .fly-status, .fly-hud) { pointer-events: auto; }
+body.fly-full .fly-sticks { pointer-events: none; }
+body.fly-full .fly-sticks .fly-pad { pointer-events: auto; opacity: .88; }
+body.fly-full .fly-fsbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 12; background: rgba(10,12,18,.68); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 4px 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100% - 140px); }
+body.fly-full .fly-fsbar .fs-grp { display: inline-flex; gap: 2px; background: rgba(255,255,255,.06); border-radius: 999px; padding: 2px; }
+body.fly-full .fly-fsbar button { background: transparent; color: #e5e7eb; border: 0; border-radius: 999px; padding: 5px 10px; font: 700 11px var(--display, sans-serif); letter-spacing: .3px; cursor: pointer; white-space: nowrap; }
+body.fly-full .fly-fsbar button.on { background: var(--y); color: #000; }
+body.fly-full .fly-fsbar button.fs-arm { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); }
+body.fly-full .fly-fsbar button.fs-arm.on { background: #dc2626; border-color: #ef4444; color: #fff; }
+body.fly-full .fly-fps { top: 48px; }
+body.fly-full .fly-doing { top: auto !important; bottom: 26px !important; max-width: min(460px, calc(100% - 260px)); font-size: 11px; padding: 4px 10px; }
+body.fly-full.cam-cockpit .fly-doing { top: auto !important; bottom: 26px !important; }
+body.fly-full.fly-clean .fly-fsbar { opacity: .28; } body.fly-full.fly-clean .fly-fsbar:hover { opacity: 1; }
+body.fly-full.fly-clean :is(.fly-hud, .fly-status, .fly-doing, .fly-sticks) { opacity: 0; pointer-events: none; }
+@media (max-width: 900px) { body.fly-full .fly-cam { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; top: auto; bottom: 18px; left: 50%; right: auto; translate: -50% 0; max-width: calc(100% - 240px); } body.fly-full .fly-doing { display: none; } }
+@media (max-width: 720px) { body.fly-full .fly-fsbar { gap: 4px; padding: 3px 6px; max-width: calc(100% - 88px); } body.fly-full .fly-fsbar button { padding: 4px 7px; font-size: 10px; } body.fly-full .fly-cam { max-width: calc(100% - 16px); bottom: 112px; } }
 
 /* Sim: time of day and weather */
 .fly-sky { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 10px 0 6px; font-size: 12px; color: var(--mute); }

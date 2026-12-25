@@ -31,7 +31,7 @@ export function createLooks(THREE) {
     float sunAt(vec3 p){
       vec2 q=(p.xz+${HALF}.)/${HALF * 2}.; float s=(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.)?texture2D(uShade,q).r:1.;
       vec2 cp=p.xz+uSun.xz/max(uSun.y,.12)*(1500.-p.y); s*=1.-cloudCover(cp)*.72*(1.-uOver);
-      if(uLon>.5){ vec4 l=uLM*vec4(p,1.); vec3 c=l.xyz/l.w*.5+.5; float e=max(abs(c.x-.5),abs(c.y-.5)); if(e<.495&&c.z<1.){ vec2 o=vec2(.7/2048.); float z=c.z-.0009; float t=0.;
+      if(uLon>.5){ vec4 l=uLM*vec4(p,1.); vec3 c=l.xyz/l.w*.5+.5; float e=max(abs(c.x-.5),abs(c.y-.5)); if(e<.495&&c.z<1.){ vec2 o=vec2(.7/2048.); float z=c.z-.00022; float t=0.;
         t+=texture(uLS,vec3(c.xy+o*vec2(-1.,-.4),z)); t+=texture(uLS,vec3(c.xy+o*vec2(.4,-1.),z)); t+=texture(uLS,vec3(c.xy+o*vec2(1.,.4),z)); t+=texture(uLS,vec3(c.xy+o*vec2(-.4,1.),z)); s*=mix(t*.25,1.,smoothstep(.42,.495,e)); } }
       return s;
     }`;
@@ -111,9 +111,9 @@ export function createLooks(THREE) {
     vNorm: 'float cR=cos(iB.x), sR=sin(iB.x); mat3 rY=mat3(cR,0.,-sR,0.,1.,0.,sR,0.,cR); vON=objectNormal; objectNormal=rY*objectNormal;',
     vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz-=uWind.yx*vec2(1.,-1.)*sw*.35; transformed+=iA.xyz; vT=iB.z; vSp=iB.w;',
     fPars: 'varying float vT,vSp; varying vec3 vL,vON; vec3 gLf=vec3(0.); vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }',
-    fCol: `{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); if(leaf>.5&&D<900.&&nz<.60-rim*.62) discard; float lv=.42+smoothstep(.30,.70,nz)*1.25;
-      if(leaf>.5&&D<75.){ float nr=1.-smoothstep(22.,75.,D), hit=0., lt=.34; for(int k=0;k<3;k++){ float t0=float(k)*1.1+.4, c0=cos(t0), s0=sin(t0); vec2 p=mat2(c0,-s0,s0,c0)*lu*(k==0?4.9:k==1?5.7:4.2)*(vSp<.5?1.35:1.); p+=(texture2D(uWx,lu/5.+float(k)*.3).rg-.5)*2.6+vT*19.; vec2 id=floor(p), h=h22(id+float(k)*31.); vec2 e=fract(p)-.5; float a=h.x*6.283, ca=cos(a), sa=sin(a); e=mat2(ca,-sa,sa,ca)*e; float w=(vSp<.5?.085:.21)*(1.-pow(abs(e.x)*2.05,2.)); if(abs(e.x)<.485&&abs(e.y)<w){ hit=1.; lt=(.72+.62*h.y)*(1.-.22*float(k))*(.86+.35*smoothstep(-w,w,e.y)); gLf=vec3(h-.5,h.y-h.x)*1.1*nr; break; } }
-        if(hit<.5&&rim<.62&&nr>.35) discard; lv=mix(lv,lt*mix(1.,lv,.45),nr); }
+    fCol: `{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); float cut=mix(.60-rim*.62,.0,smoothstep(220.,260.,D)); if(leaf>.5&&D<260.&&nz<cut) discard; float lv=.42+smoothstep(.30,.70,nz)*1.25;
+      if(leaf>.5&&D<65.){ float nr=1.-smoothstep(22.,65.,D), hit=0., lt=.34; for(int k=0;k<3;k++){ float t0=float(k)*1.1+.4, c0=cos(t0), s0=sin(t0); vec2 p=mat2(c0,-s0,s0,c0)*lu*(k==0?4.9:k==1?5.7:4.2)*(vSp<.5?1.35:1.); p+=(texture2D(uWx,lu/5.+float(k)*.3).rg-.5)*2.6+vT*19.; vec2 id=floor(p), h=h22(id+float(k)*31.); vec2 e=fract(p)-.5; float a=h.x*6.283, ca=cos(a), sa=sin(a); e=mat2(ca,-sa,sa,ca)*e; float w=(vSp<.5?.085:.21)*(1.-pow(abs(e.x)*2.05,2.)); if(abs(e.x)<.485&&abs(e.y)<w){ hit=1.; lt=(.72+.62*h.y)*(1.-.22*float(k))*(.86+.35*smoothstep(-w,w,e.y)); gLf=vec3(h-.5,h.y-h.x)*1.1*nr; break; } }
+        if(hit<.5&&rim<.58&&nr>.55) discard; lv=mix(lv,lt*mix(1.,lv,.45),nr); }
       diffuseColor.rgb*=mix(1.,lv*mix(.74,1.22,vT),leaf); float tk=fract(vT*13.7+texture2D(uWx,vWP.xz/1700.).g*1.6), tb=texture2D(uWx,vWP.xz/640.).r; vec3 hu=tk<.30?vec3(1.42,1.20,.78):tk<.52?vec3(.80,.97,1.12):tk<.62?vec3(1.85,1.34,.62):tk<.80?vec3(1.12,1.16,.86):vec3(1.); diffuseColor.rgb*=mix(vec3(1.),hu*(.92+.62*tb),leaf); }`,
     fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(gLf+vec3(0.,.5,0.),0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
@@ -234,20 +234,20 @@ ${ATMO}
   // steady picture: the scene (with its clouds) is drawn a fraction of a pixel aside every frame and averaged with
   // the frames before, followed to where each point was. Thin lines, leaves and far windows stop sparkling.
   const FULL = 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }';
-  const steady = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tK: { value: null }, tH: { value: null }, tD: { value: null }, uPx: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uM: { value: new THREE.Matrix4() }, uMa: { value: new THREE.Matrix4() }, uAc: { value: new THREE.Vector4() }, uK: { value: 1 } }, vertexShader: FULL,
-    fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK,tH; uniform highp sampler2D tD; uniform vec2 uPx; uniform highp mat4 uIP,uCW,uM,uMa; uniform vec4 uAc; uniform float uK;
+  const steady = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tK: { value: null }, tH: { value: null }, tD: { value: null }, uPx: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uM: { value: new THREE.Matrix4() }, uMa: { value: new THREE.Matrix4() }, uAc: { value: new THREE.Vector4() }, uK: { value: 1 } }, vertexShader: FULL,
+    fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK,tH; uniform highp sampler2D tD; uniform vec2 uPx,uJit; uniform highp mat4 uIP,uCW,uM,uMa; uniform vec4 uAc; uniform float uK;
       vec3 en(vec3 c){ c/=1.+max(c.r,max(c.g,c.b)); return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); }
       vec3 de(vec3 y){ float t=y.x-y.z; vec3 c=max(vec3(t+y.y,y.x+y.z,t-y.y),0.); return c/max(1.-max(c.r,max(c.g,c.b)),.02); }
       void main(){ vec3 raw=vec3(0.), m1=vec3(0.), m2=vec3(0.), c0=vec3(0.), lo=vec3(9.), hi=vec3(-9.); float z=1.; vec2 at=vU;
         // clouds go over what lies behind them (one look along this pixel's line of sight serves its neighbours too)
         vec4 k=texture2D(tK,vU), re=uIP*vec4(vU*2.-1.,1.,1.); vec3 rv=re.xyz/-re.z, rd=(uCW*vec4(rv,0.)).xyz; float y0=cameraPosition.y, rdy=abs(rd.y)<1e-4?1e-4:rd.y, ta=(1330.-y0)/rdy, tb=(3100.-y0)/rdy, t0=(y0>1330.&&y0<3100.)?0.:(max(ta,tb)<0.?1e9:min(ta,tb)); bool cd=k.a<.998;
-        for(int i=0;i<5;i++){ vec2 u=vU+(i==0?vec2(0.):i==1?vec2(-1.,-1.):i==2?vec2(1.,-1.):i==3?vec2(-1.,1.):vec2(1.))*uPx; float d=texture2D(tD,u).r; vec3 c=min(texture2D(tC,u).rgb,vec3(30.)); if(cd&&(d>=1.||1./(uIP[2][3]*(d*2.-1.)+uIP[3][3])>t0)) c=max(c*k.a+k.rgb,0.); if(i==0) raw=c; c=en(c); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); if(i==0) c0=c; if(d<z){ z=d; at=u; } }
-        highp vec4 cl=vec4(at*2.-1.,z*2.-1.,1.); vec4 e=uIP*cl; vec3 wp=(uCW*vec4(e.xyz/e.w,1.)).xyz; highp vec4 q=(distance(wp,uAc.xyz)<uAc.w?uMa:uM)*cl; vec2 mv=at-(q.xy/q.w*.5+.5), h=vU-mv;
+        for(int i=0;i<9;i++){ vec2 u=vU+(i==0?vec2(0.):i==1?vec2(-1.,0.):i==2?vec2(1.,0.):i==3?vec2(0.,-1.):i==4?vec2(0.,1.):i==5?vec2(-1.,-1.):i==6?vec2(1.,-1.):i==7?vec2(-1.,1.):vec2(1.))*uPx; float d=texture2D(tD,u).r; vec3 c=min(texture2D(tC,u).rgb,vec3(30.)); if(cd&&(d>=1.||1./(uIP[2][3]*(d*2.-1.)+uIP[3][3])>t0)) c=max(c*k.a+k.rgb,0.); if(i==0) raw=c; c=en(c); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); if(i==0) c0=c; if(d<z){ z=d; at=u; } }
+        highp vec4 cl=vec4(at*2.-1.-uJit,z*2.-1.,1.); vec4 e=uIP*cl; vec3 wp=(uCW*vec4(e.xyz/e.w,1.)).xyz; highp vec4 q=(distance(wp,uAc.xyz)<uAc.w?uMa:uM)*cl; vec2 mv=(at-uJit*.5)-(q.xy/q.w*.5+.5), h=vU-mv;
         if(uK>=1.||h.x<0.||h.y<0.||h.x>1.||h.y>1.||q.w<=0.){ gl_FragColor=vec4(raw,1.); return; }
         // the old picture, read with a sharp (Catmull-Rom) filter so moving through it doesn't blur
         vec2 sz=1./uPx, sp=h*sz, t1=floor(sp-.5)+.5, f=sp-t1, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w12=w1+w2, p0=(t1-1.)*uPx, p3=(t1+2.)*uPx, p12=(t1+w2/w12)*uPx;
         vec4 H=vec4(texture2D(tH,vec2(p12.x,p0.y)).rgb,1.)*w12.x*w0.y+vec4(texture2D(tH,vec2(p0.x,p12.y)).rgb,1.)*w0.x*w12.y+vec4(texture2D(tH,p12).rgb,1.)*w12.x*w12.y+vec4(texture2D(tH,vec2(p3.x,p12.y)).rgb,1.)*w3.x*w12.y+vec4(texture2D(tH,vec2(p12.x,p3.y)).rgb,1.)*w12.x*w3.y;
-        vec3 o=en(max(H.rgb/H.w,0.)), mu=m1/5., sd=sqrt(max(m2/5.-mu*mu,0.)); float v=length(mv*sz); vec3 g=sd*mix(1.6,1.1,smoothstep(0.,6.,v)), a=max(lo,mu-g), b=min(hi,mu+g);
+        vec3 o=en(max(H.rgb/H.w,0.)), mu=m1/9., sd=sqrt(max(m2/9.-mu*mu,0.)); float v=length(mv*sz); vec3 g=sd*mix(1.6,1.1,smoothstep(0.,6.,v)), a=max(lo,mu-g), b=min(hi,mu+g);
         vec3 ce=(a+b)*.5, ex=(b-a)*.5+1e-5, dl=o-ce, un=abs(dl/ex); float mx=max(un.x,max(un.y,un.z)); if(mx>1.) o=ce+dl/mx;
         gl_FragColor=vec4(de(mix(o,c0,uK)),1.); }` });
   // paint and dark glass that mirror the sky: cars, boats, trains (glass is told by its colour)

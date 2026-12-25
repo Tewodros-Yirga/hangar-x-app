@@ -120,7 +120,7 @@ function roads() {
   // junctions: a clean patch of asphalt over the crossing lines, and a zebra on every arm
   for (const J of junctions()) { const { x, z, A, B } = J, Y = (e, f) => J.y + .05 + A.g * e + B.g * f, at = (e, f, up = 0) => [x + A.x * e + B.x * f, Y(e, f) + up, z + A.z * e + B.z * f], key = Math.floor(x / 1000) + '_' + Math.floor(z / 1000); if (!out.has(key)) out.set(key, { p: [], f: [] }); const O = out.get(key);
     const Q = (e0, e1, f0, f1, swap, t, up) => { const v = [[e0, f0], [e1, f0], [e1, f1], [e0, f1]], c = v.map(([e, f]) => at(e, f, up)), w = swap ? [[f0, 0], [f0, 1], [f1, 1], [f1, 0]] : [[e0, 0], [e1, 0], [e1, 1], [e0, 1]], cr = (c[1][0] - c[0][0]) * (c[2][2] - c[0][2]) - (c[1][2] - c[0][2]) * (c[2][0] - c[0][0]); for (const i of cr < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { O.p.push(...c[i]); O.f.push(...w[i], t); } };
-    const ha = A.w / 2 - 1.3, hb = B.w / 2 - 1.3; Q(-hb - 5.2, hb + 5.2, -ha, ha, false, 12, 0); Q(-hb, hb, -ha - 5.2, ha + 5.2, false, 12, 0);
+    const ha = A.w / 2 - 1.3, hb = B.w / 2 - 1.3; Q(-hb - 5.2, hb + 5.2, -ha, ha, false, 12, 0); Q(-hb, hb, -ha - 5.2, -ha, false, 12, 0); Q(-hb, hb, ha, ha + 5.2, false, 12, 0);
     for (const q of [-1, 1]) { const e = q * (hb + 3.1), f = q * (ha + 3.1); Q(e - 1.7, e + 1.7, -ha + .3, ha - .3, true, 11, .025); Q(-hb + .3, hb - .3, f - 1.7, f + 1.7, false, 11, .025); } }
   // how far each spot of the city is from the middle of the nearest street (0..24 m): pavements by day, lamp light by night
   const SN = G.STREETS.n, SH = G.STREETS.r, st = new Uint8Array(SN * SN).fill(255), px = 2 * SH / SN;
@@ -179,7 +179,7 @@ function furnish(D, k) {
 let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p; for (let i = 0; i < HP.length; i += 4) if (Math.hypot(HP[i] - x, HP[i + 2] - z) < 17) return true; return false; };
 function water() {
   const P = [], F = [], ix = [], V = (x, z, u, v) => { const y = G.waterLevel(z); P.push(x, y, z); F.push(y - ground.heightAt(x, z), u, v); return P.length / 3 - 1; };
-  let pr = null; for (let z = -HALF; z <= 13000; z += 25) { const hw = G.riverHalf(z) + 9, xr = G.riverX(z), row = []; for (let k = 0; k <= 10; k++) row.push(V(xr + (k / 5 - 1) * hw, z, .0, -1)); if (pr) for (let k = 0; k < 10; k++) { const xm = xr; if (G.lakeIn(xm, z) > 60) continue; ix.push(pr[k], row[k], pr[k + 1], pr[k + 1], row[k], row[k + 1]); } pr = row; }
+  let pr = null; for (let z = -HALF; z <= 13000; z += 25) { const hw = G.riverHalf(z) + 9, xr = G.riverX(z), row = []; for (let k = 0; k <= 10; k++) row.push(V(xr + (k / 5 - 1) * hw, z, .0, -1)); if (pr) for (let k = 0; k < 10; k++) { const xm = xr; if (G.lakeIn(xm, z) > 0) continue; ix.push(pr[k], row[k], pr[k + 1], pr[k + 1], row[k], row[k + 1]); } pr = row; }
   // lake and sea: squares that get smaller towards the shore, out to the horizon
   const id = new Map(), g = (x, z) => { const k = x * 1e6 + z; if (!id.has(k)) id.set(k, V(x, z, 0, 0)); return id.get(k); };
   const cell = (x, z, s) => { const far = Math.max(Math.abs(x + s / 2), Math.abs(z + s / 2)), min = far < 7000 || (Math.abs(x) < 5000 && z > -9000) ? 20 : far < 21000 ? 40 : 640; let lo = 1e9, hi = -1e9; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) { const w = G.lakeIn(x + a * s, z + b * s); lo = Math.min(lo, w); hi = Math.max(hi, w); }

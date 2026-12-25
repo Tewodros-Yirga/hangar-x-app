@@ -39,6 +39,9 @@ export function createSimAudio(ctx) {
   // air through the props
   const wash = loopNoise(), washF = ctx.createBiquadFilter(), washG = ctx.createGain();
   washF.type = 'bandpass'; washF.Q.value = 0.8; washG.gain.value = 0; wash.connect(washF).connect(washG).connect(acGain);
+  // tyre / gear rumble while rolling on the runway or ground
+  const roll = loopNoise(), rollF = ctx.createBiquadFilter(), rollG = ctx.createGain();
+  rollF.type = 'lowpass'; rollF.frequency.value = 140; rollG.gain.value = 0; roll.connect(rollF).connect(rollG).connect(acGain);
   // airflow over the airframe (heard from the cockpit / chase camera)
   const flow = loopNoise(), flowF = ctx.createBiquadFilter(), flowG = ctx.createGain();
   flowF.type = 'lowpass'; flowF.frequency.value = 500; flowG.gain.value = 0; flow.connect(flowF).connect(flowG).connect(master);
@@ -71,6 +74,11 @@ export function createSimAudio(ctx) {
     // s: { kind (0 quad, 1/2 plane), outs[4] 0..1, volts, armed, onGround, impact, tas, aoa, stallAoa,
     //      dist, panX (-1..1), radialV (m/s, + = away), cockpit, chase, wind, rain }
     update(s) {
+      if (s.muted) {
+        T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05);
+        T(ambG.gain, 0, 0.05); T(rainG.gain, 0, 0.05); T(hornG.gain, 0, 0.05);
+        return;
+      }
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
       const near = s.cockpit ? 1 : 1 / (1 + Math.pow(Math.max(0, s.dist) / 7, 1.25));
       T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || s.outs.some(o => o > 0.01) ? 1 : 0), 0.08);
@@ -93,6 +101,9 @@ export function createSimAudio(ctx) {
       T(washF.frequency, 500 + avg * 1600, 0.1); T(washG.gain, (plane ? 0.18 : 0.22) * Math.pow(avg, 1.3), 0.1);
       // airflow: only with the camera on board / just behind
       const tas = s.tas || 0;
+      const rollAmt = s.onGround ? Math.min(1, tas / 22) : 0;
+      T(rollF.frequency, 90 + rollAmt * 140, 0.08);
+      T(rollG.gain, (plane ? 0.14 : 0.05) * Math.pow(rollAmt, 1.3), 0.08);
       T(flowF.frequency, 250 + tas * 40, 0.2); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
       T(ambG.gain, 0.05 * Math.min(1.6, (s.wind || 0) / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + (s.wind || 0) * 40, 0.5);
       T(rainG.gain, 0.06 * (s.rain || 0) * (s.cockpit ? 1.6 : 1), 0.6);

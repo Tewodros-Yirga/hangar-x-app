@@ -10,7 +10,7 @@ export function createFountains(THREE, L, ground, map, plaza) {
     fragmentShader: 'uniform float uDay,uNight; uniform vec3 uSunC; varying float vA,vK,vH,vD; void main(){ vec2 q=(gl_PointCoord-.5)*2.; float r=length(q*vec2(2.1,1.)); float a=exp(-r*r*3.2)*smoothstep(1.,.7,length(q))*vA*.30; vec3 n=mix(vec3(1.,.66,.22),vec3(.35,.8,1.),step(.5,fract(vK*.5))); vec3 c=vec3(.93,.96,1.)*(uDay*.95+.02)+n*uNight*(1.1-.7*vH); gl_FragColor=vec4(c,a*exp(-vD/16000.)); }' });
   const put = (G, M, x, y, z, far) => { const p = new THREE.Points(G, M); p.position.set(x, y, z); p.frustumCulled = false; p.renderOrder = 19; p.updateMatrix(); p.matrixAutoUpdate = false; group.add(p); list.push({ p, x, z, far }); };
   put(make([[1, 0, 19, 0, 2600, 0], [6, 1, 14, 1.2, 420, 0], [16, 5, 9.5, -3.2, 230, 1], [36, 11.5, 6, 5.6, 170, 2]], .03), mat(.2, .8, 0), plaza.x, .55, plaza.z, 1500);
-  const pg = make([[1, 0, 6.4, 0, 700, 0], [16, 1.6, 3.6, 2.6, 110, 1]], .05), pm = mat(.12, .35, 0); for (const [x, z] of map.parks) put(pg, pm, x, ground.heightAt(x, z) + .9, z, 700);
+  const pg = make([[1, 0, 6.4, 0, 700, 0], [16, 1.6, 3.6, 2.6, 110, 1]], .05), pm = mat(.12, .35, 0); for (const [x, z] of map.parks) put(pg, pm, x, ground.heightAt(x, z) + .9, z, 1400);
   put(make([[1, 0, 135, 26, 2600, 0], [3, 1.2, 118, 22, 700, 0]], .05), mat(1.5, 0, 0), -420, LAKE.level, LAKE.z1 - 900, 14000);
   return { group, update(cam) { for (const f of list) f.p.visible = Math.abs(f.x - cam.x) < f.far && Math.abs(f.z - cam.z) < f.far; } };
 }

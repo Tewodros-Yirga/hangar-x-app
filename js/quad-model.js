@@ -715,18 +715,18 @@ function buildPlane(kind, opts = {}) {
     const finRows = [
       [yThrust + 1.4, -25.5, -39.8],                      // dorsal blend
       [yThrust + 2.8, -28.5, -40.2],
-      [yThrust + 14.4,-33.8, -41.0],                      // tall slender swept fin
+      [yThrust + 9.2, -33.2, -40.9],                      // sleek swept DA-40 T-tail fin
     ];
     tagShell(add(tail, vertFinGeo(finRows, afTail), shellM(COL.white, 0.32), 0, 0, 0));
-    const rudP = piv(tail, 'rud', 0, yThrust + 8.5, -37.6);
-    tagShell(add(rudP, vertFinGeo([[yThrust + 2.3, -36.8, -41.0], [yThrust + 13.6, -38.3, -41.9]], afTail), mat(COL.yellow, { r: 0.35 }), 0, -(yThrust + 8.5), 37.6));
+    const rudP = piv(tail, 'rud', 0, yThrust + 6.0, -37.6);
+    tagShell(add(rudP, vertFinGeo([[yThrust + 2.3, -36.8, -41.0], [yThrust + 8.6, -37.9, -41.7]], afTail), mat(COL.yellow, { r: 0.35 }), 0, -(yThrust + 6.0), 37.6));
     // Aerodynamic T-tail bullet pod + high horizontal tailplane + ventral tail strake
-    const bullet = add(tail, wheelPantGeo(1.7, 1.7, 8.2), shellM(COL.yellow, 0.3), 0, yThrust + 14.4, -36.8);
+    const bullet = add(tail, wheelPantGeo(1.7, 1.7, 8.2), shellM(COL.yellow, 0.3), 0, yThrust + 9.2, -36.8);
     bullet.castShadow = true;
-    tagShell(add(tail, horizTailGeo(33, 8.4, 5.2, 1.6, -33.2, yThrust + 14.4, afTail), shellM(COL.white, 0.30), 0, 0, 0));
-    const elP = piv(tail, 'ele', 0, yThrust + 14.38, -38.8);
+    tagShell(add(tail, horizTailGeo(33, 8.4, 5.2, 1.6, -33.2, yThrust + 9.2, afTail), shellM(COL.white, 0.30), 0, 0, 0));
+    const elP = piv(tail, 'ele', 0, yThrust + 9.18, -38.8);
     for (const sx of [-1, 1]) {
-      add(elP, horizTailGeo(14.5, 2.4, 1.6, 0.5, -38.8, yThrust + 14.38, afTail), mat(COL.yellow, { r: 0.35 }), sx * 8.8, -(yThrust + 14.38), 38.8);
+      add(elP, horizTailGeo(14.5, 2.4, 1.6, 0.5, -38.8, yThrust + 9.18, afTail), mat(COL.yellow, { r: 0.35 }), sx * 8.8, -(yThrust + 9.18), 38.8);
     }
     tagShell(add(tail, vertFinGeo([[yThrust - 2.6, -34.0, -39.0], [yThrust - 0.6, -31.5, -40.0]], afTail), mat(COL.white), 0, 0, 0));
 

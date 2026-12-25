@@ -3,7 +3,7 @@
 import { lakeIn, riverDist, riverHalf } from './ground.js';
 import { rng } from './noise.js';
 export function createUndergrowth(THREE, L, ground, blocked, masks) {
-  const group = new THREE.Group(), r = rng(31), R = 95, D = 2 * R, UP = 60;
+  const group = new THREE.Group(), r = rng(31), R = 135, D = 2 * R, UP = 90;
   const geo = f => { const P = [], C = [], N = []; f((q, c, n) => { P.push(...q); C.push(...c); N.push(...n); }); return { P, C, N }; };
   const nrm = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
   // a fern: arching fronds, darker at the heart

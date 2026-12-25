@@ -22,13 +22,13 @@ export function createAirfield(THREE, L, ground) {
   for (let z = R.z0 + 48; z < R.z1 - 55; z += 28) F(1, -.23, .23, z, z + 17, W);
   F(1, 169.85, 170.15, R.z0, R.z1, YE); for (const z of [R.z0 + 10, 600, 1180, R.z1 - 10]) { F(1, 16, 170, z - .08, z + .08, YE); for (const o of [0, .4]) F(1, 45 + o, 45.18 + o, z - TW + 1, z + TW - 1, YE); } for (const z of [450, 830, 1210]) F(1, 170, 300, z - .15, z + .15, YE); F(1, 299.85, 300.15, 340, 1320, YE);
   for (let z = 420; z < 1290; z += 58) { F(1, 300, 400, z - .15, z + .15, YE); F(1, 398, 402, z - 3, z - 2.6, W); }
-  // the airliners' runway: same length, a little narrower, with a turning pad at the north end
-  { const X = R2.x, h = R2.half; F(0, X - h - 3, X - h, R.z0 - 30, R.z1 + 30, 0x6a6b68); F(0, X + h, X + h + 3, R.z0 - 30, R.z1 + 30, 0x6a6b68); F(0, X - h, X + h, R.z0 - 30, R.z1 + 30, ASP); for (let z = R.z0 + 48; z < R.z1 - 90; z += 28) F(1, X - .2, X + .2, z, z + 17, W); for (const s of [-1, 1]) { F(1, X + s * 10.2 - .22, X + s * 10.2 + .22, R.z0, 1690, W); for (const e of [0, 1]) for (let k = 0; k < 3; k++) { const c = X + s * (2.4 + k * 2.7), a = e ? R.z1 - 31 : R.z0 + 5; F(1, c - .8, c + .8, a, a + 26, W); } for (const z of [R.z0 + 300, R.z1 - 335]) F(1, X + s * 5.4 - 1.5, X + s * 5.4 + 1.5, z, z + 35, W); } }
+  // the airliners' runway: same length, 44 m wide (full airliner width), with a turning pad at the north end
+  { const X = R2.x, h = R2.half; F(0, X - h - 3, X - h, R.z0 - 30, R.z1 + 30, 0x6a6b68); F(0, X + h, X + h + 3, R.z0 - 30, R.z1 + 30, 0x6a6b68); F(0, X - h, X + h, R.z0 - 30, R.z1 + 30, ASP); for (let z = R.z0 + 48; z < R.z1 - 90; z += 28) F(1, X - .25, X + .25, z, z + 17, W); for (const s of [-1, 1]) { F(1, X + s * (h - .8) - .24, X + s * (h - .8) + .24, R.z0, 1690, W); for (const e of [0, 1]) for (let k = 0; k < 5; k++) { const c = X + s * (2.6 + k * 3.1), a = e ? R.z1 - 31 : R.z0 + 5; F(1, c - .9, c + .9, a, a + 26, W); } for (const z of [R.z0 + 300, R.z1 - 335]) F(1, X + s * 8.4 - 1.8, X + s * 8.4 + 1.8, z, z + 35, W); } }
   // taxiways joining the two runways, with hold-short bars, and the service road round the field
-  for (const z of CROSSINGS) { F(0, R2.x + R2.half + 3, -17.5, z - TW, z + TW, TAX); F(1, R2.x + 8, -8, z - .1, z + .1, YE); for (const x of [R2.x + 46, -46]) for (const o of [0, .5, 1.3, 1.8]) F(1, x + o, x + o + .22, z - TW + 1, z + TW - 1, YE); }
+  for (const z of CROSSINGS) { F(0, R2.x + R2.half + 3, -17.5, z - TW, z + TW, TAX); F(1, R2.x + R2.half - 3, -8, z - .1, z + .1, YE); for (const x of [R2.x + R2.half + 28, -46]) for (const o of [0, .5, 1.3, 1.8]) F(1, x + o, x + o + .22, z - TW + 1, z + TW - 1, YE); }
   for (const [x0, x1, z0, z1] of PERIMETER) { F(0, x0, x1, z0, z1, 0x6d6e6c); const v = z1 - z0 > x1 - x0, c = v ? (x0 + x1) / 2 : (z0 + z1) / 2; for (let t = (v ? z0 : x0) + 6; t < (v ? z1 : x1) - 6; t += 9) v ? F(1, c - .08, c + .08, t, t + 3.5, W) : F(1, t, t + 3.5, c - .08, c + .08, W); }
   for (const [l, a, b, c, d, q] of PAVING) F(l, a, b, c, d, q);
-  F(0, 473, 530, 1119.5, 1180.5, 0xb9bcbd); F(1, 300, 520, 1149.88, 1150.12, YE); for (const q of [-10, 10]) F(1, 476, 526, 1150 + q - .1, 1150 + q + .1, YE);   // your hangar's floor
+  F(0, 478, 530, 1119.5, 1180.5, 0xb9bcbd); F(1, 300, 520, 1149.88, 1150.12, YE); for (const q of [-10, 10]) F(1, 478, 526, 1150 + q - .1, 1150 + q + .1, YE);   // your hangar's floor (abuts apron at x=478)
   // the helipad: a round concrete deck with a lit rim, white ring and H, a taxi strip to the runway, its own windsock
   F(0, 17.5, H.x - H.r + .6, H.z - 4, H.z + 4, 0x7a7b7c); for (let x = 20; x < H.x - H.r - 1; x += 3.2) F(1, x, x + 1.7, H.z - .1, H.z + .1, YE);
   for (const s of [-1, 1]) F(1, H.x + s * 2.6 - .5, H.x + s * 2.6 + .5, H.z - 3.9, H.z + 3.9, W); F(1, H.x - 2.1, H.x + 2.1, H.z - .5, H.z + .5, W);
@@ -39,7 +39,7 @@ export function createAirfield(THREE, L, ground) {
     { let a = zs[0] + g; for (const z of [600, 1180, R.z1 - 10]) { edge(170 - TW, a, z - g, -1); a = z + g; } a = R.z0; for (const z of [...ze, R.z1 + TW + 17]) { edge(170 + TW, a, z - g, 1); a = z + g; } }
     for (const z of zs) for (const s of [-1, 1]) { const end = (z < 0 && s < 0) || (z > 1700 && s > 0); edgeZ(z + s * TW, 34.5, end ? 170 : 170 - g, s); }
     for (const z of ze) for (const s of [-1, 1]) { edgeZ(z + s * TW, 170 + g, 218, s); }
-    for (const z of CROSSINGS) for (const s of [-1, 1]) { edgeZ(z + s * TW, R2.x + 31, -34.5, s); } FILLETS.forEach(q => corner(q)); }
+    for (const z of CROSSINGS) for (const s of [-1, 1]) { edgeZ(z + s * TW, R2.x + R2.half + 20, -34.5, s); } FILLETS.forEach(q => corner(q)); }
   ann(0, 0, 33, hex(ASP), 64, R2.x + 8, 1724); ann(1, 31.6, 32, YE, 64, R2.x + 8, 1724);
   ann(0, 0, H.r, hex(0x8b8d90)); ann(0, H.r, H.r + 1.1, hex(0x34373b)); ann(1, 6.6, 7.2, W); ann(1, H.r - .75, H.r - .15, [.86, .42, .03]);
   flat.forEach((l, k) => { const p = [], n = [], c = []; for (const [x0, x1, z0, z1, q] of l) for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { p.push(x, Y + k * .004, z); n.push(0, 1, 0); c.push(...q); } for (const [x, z, q] of discs[k]) { p.push(x, Y + k * .004 + .001, z); n.push(0, 1, 0); c.push(...q); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const m = new THREE.Mesh(g, pave(k, k * 2)); m.receiveShadow = true; m.renderOrder = 1 + k; group.add(m); });
@@ -99,11 +99,28 @@ export function createAirfield(THREE, L, ground) {
   box(-55, 120, .16, .16, 0, 6, WHT); const sock = new THREE.Mesh(new THREE.CylinderGeometry(.55, .28, 3.4, 12, 4, true).rotateZ(Math.PI / 2).translate(1.9, 0, 0), L.patch(new THREE.MeshLambertMaterial({ color: 0xf07818, side: THREE.DoubleSide }), 'sock')); sock.position.set(-55, 5.9, 120); group.add(sock);
   { const o = M.out(), g = new THREE.BufferGeometry(); for (const [k, a, n, q] of [['position', o.p, 3], ['normal', o.n, 4, 1], ['color', o.c, 4, 1], ['fac', o.f, 4]]) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!q)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); const m = new THREE.Mesh(g, L.bld); m.userData.cast = 1; group.add(m); }
   // lights
-  const p = [], c = [], lt = (x, y, z, q) => { p.push(x, y, z); c.push(...q); }; for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(s * 15, .4, z, [1, .93, .75]); for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(R2.x + s * 12, .4, z, [1, .93, .75]); for (let x = -10; x <= 10; x += 2) { lt(R2.x + x, .4, R.z0 - 2, [.1, 1, .3]); lt(R2.x + x, .4, R.z1 + 2, [1, .1, .06]); } for (let d = 60; d <= 300; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z0 - d, [1, .95, .85]);
+  const p = [], c = [], lt = (x, y, z, q) => { p.push(x, y, z); c.push(...q); }; for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(s * 15, .4, z, [1, .93, .75]); for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(R2.x + s * (R2.half + 1), .4, z, [1, .93, .75]); for (let x = -R2.half + 1; x <= R2.half - 1; x += 3) { lt(R2.x + x, .4, R.z0 - 2, [.1, 1, .3]); lt(R2.x + x, .4, R.z1 + 2, [1, .1, .06]); } for (let d = 60; d <= 300; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z0 - d, [1, .95, .85]);
   for (let x = -13; x <= 13; x += 2) { lt(x, .4, R.z0 - 2, [.1, 1, .3]); lt(x, .4, R.z1 + 2, [.1, 1, .3]); } for (let z = R.z0; z <= R.z1; z += 45) for (const x of [169 - TW, 171 + TW]) if (![-100, 450, 600, 830, 1180, 1210, 1730].some(q => Math.abs(z - q) < TW + 6)) lt(x, .4, z, [.1, .25, 1]); for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) for (const x of [-3, -1, 1, 3]) lt(x, 1, e < 0 ? R.z0 - d : R.z1 + d, [1, .95, .85]); for (let z = 380; z < 1300; z += 90) lt(470, 15, z, [1, .8, .55]); for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28319; lt(H.x + Math.cos(t) * (H.r + .6), .15, H.z + Math.sin(t) * (H.r + .6), i % 2 ? [1, .7, .1] : [.2, 1, .45]); } group.add(glowPoints(THREE, L, p, c, 2.4));
   const pp = [], pc = []; for (const [z, s] of [[R.z0 + 310, 1], [R.z1 - 310, -1]]) for (let i = 0; i < 4; i++) { pp.push(-s * (24 + i * 6) * -1, .8, z); pc.push(1, 1, 1); } const papi = glowPoints(THREE, L, pp, pc, 2.6, true); group.add(papi);
+  const beacon = glowPoints(THREE, L, [512, 83.2, 500, 512, 83.2, 500], [1, 1, 1, .2, 1, .35], 3.2, true); group.add(beacon);
   const makeLight = k => { const m = new Mesh(); light(m, 0, 0, 0, T[k % 5], true); return m.out(); };
   const makePlane = (s, k) => { TM = new Mesh(); plane(0, 0, 0, s, T[k % 5], null); const o = TM.out(); TM = M; return o; };
   return { group, makePlane, makeLight, night() { }, hit(x, z, y) { if (Math.abs(x - 60) > 620 || z < -500 || z > 2200) return null; for (const s of solids) if (y < s[3] && Math.abs(x - s[0]) < s[5] && Math.abs(z - s[1]) < s[6]) return { name: s[4] }; return null; },
-    update(t, cam) { const w = L.U.uWind.value; sock.rotation.y = Math.atan2(w.x, -w.y) + Math.sin(t * 1.7) * .12; sock.rotation.z = -.12 + Math.sin(t * 2.6) * .05; sock.updateMatrix(); const C = papi.geometry.attributes.color, A = papi.geometry.attributes.position; for (let i = 0; i < 8; i++) { const d = Math.hypot(cam.x - A.getX(i), cam.z - A.getZ(i)), el = Math.atan2(cam.y - .8, d) * 57.3, wh = el > [3.5, 3.17, 2.83, 2.5][i % 4]; C.setXYZ(i, 1, wh ? 1 : .06, wh ? .95 : .03); } C.needsUpdate = true; } };
+    update(t, cam) {
+      const w = L.U.uWind.value, ws = Math.hypot(w.x, w.y), calm = 1 - Math.min(1, ws / 6);
+      sock.rotation.y = Math.atan2(w.x, -w.y) + Math.sin(t * (1.2 + ws * .2)) * (.06 + .08 * Math.min(1, ws / 4));
+      sock.rotation.z = -(.08 + calm * 1.1) + Math.sin(t * (2.2 + ws * .35)) * (.02 + .05 * (1 - calm));
+      sock.updateMatrix();
+      const C = papi.geometry.attributes.color, A = papi.geometry.attributes.position;
+      for (let i = 0; i < 8; i++) {
+        const dz = i < 4 ? A.getZ(i) - cam.z : cam.z - A.getZ(i);
+        if (dz <= 0) { C.setXYZ(i, .03, .03, .03); continue; }
+        const el = Math.atan2(cam.y - .8, dz) * 57.3, wh = el > [3.5, 3.17, 2.83, 2.5][i % 4];
+        C.setXYZ(i, 1, wh ? 1 : .06, wh ? .95 : .03);
+      }
+      C.needsUpdate = true;
+      const BC = beacon.geometry.attributes.color, ph = (t * .8) % 1;
+      const wOn = ph < .12 ? 1 : .05, gOn = ph >= .5 && ph < .62 ? 1 : .05;
+      BC.setXYZ(0, wOn, wOn, wOn); BC.setXYZ(1, .2 * gOn, gOn, .35 * gOn); BC.needsUpdate = true;
+    } };
 }

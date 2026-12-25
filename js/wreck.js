@@ -39,7 +39,11 @@ export function createWreck(THREE, scene) {
       const hard = speed > (S > 5 ? 16 : 5); W.hard = hard;
       if (hard) { W.debris = breakUp(quad, vel, S, speed); if (W.debris.length > 1) quad.visible = false; else { for (const d of W.debris) scene.remove(d.o); W.debris = []; } }
       const n = 40 + 110 * e; for (let i = 0; i < n; i++) { const a = R() * 6.283, u = R() * 7 * s; emit(0, p.x, p.y + .2 * s, p.z, Math.cos(a) * u + vel.x * .1, R() * 4 * s, Math.sin(a) * u + vel.z * .1, 1.6 + R() * 2.4, (.5 + R() * 1.1) * s, [.44, .40, .34], .32); }
-      if (hard) { for (let i = 0; i < 90; i++) { const a = R() * 6.283, u = (2 + R() * 10) * Math.sqrt(s); emit(1, p.x, p.y + .4 * s, p.z, Math.cos(a) * u + vel.x * .22, (1 + R() * 9) * Math.sqrt(s), Math.sin(a) * u + vel.z * .22, 2 + R() * 2, (.03 + R() * .09) * s, R() < .5 ? [.72, .82, .86] : [.2, .2, .21], .9); } W.fire = S > 5 && speed > 26 ? 26 : 0; }
+      if (hard) {
+        for (let i = 0; i < 90; i++) { const a = R() * 6.283, u = (2 + R() * 10) * Math.sqrt(s); emit(1, p.x, p.y + .4 * s, p.z, Math.cos(a) * u + vel.x * .22, (1 + R() * 9) * Math.sqrt(s), Math.sin(a) * u + vel.z * .22, 2 + R() * 2, (.03 + R() * .09) * s, R() < .5 ? [.72, .82, .86] : [.2, .2, .21], .9); }
+        for (let i = 0; i < 45; i++) { const a = R() * 6.283, u = (4 + R() * 14) * Math.sqrt(s); emit(2, p.x, p.y + .3 * s, p.z, Math.cos(a) * u + vel.x * .25, (2 + R() * 10) * Math.sqrt(s), Math.sin(a) * u + vel.z * .25, .25 + R() * .35, (.14 + R() * .16) * s, [1.6, .75 + R() * .4, .15], -.9); }
+        W.fire = S > 5 && speed > 26 ? 26 : 0;
+      }
     }
   }
   function update(dt) {

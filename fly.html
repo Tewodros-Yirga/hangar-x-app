@@ -169,6 +169,26 @@
         <div class="fly-pad" id="padL" title="Left stick: throttle (stays where you leave it) and yaw. The line marks the hover throttle in Stabilise."><i></i><b class="fly-hover" id="hoverTick"></b><small>W/S THR · A/D YAW</small></div>
         <div class="fly-pad" id="padR" title="Right stick: pitch and roll (springs back)"><i></i><small>ARROWS PITCH · ROLL</small></div>
       </div>
+      <div class="fly-fsbar" id="fsBar" aria-label="Fullscreen flight controls">
+        <div class="fs-grp">
+          <button type="button" data-fscraft="0" class="on">Quad</button>
+          <button type="button" data-fscraft="1">C172</button>
+          <button type="button" data-fscraft="2">DA-40</button>
+        </div>
+        <button type="button" id="fsArm" class="fs-arm">ARM: OFF</button>
+        <div class="fs-grp">
+          <button type="button" data-fsmode="1000" class="on">M1</button>
+          <button type="button" data-fsmode="1500">M2</button>
+          <button type="button" data-fsmode="2000">M3</button>
+        </div>
+        <div class="fs-grp">
+          <button type="button" data-fsaux="1000" class="on">Off</button>
+          <button type="button" data-fsaux="1500">RTH</button>
+          <button type="button" data-fsaux="2000">Land</button>
+        </div>
+        <button type="button" id="fsHud" title="Toggle HUD (U)">HUD</button>
+        <button type="button" id="fsExit" title="Exit full screen (G or Esc)">Exit</button>
+      </div>
     </section>
 
     <aside class="fly-side">
