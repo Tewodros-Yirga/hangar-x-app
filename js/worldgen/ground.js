@@ -14,8 +14,11 @@ const Rw = RUNWAY, R2x = RUNWAY2.x;
 export const CROSSINGS = [Rw.z0 + 10, 815, Rw.z1 - 10];                         // taxiways between the two runways
 export const PERIMETER = [[-391, -385, -368, 2046], [-391, 303, -368, -362], [297, 303, -362, 330], [297, 303, 1330, 2040], [-391, 303, 2040, 2046]];   // service road just inside the fence
 export const PAVED = [[-17.5, 17.5, Rw.z0 - 40, Rw.z1 + 40], [R2x - 14, R2x + 14, Rw.z0 - 30, Rw.z1 + 30], [164, 176, Rw.z0, Rw.z1], [234, 530, 325, 1335], [17, HELIPAD.x, HELIPAD.z - 2.6, HELIPAD.z + 2.6],
-  ...[Rw.z0 + 10, 600, 1180, Rw.z1 - 10].map(z => [17, 164, z - 6.5, z + 6.5]), ...[450, 830, 1210].map(z => [176, 235, z - 6.5, z + 6.5]), ...CROSSINGS.map(z => [R2x + 14, -17.5, z - 6.5, z + 6.5]), ...PERIMETER];
-export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 535 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
+  ...[Rw.z0 + 10, 600, 1180, Rw.z1 - 10].map(z => [17, 164, z - 6.5, z + 6.5]), ...[450, 830, 1210].map(z => [176, 235, z - 6.5, z + 6.5]), ...CROSSINGS.map(z => [R2x + 14, -17.5, z - 6.5, z + 6.5]), ...PERIMETER,
+  [530, 567.4, 596, 1010], [567.4, 616, 651, 907], [616, 716, 736, 856], [616, 716, 610, 736], [616, 656, 893, 907]];
+export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
+// the town side of the airport: plaza, drop-off road, car park (drawn by landside.js; no trees, grass or houses there)
+export const LANDSIDE = [530, 735, 596, 1050];
 export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
 // waterfalls: where a mountain stream crosses a steep face, the slope is gathered into one cliff
@@ -83,7 +86,7 @@ export function makeGround(H, calm) {                              // H: Float32
         h = Math.min(h, d < hw ? bed : mix(bank, Math.max(h, bank), smooth(hw, hw + 45, d)));
       }
     }
-    const ax = Math.abs(x - 60) - 480, az = Math.max(-420 - z, z - 2100), a = Math.max(ax, az);   // the graded airfield
+    const ax = Math.max(-420 - x, x - 745), az = Math.max(-420 - z, z - 2100), a = Math.max(ax, az);   // the graded airfield
     if (a < 260) h = mix(0, h, smooth(0, 260, a));
     return h;
   }

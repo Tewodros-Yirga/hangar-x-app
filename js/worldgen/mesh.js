@@ -1,6 +1,6 @@
 // mesh.js — small geometry writer used by the worker: triangles with colour and a "surface" code the
 // building shader understands (fac = metres along the wall, metres up, surface type, random seed).
-export const S = { PLAIN: 0, HOUSE: 1, FLAT: 2, OFFICE: 3, GLASS: 4, TILES: 5, ROOF: 6, METAL: 7, CONCRETE: 8, LAMP: 9, SOLAR: 10, LED: 11, SHOP: 12, BAND: 13, FINS: 14 };
+export const S = { PLAIN: 0, HOUSE: 1, FLAT: 2, OFFICE: 3, GLASS: 4, TILES: 5, ROOF: 6, METAL: 7, CONCRETE: 8, LAMP: 9, SOLAR: 10, LED: 11, SHOP: 12, BAND: 13, FINS: 14, STONE: 15 };
 const grow = (a, n) => { const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 export class Mesh {
   constructor() { this.nv = 0; this.ni = 0; this.p = new Float32Array(3072); this.n = new Int8Array(4096); this.c = new Uint8Array(4096); this.f = new Float32Array(4096); this.i = new Uint32Array(1536); }

@@ -1,5 +1,6 @@
 // airfield.js — runway 18/36 with full markings, parallel taxiway, apron, terminal, tower, hangars,
 // parked aircraft, windsock, PAPI and lights. Runway threshold at 0,0 (z = north along the runway).
+import { PAVING } from './landside.js';
 import { Mesh, S, hex, rect } from './mesh.js';
 import { RUNWAY as R, RUNWAY2 as R2, HELIPAD as H, CROSSINGS, PERIMETER } from './ground.js';
 import { building } from './architecture.js';
@@ -13,7 +14,7 @@ export function createAirfield(THREE, L, ground) {
   const group = new THREE.Group(), solids = [], LEN = R.z1 - R.z0, Y = .004;
   const pave = (k, o) => L.patch(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 - o, polygonOffsetUnits: -4 - o * 6 }), 'pave' + k, { pull: .003 + k * .0015, fCol: `{ float n=texture2D(uWx,vWP.xz/57.).r, n2=texture2D(uWx,vWP.xz/2.7).a, n3=texture2D(uWx,vWP.xz/vec2(9.,310.)).a; ${k ? 'diffuseColor.rgb*=(.86+.2*n2)*(.9+.2*texture2D(uWx,vWP.xz/.37).a);' : 'diffuseColor.rgb*=(.7+.55*n)*(.82+.36*n2)*(.8+.4*mix(n3,.5,step(20.,vWP.x))); vec2 j=abs(fract(vWP.xz/7.5)-.5)*7.5; float s=1.-smoothstep(.02,.07+fwidth(vWP.x),min(3.75-j.x,3.75-j.y)); diffuseColor.rgb*=1.-s*.22*step(200.,vWP.x); float Dn=distance(vWP,cameraPosition); if(Dn<60.) diffuseColor.rgb*=1.+(texture2D(uWx,vWP.xz/.61).a-.5)*1.1*(1.-smoothstep(15.,60.,Dn));'} diffuseColor.rgb*=1.-uWet*.4; }`,
     // night: pools of light under the apron masts, a soft wash from the terminal, the helipad's own floodlights
-    fEmit: `if(uNight>.02){ float az=abs(mod(vWP.z-380.+45.,90.)-45.); float pool=exp(-(pow(vWP.x-440.,2.)+az*az)/1500.)+.55*exp(-(pow(vWP.x-380.,2.)+az*az)/2600.); pool*=step(330.,vWP.z)*step(vWP.z,1335.)*step(232.,vWP.x); float hp=exp(-dot(vWP.xz-vec2(${H.x}.,${H.z}.),vWP.xz-vec2(${H.x}.,${H.z}.))/130.); totalEmissiveRadiance+=diffuseColor.rgb*uNight*(vec3(1.,.84,.6)*pool*.55+vec3(.85,.93,1.)*hp*.5); }` });
+    fEmit: `if(uNight>.02){ float az=abs(mod(vWP.z-380.+45.,90.)-45.); float pool=exp(-(pow(vWP.x-440.,2.)+az*az)/1500.)+.55*exp(-(pow(vWP.x-380.,2.)+az*az)/2600.); pool*=step(330.,vWP.z)*step(vWP.z,1335.)*step(232.,vWP.x); float hp=exp(-dot(vWP.xz-vec2(${H.x}.,${H.z}.),vWP.xz-vec2(${H.x}.,${H.z}.))/130.); if(vWP.x>535.){ vec2 q=vWP.xz-vec2(664.,800.); float rq=length(q); pool=.55*exp(-pow((rq-27.)/10.,2.))+.35*step(vWP.z,737.)*step(616.,vWP.x)+1.1*exp(-pow((vWP.x-548.)/16.,2.))+.6*(exp(-pow((vWP.x-606.)/9.,2.))+exp(-pow((vWP.x-618.)/8.,2.)))*(.5+.5*cos((vWP.z-676.)*.2618))*step(660.,vWP.z)*step(vWP.z,900.); hp=.9*exp(-pow(rq/21.,4.)); } totalEmissiveRadiance+=diffuseColor.rgb*uNight*(vec3(1.,.84,.6)*pool*.55+vec3(.85,.93,1.)*hp*.5); }` });
   const flat = [[], []], F = (l, x0, x1, z0, z1, c) => flat[l].push([x0, x1, z0, z1, typeof c === 'number' ? hex(c) : c]);
   const ASP = 0x74767a, TAX = 0x7c7d80, CON = 0xa9a69d, W = [.78, .78, .75], YE = [.75, .5, .06];
   for (const q of [[-17.5, -R.half, R.z0 - 40, R.z1 + 40], [R.half, 17.5, R.z0 - 40, R.z1 + 40], [-R.half, R.half, R.z0 - 40, R.z0], [-R.half, R.half, R.z1, R.z1 + 40]]) F(0, ...q, 0x6a6b68); F(0, -R.half, R.half, R.z0, R.z1, ASP); F(0, 164, 176, R.z0, R.z1, TAX); for (const z of [R.z0 + 10, 600, 1180, R.z1 - 10]) F(0, 17.5, 164, z - 6.5, z + 6.5, TAX); F(0, 235, 478, 330, 1330, CON); for (const z of [450, 830, 1210]) F(0, 176, 235, z - 6.5, z + 6.5, TAX);
@@ -26,6 +27,7 @@ export function createAirfield(THREE, L, ground) {
   // taxiways joining the two runways, with hold-short bars, and the service road round the field
   for (const z of CROSSINGS) { F(0, R2.x + R2.half + 3, -17.5, z - 6.5, z + 6.5, TAX); F(1, R2.x + 8, -8, z - .1, z + .1, YE); for (const x of [R2.x + 46, -46]) for (const o of [0, .5, 1.3, 1.8]) F(1, x + o, x + o + .22, z - 6, z + 6, YE); }
   for (const [x0, x1, z0, z1] of PERIMETER) { F(0, x0, x1, z0, z1, 0x6d6e6c); const v = z1 - z0 > x1 - x0, c = v ? (x0 + x1) / 2 : (z0 + z1) / 2; for (let t = (v ? z0 : x0) + 6; t < (v ? z1 : x1) - 6; t += 9) v ? F(1, c - .08, c + .08, t, t + 3.5, W) : F(1, t, t + 3.5, c - .08, c + .08, W); }
+  for (const [l, a, b, c, d, q] of PAVING) F(l, a, b, c, d, q);
   // the helipad: a round concrete deck with a lit rim, white ring and H, a taxi strip to the runway, its own windsock
   F(0, 17.5, H.x - H.r + .6, H.z - 2.6, H.z + 2.6, 0x7a7b7c); for (let x = 20; x < H.x - H.r - 1; x += 3.2) F(1, x, x + 1.7, H.z - .1, H.z + .1, YE);
   for (const s of [-1, 1]) F(1, H.x + s * 2.6 - .5, H.x + s * 2.6 + .5, H.z - 3.9, H.z + 3.9, W); F(1, H.x - 2.1, H.x + 2.1, H.z - .5, H.z + .5, W);
