@@ -105,6 +105,10 @@ export function createAirfield(THREE, L, ground) {
   for (let x = -13; x <= 13; x += 2) { lt(x, .4, R.z0 - 2, [.1, 1, .3]); lt(x, .4, R.z1 + 2, [1, .1, .06]); } for (let z = R.z0; z <= R.z1; z += 45) for (const x of [169 - TW, 171 + TW]) if (![R.z0 + 10, 450, 600, 830, 1180, 1210, R.z1 - 10].some(q => Math.abs(z - q) < TW + 6)) lt(x, .4, z, [.1, .25, 1]); for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) for (const x of [-3, -1, 1, 3]) lt(x, 1, e < 0 ? R.z0 - d : R.z1 + d, [1, .95, .85]); for (let z = 380; z < 1300; z += 90) lt(470, 15, z, [1, .8, .55]); for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28319; lt(H.x + Math.cos(t) * (H.r + .6), .15, H.z + Math.sin(t) * (H.r + .6), i % 2 ? [1, .7, .1] : [.2, 1, .45]); } group.add(glowPoints(THREE, L, p, c, 2.4));
   const pp = [], pc = []; for (const [z, s] of [[R.z0 + 310, 1], [R.z1 - 310, -1]]) for (let i = 0; i < 4; i++) { pp.push(-s * (24 + i * 6) * -1, .8, z); pc.push(1, 1, 1); } const papi = glowPoints(THREE, L, pp, pc, 2.6, true); group.add(papi);
   const beacon = glowPoints(THREE, L, [512, 83.2, 500, 512, 83.2, 500], [1, 1, 1, .2, 1, .35], 3.2, true); group.add(beacon);
+  // Runway End Identifier Lights (REIL): synchronized flashing white strobes flanking both thresholds of RWY1 & RWY2
+  const reilPos = [-19, R.z0 - 3, 19, R.z0 - 3, -19, R.z1 + 3, 19, R.z1 + 3, R2.x - R2.half - 4, R.z0 - 3, R2.x + R2.half + 4, R.z0 - 3, R2.x - R2.half - 4, R.z1 + 3, R2.x + R2.half + 4, R.z1 + 3];
+  const reilPts = []; for (let i = 0; i < reilPos.length; i += 2) reilPts.push(reilPos[i], .9, reilPos[i + 1]);
+  const reil = glowPoints(THREE, L, reilPts, new Array(reilPts.length).fill(1), 3.4, true); group.add(reil);
   const makeLight = k => { const m = new Mesh(); light(m, 0, 0, 0, T[k % 5], true); return m.out(); };
   const makePlane = (s, k) => { TM = new Mesh(); plane(0, 0, 0, s, T[k % 5], null); const o = TM.out(); TM = M; return o; };
   return { group, makePlane, makeLight, night() { }, hit(x, z, y) { if (Math.abs(x - 60) > 620 || z < -500 || z > 2200) return null; for (const s of solids) if (y < s[3] && Math.abs(x - s[0]) < s[5] && Math.abs(z - s[1]) < s[6]) return { name: s[4] }; return null; },
@@ -124,6 +128,7 @@ export function createAirfield(THREE, L, ground) {
       const BC = beacon.geometry.attributes.color, ph = (t * .8) % 1;
       const wOn = ph < .12 ? 1 : .05, gOn = ph >= .5 && ph < .62 ? 1 : .05;
       BC.setXYZ(0, wOn, wOn, wOn); BC.setXYZ(1, .2 * gOn, gOn, .35 * gOn); BC.needsUpdate = true;
+      reil.visible = (t % 0.5) < 0.08;
       radar.rotation.y = t * 1.1;
     } };
 }

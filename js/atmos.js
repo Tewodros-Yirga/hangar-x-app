@@ -137,7 +137,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     set(o) { Object.assign(A, o); A.lastKey = ''; },
     // fog distances (the world module decides the base; weather shortens them)
     fogFor(near, far) { const k = 1 - A.mist * 0.85 - A.rain * 0.3; return [near * Math.max(0.08, k), far * Math.max(0.05, k * (1 - A.overcast * 0.25))]; },
-    update(dtS, cam, windN = 0, windE = 0) {
+    update(dtS, cam, windN = 0, windE = 0, inside = false) {
       // "Now" follows the clock: re-light once a minute
       const key = `${A.time}|${A.weather}|${A.lat.toFixed(2)}|${A.lon.toFixed(2)}|${A.time === 'now' ? Math.floor(Date.now() / 60000) : ''}`;
       if (key !== A.lastKey) { A.lastKey = key; apply(); }
@@ -150,6 +150,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
           if (d[0] < -hw) d[0] += RAIN_W; else if (d[0] > hw) d[0] -= RAIN_W;
           if (d[2] < -hw) d[2] += RAIN_W; else if (d[2] > hw) d[2] -= RAIN_W;
           if (d[1] < -16) { d[1] += RAIN_H; d[0] = Math.random() * RAIN_W - hw; d[2] = Math.random() * RAIN_W - hw; }
+          if (inside && Math.hypot(d[0], d[2]) < 5.5) { rainPos.set([0, -1e4, 0, 0, -1e4, 0], i * 6); continue; }
           const x = cam.x + d[0], y = cam.y + d[1], z = cam.z + d[2], k = 0.065;
           rainPos.set([x, y, z, x - vx * k, y + fall * k * 1.6, z - vz * k], i * 6);
         }

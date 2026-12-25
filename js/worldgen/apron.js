@@ -1,6 +1,7 @@
 // apron.js — the airport at work: baggage tugs between the sorting hall and the aircraft, a fuel lorry that calls at every
 // stand, a crew bus, airliners passing high overhead. Each one drives where its job is, stops there, and gives way.
 import { Mesh, S, hex, rect } from './mesh.js';
+import { glowPoints } from './airfield.js';
 export function createApron(THREE, L, solid, field) {
   const group = new THREE.Group(), DK = hex(0x23262b), GL = [.03, .045, .06], WH = hex(0xeeeeea), Y = hex(0xf1ab15), items = [];
   // a closed path with rounded corners -> [x, z, distance]
@@ -12,7 +13,7 @@ export function createApron(THREE, L, solid, field) {
   const tug = () => { const M = new Mesh(); wheels(M, -.9, .9, .75); box(M, 0, 0, 2.9, 1.6, .35, 1, Y); box(M, -.3, 0, 1.2, 1.4, 1, 1.9, GL); box(M, -.3, 0, 1.3, 1.5, 1.9, 2, Y); return M.out(); };
   const cart = () => { const M = new Mesh(); wheels(M, -.8, .8, .65); box(M, 0, 0, 2.6, 1.5, .5, .62, DK); box(M, 1.5, 0, .6, .12, .45, .55, DK); box(M, -.5, .1, 1.1, 1.1, .62, 1.3, hex(0x7a3b2e)); box(M, .6, -.1, .9, 1.2, .62, 1.15, hex(0x2d4a6e)); return M.out(); };
   const bus = () => { const M = new Mesh(); wheels(M, -4, 4, 1.25); box(M, 0, 0, 12, 2.9, .35, 1.2, WH); box(M, 0, 0, 11.9, 2.85, 1.2, 2.5, GL); box(M, 0, 0, 12, 2.9, 2.5, 3, WH); box(M, 0, 0, 12.05, 2.95, .8, 1, Y); return M.out(); };
-  const fuel = () => { const M = new Mesh(); wheels(M, -3, 3.4, 1.1); box(M, 3.6, 0, 2, 2.4, .5, 2.6, WH); box(M, 3.9, 0, 1.5, 2.42, 1.5, 2.3, GL); M.prism([[-4.6, -1.2], [2.3, -1.2], [2.3, 1.2], [-4.6, 1.2]], .9, 2.7, hex(0xc9ced4), S.METAL, .2, hex(0xc9ced4), 0); box(M, -1.2, 0, 6.9, .5, 2.7, 2.85, DK); return M.out(); };
+  const fuel = () => { const M = new Mesh(); wheels(M, -3, 3.4, 1.1); box(M, 3.6, 0, 2, 2.4, .5, 2.6, WH); box(M, 3.9, 0, 1.5, 2.42, 1.5, 2.3, GL); M.prism([[-4.5, -.85], [2.2, -.85], [2.2, .85], [-4.5, .85]], .8, 1.0, DK, 0, 0, DK, 0); M.prism([[-4.6, -1.2], [2.3, -1.2], [2.3, 1.2], [-4.6, 1.2]], 1.0, 2.35, hex(0xc9ced4), S.METAL, .2, hex(0xc9ced4), 0); M.prism([[-4.45, -1.0], [2.15, -1.0], [2.15, 1.0], [-4.45, 1.0]], 2.35, 2.78, hex(0xd5dade), S.METAL, .2, hex(0xc9ced4), 0); box(M, -1.15, 0, 6.95, 2.44, 1.6, 1.82, hex(0xd23b2e)); box(M, -4.65, 0, .5, 1.9, .95, 2.15, DK); box(M, -1.2, 0, 6.6, .5, 2.78, 2.95, DK); return M.out(); };
   // rounds with a purpose: corners [x, z, seconds to stop there]
   const route = pts => { const o = [], stops = []; let d = 0; const put = (x, z) => { const q = o.at(-1); if (q) d += Math.hypot(x - q[0], z - q[1]); o.push([x, z, d]); }, n = pts.length; for (let i = 0; i <= n; i++) { const p = pts[i % n], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]), r = p[2] ? 0 : Math.min(5, la * .48, lb * .48); if (i === n) { put(...pts[0]); break; } if (!r || !i) { put(p[0], p[1]); if (p[2]) stops.push([d, p[2]]); continue; } for (let k = 0; k <= 8; k++) { const t = k / 8, s = 1 - t; put(p[0] + (a[0] - p[0]) / la * r * s * s + (b[0] - p[0]) / lb * r * t * t, p[1] + (a[1] - p[1]) / la * r * s * s + (b[1] - p[1]) / lb * r * t * t); } } o.stops = stops; o.turn = o.map((p, i) => { const a = o[Math.max(0, i - 1)], b = o[Math.min(o.length - 1, i + 1)], u = Math.atan2(p[1] - a[1], p[0] - a[0]), v = Math.atan2(b[1] - p[1], b[0] - p[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))) > .05; }); return o; };
   // baggage: sorting hall at the terminal's north end -> beside the aircraft's front hold -> back
@@ -22,8 +23,13 @@ export function createApron(THREE, L, solid, field) {
   add(fuel(), route([[446, 1088, 25], [396, 1088], ...[1000, 884, 768, 652].flatMap(z => [[396, z + 17], [412, z + 17], [412, z + 8, 34], [396, z + 8]]), [396, 622], [388, 622], [388, 1080], [446, 1080]]), 60, 7, { half: 4.7 });
   add(bus(), route([[463, 1190, 18], [463, 800, 16], [463, 592], [469.5, 592], [469.5, 800, 16], [469.5, 1198], [463, 1198]]), 300, 8, { half: 6 });
   const carts = items.flatMap(it => Array.from({ length: it.carts || 0 }, (_, k) => { const m = solid(cart()); m.layers.enable(3); group.add(m); return { m, it, k }; }));
-  const ctMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fb, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-  const sky = [0, 1, 2].map(k => { const m = solid(field.makePlane(1, k + 1)); m.frustumCulled = false; for (const sz of [-5.7, 5.7]) { const tr = new THREE.Mesh(new THREE.PlaneGeometry(780, 7.5), ctMat); tr.rotation.x = -Math.PI / 2; tr.position.set(-410, 1.8, sz); m.add(tr); } group.add(m); return { m, k }; });
+  // flashing amber roof beacons + headlights/taillights on every apron service vehicle
+  const vLp = new Float32Array(items.length * 9), vLc = new Float32Array(items.length * 9);
+  items.forEach((_, i) => vLc.set([1, .64, .08, 1, .95, .8, 1, .08, .04], i * 9));
+  const vGlow = glowPoints(THREE, L, vLp, vLc, 2.2, true); group.add(vGlow);
+  const ctTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'), gr = g.createLinearGradient(256, 0, 0, 0); gr.addColorStop(0, 'rgba(244,248,255,0.58)'); gr.addColorStop(0.25, 'rgba(244,248,255,0.34)'); gr.addColorStop(1, 'rgba(244,248,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 32); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const ctMat = new THREE.MeshBasicMaterial({ map: ctTex, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+  const sky = [0, 1, 2].map(k => { const m = solid(field.makePlane(1, k + 1)); m.frustumCulled = false; for (const sz of [-5.7, 5.7]) { const tr = new THREE.Mesh(new THREE.PlaneGeometry(820, 11), ctMat); tr.rotation.x = -Math.PI / 2; tr.position.set(-430, 1.8, sz); m.add(tr); } const gl = glowPoints(THREE, L, [-5.5, 4.3, -17.4, -5.5, 4.3, 17.4, -6, 4.4, -17.6, -6, 4.4, 17.6], [1, .06, .04, .05, 1, .2, 1, 1, 1, 1, 1, 1], 4.2, true); m.add(gl); group.add(m); return { m, k, gl }; });
   const LEN = P => P[P.length - 1][2], pos = (P, d) => { const a = at(P, d - .6), b = at(P, d + .6), c = at(P, d); return [c[0], c[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; };
   const drive = (it, dt) => { const P = it.P, T = LEN(P); if (it.w > 0) { it.w -= dt; it.u = 0; return; } let k = 1; while (P[k][2] < it.d) k++; let lim = it.v; for (let q = k - 1; q < P.length && P[q][2] - it.d < 7; q++) if (P.turn[q]) lim = Math.min(lim, 2.6);
     for (const [d, w] of P.stops) { const g = ((d - it.d) % T + T) % T; if (g < 40) lim = Math.min(lim, Math.sqrt(1.6 * g) + .02); if ((g < .12 || g > T - 1) && it.last !== d) { it.last = d; it.w = w; return; } if (g > .5 && g < T - 2 && it.last === d) it.last = null; }
@@ -33,8 +39,9 @@ export function createApron(THREE, L, solid, field) {
     items,
     hit(x, z, y) { if (y > 4 || x < 380 || x > 480 || z < 560 || z > 1230) return null; for (const it of items) { const c = Math.cos(it.a), s2 = Math.sin(it.a); if (Math.abs((x - it.x) * c + (z - it.z) * s2) < it.half + .3 && Math.abs((z - it.z) * c - (x - it.x) * s2) < 1.6) return { name: 'a service vehicle' }; } return null; },
     update(dt, t) {
-      for (const it of items) { if (it.a == null) { [it.x, it.z, it.a] = pos(it.P, it.d); it.u = 0; } drive(it, dt); [it.x, it.z, it.a] = pos(it.P, it.d); it.m.position.set(it.x, .06, it.z); it.m.rotation.y = -it.a; }
+      items.forEach((it, i) => { if (it.a == null) { [it.x, it.z, it.a] = pos(it.P, it.d); it.u = 0; } drive(it, dt); [it.x, it.z, it.a] = pos(it.P, it.d); it.m.position.set(it.x, .06, it.z); it.m.rotation.y = -it.a; const cs = Math.cos(it.a), sn = Math.sin(it.a), bh = it.half > 5 ? 3.25 : it.half > 3 ? 2.85 : 2.25, on = ((t * 1.4 + i * .37) % 1) < .35 ? 1 : .08; vLp.set([it.x, bh, it.z, it.x + cs * it.half, 1.0, it.z + sn * it.half, it.x - cs * it.half, 1.0, it.z - sn * it.half], i * 9); vLc[i * 9] = on; vLc[i * 9 + 1] = .62 * on; vLc[i * 9 + 2] = .08 * on; });
+      vGlow.geometry.attributes.position.needsUpdate = true; vGlow.geometry.attributes.color.needsUpdate = true;
       for (const c of carts) { const [x, z, a] = pos(c.it.P, c.it.d - 3 - c.k * 3.1); c.m.position.set(x, .06, z); c.m.rotation.y = -a; }
-      for (const { m, k } of sky) { const T = 420, u = ((t + k * 150) % T) / T, a = [.35, 2.2, 4.1][k], s = (u - .5) * 60000, dx = Math.cos(a), dz = Math.sin(a), o = [2500, -3500, 1200][k]; m.position.set(dx * s - dz * o, 3600 + k * 500, dz * s + dx * o); m.rotation.y = -a; }
+      for (const { m, k, gl } of sky) { const T = 420, u = ((t + k * 150) % T) / T, a = [.35, 2.2, 4.1][k], s = (u - .5) * 60000, dx = Math.cos(a), dz = Math.sin(a), o = [2500, -3500, 1200][k]; m.position.set(dx * s - dz * o, 3600 + k * 500, dz * s + dx * o); m.rotation.y = -a; gl.visible = true; }
     } };
 }

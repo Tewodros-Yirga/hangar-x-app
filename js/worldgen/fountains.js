@@ -12,5 +12,7 @@ export function createFountains(THREE, L, ground, map, plaza) {
   put(make([[1, 0, 19, 0, 2600, 0], [6, 1, 14, 1.2, 420, 0], [16, 5, 9.5, -3.2, 230, 1], [36, 11.5, 6, 5.6, 170, 2]], .03), mat(.2, .8, 0), plaza.x, .55, plaza.z, 1500);
   const pg = make([[1, 0, 6.4, 0, 700, 0], [16, 1.6, 3.6, 2.6, 110, 1]], .05), pm = mat(.12, .35, 0); for (const [x, z] of map.parks) put(pg, pm, x, ground.heightAt(x, z) + .9, z, 1400);
   put(make([[1, 0, 135, 26, 2600, 0], [3, 1.2, 118, 22, 700, 0]], .05), mat(1.5, 0, 0), -420, LAKE.level, LAKE.z1 - 900, 14000);
-  return { group, update(cam) { for (const f of list) f.p.visible = Math.abs(f.x - cam.x) < f.far && Math.abs(f.z - cam.z) < f.far; } };
+  const poolGlow = new THREE.Mesh(new THREE.CircleGeometry(19.5, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: L.U, vertexShader: 'varying vec2 vU; void main(){ vU=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 vU; uniform float uNight,uTime; void main(){ float r=length(vU); if(r>1.) discard; float a=exp(-r*r*2.4)*(.65+.35*sin(r*16.-uTime*4.2))*uNight*.45; vec3 c=mix(vec3(.25,.75,1.),vec3(1.,.65,.22),.5+.5*sin(uTime*.7)); gl_FragColor=vec4(c*a,1.); }' }));
+  poolGlow.position.set(plaza.x, .69, plaza.z); poolGlow.renderOrder = 18; group.add(poolGlow);
+  return { group, update(cam) { for (const f of list) f.p.visible = Math.abs(f.x - cam.x) < f.far && Math.abs(f.z - cam.z) < f.far; poolGlow.visible = Math.abs(plaza.x - cam.x) < 1600 && Math.abs(plaza.z - cam.z) < 1600; } };
 }

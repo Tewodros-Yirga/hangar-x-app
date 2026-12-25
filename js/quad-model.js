@@ -538,8 +538,8 @@ function buildPlane(kind, opts = {}) {
   });
   // the painted skin (plane-skin.js): windows, doors, stripes, registration
   const skin = planeSkin(isC ? 'cessna' : 'da40'), see = shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {};
-  const bodyM = new THREE.MeshStandardMaterial({ map: skin.body.map, roughnessMap: skin.body.fin, metalnessMap: skin.body.fin, roughness: 1, metalness: 1, ...see });
-  const wingM = new THREE.MeshStandardMaterial({ map: skin.wing.map, roughness: 0.32, metalness: 0.04, ...see });
+  const bodyM = new THREE.MeshStandardMaterial({ map: skin.body.map, roughnessMap: skin.body.fin, metalnessMap: skin.body.fin, bumpMap: skin.body.bump, bumpScale: 0.08, roughness: 1, metalness: 1, ...see });
+  const wingM = new THREE.MeshStandardMaterial({ map: skin.wing.map, bumpMap: skin.wing.bump, bumpScale: 0.06, roughness: 0.32, metalness: 0.04, ...see });
   const rodAt = (p, a, b, r, m, r2 = r) => { const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), o = add(p, new THREE.CylinderGeometry(r2, r, va.distanceTo(vb), 12), m); o.position.copy(va).add(vb).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize()); return o; };
   const dark = () => mat(0x14171c, { r: 0.75 }), chrome = () => mat(0xc9ced6, { r: 0.18, m: 0.95 });
   // nose: cooling inlets, exhaust pipe, landing light, aerials — the small things that make it an aircraft
@@ -703,6 +703,9 @@ function buildPlane(kind, opts = {}) {
     for (const sx of [-1, 1]) {
       tagShell(add(wing, wingSkin(wingHalfGeo(wStations, sx, true)), wingM, 0, 0, 0));
       add(wing, wingHalfGeo(wStations.slice(3), sx, false), mat(COL.yellow, { r: 0.32 }), sx * 0.04, 0.02, 0);
+      add(wing, new THREE.SphereGeometry(0.32, 10, 8), mat(sx > 0 ? 0xef4444 : 0x22c55e, { extra: { emissive: sx > 0 ? 0x991b1b : 0x15803d } }),
+        sx * 56.3, yAt(51.5) + 6.0, zLE - 6.9);
+      if (sx > 0) { const py = yAt(22) - 1.1; rodAt(wing, [22, yAt(22) - 0.1, zLE - 5.2], [22, py, zLE - 5.2], 0.08, chrome()); rodAt(wing, [22, py, zLE - 5.2], [22, py, zLE - 2.6], 0.065, chrome(), 0.05); }
       // Contoured inboard flap + sleek composite outboard aileron
       add(wing, wingHalfGeo([[7.0, yAt(7.0), zLE - 12.2, 3.6, 0, afTail], [24.0, yAt(24.0), zLE - 10.6, 3.2, 0, afTail]], sx, true), mat(0xe6e8ee, { r: 0.4 }), 0, 0.02, 0);
       const zAh = zLE - 9.15, yAh = yAt(38.0);

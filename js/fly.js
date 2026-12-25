@@ -1061,6 +1061,18 @@ tsGeo.setAttribute('position', new THREE.BufferAttribute(tsPos, 3));
 const tireSmoke = new THREE.Points(tsGeo, new THREE.PointsMaterial({ color: 0xe6eaef, size: 1.8, transparent: true, opacity: 0.48, depthWrite: false, sizeAttenuation: true }));
 tireSmoke.frustumCulled = false; tireSmoke.visible = false; scene.add(tireSmoke);
 let prevTireGround = true, tsIdx = 0;
+// Wingtip condensation vortices (planes pulling high AOA / bank, or flying in mist / rain)
+const VX_N = 48, vxPos = [new Float32Array(VX_N * 3), new Float32Array(VX_N * 3)];
+const vxLines = vxPos.map(arr => {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }));
+  l.frustumCulled = false; l.visible = false; scene.add(l); return l;
+});
+let vxFill = 0, vxFade = 0;
+// Cockpit windshield rain streaks overlay (drawn dynamically only while in cockpit + rain)
+const rainCv = document.createElement('canvas'), rainCtx = rainCv.getContext('2d');
+rainCv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none';
+const rainDrops = Array.from({ length: 70 }, () => ({ x: 0.08 + Math.random() * 0.84, y: 0.08 + Math.random() * 0.40, len: 0.02 + Math.random() * 0.04, sp: 0.4 + Math.random() * 0.6 }));
 // Brand marks stay their true yellow (no tone mapping)
 for (const grp of [homeRing]) grp.traverse(o => { if (o.material && o.material.isMeshBasicMaterial) o.material.toneMapped = false; });
 trail.material.toneMapped = false; crumbs.material.toneMapped = false;
@@ -1216,29 +1228,31 @@ function updateLife(dtS, x, y, z, hdg) {
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
   if (lights.beacon) { const b = (t % 1.0) < 0.14; lights.beacon.userData.hs.material.opacity = b ? 1 : 0.08; lights.beacon.userData.hs.scale.setScalar(b ? 0.35 : 0.15); }
   for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
-  // prop-wash dust
+  // prop-wash dust / low-water spray
+  const atG = world.on ? world.groundAt(x, z) : null, overWater = !!atG?.water;
   if (dust.visible && st) {
     let rate = 0;
     if (plane) {
       const thr = Math.max(0, (st.esc3 - 1040) / 960);
-      if (armed && yS < 0.4 && thr > 0.35 && !onDeck(x, z)) rate = thr * 70;
+      if (armed && thr > 0.35 && (overWater ? yS < 0.8 : (yS < 0.4 && !onDeck(x, z)))) rate = thr * (overWater ? 110 : 70);
       if (rate) {
         _fwd.set(0, 0, 1).applyQuaternion(quad.quaternion);
         dustAcc += rate * dtS;
-        while (dustAcc >= 1) { dustAcc--; const s = (3 + thr * 4) * S; spawnDust(x - _fwd.x * 0.5 * S + (Math.random() - 0.5) * 0.4, gy + 0.05, z - _fwd.z * 0.5 * S + (Math.random() - 0.5) * 0.4, -_fwd.x * s + (Math.random() - 0.5) * 1.5, 0.3 + Math.random() * 0.4, -_fwd.z * s + (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.6); }
+        while (dustAcc >= 1) { dustAcc--; const s = (3 + thr * 4) * S; spawnDust(x - _fwd.x * 0.5 * S + (Math.random() - 0.5) * 0.4, gy + 0.05, z - _fwd.z * 0.5 * S + (Math.random() - 0.5) * 0.4, -_fwd.x * s + (Math.random() - 0.5) * 1.5, (overWater ? 0.55 : 0.3) + Math.random() * 0.45, -_fwd.z * s + (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.6); }
       }
     } else {
       const thr = [1, 2, 3, 4].reduce((a, i) => a + Math.max(0, (st[`esc${i}`] - 1040) / 960), 0) / 4;
-      if (armed && yS < 1.6 && thr > 0.2 && !onDeck(x, z)) rate = thr * (1 - yS / 1.6) * 160;
+      if (armed && thr > 0.2 && (overWater ? yS < 2.2 : (yS < 1.6 && !onDeck(x, z)))) rate = thr * (1 - yS / (overWater ? 2.2 : 1.6)) * (overWater ? 220 : 160);
       dustAcc += rate * dtS;
       while (dustAcc >= 1) {
         dustAcc--;
         const a = Math.random() * Math.PI * 2, r = (0.2 + yS * 0.25) * S, s = (1.8 + thr * 3 + Math.random()) * S;
-        spawnDust(x + Math.cos(a) * r, gy + 0.04, z + Math.sin(a) * r, Math.cos(a) * s, 0.25 + Math.random() * 0.5, Math.sin(a) * s, 0.8 + Math.random() * 0.7);
+        spawnDust(x + Math.cos(a) * r, gy + 0.04, z + Math.sin(a) * r, Math.cos(a) * s, (overWater ? 0.45 : 0.25) + Math.random() * 0.5, Math.sin(a) * s, 0.8 + Math.random() * 0.7);
       }
     }
     if (!rate) dustAcc = 0;
     const pa = dustGeo.attributes.position.array, ca = dustGeo.attributes.color.array, dmp = Math.exp(-1.8 * dtS);
+    const dr = overWater ? 0.86 : 0.74, dg = overWater ? 0.93 : 0.66, db = overWater ? 0.98 : 0.52, da = overWater ? 0.18 : (plane ? 0.08 : 0.1);
     for (let i = 0; i < DUST_N; i++) {
       const d = dustP[i];
       if (d.age < d.life) {
@@ -1247,7 +1261,7 @@ function updateLife(dtS, x, y, z, hdg) {
       }
       const f = d.age < d.life ? (1 - d.age / d.life) * Math.min(1, d.age * 8) : 0;
       pa[i * 3] = d.x; pa[i * 3 + 1] = Math.max(gy + 0.02, d.y); pa[i * 3 + 2] = d.z;
-      ca[i * 4] = 0.74; ca[i * 4 + 1] = 0.66; ca[i * 4 + 2] = 0.52; ca[i * 4 + 3] = f * f * (plane ? 0.08 : 0.1);
+      ca[i * 4] = dr; ca[i * 4 + 1] = dg; ca[i * 4 + 2] = db; ca[i * 4 + 3] = f * f * da;
     }
     dustGeo.attributes.position.needsUpdate = true; dustGeo.attributes.color.needsUpdate = true;
   }
@@ -1343,7 +1357,7 @@ function buildCockpit(kind) {
     o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
     g.add(o); return o;
   };
-  const c172 = kind === 1;
+  const c172 = kind === 1, litMats = [];
   const W = 10.6, PH = 4.2, pz = ez + 7.3, top = ey - 1.5, pcy = top - PH / 2;   // the eye sits well above the glareshield: you see over the nose   // panel set further forward: the pilot sits back from it, not pressed against it
   const panelCol = c172 ? 0x3a3d40 : 0x2b2d31, trim = c172 ? 0xc9c1b0 : 0x55585e, dark = 0x15171a;
   // the panel and its live instruments
@@ -1377,7 +1391,7 @@ function buildCockpit(kind) {
       const radios = [['COM1', '118.400', '121.900', '#ffa31a', 'NAV1 112.60'], ['XPDR', '1200', 'ALT · SBY', '#5eead4', 'HDG · GPS']];
       for (let i = 0; i < 2; i++) {
         const [x, y] = PX(ex + er * 2.5, gy + sy * 0.98 + i * 74), w = 3.05, h = 0.54;
-        add(new THREE.BoxGeometry(w, h, 0.28), mat(0x16171a, { r: 0.5 }), x, y, pz - 0.12);
+        add(new THREE.BoxGeometry(w + 0.68, h + 0.08, 0.28), mat(0x16171a, { r: 0.5 }), x - 0.22, y, pz - 0.12);
         const rc = document.createElement('canvas'); rc.width = 512; rc.height = 96; const rg = rc.getContext('2d');
         const [lbl, f1, f2, col, sub] = radios[i];
         rg.fillStyle = '#121316'; rg.fillRect(0, 0, 512, 96);
@@ -1387,10 +1401,11 @@ function buildCockpit(kind) {
         rg.fillStyle = '#cbd5e1'; rg.font = '600 18px sans-serif'; rg.fillText(sub, 112, 80);
         for (let b = 0; b < 5; b++) { rg.fillStyle = '#2c3038'; rg.fillRect(310 + b * 34, 64, 26, 20); }
         const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace;
-        const rf = add(new THREE.PlaneGeometry(w - 0.12, h - 0.08), new THREE.MeshBasicMaterial({ map: rt, toneMapped: false }), x, y, pz - 0.30, 0, Math.PI, 0);
+        const rm = new THREE.MeshBasicMaterial({ map: rt, toneMapped: false }); litMats.push({ m: rm, k: 'avn' });
+        const rf = add(new THREE.PlaneGeometry(w - 0.12, h - 0.08), rm, x, y, pz - 0.30, 0, Math.PI, 0);
         rf.renderOrder = 2;
-        add(new THREE.CylinderGeometry(0.14, 0.16, 0.30, 16), knobM, x - 1.32, y, pz - 0.38, Math.PI / 2, 0, 0);
-        add(new THREE.CylinderGeometry(0.08, 0.08, 0.42, 12), knobM, x - 1.32, y, pz - 0.45, Math.PI / 2, 0, 0);
+        add(new THREE.CylinderGeometry(0.14, 0.16, 0.30, 16), knobM, x - 1.69, y, pz - 0.34, Math.PI / 2, 0, 0);
+        add(new THREE.CylinderGeometry(0.08, 0.08, 0.42, 12), knobM, x - 1.69, y, pz - 0.41, Math.PI / 2, 0, 0);
       }
     } else {
       // G1000: two framed screens with non-overlapping bezels, soft keys, and dual corner knobs
@@ -1422,7 +1437,8 @@ function buildCockpit(kind) {
     lg.fillStyle = '#2a2c2f'; lg.fillRect(0, 0, 1024, 48); lg.fillStyle = '#e8e8e8'; lg.font = '600 22px sans-serif'; lg.textAlign = 'center';
     SWL.forEach((t, i) => lg.fillText(t, (i + 0.5) / 9 * 1024 * (8.1 / W) + 1024 * (1 - 8.1 / W) / 2, 32));
     const lt = new THREE.CanvasTexture(lc); lt.colorSpace = THREE.SRGBColorSpace;
-    add(new THREE.PlaneGeometry(W, 0.47), new THREE.MeshBasicMaterial({ map: lt, toneMapped: false }), 0, top - PH - 1.62, pz - 0.21, 0, Math.PI, 0);
+    const lm = new THREE.MeshBasicMaterial({ map: lt, toneMapped: false }); litMats.push({ m: lm, k: 'bat' });
+    add(new THREE.PlaneGeometry(W, 0.47), lm, 0, top - PH - 1.62, pz - 0.21, 0, Math.PI, 0);
   }
   // magneto / ignition key switch (left lower panel), circuit breakers (right lower panel), tail placard
   add(new THREE.CylinderGeometry(0.24, 0.26, 0.16, 18), mat(0x16171a, { r: 0.4 }), 4.55, top - PH - 1.1, pz - 0.22, Math.PI / 2, 0, 0);
@@ -1432,7 +1448,7 @@ function buildCockpit(kind) {
     add(new THREE.CylinderGeometry(0.08, 0.08, 0.18, 10), mat(0xe2e8f0, { r: 0.4 }), bx, by, pz - 0.2, Math.PI / 2, 0, 0);
     add(new THREE.CylinderGeometry(0.055, 0.055, 0.26, 10), mat(0x18181b, { r: 0.5 }), bx, by, pz - 0.26, Math.PI / 2, 0, 0);
   }
-  { const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); pg.fillStyle = '#111214'; pg.fillRect(0, 0, 256, 64); pg.strokeStyle = '#f1ab15'; pg.lineWidth = 4; pg.strokeRect(4, 4, 248, 56); pg.fillStyle = '#f8fafc'; pg.font = '700 32px sans-serif'; pg.textAlign = 'center'; pg.fillText(c172 ? 'HX-172' : 'HX-40', 128, 43); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; add(new THREE.PlaneGeometry(1.15, 0.28), new THREE.MeshBasicMaterial({ map: pt, toneMapped: false }), 3.2, top + 0.05, pz - 0.02, 0, Math.PI, 0); }
+  { const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); pg.fillStyle = '#111214'; pg.fillRect(0, 0, 256, 64); pg.strokeStyle = '#f1ab15'; pg.lineWidth = 4; pg.strokeRect(4, 4, 248, 56); pg.fillStyle = '#f8fafc'; pg.font = '700 32px sans-serif'; pg.textAlign = 'center'; pg.fillText(c172 ? 'HX-172' : 'HX-40', 128, 43); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.MeshBasicMaterial({ map: pt, toneMapped: false }); litMats.push({ m: pm, k: 'bat' }); add(new THREE.PlaneGeometry(1.15, 0.28), pm, 3.2, top + 0.05, pz - 0.02, 0, Math.PI, 0); }
   // centre pedestal (+x = left): throttle left, prop pitch centre (DA-40), mixture right, trim left, flap right
   add(new THREE.BoxGeometry(1.75, 3.2, 3.6), mat(0x26282c), 0, top - PH - 3.0, pz - 1.9);
   const thrGrp = new THREE.Group(); thrGrp.position.set(0.46, top - PH - 0.85, pz - 0.6); g.add(thrGrp);
@@ -1531,7 +1547,8 @@ function buildCockpit(kind) {
     { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8 }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
     rod([0, hy - 0.2, hz - 0.2], [0, hy - 0.5, hz - 0.4], 0.04, mat(0x222222));                        // compass bracket
     add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // the magnetic compass, hanging from the header
-    add(new THREE.PlaneGeometry(0.46, 0.14), new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }), 0, hy - 0.68, hz - 0.65, 0, Math.PI, 0).renderOrder = 2;
+    const cm = new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }); litMats.push({ m: cm, k: 'cmp' });
+    add(new THREE.PlaneGeometry(0.46, 0.14), cm, 0, hy - 0.68, hz - 0.65, 0, Math.PI, 0).renderOrder = 2;
   } else {
     // DA-40: one-piece bubble canopy, slim bow ahead, eyeball vents, grab handles, and magnetic compass
     { const bow = add(new THREE.TorusGeometry(W / 2 + 0.5, 0.11, 8, 40, Math.PI), frame, 0, ey - 2.2, ez + 2.2); bow.scale.set(1, 0.92, 1); }
@@ -1542,7 +1559,8 @@ function buildCockpit(kind) {
     }
     rod([0, top + 0.3, pz - 0.3], [0, top + 0.55, pz - 0.35], 0.035, mat(0x222222));
     add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, top + 0.72, pz - 0.35);
-    add(new THREE.PlaneGeometry(0.46, 0.14), new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }), 0, top + 0.72, pz - 0.55, 0, Math.PI, 0).renderOrder = 2;
+    const cm = new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }); litMats.push({ m: cm, k: 'cmp' });
+    add(new THREE.PlaneGeometry(0.46, 0.14), cm, 0, top + 0.72, pz - 0.55, 0, Math.PI, 0).renderOrder = 2;
     rod([-W / 2 + 0.6, ey - 2.0, ez - 2.5], [0, ey + 3.1, ez - 2.6], 0.13, frame); rod([0, ey + 3.1, ez - 2.6], [W / 2 - 0.6, ey - 2.0, ez - 2.5], 0.13, frame);   // bow behind you
   }
   // the controls
@@ -1587,7 +1605,7 @@ function buildCockpit(kind) {
   add(new THREE.BoxGeometry(c172 ? 1.6 : 2.4, 2.4, 5.0), mat(0x202327, { r: 0.9 }), 0, ey - 8.0, ez - 1.0);  // centre console between the seats
   add(new THREE.BoxGeometry(W + 2.4, 0.3, 14), mat(0x17191c, { r: 0.95 }), 0, ey - 9.2, ez - 3.2);           // cabin floor
   g.visible = false; g.userData.skipWreck = true;
-  return { g, tex, canvas, face, ctrl, kind, switches, thrGrp, mixGrp, trimWheel, pedals, drawCmp, lastCmp: null };
+  return { g, tex, canvas, face, litMats, ctrl, kind, switches, thrGrp, mixGrp, trimWheel, pedals, drawCmp, lastCmp: null };
 }
 
 // A spinning propeller as the eye (and a camera) sees it: two soft blade smears on a
@@ -2105,7 +2123,7 @@ function draw3d(dtS) {
     if (!wreck.on) { if (testVel) { lastVel.copy(testVel); testVel = null; } const sp = lastVel.length(), at = world.on ? world.groundAt(quad.position.x, quad.position.z) : null, water = crashInto === 'the water' || !!at?.water && quad.position.y < at.ground + 1.5 * S; if (water) crashInto = 'the water'; crashAt = performance.now(); wreck.start({ quad, vel: lastVel, S, water, waterY: water ? world.groundAt(quad.position.x, quad.position.z).ground : 0, speed: sp, day: 1 - atmos.night, groundAt: (gx, gz, gy) => { if (!world.on) return 0; const g = world.groundAt(gx, gz); return g.building && gy < g.roof - 1 ? g.terrain : g.ground; } }); if (sound.on) sound.sim?.crash(water ? 'water' : 'solid', Math.min(1, 0.3 + sp / 40)); }
   } else { if (wreck.on) wreck.clear(); lastVel.set(-(st.vE || 0), st.vUp || 0, st.vN || 0).multiplyScalar(P); }
   if (wreck.on) { wreck.update(dtS); const w = wreck.pose; if (w) { quad.position.copy(w.op); quad.quaternion.copy(w.oq); } if (cam !== 'walk') { wreck.camera(camera); setFov(55); } }
-  atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0);
+  atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0, cam === 'cockpit');
   {
     const base = world.on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
     const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
@@ -2116,10 +2134,49 @@ function draw3d(dtS) {
     landLight.angle = ckSwitch.land ? 0.32 : 0.55;
     landLight.intensity = lOn ? (ckSwitch.land ? 60 : 28) * nk * S : 0;   // dusk/night, LAND or TAXI switch on
     if (ck?.face) {
-      const pOn = ckSwitch.bat && !unpowered && ckSwitch.avn;
+      const batOn = ckSwitch.bat && !unpowered, pOn = batOn && ckSwitch.avn;
       ck.face.emissive.setRGB(1, 0.94 - 0.16 * nk, 0.92 - 0.4 * nk);
-      ck.face.emissiveIntensity = (ckSwitch.bat && !unpowered) ? (pOn ? 0.36 + 0.48 * nk : 0.04) : 0;
+      ck.face.emissiveIntensity = batOn ? (pOn ? 0.36 + 0.48 * nk : 0.04) : 0;
+      for (const l of ck.litMats || []) {
+        const b = l.k === 'avn' ? (pOn ? 1 : 0.08) : l.k === 'cmp' ? (batOn ? 0.95 - 0.18 * nk : 0.35) : (batOn ? 0.92 - 0.12 * nk : 0.25);
+        l.m.color.setScalar(b);
+      }
     }
+    // wingtip condensation vortices (high AOA / bank or humid air)
+    const vxWant = aircraft > 0 && !st.onGround && !st.crashed && st.tas > 14 && lights.nav.length === 2 && (Math.abs(st.roll) > 22 || (st.aoa || 0) > 8 || atmos.mist > 0.2 || atmos.rain > 0.2);
+    vxFade += ((vxWant ? 1 : 0) - vxFade) * Math.min(1, dtS * 3);
+    if (vxFade > 0.02 && lights.nav.length === 2) {
+      if (vxFill === 0) lights.nav.forEach((n, i) => { n.getWorldPosition(_lv); for (let k = 0; k < VX_N; k++) vxPos[i].set([_lv.x, _lv.y, _lv.z], k * 3); });
+      vxFill = 1;
+      lights.nav.forEach((n, i) => {
+        const arr = vxPos[i]; arr.copyWithin(3, 0, (VX_N - 1) * 3);
+        n.getWorldPosition(_lv); arr.set([_lv.x, _lv.y, _lv.z], 0);
+        vxLines[i].visible = true; vxLines[i].material.opacity = 0.32 * vxFade; vxLines[i].geometry.attributes.position.needsUpdate = true;
+      });
+    } else { vxFill = 0; vxLines[0].visible = vxLines[1].visible = false; }
+    // windshield rain streaks inside cockpit
+    if (!rainCv.parentElement && renderer?.domElement?.parentElement) renderer.domElement.parentElement.appendChild(rainCv);
+    if (cam === 'cockpit' && atmos.rain > 0.05) {
+      const rw = Math.max(1, rainCv.clientWidth), rh = Math.max(1, rainCv.clientHeight);
+      if (rainCv.width !== rw || rainCv.height !== rh) { rainCv.width = rw; rainCv.height = rh; }
+      rainCv.style.display = 'block';
+      rainCtx.clearRect(0, 0, rw, rh);
+      rainCtx.save();
+      // clip streaks to the upper windshield pane so drops never draw over ceiling/header/door/glareshield/gauges
+      const yTop = (aircraft === 2 ? 0.08 : 0.24) * rh, yBot = 0.45 * rh;
+      rainCtx.beginPath(); rainCtx.rect(0.18 * rw, yTop, 0.72 * rw, yBot - yTop); rainCtx.clip();
+      rainCtx.strokeStyle = `rgba(220,234,248,${(0.24 + 0.12 * (1 - nk)) * atmos.rain})`;
+      rainCtx.lineWidth = 1.3;
+      const spd = 0.25 + Math.min(2.2, (st.tas || 0) / 14);
+      rainCtx.beginPath();
+      for (const d of rainDrops) {
+        d.y -= d.sp * spd * dtS * 0.55; d.x += (d.x - 0.5) * d.sp * spd * dtS * 0.35;
+        if (d.y < 0.21 || d.x < 0.16 || d.x > 0.92) { d.x = 0.18 + Math.random() * 0.72; d.y = 0.26 + Math.random() * 0.18; }
+        const px = d.x * rw, py = d.y * rh, ll = d.len * rh * (0.4 + 0.4 * spd), dx = (d.x - 0.5) * ll * 0.5;
+        rainCtx.moveTo(px, py); rainCtx.lineTo(px - dx, py + ll);
+      }
+      rainCtx.stroke(); rainCtx.restore();
+    } else if (rainCv.style.display !== 'none') rainCv.style.display = 'none';
     if (aircraft > 0 && !prevTireGround && st.onGround && !st.crashed && st.tas > 6) {
       for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
         const i = tsIdx++ % tsN, wx = quad.position.x + Math.cos(h) * side * 0.14 * S, wz = quad.position.z + Math.sin(h) * side * 0.14 * S;
