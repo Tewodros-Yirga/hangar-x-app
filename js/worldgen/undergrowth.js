@@ -33,7 +33,7 @@ export function createUndergrowth(THREE, L, ground, blocked, masks) {
     for (const k of sets) { const n = q === 'high' ? k.n : k.n >> 1, a = k.A.array; k.g.instanceCount = n; let ch = false;
       for (let i = 0; i < n; i++) { const X = Math.floor((cam.x - k.S[i * 3] * D) / D + .5) * D + k.S[i * 3] * D, Z = Math.floor((cam.z - k.S[i * 3 + 1] * D) / D + .5) * D + k.S[i * 3 + 1] * D, j = i * 4; if (!jump && Math.abs(a[j] - X) < .01 && Math.abs(a[j + 2] - Z) < .01) continue; ch = true;
         const h = Math.sin(X * 12.9898 + Z * 78.233) * 43758.5453, u = h - Math.floor(h), m = masks(X, Z); let s = 0;
-        if (!(Math.abs(X - 60) < 490 && Z > -430 && Z < 2110) && m.farm < .15 && m.town < .12 && k.ok(m.forest, u) && lakeIn(X, Z) < -9 && riverDist(X, Z) > riverHalf(Z) + 5 && !blocked(X, Z)) s = k.s[0] + (k.s[1] - k.s[0]) * k.S[i * 3 + 2];
+        if (!(Math.abs(X - 60) < 490 && Z > -430 && Z < 2110) && m.farm < .15 && m.town < .12 && k.ok(m.forest, u) && lakeIn(X, Z) < (Z < -6900 ? -100 : -9) && riverDist(X, Z) > riverHalf(Z) + 5 && !blocked(X, Z)) s = k.s[0] + (k.s[1] - k.s[0]) * k.S[i * 3 + 2];
         a[j] = X; a[j + 2] = Z; a[j + 1] = s ? ground.heightAt(X, Z) - k.sink * s : -999; a[j + 3] = s; }
       if (ch) k.A.needsUpdate = true; } } };
 }

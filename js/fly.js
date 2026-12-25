@@ -10,6 +10,8 @@ import { createValley } from './worldgen/engine.js';
 import { HELIPAD, RUNWAY, pavedAt } from './worldgen/ground.js';
 import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
+import { createWreck } from './wreck.js';
+import { HANGAR } from './worldgen/atc.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
@@ -316,6 +318,7 @@ function updateSticks(dtS) {
     drawPad($('padL'), 0, pads.thrY); drawPad($('padR'), pads.rollX, pads.pitchY);
     return;
   }
+  if (autoTaxi.on) taxiStep(dtS);
   // Keyboard: throttle moves while W/S are held; the others spring back.
   // W/S move the throttle stick gently (bottom to hover ~2.5 s); Shift = fast
   const thrRate = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0.9 : 0.3;
@@ -452,7 +455,7 @@ async function startPlace() {
   const f = { ...(SET.field || { lat: 9, lon: 38.75 }), heading: 0 };
   onRealRunway = false;
   const gen = $('hwPlace').value === 'valley' && $('hwWorld').checked; pickWorld(gen);
-  if (gen) { f.heading = 0; onRealRunway = true; }
+  if (gen) { onRealRunway = true; f.heading = fromHangar() ? 90 : 0; }   // out of the hangar door you look east, on the runway north
   if ($('hwPlace').value === 'haab') {
     try {
       const ix = await (await fetch('world/addis/index.json')).json();
@@ -511,6 +514,9 @@ async function powerUp() {
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
   runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state(); if (powerGen > 1) coach.fresh();
+  wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false;
+  { const P = viewScale().P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
+  if (world.atc) { if (aircraft > 0 && viewScale().S > 1) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
@@ -1098,7 +1104,7 @@ function setQuality(q) {
   const sm = q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
   sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  dust.visible = birds.visible = cloudShadows.visible = !low;
+  birds.visible = cloudShadows.visible = !low; dust.visible = false;   // (no puffs behind the aircraft)
   try { resize(); } catch { /* not yet set up: the first resize uses the new ratio */ }
   syncQualBtn();
 }
@@ -1146,7 +1152,7 @@ function updateLife(dtS, x, y, z, hdg) {
   const pw = !unpowered && ckSwitch.bat;
   for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; const dk = 0.3 + 0.7 * atmos.night; n.userData.hs.material.opacity = 0.9 * dk; n.userData.hs.scale.setScalar(n.userData.halo * dk); }   // by day a small bright dot, at night the full glow
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
-  for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; }
+  for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; const dk = 0.22 + 0.78 * atmos.night; s.userData.hs.scale.setScalar(s.userData.halo * dk); }
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
   if (lights.beacon) { const b = (t % 1.0) < 0.14; lights.beacon.userData.hs.material.opacity = b ? 1 : 0.08; lights.beacon.userData.hs.scale.setScalar(b ? 0.35 : 0.15); }
   for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
@@ -1332,7 +1338,7 @@ function buildCockpit(kind) {
     }
   }
   // glareshield: a thin padded top over the panel, sloping down towards you (no bar across the windshield)
-  add(new THREE.BoxGeometry(W + 0.3, 0.12, 1.0), mat(0x202226, { r: 1 }), 0, top + 0.04, pz - 0.35, -0.12, 0, 0);
+  { const pr = [[1.7, 0.02], [0.9, 0.2], [0.1, 0.3], [-0.5, 0.29], [-0.85, 0.22], [-1.02, 0.08], [-1.0, -0.06], [-0.85, -0.14], [-0.1, -0.1]], n = 24, o = new THREE.BufferGeometry(), v = [], ix = []; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, d = 0.75 * Math.abs(u) ** 7, k = 1 - 0.22 * Math.abs(u) ** 5; for (const [z, y] of pr) v.push(u * (W / 2 + 0.28), top + y - d * (y > 0 ? 1 : 0.8), pz + z * k); } for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const a0 = i * 9 + j, b0 = a0 + 9; ix.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); } o.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); o.setIndex(ix); o.computeVertexNormals(); g.add(new THREE.Mesh(o, mat(0x1c1e21, { r: 1, side: THREE.DoubleSide }))); }
   // lower panel (switches, breakers) and the centre pedestal
   add(new THREE.BoxGeometry(W, 2.6, 0.5), mat(0x2a2c2f), 0, top - PH - 1.4, pz + 0.1);
   // rocker switches you can click: battery (master), beacon, landing/taxi lights, nav, strobes, avionics, pitot heat, fuel pump
@@ -1354,12 +1360,17 @@ function buildCockpit(kind) {
   add(new THREE.SphereGeometry(0.26, 14, 10), mat(0x111111, { r: 0.4 }), -0.25, top - PH - 0.8, pz - 1.25);
   add(new THREE.SphereGeometry(0.22, 14, 10), mat(0xb3261e, { r: 0.4 }), 0.45, top - PH - 0.8, pz - 1.15);
   // side panels below the windows, floor
-  for (const sx of [-1, 1]) {                                     // door panels: lower than before (you look out over the sill), two-tone, armrest + handle
-    const wx = sx * (W / 2 + 0.4);
-    add(new THREE.BoxGeometry(0.3, 4.2, 11), mat(c172 ? 0x5a5852 : 0x3a3c40, { r: 0.9 }), wx, ey - 6.9, ez + 1.2);
-    add(new THREE.BoxGeometry(0.3, 2.6, 11), mat(c172 ? 0x8f897d : 0x44464b, { r: 0.85 }), wx, ey - 3.5, ez + 1.2);
-    add(new THREE.BoxGeometry(0.7, 0.45, 4.2), mat(c172 ? 0x4a4842 : 0x2c2e32, { r: 0.7 }), wx - sx * 0.45, ey - 4.6, ez - 0.4);   // armrest
-    add(new THREE.BoxGeometry(0.25, 0.25, 1.1), mat(0xa8abae, { m: 0.8, r: 0.3 }), wx - sx * 0.3, ey - 3.1, ez + 3.2);          // door handle
+  // one smooth skin through a row of cross-sections (each a list of points): the cabin has no flat slabs
+  const loft = (rows, m) => { const nr = rows.length, nc = rows[0].length, g2 = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < nr - 1; i++) for (let j = 0; j < nc - 1; j++) { const a0 = i * nc + j, b0 = a0 + nc; ix.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); } g2.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3)); g2.setIndex(ix); g2.computeVertexNormals(); const o = new THREE.Mesh(g2, m); g.add(o); return o; };
+  const tube = (p, r, m) => { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(...q))), 28, r, 12), m); g.add(o); return o; };
+  const zs = Array.from({ length: 19 }, (_, i) => ez - 5.4 + i * (pz + 0.7 - (ez - 5.4)) / 18), fwd = z => Math.max(0, Math.min(1, (z - ez - 2) / (pz - ez - 2)));
+  const hwAt = z => W / 2 + 0.5 - 0.32 * fwd(z) ** 2, sillAt = z => ey - 2.35 + 0.75 * fwd(z) ** 2;
+  for (const sx of [-1, 1]) {                                     // doors: one curved skin from the floor to a rounded sill, right up to the dashboard
+    const lo = [[-1.3, -9], [-0.35, -8.5], [-0.05, -7.4], [0, -6.2], [-0.02, -5.3]], ds = (m, pts) => loft(zs.map(z => pts(z).map(([dx, y]) => [sx * (hwAt(z) + dx), y, z])), m), up = z => { const q = sillAt(z); return [[-0.02, ey - 5.3], [-0.05, ey - 4.2], [-0.12, q - 0.75], [-0.14, q - 0.3], [-0.04, q - 0.07], [0.14, q], [0.4, q - 0.06], [0.52, q - 0.4], [0.54, q - 2.5]]; };
+    ds(mat(c172 ? 0x57544d : 0x313338, { r: 0.92, side: THREE.DoubleSide }), () => lo.map(([dx, y]) => [dx, ey + y])); ds(mat(c172 ? 0xa39b8c : 0x4a4d53, { r: 0.8, side: THREE.DoubleSide }), up);
+    const wx = sx * (hwAt(ez) - 0.02);
+    { const a = [[-0.02, -4.75], [-0.55, -4.62], [-0.78, -4.72], [-0.82, -4.95], [-0.6, -5.15], [-0.02, -5.5]], zz = Array.from({ length: 13 }, (_, i) => i / 12); loft(zz.map(t => a.map(([dx, y]) => [sx * (hwAt(ez) + dx * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.02 + 0.96 * t)))) ** 0.7), ey + y, ez - 2.6 + t * 4.6])), mat(c172 ? 0x3f3c36 : 0x202226, { r: 0.75, side: THREE.DoubleSide })); }   // armrest
+    tube([[wx - sx * 0.05, ey - 3.6, ez + 2.4], [wx - sx * 0.38, ey - 3.5, ez + 2.7], [wx - sx * 0.38, ey - 3.45, ez + 3.6], [wx - sx * 0.05, ey - 3.4, ez + 3.9]], 0.09, mat(0xb4b7ba, { m: 0.85, r: 0.25 }));   // door handle
   }
   // the engine cowling ahead of the windshield: you look over it, like the real thing (lofted, white)
   {
@@ -1377,21 +1388,25 @@ function buildCockpit(kind) {
     const cowl = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: c172 ? 0xf1efe8 : 0xeceef0, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.8 }));
     g.add(cowl);
   }
-  add(new THREE.BoxGeometry(W + 1, 0.3, 11), mat(0x1d1f22), 0, ey - 9.0, ez + 1.2);
+  add(new THREE.BoxGeometry(W + 1.4, 0.3, 16), mat(0x1d1f22), 0, ey - 9.0, ez + 2.4);                       // floor, right up to the firewall
+  add(new THREE.BoxGeometry(W + 1.2, 6, 0.3), mat(0x202226, { r: 0.95 }), 0, ey - 7.4, pz + 1.6);             // firewall behind the pedals
+  for (const px of [ex - 0.9, ex + 0.9, -ex - 0.9, -ex + 0.9]) add(new THREE.BoxGeometry(0.75, 1.1, 0.16), mat(0x9a9da1, { m: 0.7, r: 0.4 }), px, ey - 7.7, pz + 0.7, -0.45);   // rudder pedals
   // windshield frame: A-pillars from the glareshield corners up and back to the roof
   const frame = mat(c172 ? 0xbdb7aa : 0x2a2c30, { r: 0.7 });
   if (c172) {
     // high-wing cabin: the windshield's top edge and the roof lining are IN the forward view (no open sky overhead)
     const hy = ey + 1.25, hz = ez + 4.4;
-    for (const sx of [-1, 1]) rod([sx * (W / 2 + 0.1), top + 0.25, pz - 0.6], [sx * (W / 2 + 0.35), hy, hz], 0.13, frame);   // A-pillars, slim, cabin trim
-    add(new THREE.BoxGeometry(W + 1.3, 0.5, 0.7), frame, 0, hy, hz);                                   // windshield header
-    add(new THREE.BoxGeometry(W + 1.5, 0.25, 9.6), mat(0xd2ccbe, { r: 0.95 }), 0, hy + 0.3, ez - 0.6);  // headliner under the wing
+    const lin = mat(0xd2ccbe, { r: 0.95, side: THREE.DoubleSide }), rx = u => u * (W / 2 + 0.62), ry = u => hy - 0.38 + 0.95 * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5));
+    loft(Array.from({ length: 13 }, (_, i) => ez - 5.6 + i * (hz - 0.05 - ez + 5.6) / 12).map((z, i, a) => Array.from({ length: 25 }, (_, j) => { const u = j / 12 - 1, f = i / 12; return [rx(u), ry(u) - 0.12 * f ** 6, z + (1 - u * u) * 0.55 * f ** 3]; })), lin);   // headliner: one gentle vault, its front edge bowed like the windshield
+    tube(Array.from({ length: 13 }, (_, j) => { const u = j / 6 - 1; return [rx(u), ry(u) - 0.14, hz + (1 - u * u) * 0.55]; }), 0.17, frame);                                  // windshield header, rounded
     for (const sx of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.45, 0.45, 8.6), frame, sx * (W / 2 + 0.4), hy, ez - 0.3);             // door tops / side-window frames
-      add(new THREE.BoxGeometry(0.45, 4.4, 0.45), frame, sx * (W / 2 + 0.4), ey - 0.2, ez - 1.2);       // door posts behind your shoulder
-      add(new THREE.CylinderGeometry(0.32, 0.38, 0.3, 16), mat(0x8d8a82, { r: 0.5 }), sx * 3.0, hy + 0.05, ez + 2.6);   // eyeball air vents
+      tube([[sx * (W / 2 + 0.2), top - 0.35, pz + 0.35], [sx * (W / 2 + 0.36), top + 0.75, pz - 0.75], [sx * (W / 2 + 0.52), hy - 0.75, hz + 0.75], [sx * (W / 2 + 0.6), hy - 0.42, hz]], 0.16, frame);   // A-pillar, curving into the roof
+      tube([[sx * (W / 2 + 0.62), hy - 0.42, hz], [sx * (W / 2 + 0.64), hy - 0.4, ez], [sx * (W / 2 + 0.62), hy - 0.42, ez - 5.4]], 0.17, frame);     // door top
+      tube([[sx * (W / 2 + 0.62), hy - 0.4, ez - 1.5], [sx * (W / 2 + 0.62), ey - 0.6, ez - 1.35], [sx * (W / 2 + 0.55), ey - 2.6, ez - 1.2]], 0.2, frame);   // door post behind your shoulder
+      const vent = add(new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x77746c, { r: 0.45 }), sx * 3.2, hy + 0.42, ez + 2.7, Math.PI); vent.scale.y = 0.7;   // eyeball air vents
+      tube([[sx * 3.4, hy + 0.35, ez + 0.6], [sx * 3.4, hy - 0.02, ez + 0.9], [sx * 3.4, hy - 0.02, ez + 1.7], [sx * 3.4, hy + 0.35, ez + 2.0]], 0.07, mat(0x8d8a82, { r: 0.6 }));   // grab handle
     }
-    add(new THREE.BoxGeometry(2.2, 0.35, 1.6), mat(0xbcb6a9, { r: 0.8 }), 0, hy + 0.05, ez + 2.4);      // overhead console
+    { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8 }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
     rod([0, hy - 0.2, hz - 0.2], [0, hy - 0.5, hz - 0.4], 0.04, mat(0x222222));                        // compass bracket
     add(new THREE.BoxGeometry(0.42, 0.34, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // the magnetic compass, hanging from the header
     add(new THREE.PlaneGeometry(0.3, 0.18), new THREE.MeshBasicMaterial({ color: 0xf0e6c8 }), 0, hy - 0.68, hz - 0.64, 0, Math.PI, 0);
@@ -1399,8 +1414,7 @@ function buildCockpit(kind) {
     // DA-40: one-piece windshield; a slim bow where it meets the forward-hinged canopy, ahead of your head,
     // and the windshield's thin lower frame on the glareshield (no A-pillar rods across the view)
     { const bow = add(new THREE.TorusGeometry(W / 2 + 0.5, 0.11, 8, 40, Math.PI), frame, 0, ey - 2.2, ez + 2.2); bow.scale.set(1, 0.92, 1); }
-    add(new THREE.TorusGeometry(W / 2 + 0.3, 0.06, 6, 40, Math.PI), frame, 0, top + 0.15, pz - 3.0, Math.PI / 2, 0, 0);   // curves forward around the glareshield
-    for (const sx of [-1, 1]) rod([sx * (W / 2), ey - 2.0, ez + 4.2], [sx * (W / 2 - 0.8), ey - 2.0, ez - 4], 0.12, frame);  // canopy rails
+    for (const sx of [-1, 1]) tube([[sx * (W / 2 + 0.28), top - 0.3, pz + 0.2], [sx * (W / 2 + 0.55), sillAt(ez + 2.5) + 0.12, ez + 2.4], [sx * (W / 2 + 0.6), sillAt(ez) + 0.1, ez - 1], [sx * (W / 2 + 0.55), sillAt(ez) + 0.1, ez - 5]], 0.13, frame);   // canopy frame along the sill
     rod([-W / 2 + 0.6, ey - 2.0, ez - 2.5], [0, ey + 3.1, ez - 2.6], 0.13, frame); rod([0, ey + 3.1, ez - 2.6], [W / 2 - 0.6, ey - 2.0, ez - 2.5], 0.13, frame);   // bow behind you
   }
   // the controls
@@ -1440,7 +1454,7 @@ function buildCockpit(kind) {
   }
   add(new THREE.BoxGeometry(c172 ? 1.6 : 2.4, 2.4, 5.0), mat(0x202327, { r: 0.9 }), 0, ey - 8.0, ez - 1.0);  // centre console between the seats
   add(new THREE.BoxGeometry(W + 2.4, 0.3, 9), mat(0x17191c, { r: 0.95 }), 0, ey - 9.2, ez - 1.0);            // cabin floor
-  g.visible = false;
+  g.visible = false; g.userData.skipWreck = true;
   return { g, tex, canvas, ctrl, kind, switches };
 }
 
@@ -1596,11 +1610,18 @@ shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   /
 // world that model looked like a toy, so there it is SHOWN full size: the aircraft S times bigger, and the
 // ground it covers P times further (15 m/s of model flight looks like 60 m/s = 117 kt, a real 172's cruise).
 // All camera maths below stays in the model's own metres; draw3d turns the result into world metres.
-const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 7, P: 7 }, { S: 10, P: 4 }, { S: 10, P: 4 }];
+const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 7, P: 5 }, { S: 10, P: 3 }, { S: 10, P: 3 }];
 const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
 // where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
 const NO_ORG = { x: 0, z: 0 };
-const org = () => aircraft === 0 && inValley() ? HELIPAD : NO_ORG;
+const org = () => aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
+// planes start parked in their hangar (Power-up: Start from), unless you ask for the runway or fly the RC-size model
+let hangarOrg = null;
+function fromHangar() { return aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
+// where the pilot stands in the Pilot view: behind the aircraft, or beside the hangar door (model metres)
+function pilotSpot() { if (hangarOrg) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
+// after a crash: pieces, splash, sinking (js/wreck.js); the sim stands still, this shows what happens next
+const wreck = createWreck(THREE, scene); let crashAt = 0, crashInto = '', lastVel = new THREE.Vector3(), testVel = null;
 const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return pavedAt(x, z); };   // hard, swept ground: no dust
 const qSmall = new THREE.Vector3(), camSmall = new THREE.Vector3(0, 2, -6);
 const camBlend = { t: 1, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 50 };   // view changes glide, never snap
@@ -1612,8 +1633,7 @@ let liveAz = Math.PI, liveDist = 6, liveYaw = 0;
 const hasCamOffset = () => pilotLock !== null || Math.abs(camOff.az) > 1e-4 || Math.abs(camOff.el) > 1e-4 || Math.hypot(camOff.panX, camOff.panY, camOff.panZ) > 0.02;
 function ensurePilotLock() {
   if (cam !== 'pilot' || pilotLock) return;
-  const dzBase = aircraft > 0 ? -19 : -6, hd0 = startHeading * Math.PI / 180;
-  const dx = -Math.sin(hd0) * dzBase - qSmall.x, dy = (aircraft > 0 ? 2.0 : 1.6) - qSmall.y, dz = Math.cos(hd0) * dzBase - qSmall.z;
+  const spot = pilotSpot(), dx = spot.x - qSmall.x, dy = (aircraft > 0 ? 2.0 : 1.6) - qSmall.y, dz = spot.z - qSmall.z;
   const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
   pilotLock = {
     az0: Math.atan2(dx, dz),
@@ -1782,7 +1802,7 @@ const drawScene = () => { if (inValley() && world.on) world.render(camera); else
 function renderFrame() {
   quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });   // the aircraft subtree (a few hundred nodes; models get rebuilt)
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
-  if (cam === 'cockpit' && !window.__camOverride) {
+  if (cam === 'cockpit' && !window.__camOverride && !wreck.on) {
     setNear(Math.max(0.02, Math.min(hag * 0.25, 2)));
     camera.layers.set(0); drawScene();
     renderer.autoClear = false; renderer.clearDepth();
@@ -1852,7 +1872,7 @@ function draw3d(dtS) {
   _vQuad.set(x * P + O.x, y * P + 0.1 * S, z * P + O.z);
   const h = yawP * Math.PI / 180;
   liveYaw = h;
-  if (ck) { const inCk = cam === 'cockpit'; if (ck.g.visible !== inCk) { ck.g.visible = inCk; for (const o of ck.inside) o.visible = !inCk; } }
+  if (ck) { const inCk = cam === 'cockpit' && !wreck.on; if (ck.g.visible !== inCk) { ck.g.visible = inCk; for (const o of ck.inside) o.visible = !inCk; } }
   if (cam === 'walk') {
     const gy = world.on ? world.groundAt(walker.x, walker.z).ground : 0;
     camera.position.set(walker.x, gy + 1.65, walker.z);
@@ -1886,8 +1906,7 @@ function draw3d(dtS) {
         camera.position.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
         setFov(pilotLock.fov0);
       } else {
-        const dzBase = aircraft > 0 ? -19 : -6, hd0 = startHeading * Math.PI / 180;
-        const dx = -Math.sin(hd0) * dzBase - x, dy = (aircraft > 0 ? 2.0 : 1.6) - y, dz = Math.cos(hd0) * dzBase - z;
+        const spot = pilotSpot(), dx = spot.x - x, dy = (aircraft > 0 ? 2.0 : 1.6) - y, dz = spot.z - z;
         const r0 = Math.max(1.5, Math.hypot(dx, dy, dz));
         const az = Math.atan2(dx, dz), el = Math.max(-0.22, Math.min(1.50, Math.asin(Math.max(-0.98, Math.min(0.98, dy / r0)))));
         liveAz = az; liveDist = r0;
@@ -1936,6 +1955,11 @@ function draw3d(dtS) {
     const f = camBlend.fov + (camera.fov - camBlend.fov) * e;
     if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
+  // a crash: hand over to the wreck
+  if (st.crashed && !replay.on) {
+    if (!wreck.on) { if (testVel) { lastVel.copy(testVel); testVel = null; } const sp = lastVel.length(), at = world.on ? world.groundAt(quad.position.x, quad.position.z) : null, water = crashInto === 'the water' || !!at?.water && quad.position.y < at.ground + 1.5 * S; if (water) crashInto = 'the water'; crashAt = performance.now(); wreck.start({ quad, vel: lastVel, S, water, waterY: water ? world.groundAt(quad.position.x, quad.position.z).ground : 0, speed: sp, day: 1 - atmos.night, groundAt: (gx, gz, gy) => { if (!world.on) return 0; const g = world.groundAt(gx, gz); return g.building && gy < g.roof - 1 ? g.terrain : g.ground; } }); if (sound.on) sound.sim?.crash(water ? 'water' : 'solid', Math.min(1, 0.3 + sp / 40)); }
+  } else { if (wreck.on) wreck.clear(); lastVel.set(-(st.vE || 0), st.vUp || 0, st.vN || 0).multiplyScalar(P); }
+  if (wreck.on) { wreck.update(dtS); const w = wreck.pose; if (w) { quad.position.copy(w.op); quad.quaternion.copy(w.oq); } if (cam !== 'walk') { wreck.camera(camera); setFov(55); } }
   atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0);
   {
     const base = world.on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
@@ -1965,7 +1989,7 @@ function draw3d(dtS) {
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);
   updateLife(dtS, x * P + O.x, y * P, z * P + O.z, h);
-  trail.visible = cam !== 'chase' && cam !== 'cockpit';   // from straight behind, the trail looks like a pole standing on the runway
+  trail.visible = replay.on;                          // only when you look back at a recorded flight: in the air nothing follows the aircraft
   crumbs.visible = trail.visible;
   renderFrame();
   // When the quad is far or you panned away, a ring marks where the quad is.
@@ -2065,8 +2089,9 @@ function updateUi(nowMs = performance.now()) {
   if (st && !replay.on && !unpowered) {
     const dt = (nowMs - coachAt) / 1000; coachAt = nowMs;
     const plane = aircraft > 0, sigma = Math.pow(1 - 2.25577e-5 * fieldElev, 4.2559);   // approach speed rises in thin air
-    coach.update(st, { x: -st.east, z: st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
-      heading0: startHeading, thrOff: onRealRunway ? (inValley() ? 110 : 60) / viewScale().P : 15, halfWidth: onRealRunway ? (inValley() ? 14 : 22.5) / viewScale().P : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
+    const O = org(), PP = viewScale().P, val = plane && inValley() && viewScale().S > 1;   // (the valley's runway starts at z -110 whatever hangar you came from)
+    coach.update(st, { x: val ? -st.east + O.x / PP : -st.east, z: val ? st.north + O.z / PP : st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
+      heading0: val ? 0 : startHeading, thrOff: onRealRunway ? (inValley() ? 110 : 60) / viewScale().P : 15, halfWidth: onRealRunway ? (inValley() ? 14 : 22.5) / viewScale().P : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
   }
   if (slow) { const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
@@ -2122,8 +2147,8 @@ function updateUi(nowMs = performance.now()) {
 
   // crash
   const crashed = st.crashed > 0;
-  $('crash').hidden = !crashed;
-  if (crashed) setT('crashWhy', st.impact > 3 ? `hit the ground at ${st.impact.toFixed(1)} m/s` : 'on its side');
+  $('crash').hidden = !crashed || nowMs - crashAt < 2600;      // first see what happened, then read about it
+  if (crashed) { const water = crashInto === 'the water'; setT('crashHead', water ? 'IN THE WATER' : 'CRASHED'); setT('crashWhy', water ? (wreck.t > 22 ? 'the aircraft has sunk' : 'the aircraft is filling up and sinking') : crashInto ? `flew into ${crashInto}` : st.impact > 3 ? `hit the ground at ${st.impact.toFixed(1)} m/s` : 'on its side'); }
 
   }
   // map: cached dimensions & throttled ~12 Hz to eliminate layout reflow / stutter
@@ -2168,12 +2193,13 @@ function cockpitUi(nowMs) {
     const g = 9.81, v = Math.max(1, st.tas);
     const coordinated = Math.tan(st.roll * Math.PI / 180) * g / v * 180 / Math.PI;    // the turn rate this bank "should" give
     if (!ck || (cam !== 'cockpit' && camBlend.t >= 1)) return;   // nobody is looking at it
-    CockpitPanel.draw(ck.canvas, aircraft, {
+    const cw0 = ck.canvas.width; CockpitPanel.draw(ck.canvas, aircraft, {
       tas: st.tas, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
     }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 2 : LIFE.q === 'medium' ? 1.5 : 1.1 });   // sharp panel: 2560 px on High (drawn only while you're in the cockpit)
+    if (ck.canvas.width !== cw0) ck.tex.dispose();      // a new size needs a new texture (uploading into the old one failed, and froze the instruments)
     ck.tex.needsUpdate = true;
     // the pilot's hands: yoke turns with aileron and moves in/out with elevator; the DA-40 has a stick
     const r = (tx.roll - 1500) / 500, p = (tx.pitch - 1500) / 500;
@@ -2613,7 +2639,7 @@ function updatePreflight() {
 
 // ------------------------------------------- landing report + practice ---
 const coach = createCoach({
-  $, toast: (m, ms) => UI.toast(m, ms), aircraft: () => aircraft, heading0: () => startHeading,
+  $, toast: (m, ms) => UI.toast(m, ms), aircraft: () => aircraft, heading0: () => hangarOrg ? 0 : startHeading,
   power: () => powerUp(),
   setWind(v, fromDeg, gust) {
     $('wind').value = v; $('windDir').value = String((Math.round(((fromDeg % 360) + 360) % 360 / 45) * 45) % 360); $('gust').value = gust; applyWind();
@@ -2628,6 +2654,34 @@ const coach = createCoach({
 coach.render();
 $('drillStop').onclick = () => coach.stopDrill();
 let coachAt = performance.now();
+
+// ------------------------------------------------- tower and taxi help ---
+const wxz = () => { const { P } = viewScale(), O = org(); return { x: -st.east * P + O.x, z: st.north * P + O.z, y: st.height * P, v: Math.hypot(st.vN || 0, st.vE || 0) * P, vs: (st.vUp || 0) * P, onGround: !!st.onGround }; };
+let atcN = -1;
+function atcStep(dt) {
+  const A = world.atc, el = $('atc'); if (!A || !A.on || st.crashed) { if (!el.hidden) el.hidden = true; if (st.crashed && A?.on) A.stop(); return; }
+  A.update(wxz(), dt); if (el.hidden === !!A.show) el.hidden = !A.show;
+  if (A.n !== atcN) { atcN = A.n; setT('atcFrom', A.from); setT('atcText', A.text); if (Callouts.enabled) Callouts.say(A.text); }
+  const can = !autoTaxi.on && A.st === 'taxi' && !unpowered; if ($('atcTaxi').hidden === can) $('atcTaxi').hidden = !can;
+}
+// "Taxi for me": works the same sticks you would, along the green lights, and waits when the tower says wait
+const autoTaxi = { on: false, i: 1, t: 0, thr: 0 };
+$('atcTaxi').onclick = () => { Object.assign(autoTaxi, { on: true, i: 1, t: 0, thr: 0 }); UI.toast('Taxiing for you: touch any stick to take over', 3000); };
+function taxiStep(dt) {
+  const A = world.atc, a = autoTaxi, off = m => { a.on = false; pads.thrY = -1; pads.yawX = 0; if (m) UI.toast(m, 5000); };
+  if (!A?.on || !st || st.crashed || usbRadio.connected) return off();
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k))) { a.on = false; pads.yawX = 0; UI.toast('You have control', 1500); return; }
+  a.t += dt;
+  if (a.done) { pads.thrY = -1; pads.yawX = 0; if (a.t > .4 && a.t < 1.4 && tx.arm > 1500) setArm(false); if (a.t > 1.6) { setArm(true); a.done = false; off('Lined up, home saved here. Full throttle (W), then pull ↓ gently'); } return; }
+  if (!st.armed) { pads.thrY = -1; pads.yawX = 0; if (a.t > .5 && tx.arm < 1500) setArm(true); return; }
+  const p = wxz(), R = A.route; let q = R[a.i], b = R[a.i - 1], l = Math.hypot(q[0] - b[0], q[1] - b[1]), ux = (q[0] - b[0]) / l, uz = (q[1] - b[1]) / l, along = (p.x - b[0]) * ux + (p.z - b[1]) * uz, left = l - along;
+  if (left < (a.i === R.length - 1 ? 2 : 9) && !(a.i === A.hold && !A.cleared)) { if (a.i === R.length - 1) { a.t = 0; a.done = true; pads.thrY = -1; return; } a.i++; return; }
+  const s = Math.min(l + 6, along + 13), tx2 = b[0] + ux * s, tz2 = b[1] + uz * s, want = Math.atan2(-(tx2 - p.x), tz2 - p.z), e0 = want - st.yaw * Math.PI / 180, e = Math.atan2(Math.sin(e0), Math.cos(e0));
+  pads.yawX = Math.max(-1, Math.min(1, e * 2.2));
+  let v = Math.min(15, 4.5 + Math.max(0, left - 16) * .2) * (Math.abs(e) > .35 ? .6 : 1);
+  if (a.i === A.hold && !A.cleared) v = Math.min(v, Math.max(0, left - 8) * .12); if (a.i === R.length - 1) v = Math.min(v, .6 + left * .1);
+  const er = v - p.v; a.thr = Math.max(-.2, Math.min(.35, a.thr + er * dt * .03)); pads.thrY = p.v > v + 2.5 || v < .3 ? -1 : Math.max(-1, Math.min(-.1, -.72 + a.thr + er * .05));
+}
 
 // ------------------------------------------------------------------- loop ---
 let lastT = performance.now(), uiCount = 0;
@@ -2644,11 +2698,11 @@ function frame(now) {
       const { P } = viewScale(), O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P);
       if (P !== 1) { g.ground /= P; g.terrain /= P; if (g.roof != null) g.roof /= P; }
       // solid things you can see — the tower, jet bridges, parked airliners, the fence, trees — are hit like the real thing
-      if (!st.crashed && st.armed && g.obstacle && (!st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6)) { sim.crash(); UI.toast(`Crashed into ${g.obstacle.name}`, 3000); }
+      if (!st.crashed && st.armed && g.obstacle && (!st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6)) { crashInto = g.obstacle.name; sim.crash(); }
       if (!st.crashed && !st.onGround && st.armed) {
         const wall = g.building && g.building !== worldBuilding && st.height < g.roof - 0.4;
         const hill = !g.building && g.ground - st.height > 0.8;
-        if (wall || hill) { sim.crash(); UI.toast(wall ? 'Crashed into a building' : 'Crashed into the hillside', 3000); }
+        if (wall || hill) { crashInto = wall ? 'a building' : 'the hillside'; sim.crash(); }
       }
       // inside a footprint below its roof (after hitting a wall): the street, not the roof
       const inside = g.building && (st.crashed || g.building !== worldBuilding) && st.height < g.roof - 0.4;
@@ -2662,13 +2716,14 @@ function frame(now) {
     clockT += dtS * 1000 * speed;
     while (st.t * 1000 < clockT && steps < 200) { steps++; sim.run(1); const o = prevSt || {}; prevSt = st; st = sim.state(o); }
     if (steps >= 200) clockT = null;
-    if (steps) { record(); afterLanding(); }
+    if (steps) { record(); afterLanding(); atcStep(dtS); }
   }
   draw3d(dtS);
   if (++uiCount % 2 === 0) updateUi(now);
 }
 
 { const p = localStorage.getItem('hx.simPlace'); if (p && [...$('hwPlace').options].some(o => o.value === p)) $('hwPlace').value = p; }
+{ const z = $('hwFrom'); z.value = localStorage.getItem('hx.simFrom') || 'hangar'; z.onchange = () => { localStorage.setItem('hx.simFrom', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
 { const z = $('hwSize'); z.value = localStorage.getItem('hx.simSize') || 'full'; z.onchange = () => { localStorage.setItem('hx.simSize', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
 powerUp().then(async () => {
   if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }
@@ -2679,4 +2734,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
+window.__fly = { wreck, autoTaxi, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing

@@ -75,7 +75,7 @@ function trees(cx, cz) {
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i, f = mix(mix(forest[k], forest[k + 1], u), mix(forest[k + M], forest[k + M + 1], u), v) / 255, h = SH[k];
     const cityish = mix(0, .5, smooth(3300, 2300, Math.hypot(x - G.CITY.x, z - G.CITY.z))) * smooth(90, 20, farmA[k]), clump = smooth(.0, .35, f + NZ.n2(x / 60, z / 60) * .28) * f;
     if (q > Math.max(clump * .95 + f * .1, cityish, .004, hedge(x, z, k))) continue;
-    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250 || x > 500 && x < G.LANDSIDE[1] && z > G.LANDSIDE[2] - 100 && z < G.LANDSIDE[3] + 60) continue; if (G.lakeIn(x, z) > -9 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6) || map.parks.some(p => Math.hypot(p[0] - x, p[1] - z) < 15)) continue;
+    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250 || x > 500 && x < G.LANDSIDE[1] && z > G.LANDSIDE[2] - 100 && z < G.LANDSIDE[3] + 60) continue; if (G.lakeIn(x, z) > (z < -6900 ? -100 : -9) || (x > 3140 && x < 3500 && z < -7265 && z > -7720) || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6) || map.parks.some(p => Math.hypot(p[0] - x, p[1] - z) < 15)) continue;
     const coni = smooth(10, 330, h + NZ.n2(x / 420, z / 420) * 210) * .88 + .07; add(x, z, q2 < coni && cityish < .02 ? 0 : 1, (cityish > .02 ? .55 : .75) + q3 * .6);
   }
   // trees along the smaller streets, in the wide pavement
@@ -172,8 +172,13 @@ let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p;
 function water() {
   const P = [], F = [], ix = [], V = (x, z, u, v) => { const y = G.waterLevel(z); P.push(x, y, z); F.push(y - ground.heightAt(x, z), u, v); return P.length / 3 - 1; };
   let pr = null; for (let z = -HALF; z <= 13000; z += 25) { const hw = G.riverHalf(z) + 9, xr = G.riverX(z), row = []; for (let k = 0; k <= 10; k++) row.push(V(xr + (k / 5 - 1) * hw, z, .0, -1)); if (pr) for (let k = 0; k < 10; k++) { const xm = xr; if (G.lakeIn(xm, z) > 60) continue; ix.push(pr[k], row[k], pr[k + 1], pr[k + 1], row[k], row[k + 1]); } pr = row; }
-  const st = 40, id = new Map(), g = (i, j) => { const k = i * 1e4 + j; if (!id.has(k)) id.set(k, V(i * st, j * st, 0, 0)); return id.get(k); };
-  for (let j = -268; j < -48; j++) for (let i = -70; i < 70; i++) { let w = -1e9; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) w = Math.max(w, G.lakeIn((i + a) * st, (j + b) * st)); if (w < -4) continue; const a = g(i, j), b = g(i + 1, j), c = g(i, j + 1), d = g(i + 1, j + 1); ix.push(a, c, b, b, c, d); }
+  // lake and sea: squares that get smaller towards the shore, out to the horizon
+  const id = new Map(), g = (x, z) => { const k = x * 1e6 + z; if (!id.has(k)) id.set(k, V(x, z, 0, 0)); return id.get(k); };
+  const cell = (x, z, s) => { const far = Math.max(Math.abs(x + s / 2), Math.abs(z + s / 2)), min = far < 7000 || (Math.abs(x) < 5000 && z > -9000) ? 20 : far < 21000 ? 40 : 640; let lo = 1e9, hi = -1e9; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) { const w = G.lakeIn(x + a * s, z + b * s); lo = Math.min(lo, w); hi = Math.max(hi, w); }
+    if (hi < -4 - s * 1.5 && z < G.COAST + 3400 - s) return; if (hi < -900 && s < 300) return; if (z >= G.LAKE.z1 + 900) return;
+    if (s > min && (s > 2560 || lo < 260 + s * .6)) { const h = s / 2; for (const a of [0, h]) for (const b of [0, h]) cell(x + a, z + b, h); return; } if (hi < -4) return;
+    ix.push(g(x, z), g(x, z + s), g(x + s, z), g(x + s, z), g(x, z + s), g(x + s, z + s)); };
+  for (let z = -71680; z < 0; z += 5120) for (let x = -71680; x < 71680; x += 5120) cell(x, z, 5120);
   return { P: new Float32Array(P), F: new Float32Array(F), ix: new Uint32Array(ix) };
 }
 // tiling 3-D noise for the clouds (billows + fine detail) and a 2-D weather map (how much cloud where)

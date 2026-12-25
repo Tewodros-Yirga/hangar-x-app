@@ -29,15 +29,21 @@ const NZ = makeNoise(SEED + 99);
 
 export const valleyX = z => 750 * bell(z, 4400, 2300) - 300 * bell(z, -6000, 3000) + 2100 * smooth(7000, 11500, Math.abs(z)) * Math.sin(z / 4100 + 0.4);
 export const valleyHalf = z => 1250 + 1550 * bell(z, 4400, 2300) + 750 * bell(z, -6200, 2800) - 500 * smooth(8500, 12500, z);
-export const waterLevel = z => z < LAKE.z0 ? LAKE.level + 0.0018 * (z - LAKE.z0) : z < LAKE.z1 ? LAKE.level : LAKE.level + 0.0018 * (Math.min(z, 8000) - LAKE.z1) + 0.012 * Math.max(0, z - 8000);
+export const waterLevel = z => z < LAKE.z1 ? LAKE.level : LAKE.level + 0.0018 * (Math.min(z, 8000) - LAKE.z1) + 0.012 * Math.max(0, z - 8000);
 export function riverX(z) {
   const a = 330 - 180 * bell(z, 800, 1700);
   return -1080 + a * (Math.sin(z / 610) * 0.75 + Math.sin(z / 1370 + 1.1) * 0.6) + (valleyX(z) - 750 * bell(z, 4400, 2300)) * 0.95 + 700 * smooth(-1500, -4500, z);
 }
 export const riverHalf = z => (34 + 7 * Math.sin(z / 900) + 26 * smooth(1500, -2500, z)) * (1 - 0.72 * smooth(8000, 13000, z));
 export function riverDist(x, z) { const s = (riverX(z + 20) - riverX(z - 20)) / 40; return Math.abs(x - riverX(z)) / Math.sqrt(1 + s * s); }
-// > 0 inside the lake: metres from the shore (irregular bays, headlands, a few islands)
-export function lakeIn(x, z) {
+// the open sea south of the coast, metres from the shoreline (bays and headlands); the lake is a fjord that runs into it
+export const COAST = -8300;
+export function seaIn(x, z) { return COAST - z + NZ.fbm(x / 4200 + 3, z / 9000, 4) * 2600 + 700 * bell(x, -450, 2300); }
+// > 0 in the water: metres from the shore, for the lake and the sea together (irregular bays, headlands, a few islands)
+export function lakeIn(x, z) { const s = z > COAST + 3400 ? -1e3 : seaIn(x, z); return s > 1200 ? 1200 : Math.max(s, fjordIn(x, z)); }
+// where the coast lies: the z at which you stand d metres inland of the water (from the land side)
+export function shoreAt(x, d = 0, z = -6900) { while (z > -9900 && lakeIn(x, z) < -d) z -= 4; return z; }
+function fjordIn(x, z) {
   if (z < LAKE.z0 - 900 || z > LAKE.z1 + 900) return -1e3;
   const t = (z - LAKE.z0) / (LAKE.z1 - LAKE.z0), w = 1700 * Math.pow(Math.max(0, Math.sin(Math.PI * clamp(t, 0, 1))), 0.42) - 130;
   const n = NZ.fbm(x / 1900, z / 1900, 5) * 1900;
@@ -54,7 +60,7 @@ export function makeGround(H, calm) {                              // H: Float32
   const M = N / 2;
   function grid(x, z) {                                            // smooth cubic B-spline over the grid
     const gx = (x + HALF) / CELL, gz = (z + HALF) / CELL;
-    if (gx < 2 || gz < 2 || gx > N - 4 || gz > N - 4) return plains(x, z);
+    if (gx < 2 || gz < 2 || gx > N - 4 || gz > N - 4) return z < COAST + 6000 ? mix(floorAt(x, z), plains(x, z), smooth(COAST + 2500, COAST + 6000, z)) : plains(x, z);
     const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, a = 1 - u, b = 1 - v;
     const wx0 = a * a * a / 6, wx1 = (3 * u * u * u - 6 * u * u + 4) / 6, wx3 = u * u * u / 6, wx2 = 1 - wx0 - wx1 - wx3;
     const wz0 = b * b * b / 6, wz1 = (3 * v * v * v - 6 * v * v + 4) / 6, wz3 = v * v * v / 6, wz2 = 1 - wz0 - wz1 - wz3;
@@ -79,6 +85,7 @@ export function makeGround(H, calm) {                              // H: Float32
       const shore = LAKE.level + (li > 0 ? -Math.min(17, 0.4 + li * 0.075) : Math.min(4, -li * 0.05));
       h = li > 0 ? Math.min(h, shore) : mix(shore, h, smooth(0, 260, -li));
     }
+    if (z < -7400 && z > -7760 && x > 3100 && x < 3540) { const o = Math.max(3158 - x, x - 3487, z + 7482, -7706 - z); if (o < 45) h = mix(LAKE.level + 2.8, h, smooth(0, 45, o)); }   // the port's level yard
     if (z < 13000 && z > -HALF) {
       const d = riverDist(x, z), hw = riverHalf(z);
       if (d < hw + 45) {

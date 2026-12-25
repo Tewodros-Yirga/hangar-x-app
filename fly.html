@@ -142,6 +142,7 @@
           <span class="bl" id="osdBl"></span><span class="br" id="osdBr"></span>
         </div>
       </div>
+      <div class="fly-atc" id="atc" hidden><i aria-hidden="true"></i><b id="atcFrom">Ground</b><span id="atcText"></span><button type="button" id="atcTaxi" hidden>Taxi for me</button></div>
       <div class="fly-doing" id="doing"></div>
       <button type="button" class="fly-enter" id="enterBtn" hidden>Enter the cockpit</button>
       <div class="fly-report" id="landReport" hidden role="status" aria-live="polite"></div>
@@ -159,8 +160,8 @@
       </div>
 
       <div class="fly-crash" id="crash" hidden>
-        <b>CRASHED</b><span id="crashWhy"></span>
-        <button type="button" id="crashReset">Back to the pad</button>
+        <b id="crashHead">CRASHED</b><span id="crashWhy"></span>
+        <button type="button" id="crashReset">Fly again</button>
       </div>
 
       <div class="fly-sticks" aria-label="Transmitter sticks (touch or drag)">
@@ -308,6 +309,7 @@
           <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>
           <label class="wide"><input type="checkbox" id="hwWorld" checked> Real 3D world (terrain, buildings)</label>
           <label class="wide">Start at <select id="hwPlace"><option value="valley">Hangar-X Valley (mountains, lake, city)</option><option value="field">My field (Settings)</option><option value="haab">Bole airport (HAAB), runway</option></select></label>
+          <label class="wide">Planes start <select id="hwFrom"><option value="hangar">In the hangar: taxi to the runway</option><option value="runway">On the runway, ready to go</option></select></label>
           <label class="wide">Aircraft shown <select id="hwSize"><option value="full">Full size (like the real aircraft)</option><option value="model">RC model size (what you will build)</option></select></label>
           <label class="wide"><input type="checkbox" id="hwSat"> Satellite photo ground (practice field only)</label>
         </div>

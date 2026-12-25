@@ -107,6 +107,10 @@ export function createSimAudio(ctx) {
       prev.onGround = s.onGround;
     },
     // a little click for cockpit switches / UI (optional)
+    // the end of a flight that went wrong (heard even though the motors have stopped)
+    crash(kind, power = 1) { const t = ctx.currentTime, boom = (f0, f1, dur, g0, q, type = 'bandpass', at = 0) => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t + at); f.frequency.exponentialRampToValueAtTime(f1, t + at + dur); g.gain.setValueAtTime(0.0001, t + at); g.gain.linearRampToValueAtTime(g0 * power, t + at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur); s.connect(f).connect(g).connect(master); s.start(t + at, Math.random()); s.stop(t + at + dur + 0.05); };
+      if (kind === 'water') { boom(1400, 260, 1.7, 0.8, 0.6); boom(220, 60, 0.7, 0.9, 0.8, 'lowpass'); for (let i = 0; i < 16; i++) boom(500 + Math.random() * 500, 240, 0.12, 0.05, 6, 'bandpass', 2.5 + i * 0.7 + Math.random() * 0.4); }
+      else { boom(260, 45, 0.9, 1, 0.7, 'lowpass'); boom(2600, 700, 0.5, 0.5, 1.2); for (let i = 0; i < 7; i++) boom(1500 + Math.random() * 3000, 900, 0.09 + Math.random() * 0.12, 0.28, 5, 'bandpass', 0.12 + i * 0.13 + Math.random() * 0.1); } },
     click() { burst({ type: 'chirp', freq: 3500, dur: 0.03, gain: 0.08 }); },
   };
 }
