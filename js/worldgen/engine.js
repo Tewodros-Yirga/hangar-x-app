@@ -9,10 +9,12 @@ import { createAirfield } from './airfield.js';
 import { createTraffic } from './traffic.js';
 import { createLife } from './life.js';
 import { createGrass } from './grass.js';
+import { createUndergrowth } from './undergrowth.js';
 import { createRail } from './rail.js';
 import { createPeople } from './people.js';
 import { createFalls } from './falls.js';
 import { createApron } from './apron.js';
+import { createAirTraffic } from './airtraffic.js';
 import { createMetro } from './metro.js';
 
 const fz = { x: 0, y: 0, z: 1, t: 0 }; let turn = 0;   // how fast the view turns (for the cloud history)
@@ -32,6 +34,7 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
       const h = new Float32Array(G.N * G.N); for (let j = 0; j < G.N; j++) { let p = 0; for (let i = 0; i < G.N; i++) { const k = j * G.N + i, z = H[k] | H[G.N * G.N + k] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 0xffff; h[k] = p / 10 - 500; } }
       ground = G.makeGround(h, calm); map = a.map; indexBuildings(); indexRoads();
       const tex = (d, n, wrap, aniso = 2) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; if (!wrap) t.onUpdate = () => { t.onUpdate = null; t.image = { width: n, height: n, data: null }; }; return t; };
+      { const N = MN, k = G.N / N, h = k / 2; masks = new Uint8Array(N * N * 3); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 3, p = ((j * k + (k >> 1)) * G.N + i * k + (k >> 1)) * 4, q = ((j * h + (h >> 1)) * G.N / 2 + i * h + (h >> 1)) * 4; masks[o] = a.A[p + 2]; masks[o + 1] = a.B[q]; masks[o + 2] = a.B[q + 1]; } } // small copy for lookups: the big ones leave memory once uploaded
       U.uA.value = tex(a.A, G.N); U.uB.value = tex(a.B, G.N / 2); U.uWx.value = tex(a.W, 256, true, 4);
       const g = new THREE.DataArrayTexture(a.g, 256, 256, 4); g.wrapS = g.wrapT = THREE.RepeatWrapping; g.magFilter = THREE.LinearFilter; g.minFilter = THREE.LinearMipmapLinearFilter; g.generateMipmaps = true; g.anisotropy = 8; g.needsUpdate = true; U.uG.value = g;
       const c3 = new THREE.Data3DTexture(a.D, 64, 64, 64); c3.format = THREE.RGFormat; c3.wrapS = c3.wrapT = c3.wrapR = THREE.RepeatWrapping; c3.magFilter = c3.minFilter = THREE.LinearFilter; c3.unpackAlignment = 1; c3.needsUpdate = true; L.cloud.uniforms.uN.value = c3;
@@ -45,16 +48,17 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
   const geo = (o) => { const g = new THREE.BufferGeometry(); for (const [k, a, n, norm] of o) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!norm)); return g; };
   // once a shape is on the graphics chip, the page doesn't need its own copy
   const drop = function () { this.array = new this.array.constructor(0); }, lean = g => { for (const k in g.attributes) g.attributes[k].onUpload(drop); g.index?.onUpload(drop); return g; };
-  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null, rail = null, people = null, apron = null, metro = null;
+  const details = [], casters = 1 << 3; let traffic = null, field = null, life = null, grass = null, rail = null, people = null, apron = null, metro = null, air = null, under = null; const MN = 1024; let masks = null;
   const cast = o => { o.layers.enable(3); return o; };
   async function build() {
     field = createAirfield(THREE, L, ground); root.add(still(field.group)); field.group.traverse(o => { if (o.isMesh && o.userData.cast) cast(o); });
     life = createLife(THREE, L, ground); root.add(life.group);
-    grass = createGrass(THREE, L, ground, (x, z) => roadAt(x, z, null) != null || buildingAt(x, z)); root.add(grass.mesh);
+    grass = createGrass(THREE, L, ground, (x, z) => roadAt(x, z, null) != null || buildingAt(x, z), forestAt); root.add(grass.mesh);
+    under = createUndergrowth(THREE, L, ground, (x, z) => roadAt(x, z, null) != null || buildingAt(x, z) || metroNear(x, z), maskAt); root.add(under.group);
     rail = createRail(THREE, L, ground, solid); root.add(rail.group); rail.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh) cast(still(o)); });
     people = createPeople(THREE, L, map); root.add(people.mesh);
     root.add(still(createFalls(THREE, L, ground)));
-    apron = createApron(THREE, L, solid, field); root.add(apron.group);
+    apron = createApron(THREE, L, solid, field); root.add(apron.group); air = createAirTraffic(THREE, L, solid, field); root.add(air.group);
     metro = createMetro(THREE, L, ground, solid, map); root.add(metro.group);
     const w = ask(1, { t: 'water' }).then(o => { const g = geo([['position', o.P, 3], ['wd', o.F, 3]]); g.setIndex(new THREE.BufferAttribute(o.ix, 1)); const m = new THREE.Mesh(g, L.water); m.renderOrder = 5; root.add(still(m)); });
     const r = ask(1, { t: 'roads' }).then(o => { for (const t of o.tiles) { const g = geo([['position', t.p, 3], ['rd', t.f, 3]]); const n = new Float32Array(t.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.road); m.renderOrder = 1; root.add(still(m)); } root.add(cast(still(solid(o.br)))); traffic = createTraffic(THREE, L, map, o.lamps); root.add(traffic.group); });
@@ -132,9 +136,10 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
     async enable() { await load(); on = true; root.visible = true; return true; },
     disable() { on = false; root.visible = false; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
-    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || metro?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
+    get air() { return air; }, get under() { return under; }, maskAt,
+    groundAt(x, z, y) { const t = ground.heightAt(x, z), b = buildingAt(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, water(x, z), roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || treeAt(x, z, y) || (y < water(x, z) + .1 && t < water(x, z) - .3 ? { name: 'the water' } : null); return r; },
     update(cam) {
-      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); rail?.update(dt); apron?.update(dt, now / 1000); metro?.update(dt); people?.update(dt, now / 1000, cam, quality()); field?.update(now / 1000, cam);
+      if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; U.uOff.value.x += dt * 7; U.uOff.value.y -= dt * 3; light(dt); traffic?.update(dt, cam); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); under?.update(cam, quality()); { const t = Math.min(1, forestAt(cam.x, cam.z) * 1.6) * Math.min(1, Math.max(0, (62 - cam.y + ground.heightAt(cam.x, cam.z)) / 45)); U.uCan.value += (t - U.uCan.value) * .035; } rail?.update(dt); apron?.update(dt, now / 1000); air?.update(dt, now / 1000); metro?.update(dt); people?.update(dt, now / 1000, cam, quality()); field?.update(now / 1000, cam);
       if (now - scan < 180) return; scan = now; frame++;
       const out = [], S = 8000, R = 6, bx = Math.floor(cam.x / S), bz = Math.floor(cam.z / S); let all = true; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (!walk((bx + i) * S, (bz + j) * S, S, cam, out) && Math.abs(i) < 2 && Math.abs(j) < 2) all = false; pump(); const show = new Set(out);
       for (const [k, t] of tiles) { if (t.mesh) t.mesh.visible = show.has(t); if (frame - t.seen > 25 && !t.busy) { if (t.mesh) { root.remove(t.mesh); t.mesh.geometry.dispose(); } tiles.delete(k); } }
@@ -148,6 +153,10 @@ export function createValley(THREE, { scene, renderer, quality, sunDir, weather,
       const t0 = performance.now(); draw(camera); T.cpu = (T.cpu || 0) * .95 + (performance.now() - t0) * .05;
     },
   };
+  // what the ground is made of here (0..1), read from the same maps the ground is painted with
+  function maskAt(x, z) { const u = (x + G.HALF) / (2 * G.HALF), v = (z + G.HALF) / (2 * G.HALF); if (!masks || u < 0 || v < 0 || u >= 1 || v >= 1) return { forest: 0, farm: 0, town: 0 }; const o = ((v * MN | 0) * MN + (u * MN | 0)) * 3; return { forest: masks[o] / 255, town: masks[o + 1] / 255, farm: masks[o + 2] / 255 }; }
+  function forestAt(x, z) { return maskAt(x, z).forest; }
+  function metroNear(x, z) { return metro?.near?.(x, z); }
   function draw(camera) {
       _e = camera.matrixWorld.elements; camera.updateMatrixWorld(); nearShadow(camera.position, performance.now());
       renderer.getDrawingBufferSize(size); const Z = q(), ms = T.msaa >= 0 ? T.msaa : Math.min(Z.msaa, renderer.getPixelRatio() > 1.7 ? 2 : 4); if (!colour || colour.width !== size.x || colour.height !== size.y || colour.samples !== ms) { colour?.dispose(); colour = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F', samples: ms, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) }); }

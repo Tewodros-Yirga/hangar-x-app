@@ -73,7 +73,7 @@ function trees(cx, cz) {
   for (let a = 0; a < TREE; a += st) for (let b = 0; b < TREE; b += st) {
     const x = x0 + a + r() * st * .95, z = z0 + b + r() * st * .95, gx = (x + HALF) / 40, gz = (z + HALF) / 40, q = r(), q2 = r(), q3 = r(); if (gx < 1 || gz < 1 || gx > M - 2 || gz > M - 2) continue;
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i, f = mix(mix(forest[k], forest[k + 1], u), mix(forest[k + M], forest[k + M + 1], u), v) / 255, h = SH[k];
-    const cityish = mix(0, .5, smooth(3300, 2300, Math.hypot(x - G.CITY.x, z - G.CITY.z))), clump = smooth(.0, .35, f + NZ.n2(x / 60, z / 60) * .28) * f;
+    const cityish = mix(0, .5, smooth(3300, 2300, Math.hypot(x - G.CITY.x, z - G.CITY.z))) * smooth(90, 20, farmA[k]), clump = smooth(.0, .35, f + NZ.n2(x / 60, z / 60) * .28) * f;
     if (q > Math.max(clump * .95 + f * .1, cityish, .004, hedge(x, z, k))) continue;
     if (Math.abs(x - 60) < 520 && z > -700 && z < 2250) continue; if (G.lakeIn(x, z) > -9 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6)) continue;
     const coni = smooth(10, 330, h + NZ.n2(x / 420, z / 420) * 210) * .88 + .07; add(x, z, q2 < coni && cityish < .02 ? 0 : 1, (cityish > .02 ? .55 : .75) + q3 * .6);

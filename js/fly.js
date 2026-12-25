@@ -7,7 +7,7 @@ import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
 import { createValley } from './worldgen/engine.js';
-import { HELIPAD, RUNWAY } from './worldgen/ground.js';
+import { HELIPAD, RUNWAY, pavedAt } from './worldgen/ground.js';
 import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
 
@@ -1601,7 +1601,7 @@ const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model
 // where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
 const NO_ORG = { x: 0, z: 0 };
 const org = () => aircraft === 0 && inValley() ? HELIPAD : NO_ORG;
-const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1 || Math.abs(x) < 17.5 && z > RUNWAY.z0 - 40 && z < RUNWAY.z1 + 40 || Math.abs(x - 170) < 6.4 && z > RUNWAY.z0 && z < RUNWAY.z1 || x > 234 && x < 530 && z > 325 && z < 1335; };   // hard, swept ground: no dust
+const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return pavedAt(x, z); };   // hard, swept ground: no dust
 const qSmall = new THREE.Vector3(), camSmall = new THREE.Vector3(0, 2, -6);
 const camBlend = { t: 1, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 50 };   // view changes glide, never snap
 let cam = 'pilot', zoom = 1;                                 // zoom: 1 = automatic size, more = closer

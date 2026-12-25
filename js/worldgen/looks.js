@@ -6,7 +6,7 @@ export function createLooks(THREE) {
   const dummyD = new THREE.DepthTexture(1, 1); dummyD.compareFunction = THREE.LessEqualCompare; dummyD.needsUpdate = true;
   const v3 = (...a) => new THREE.Vector3(...a);
   const U = { uSun: { value: v3(0, 1, 0) }, uDay: { value: 1 }, uGold: { value: 0 }, uOver: { value: 0 }, uHaze: { value: 1 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(3, 1) }, uCov: { value: .45 }, uNight: { value: 0 }, uWet: { value: 0 },
-    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uRes: { value: new THREE.Vector2(1, 1) } };
+    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uCan: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } };
   const HALF = 20480;
   const ATMO = /* glsl */`
     uniform vec3 uSun, uSunC; uniform float uDay, uGold, uOver, uHaze, uTime, uNight, uCov; uniform sampler2D uWx; uniform vec2 uOff;
@@ -43,11 +43,13 @@ export function createLooks(THREE) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime; uniform vec2 uWind;\n' + vPars)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + vNorm).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vBody)
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;' + (pull ? `gl_Position=projectionMatrix*vec4(mvPosition.xyz*(1.-${pull}*smoothstep(12.,160.,-mvPosition.z)),1.);` : ''));
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; float gSun=1.; uniform float uWet;\n' + ATMO + SUN + fPars)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; float gSun=1., gCan=0.; uniform float uWet,uCan;\n' + ATMO + SUN + fPars)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + fCol).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + fNorm)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + fRough).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + fEmit)
-        .replace('#include <lights_fragment_begin>', 'gSun=sunAt(vWP);\n' + light)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75;')
+        .replace('#include <lights_fragment_begin>', `gSun=sunAt(vWP); if(uCan>.01){ // under the trees: sun spots through the leaves, and eyes used to the shade
+          gCan=uCan*(1.-smoothstep(50.,170.,distance(vWP,cameraPosition))); vec2 sp=vWP.xz+uSun.xz/max(uSun.y,.2)*(12.-vWP.y)+sin(uTime*vec2(.5,.37))*.12; float k=texture2D(uWx,sp/29.).a*.6+texture2D(uWx,sp.yx/11.+.4).a*.4; gSun=max(gSun,gCan*(.10+.75*smoothstep(.54,.68,k))*uDay*(1.-uOver)); }
+        ` + light)
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.35; reflectedLight.indirectDiffuse*=mix(vec3(.84,.90,1.02),vec3(1.5,1.25,1.2),uGold)+uNight*vec3(.22,.24,.30)+uOver*.75; reflectedLight.indirectDiffuse*=1.+gCan*vec3(1.5,1.75,1.2);')
         .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n#include <tonemapping_fragment>');
     }; m.customProgramCacheKey = () => 'hxgen-' + key; return m;
   }
@@ -69,13 +71,18 @@ export function createLooks(THREE) {
       vec2 X=dFdx(xz), Y=dFdy(xz); float yx=dFdx(y), yy=dFdy(y); vec4 g=mat4s(0.,xz/5.3,X/5.3,Y/5.3,D), rk=vec4(.5), gr=vec4(.5), ff=vec4(.5); bool sx=abs(gN.x)>abs(gN.z);
       if(sl>.13||y>900.) rk=mat4s(1.,(sx?vec2(xz.y,y*1.6):vec2(xz.x,y*1.6))/17.,(sx?vec2(X.y,yx*1.6):vec2(X.x,yx*1.6))/17.,(sx?vec2(Y.y,yy*1.6):vec2(Y.x,yy*1.6))/17.,D); if(town>.03||vWet<4.||sl>.05||y>800.) gr=mat4s(2.,xz/6.1,X/6.1,Y/6.1,D); if(forest>.1&&D<2300.) ff=mat4s(3.,xz/7.7,X/7.7,Y/7.7,D);
       float dry=clamp(.15+(n-.5)*2.6+smoothstep(250.,1300.,y)*.55-moist*.7+sl*.5,0.,1.);
-      vec3 grass=mix(vec3(.125,.190,.050),vec3(.30,.265,.110),dry*(1.-.6*step(abs(xz.x-60.),500.)*step(abs(xz.y-850.),1240.)))*(g.rgb*1.5+.3)*(1.+.10*step(.5,fract(xz.x/24.))*step(abs(xz.x-60.),480.)*step(abs(xz.y-850.),1230.)); grass*=.78+.5*w2.a; { float md=smoothstep(.56,.72,w1.g+w2.b*.18)*(1.-farm)*(1.-smoothstep(300.,1500.,D))*step(500.,abs(xz.x-60.)+step(1240.,abs(xz.y-850.))*500.); if(md>.01){ float fd=texture2D(uWx,xz/3.7).a*texture2D(uWx,xz.yx/1.3+.2).a; vec3 fc=w2.r<.45?vec3(.75,.55,.06):w2.r<.55?vec3(.62,.60,.62):vec3(.42,.16,.50); grass=mix(grass,fc,md*mix(smoothstep(.30,.42,fd)*.85,.22,smoothstep(30.,220.,D))); } }
+      vec3 grass=mix(vec3(.125,.190,.050),vec3(.30,.265,.110),dry*(1.-.6*step(abs(xz.x-60.),500.)*step(abs(xz.y-850.),1240.)))*(g.rgb*1.5+.3); grass*=.78+.5*w2.a; { float md=smoothstep(.56,.72,w1.g+w2.b*.18)*(1.-farm)*(1.-smoothstep(300.,1500.,D))*step(500.,abs(xz.x-60.)+step(1240.,abs(xz.y-850.))*500.); if(md>.01){ float fd=texture2D(uWx,xz/3.7).a*texture2D(uWx,xz.yx/1.3+.2).a; vec3 fc=w2.r<.45?vec3(.75,.55,.06):w2.r<.55?vec3(.62,.60,.62):vec3(.42,.16,.50); grass=mix(grass,fc,md*mix(smoothstep(.30,.42,fd)*.85,.22,smoothstep(30.,220.,D))); } }
+      // the airfield: short striped grass beside the runways, longer meadow grass between them, bare earth at the edges
+      if(abs(xz.x-70.)<470.&&abs(xz.y-840.)<1220.){ float a0=abs(xz.x), a1=abs(xz.x+250.), a2=abs(xz.x-170.), in1=step(-150.,xz.y)*step(xz.y,1780.), e=mix(200.,min(min(a0-17.5,a1-14.),a2-6.),in1), cut=1.-smoothstep(30.,31.5,e+(w3.a-.5)*1.5);
+        float band=step(.5,fract(xz.x/15.)), along=step(.5,fract(xz.y/120.)); vec3 sh=vec3(.135,.205,.055)*(g.rgb*1.3+.4)*mix(.90,1.14,band)*mix(.97,1.04,along)*(.88+.25*w2.a), lg=mix(vec3(.155,.200,.062),vec3(.235,.235,.090),smoothstep(.36,.74,w2.g*.6+w3.b*.4))*(g.rgb*1.6+.2)*(.70+.6*w3.a);
+        float bl=smoothstep(.55,.70,w2.b*.6+w1.a*.4); if(D<900.){ float fd=texture2D(uWx,xz/3.1).a*texture2D(uWx,xz.yx/1.2+.2).a; lg=mix(lg,w2.r<.5?vec3(.72,.56,.08):vec3(.66,.64,.62),bl*smoothstep(.31,.42,fd)*.8*(1.-smoothstep(150.,900.,D))); }
+        grass=mix(lg,sh,cut); grass=mix(grass,vec3(.20,.165,.105)*(g.rgb+.5),smoothstep(1.6,.1,e+w3.r*1.4)*.65*step(-3.,e)); }
       // farmland: patchwork fields, each with its own crop and direction of the rows
       if(farm>.02){ vec2 f=mat2(.955,-.296,.296,.955)*xz; float row=floor(f.y/118.); f.x+=ih(ivec2(row,3))*170.; vec2 S=vec2(150.+90.*ih(ivec2(row,9)),118.); vec2 id=vec2(floor(f.x/S.x),row), e=abs(fract(f/S)-.5)*S; float r=ih(ivec2(id)), r2=ih(ivec2(id)+ivec2(57,91)), ed=min(S.x*.5-e.x,S.y*.5-e.y)+(w3.a-.5)*3.;
         vec3 cr=r<.34?mix(vec3(.082,.135,.032),vec3(.12,.17,.05),r2):r<.62?mix(vec3(.15,.175,.06),vec3(.20,.20,.075),r2):r<.8?mix(vec3(.30,.245,.115),vec3(.36,.30,.15),r2):mix(vec3(.17,.12,.075),vec3(.225,.165,.105),r2);
         vec2 dir=r2<.5?f:f.yx; float ln=sin(dir.x*1.9), tr=1.-smoothstep(.25,.7,abs(fract(dir.x/19.)-.5)*19.); cr*=(.94+.12*ln*(1.-smoothstep(60.,300.,D)))*(.62+.5*w3.a+.32*w2.r)*(g.rgb*.8+.6); cr=mix(cr,cr*.72,tr*.6*(1.-smoothstep(300.,1200.,D))); cr=mix(cr,grass,.22+.3*smoothstep(.55,.8,w2.g));
         cr=mix(vec3(.055,.078,.026)*(.6+.8*w3.a),cr,smoothstep(1.5,4.5,ed+smoothstep(.45,.65,w2.a)*6.)); grass=mix(grass,cr,smoothstep(.12,.5,farm)); }
-      vec3 fl=mix(vec3(.050,.066,.022),vec3(.12,.085,.045),w3.r*.6)*(ff.rgb*1.6+.2);
+      vec3 fl=mix(vec3(.050,.066,.022),vec3(.12,.085,.045),w3.r*.6)*(ff.rgb*1.6+.2); fl=mix(fl,vec3(.052,.098,.022)*(ff.rgb*1.3+.4),.8*smoothstep(.44,.60,w3.g*.6+w2.a*.4)); fl*=.72+.6*texture2D(uWx,xz/9.3).a;
       // from far away the forest is a canopy: crowns, gaps, shade (near, the real trees stand here)
       float cr1=.5, cr2=.5; if(forest>.1&&D>350.){ cr1=texture2D(uWx,xz/61.).a; cr2=texture2D(uWx,xz.yx/143.).a; } vec3 canopy=mix(vec3(.020,.047,.012),vec3(.075,.128,.030),smoothstep(.3,.75,cr1*.6+cr2*.4))*(.72+.6*w2.r); canopy=mix(canopy,canopy*vec3(.8,1.02,1.15),smoothstep(150.,600.,y));
       vec3 c=mix(grass,mix(fl,canopy,smoothstep(500.,2300.,D)),smoothstep(.28,.62,forest+(w3.a-.5)*.35));
@@ -92,15 +99,18 @@ export function createLooks(THREE) {
     fNorm: /* glsl */`{ vec3 p=vWP-cameraPosition, dx=dFdx(p), dy=dFdy(p); vec3 r1=cross(dy,gN), r2=cross(gN,dx); float dt=dot(dx,r1); vec3 gd=sign(dt)*(dFdx(gRel)*r1+dFdy(gRel)*r2); float k=length(gd); gd*=min(1.,abs(dt)*1.1/max(k,1e-9)); normal=normalize((viewMatrix*vec4(normalize(max(abs(dt),1e-9)*gN-gd),0.)).xyz); }` });
   // --- trees: instanced; every tree its own size, turn, tint, and sway ---
   const tree = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'tree', {
-    vPars: 'attribute vec4 iA; attribute vec4 iB; varying float vT; varying vec3 vL,vON;',
+    vPars: 'attribute vec4 iA; attribute vec4 iB; varying float vT,vSp; varying vec3 vL,vON;',
     vNorm: 'float cR=cos(iB.x), sR=sin(iB.x); mat3 rY=mat3(cR,0.,-sR,0.,1.,0.,sR,0.,cR); vON=objectNormal; objectNormal=rY*objectNormal;',
-    vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz-=uWind.yx*vec2(1.,-1.)*sw*.35; transformed+=iA.xyz; vT=iB.z;',
-    fPars: 'varying float vT; varying vec3 vL,vON;',
-    fCol: '{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); if(leaf>.5&&D<900.&&nz<.60-rim*.62) discard; diffuseColor.rgb*=mix(1.,(.42+smoothstep(.30,.70,nz)*1.25)*mix(.74,1.22,vT),leaf); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.06,.8),leaf*step(.8,fract(vT*7.3))); }',
-    fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(0.,.5,0.,0.)).xyz);   // (leaves are lit the same from both sides)' });
+    vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz-=uWind.yx*vec2(1.,-1.)*sw*.35; transformed+=iA.xyz; vT=iB.z; vSp=iB.w;',
+    fPars: 'varying float vT,vSp; varying vec3 vL,vON; vec3 gLf=vec3(0.); vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }',
+    fCol: `{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); if(leaf>.5&&D<900.&&nz<.60-rim*.62) discard; float lv=.42+smoothstep(.30,.70,nz)*1.25;
+      if(leaf>.5&&D<75.){ float nr=1.-smoothstep(22.,75.,D), hit=0., lt=.34; for(int k=0;k<3;k++){ float t0=float(k)*1.1+.4, c0=cos(t0), s0=sin(t0); vec2 p=mat2(c0,-s0,s0,c0)*lu*(k==0?4.9:k==1?5.7:4.2)*(vSp<.5?1.35:1.); p+=(texture2D(uWx,lu/5.+float(k)*.3).rg-.5)*2.6+vT*19.; vec2 id=floor(p), h=h22(id+float(k)*31.); vec2 e=fract(p)-.5; float a=h.x*6.283, ca=cos(a), sa=sin(a); e=mat2(ca,-sa,sa,ca)*e; float w=(vSp<.5?.085:.21)*(1.-pow(abs(e.x)*2.05,2.)); if(abs(e.x)<.485&&abs(e.y)<w){ hit=1.; lt=(.72+.62*h.y)*(1.-.22*float(k))*(.86+.35*smoothstep(-w,w,e.y)); gLf=vec3(h-.5,h.y-h.x)*1.1*nr; break; } }
+        if(hit<.5&&rim<.62&&nr>.35) discard; lv=mix(lv,lt*mix(1.,lv,.45),nr); }
+      diffuseColor.rgb*=mix(1.,lv*mix(.74,1.22,vT),leaf); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.06,.8),leaf*step(.8,fract(vT*7.3))); }`,
+    fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(gLf+vec3(0.,.5,0.),0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
   // far trees: same light and sway, no cut-out edges (a shader that can drop pixels stops the chip hiding covered ones early)
-  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
+  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, '').replace(/if\(leaf>\.5&&D<75\.\)[\s\S]*?lv=mix\(lv,lt[^}]*\}/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',
