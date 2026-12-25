@@ -67,7 +67,7 @@ function hedge(x, z, k) { if (farmA[k] < 90) return 0; const fx0 = .955 * x + .2
 let farmA; const TREE = 200;
 function trees(cx, cz) {
   const x0 = cx * TREE, z0 = cz * TREE, r = rng(cx * 73856093 ^ cz * 19349663), L = [[], []], st = 8.2;
-  const add = (x, z, sp, sc) => { L[sp].push(x, ground.heightAt(x, z) - .25, z, sc, r() * 6.283, r(), r(), 0); };
+  const add = (x, z, sp, sc) => { L[sp].push(x, ground.heightAt(x, z) - .25, z, sc, r() * 6.283, r(), r(), sp); };
   for (let a = 0; a < TREE; a += st) for (let b = 0; b < TREE; b += st) {
     const x = x0 + a + r() * st * .95, z = z0 + b + r() * st * .95, gx = (x + HALF) / 40, gz = (z + HALF) / 40, q = r(), q2 = r(), q3 = r(); if (gx < 1 || gz < 1 || gx > M - 2 || gz > M - 2) continue;
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i, f = mix(mix(forest[k], forest[k + 1], u), mix(forest[k + M], forest[k + M + 1], u), v) / 255, h = SH[k];
@@ -83,8 +83,8 @@ const blocked2 = (x, z) => { for (const o of hash.get(key(x, z)) || []) if (o.b 
 const fence = () => setBlocked((x, z) => { for (const o of hash.get(key(x, z)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
   // the shapes for the whole city now; close-up detail (balconies, gardens, roof plant) later, block by block
-  const cells = new Map(), none = new Mesh(); for (const b of map.buildings) { const k = cellOf(b); if (!cells.has(k)) cells.set(k, new Mesh()); none.nv = none.ni = 0; building(cells.get(k), none, b); }
-  return [...cells].map(([k, m]) => ({ k, a: m.out() }));
+  const cells = new Map(), none = new Mesh(); const det = {}; for (const b of map.buildings) { const k = Math.floor(b[0] / 900) + '_' + Math.floor(b[1] / 900), q = det[cellOf(b)] ??= [0, 0, 0, 0]; q[0] += b[0]; q[1] += b[8]; q[2] += b[1]; q[3]++; if (!cells.has(k)) cells.set(k, new Mesh()); none.nv = none.ni = 0; building(cells.get(k), none, b); }
+  return { c: [...cells].map(([k, m]) => ({ k, a: m.out() })), det };
 }
 const cellOf = b => Math.floor(b[0] / 250) + '_' + Math.floor(b[1] / 250); let byCell = null;
 function detail(k) { if (!byCell) { byCell = new Map(); for (const b of map.buildings) { const c = cellOf(b); byCell.has(c) ? byCell.get(c).push(b) : byCell.set(c, [b]); } fence(); } const D = new Mesh(), none = new Mesh(); for (const b of byCell.get(k) || []) { none.nv = none.ni = 0; building(none, D, b); } return D.out();
@@ -138,7 +138,7 @@ function groundTex(n = 256) {
 self.onmessage = async ({ data: q }) => {
   try {
     if (q.t === 'init') { await init(q.base); const { A, B } = masks(), c = cloudNoise(), g = groundTex(); post(q.id, { A, B, D: c.D, W: c.W, g, map }, [A.buffer, B.buffer, c.D.buffer, c.W.buffer, g.buffer]); }
-    else if (q.t === 'city') { const c = city(); post(q.id, { c }, c.flatMap(o => Object.values(o.a).map(v => v.buffer))); }
+    else if (q.t === 'city') { const { c, det } = city(); post(q.id, { c, det }, c.flatMap(o => Object.values(o.a).map(v => v.buffer))); }
     else if (q.t === 'detail') { const d = detail(q.k); post(q.id, { d }, Object.values(d).map(v => v.buffer)); }
     else if (q.t === 'roads') post(q.id, roads());
     else if (q.t === 'water') post(q.id, water());

@@ -100,7 +100,7 @@ export function createLooks(THREE) {
     fNorm: 'normal=normalize(normalize(vNormal)+(viewMatrix*vec4(0.,.5,0.,0.)).xyz);   // (leaves are lit the same from both sides)' });
   tree.side = THREE.DoubleSide;
   // far trees: same light and sway, no cut-out edges (a shader that can drop pixels stops the chip hiding covered ones early)
-  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
+  const treeFar = tree.clone(); treeFar.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('attribute vec4 iA;', 'attribute float sp; attribute vec4 iA;').replace('transformed+=iA.xyz;', 'transformed*=1.-step(.5,abs(sp-iB.w)); transformed+=iA.xyz;'); sh.fragmentShader = sh.fragmentShader.replace(/if\(leaf>\.5&&D<900\.[^;]*discard;/, ''); })(tree.onBeforeCompile); treeFar.customProgramCacheKey = () => 'hxgen-treefar';
   // --- buildings: windows are real recesses (the ray is followed into the wall), glass reflects the sky ---
   const bld = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'bld', {
     vPars: 'attribute vec4 fac; varying vec4 vF; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vF=fac;',

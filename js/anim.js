@@ -9,6 +9,8 @@
 // show a still frame when the system asks for reduced motion.
 const Anim = (() => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // phones in the Sim: decorations stay still, the 3D world needs the processor
+  const busy = matchMedia('(pointer: coarse)').matches && /fly\.html/.test(location.pathname), calm = () => reduced.matches || busy;
   let lib = null;
   const data = {};
   const live = new Map();                                 // element -> lottie instance
@@ -29,7 +31,7 @@ const Anim = (() => {
       const a = live.get(e.target);
       if (!a) continue;
       e.target.__visible = e.isIntersecting;
-      if (e.isIntersecting && !document.hidden && !reduced.matches) a.play(); else a.pause();
+      if (e.isIntersecting && !document.hidden && !calm()) a.play(); else a.pause();
     }
   });
 
@@ -51,11 +53,11 @@ const Anim = (() => {
       live.set(el, a);
       el.classList.add('anim-on');
       const cycle = (el.dataset.animCycle || '').split(',').filter(Boolean);
-      if (cycle.length > 1 && !reduced.matches) a.addEventListener('loopComplete', () => {
+      if (cycle.length > 1 && !calm()) a.addEventListener('loopComplete', () => {
         set(el, cycle[(cycle.indexOf(name) + 1) % cycle.length]);
         setTimeout(() => { const b = live.get(el); if (b && el.__visible && !document.hidden) b.play(); }, 0);
       });
-      if (reduced.matches) {
+      if (calm()) {
         const f = el.dataset.still != null ? +el.dataset.still : loop ? 0.5 : 1;
         a.goToAndStop(Math.round((a.totalFrames - 1) * f), true);
       } else if (!loop) {
@@ -87,7 +89,7 @@ const Anim = (() => {
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('visibilitychange', () => {
-    for (const [el, a] of live) if (document.hidden || reduced.matches) a.pause(); else if (el.__visible && a.loop) a.play();
+    for (const [el, a] of live) if (document.hidden || calm()) a.pause(); else if (el.__visible && a.loop) a.play();
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scan()); else scan();
   return { set, scan };
