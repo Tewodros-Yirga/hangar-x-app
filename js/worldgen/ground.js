@@ -61,7 +61,7 @@ export function makeGround(H, calm) {                              // H: Float32
   }
   function heightAt(x, z) {
     let h = grid(x, z), bk = 1;
-    for (const f of FALLS) { const dx = x - f[0], dz = z - f[1]; if (Math.abs(dx) > 170 || Math.abs(dz) > 170) continue; const t = dx * f[2] + dz * f[3], c = Math.abs(-dx * f[3] + dz * f[2]), R = f[5]; if (Math.abs(t) > R || c > 120) continue; const w = smooth(120, 45, c), u = smooth(-1, 9, t); h += w * mix(f[4] * (R + t), -f[4] * (R - t), u); bk = Math.min(bk, 1 - w); }
+    for (const f of FALLS) { const dx = x - f[0], dz = z - f[1]; if (Math.abs(dx) > 170 || Math.abs(dz) > 170) continue; const t = dx * f[2] + dz * f[3], c = Math.abs(-dx * f[3] + dz * f[2]), R = f[5]; if (Math.abs(t) > R || c > 120) continue; const w = smooth(120, 45, c), u = smooth(-4, 13, t); h += w * mix(f[4] * (R + t), -f[4] * (R - t), u); bk = Math.min(bk, 1 - w); }
     h += bk > 0.02 ? bump(x, z) * bk : 0;
     const L = waterLevel(z), li = lakeIn(x, z);
     if (li > -260) {                                               // lake: a gentle beach, then deeper

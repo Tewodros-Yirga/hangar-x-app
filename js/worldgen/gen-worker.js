@@ -16,6 +16,8 @@ async function init(base) {
   calm = c; flow = f; map = m; ground = G.makeGround(H, calm);
   map.buildings.forEach(b => into(b[0], b[1], { b, r: Math.hypot(b[3], b[4]) / 2 }));
   for (const r of map.roads) for (let i = 0; i < r.p.length; i += 4) into(r.p[i], r.p[i + 2], { x: r.p[i], z: r.p[i + 2], r: Math.hypot(r.w / 2, 10) + 1.5 });
+  // no trees through the metro: a clear strip along it, wider where it dives into the tunnel
+  if (map.metro) { const p = map.metro.p; for (let i = 0; i < p.length; i += 3) { const up = p[i + 1] - ground.heightAt(p[i], p[i + 2]); if (up > -11) into(p[i], p[i + 2], { x: p[i], z: p[i + 2], r: up < 7 ? 17 : 10 }); } }
 }
 const blocked = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) { if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } else if (Math.hypot(o.x - x, o.z - z) < o.r + pad * .5) return true; } return false; };
 
