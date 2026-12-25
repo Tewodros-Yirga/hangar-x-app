@@ -11,15 +11,19 @@ export const RUNWAY2 = { x: -250, half: 11 };              // parallel runway fo
 export const HELIPAD = { x: 72, z: 60, r: 13 };          // beside the runway: where the quadcopter starts
 // everything hard on the airfield, as [x0, x1, z0, z1]: drawn by airfield.js, kept free of grass, no dust over it
 const Rw = RUNWAY, R2x = RUNWAY2.x;
+export const TW = 11.5;                                                    // half the width of a taxiway (23 m, room for an airliner)
 export const CROSSINGS = [Rw.z0 + 10, 815, Rw.z1 - 10];                         // taxiways between the two runways
 export const PERIMETER = [[-391, -385, -368, 2046], [-391, 303, -368, -362], [297, 303, -362, 330], [297, 303, 1330, 2040], [-391, 303, 2040, 2046]];   // service road just inside the fence
-export const PAVED = [[-17.5, 17.5, Rw.z0 - 40, Rw.z1 + 40], [R2x - 14, R2x + 14, Rw.z0 - 30, Rw.z1 + 30], [164, 176, Rw.z0, Rw.z1], [234, 530, 325, 1335], [17, HELIPAD.x, HELIPAD.z - 2.6, HELIPAD.z + 2.6],
-  ...[Rw.z0 + 10, 600, 1180, Rw.z1 - 10].map(z => [17, 164, z - 6.5, z + 6.5]), ...[450, 830, 1210].map(z => [176, 235, z - 6.5, z + 6.5]), ...CROSSINGS.map(z => [R2x + 14, -17.5, z - 6.5, z + 6.5]), ...PERIMETER,
+export const PAVED = [[-17.5, 17.5, Rw.z0 - 40, Rw.z1 + 40], [R2x - 14, R2x + 14, Rw.z0 - 30, Rw.z1 + 30], [170 - TW, 170 + TW, Rw.z0 - 2, Rw.z1 + 2], [234, 530, 325, 1335], [17, HELIPAD.x, HELIPAD.z - 4, HELIPAD.z + 4],
+  ...[Rw.z0 + 10, 600, 1180, Rw.z1 - 10].map(z => [17, 170, z - TW, z + TW]), ...[450, 830, 1210].map(z => [170, 235, z - TW, z + TW]), ...CROSSINGS.map(z => [R2x + 14, -17.5, z - TW, z + TW]), ...PERIMETER,
   [530, 567.4, 596, 1010], [567.4, 616, 651, 907], [616, 716, 736, 856], [616, 716, 610, 736], [616, 656, 893, 907]];
-export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
+// rounded corners where taxiways meet: [corner x, z, and which way the corner opens]
+export const FILLET = 17, FILLETS = (() => { const o = [], zs = [Rw.z0 + 10, 600, 1180, Rw.z1 - 10]; for (const s of [-1, 1]) { for (const z of zs) { if (!((z < 0 && s < 0) || (z > 1700 && s > 0))) o.push([170 - TW, z + s * TW, -1, s]); o.push([17.5, z + s * TW, 1, s]); } for (const z of [450, 830, 1210]) o.push([170 + TW, z + s * TW, 1, s], [235, z + s * TW, -1, s]); for (const z of CROSSINGS) o.push([-17.5, z + s * TW, -1, s], [R2x + 14, z + s * TW, 1, s]); } return o; })();
+export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; for (const [a, b, p, q] of FILLETS) { const u = FILLET - (x - a) * p, v = FILLET - (z - b) * q; if (u > 0 && v > 0 && u <= FILLET && v <= FILLET && u * u + v * v > (FILLET - m) * (FILLET - m)) return true; } return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
 // the town side of the airport: plaza, drop-off road, car park (drawn by landside.js; no trees, grass or houses there)
 export const LANDSIDE = [530, 735, 596, 1050];
-export const CITY = { x: 1150, z: 4450, r: 2350, ang: 0.13 };
+export const CITY = { x: 1150, z: 4450, r: 3150, ang: 0.13 };
+export const STREETS = { r: 2200, n: 1536 };               // the inner city's street map: half its width in metres, and its picture size
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
 // waterfalls: where a mountain stream crosses a steep face, the slope is gathered into one cliff
 // (x, z, downhill direction, slope there, half length of the face it gathers)

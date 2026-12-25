@@ -408,10 +408,29 @@ addEventListener('keydown', e => {
     UI.toast(`Elevator trim ${trimE > 0 ? 'nose up ' : trimE < 0 ? 'nose down ' : ''}${Math.abs(Math.round(trimE * 100))} %`, 900);
   }
   else if (e.code === 'KeyF') { const f = document.getElementById('fpsMeter'); if (f) f.hidden = !f.hidden; }
+  else if (e.code === 'KeyG') setFull(!document.body.classList.contains('fly-full'));
+  else if (e.code === 'Escape' && document.body.classList.contains('fly-full')) setFull(false);
   else if (e.code === 'KeyU') document.body.classList.toggle('fly-clean');   // hide the on-screen panels for a clean view
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+
+// Full screen: only the flight. Every panel is hidden; moving the mouse (or a tap) brings the camera
+// buttons back for a moment. The tower's new messages still show, briefly. (iPhones can't give a web
+// page the real full screen: there the view fills the browser window.)
+let peekT = 0, atcT = 0;
+const peek = () => { const c = document.body.classList; if (!c.contains('fly-full')) return; c.add('fly-peek'); clearTimeout(peekT); peekT = setTimeout(() => c.remove('fly-peek'), 2600); };
+function setFull(on) {
+  document.body.classList.toggle('fly-full', on); document.body.classList.remove('fly-peek', 'fly-atcnew');
+  const b = $('fullBtn'); if (b) { b.textContent = on ? 'Exit full' : 'Full screen'; b.setAttribute('aria-pressed', on); b.blur(); }
+  const root = document.documentElement, now = document.fullscreenElement || document.webkitFullscreenElement;
+  try { if (on && !now) { const p = (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root); p?.catch?.(() => {}); } else if (!on && now) { const p = (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); p?.catch?.(() => {}); } } catch { /* the view still fills the window */ }
+  if (on) { peek(); UI.toast(touchDev ? 'Tap for the buttons' : 'Move the mouse for the buttons · G or Esc to leave', 2600); }
+}
+$('fullBtn').onclick = () => setFull(!document.body.classList.contains('fly-full'));
+for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && document.body.classList.contains('fly-full')) setFull(false); });
+addEventListener('pointermove', peek, { passive: true }); addEventListener('pointerdown', peek, { passive: true });
+new MutationObserver(() => { const c = document.body.classList; if (!c.contains('fly-full')) return; c.add('fly-atcnew'); clearTimeout(atcT); atcT = setTimeout(() => c.remove('fly-atcnew'), 7000); }).observe($('atcText'), { childList: true, characterData: true, subtree: true });
 
 function setArm(on) {
   tx.arm = on ? 2000 : 1000;
@@ -781,12 +800,12 @@ async function loadSatellite(lat, lon) {
 // buildings. Off (or offline) = the practice field with flat satellite ground.
 // Two worlds behind the same calls: the real Addis map (world3d.js) and the generated valley
 // (js/worldgen/). `world` is whichever one you start in.
-const earth = createWorld(THREE, { scene, renderer, quality: () => LIFE.q });
+const earth = createWorld(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra });
 let valley = null, curWorld = earth;
 const inValley = () => curWorld === valley && !!valley;
 const world = new Proxy({}, { get: (_, k) => { const v = curWorld[k]; return typeof v === 'function' ? v.bind(curWorld) : v; } });
 function pickWorld(gen) {
-  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl })) : earth;
+  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl })) : earth;
   if (next !== curWorld) { curWorld.disable(); curWorld = next; }
 }
 let worldBuilding = null;                              // the footprint the aircraft is over (walls vs roofs)
@@ -939,16 +958,19 @@ let propPhase = 0;
 // contact shadow, prop-wash dust, drifting clouds with shadows, birds. On a slow
 // device it drops to 'low' by itself (fewer pixels, smaller shadows, no extras).
 // Quality: the pilot's choice (Auto / High / Medium / Low, saved on this device).
-// Auto starts at High and steps down one tier at a time if frames stay slow for 3 s.
-const QUAL_CHOICES = ['auto', 'high', 'medium', 'low'];
+// Auto starts at High. It ignores slow moments while the world is still loading, steps down only when
+// frames stay slow, climbs back when there is room again, and on a computer never goes below Medium.
+const QUAL_CHOICES = ['auto', 'ultra', 'high', 'medium', 'low'];
 const qualChoice = (() => { const v = localStorage.getItem('hx.simQuality'); return QUAL_CHOICES.includes(v) ? v : 'auto'; })();
-const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : qualChoice,   // (phones start at Medium)
+const LIFE = { choice: qualChoice, q: qualChoice === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : qualChoice === 'ultra' ? 'high' : qualChoice, ultra: qualChoice === 'ultra',   // (phones start at Medium)
   ema: 0.016, slowFor: 0, t0: performance.now(), fps: 60 };
 // 3D resolution. GPU cost grows with the square of this, so phones (touch, often 3× screens) are capped
 // lower: 1.75 on High is still sharp, but ~2× fewer pixels than 2.5. (Instruments/map keep full sharpness.)
 const touchDev = matchMedia('(pointer: coarse)').matches;
-const resNow = () => qualDpr(LIFE.q) * (inValley() ? LIFE.res || 1 : 1);   // (the valley trims resolution in small steps, see updateLife)
-const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.5, low: 1 }; return Math.min(cap[q] || cap.medium, !touchDev && q === 'high' && inValley() ? Math.max(d, 1.4) : d); };   // (ordinary screens: drawn a little larger, then scaled down = crisper)
+// Auto on a full screen (far more pixels than the window): no more than the chip can fill smoothly. High and Ultra draw them all.
+const PIXELS = { high: 3.5e6, medium: 2.6e6, low: 1.6e6 };
+const resNow = () => { const d = qualDpr(LIFE.q), h = document.getElementById('scene'), px = h ? h.clientWidth * h.clientHeight * d * d : 0; return d * (touchDev || !px || LIFE.choice !== 'auto' ? 1 : Math.min(1, Math.sqrt(PIXELS[LIFE.q] / px))) * (inValley() ? LIFE.res || 1 : 1); };   // (the valley trims resolution in small steps, see updateLife)
+const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.75, low: 1.25 }; if (LIFE.ultra) return touchDev ? Math.min(d, 2.5) : Math.min(3, Math.max(2, d * 1.2)); return Math.min(cap[q] || cap.medium, !touchDev && q === 'high' && inValley() ? Math.max(d, 1.4) : d); };   // (ordinary screens: drawn a little larger, then scaled down = crisper)
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1097,11 +1119,11 @@ const birds = new THREE.Group(); scene.add(birds);
 }
 
 function setQuality(q) {
-  LIFE.q = q; LIFE.slowFor = 0; LIFE.t0 = performance.now();
+  LIFE.q = q; LIFE.slowFor = LIFE.fastFor = 0; LIFE.t0 = performance.now();
   if (!renderer) return;
   const low = q === 'low';
   renderer.setPixelRatio(resNow());
-  const sm = q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
+  const sm = LIFE.ultra ? 4096 : q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
   sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   birds.visible = cloudShadows.visible = !low; dust.visible = false;   // (no puffs behind the aircraft)
@@ -1111,11 +1133,11 @@ function setQuality(q) {
 function syncQualBtn() {
   const b = document.getElementById('qualBtn'); if (!b) return;
   const name = { high: 'High', medium: 'Med', low: 'Low' }[LIFE.q];
-  b.textContent = LIFE.choice === 'auto' ? `Auto · ${name}` : name;
+  b.textContent = LIFE.ultra ? 'Ultra' : LIFE.choice === 'auto' ? `Auto · ${name}` : name;
 }
 function chooseQuality(c) {
   LIFE.choice = c; localStorage.setItem('hx.simQuality', c);
-  setQuality(c === 'auto' ? 'high' : c);
+  LIFE.wait = 0; LIFE.res = 1; LIFE.ultra = c === 'ultra'; setQuality(LIFE.ultra ? 'high' : c === 'auto' ? (touchDev ? 'medium' : 'high') : c);
 }
 {
   const b = document.getElementById('qualBtn');
@@ -1128,16 +1150,20 @@ function updateLife(dtS, x, y, z, hdg) {
   const now = performance.now(), t = now / 1000;
   // frame timing (FPS counter: F key) and Auto quality: under ~35 fps for 3 s = one tier down
   if (dtS > 0 && dtS < 0.25) {
-    LIFE.ema += (dtS - LIFE.ema) * 0.05; LIFE.fps = 1 / LIFE.ema;
-    if (dtS < 0.09 && now - LIFE.t0 > 5000 && LIFE.choice === 'auto') {
+    LIFE.ema += (dtS - LIFE.ema) * (1 - Math.exp(-dtS * 3)); LIFE.fps = 1 / LIFE.ema;
+    if (dtS < 0.09 && now - LIFE.t0 > (LIFE.warm ? 5000 : 20000) && LIFE.choice === 'auto') {
+      LIFE.warm = true;                                 // (the first 20 s are loading, not flying)
       LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
+      LIFE.fastFor = LIFE.ema < 0.019 ? (LIFE.fastFor || 0) + dtS : 0;
       if (inValley()) {                                 // keep it smooth without a visible jump: resolution moves by a few percent
         LIFE.res ||= 1; LIFE.dn = LIFE.ema > 1 / 43 ? (LIFE.dn || 0) + dtS : 0; LIFE.up = LIFE.ema < 1 / 57 ? (LIFE.up || 0) + dtS : 0;
         if (LIFE.dn > 1 && LIFE.res > 0.84) { LIFE.res = Math.max(0.84, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
         else if (LIFE.up > 3 && LIFE.res < 1 && now > (LIFE.hold || 0)) { LIFE.res = Math.min(1, LIFE.res * 1.06); LIFE.up = 0; renderer.setPixelRatio(resNow()); }
         if (LIFE.res > 0.84) LIFE.slowFor = 0;
       }
-      if (LIFE.slowFor > 3 && LIFE.q !== 'low') setQuality(LIFE.q === 'high' ? 'medium' : 'low');
+      const top = touchDev ? 'medium' : 'high', floor = touchDev ? 'low' : 'medium';
+      if (LIFE.slowFor > 6 && LIFE.q !== floor) { LIFE.wait = Math.min(240, (LIFE.wait || 12) * 2); setQuality(LIFE.q === 'high' ? 'medium' : 'low'); }
+      else if (LIFE.fastFor > (LIFE.wait || 12) && LIFE.q !== top && (LIFE.res || 1) > 0.95) setQuality(LIFE.q === 'low' ? 'medium' : 'high');   // (each failed climb waits twice as long)
     }
   }
   if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q} · ${renderer.domElement.width}×${renderer.domElement.height}`; }
@@ -1764,7 +1790,7 @@ const resize = () => {
   const w = host.clientWidth, h = host.clientHeight;
   if (!w || !h) return;
   hostW = w; hostH = h;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(resNow()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 };
 if (renderer) {
   renderer.setPixelRatio(resNow());
@@ -2096,16 +2122,17 @@ function updateUi(nowMs = performance.now()) {
   if (slow) { const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
   $('hoverTick').hidden = aircraft > 0;
   setS($('hoverTick'), 'top', `${Math.round(pl.clientHeight / 2 - hy * pr - 1)}px`); }
+  const barDt = Math.min(.2, (nowMs - (shown.at || 0)) / 1000), barK = 1 - Math.exp(-barDt * 12); shown.at = nowMs;   // (same speed on every screen)
   if (aircraft > 0) {
     // Show live control deflections & throttle for Project-C
     const mapIds = [['m4', 'esc1'], ['m1', 'esc2'], ['m3', 'esc3'], ['m2', 'esc4']];
     mapIds.forEach(([elId, key], idx) => {
-      shown.m[idx] += (st[key] - shown.m[idx]) * 0.35;
+      shown.m[idx] += (st[key] - shown.m[idx]) * barK;
       setS($(elId), 'height', `${Math.round(Math.max(0, Math.min(100, (shown.m[idx] - 1000) / 10)))}%`);
     });
   } else {
     for (let i = 1; i <= 4; i++) {
-      shown.m[i - 1] += (st[`esc${i}`] - shown.m[i - 1]) * 0.3;
+      shown.m[i - 1] += (st[`esc${i}`] - shown.m[i - 1]) * barK;
       setS($(`m${i}`), 'height', `${Math.round(Math.max(0, Math.min(100, (shown.m[i - 1] - 1000) / 10)))}%`);
     }
   }
@@ -2717,6 +2744,7 @@ function frame(now) {
     while (st.t * 1000 < clockT && steps < 200) { steps++; sim.run(1); const o = prevSt || {}; prevSt = st; st = sim.state(o); }
     if (steps >= 200) clockT = null;
     if (steps) { record(); afterLanding(); atcStep(dtS); }
+    { const d = world.on && world.danger; if (d && d.low && st && !st.onGround && d.people + d.cars > 0 && now - (LIFE.lowAt || -1e9) > 9000) { LIFE.lowAt = now; UI.toast('Too low over people! Climb and turn away.', 3200); if (Callouts.enabled) Callouts.say('Too low. People below. Climb.'); } }
   }
   draw3d(dtS);
   if (++uiCount % 2 === 0) updateUi(now);

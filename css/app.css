@@ -2243,6 +2243,19 @@ body.fly-clean .fly-cam { opacity: .25; } body.fly-clean .fly-cam:hover { opacit
 
 @media (max-width: 700px) { .fly-credit { white-space: normal; text-align: center; width: calc(100% - 16px); font-size: 8px; line-height: 1.25; } }
 
+/* Sim: full screen = only the flight. Buttons come back while the mouse moves (.fly-peek). */
+body.fly-full { overflow: hidden; }
+body.fly-full .fly { animation: none; }   /* (its finished animation would trap the fixed view inside the page) */
+body.fly-full .fly-view { position: fixed; inset: 0; z-index: 2400; min-height: 0; border: 0; border-radius: 0; }
+body.fly-full :is(.topbar, .fly-side) { visibility: hidden; }
+body.fly-full :is(.fly-hud, .fly-status, .fly-doing, .fly-credit, .fly-cam, .fly-atc, .fly-sticks, .fly-marker) { opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+body.fly-full .fly-sticks * { pointer-events: none; }
+body.fly-full.fly-peek .fly-cam { opacity: 1; pointer-events: auto; }
+body.fly-full:is(.fly-peek, .fly-atcnew) .fly-atc { opacity: 1; pointer-events: auto; top: 18px; }
+body.fly-full.fly-peek .fly-credit { opacity: .7; }
+body.fly-full:not(.fly-peek) .fly-scene { cursor: none; }
+@media (pointer: coarse) { body.fly-full .fly-sticks { opacity: .4; } body.fly-full .fly-sticks .fly-pad { pointer-events: auto; } }
+
 /* Sim: time of day and weather */
 .fly-sky { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin: 10px 0 6px; font-size: 12px; color: var(--mute); }
 .fly-sky label { display: flex; flex-direction: column; gap: 4px; }
