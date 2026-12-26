@@ -83,6 +83,8 @@ function paintBody(kind) {
     line(.5, 2.6); seg(T.cowl[0], 24, T.cowl[0], 5); line(.4); seg(T.cowl[1], T.split, T.cowl[0], T.split);
     g.fillStyle = 'rgba(40,46,56,.5)'; bg.fillStyle = '#c8c8c8'; for (let z = T.cowl[0] + 1; z < T.cowl[1]; z += 1.5) { g.beginPath(); g.arc(X(z), Y(T.split + .32), 2.4, 0, 7); g.fill(); bg.beginPath(); bg.arc(X(z), Y(T.split + .32), 3, 0, 7); bg.fill(); }
     g.fillStyle = 'rgba(20,22,27,.82)'; bg.fillStyle = '#181818'; for (let i = 0; i < 4; i++) { const lx = Math.min(X(28.8 - i * .8), X(28.4 - i * .8)); g.fillRect(lx, Y(11.4), .4 * s, 1.1 * sy); bg.fillRect(lx, Y(11.4), .4 * s, 1.1 * sy); }
+    // faint exhaust soot trail aft of cowling exit
+    { const x0 = X(28.5), x1 = X(8), eg = g.createLinearGradient(x0, 0, x1, 0); eg.addColorStop(0, 'rgba(32,28,24,.20)'); eg.addColorStop(1, 'rgba(32,28,24,0)'); g.fillStyle = eg; g.fillRect(Math.min(x0, x1), Y(10.6), Math.abs(x1 - x0), 1.6 * sy); }
     // skin joints and rivets on the metal Cessna; the composite DA-40 is smooth
     for (const z of T.rings) { line(.26, 1.8); seg(z, 24, z, 5); if (kind === 'cessna') { g.fillStyle = 'rgba(50,56,66,.26)'; bg.fillStyle = '#b4b4b4'; for (let y = 6; y < 23; y += .42) for (const o of [-.28, .28]) { g.beginPath(); g.arc(X(z + o), Y(y), 1.5, 0, 7); g.fill(); bg.beginPath(); bg.arc(X(z + o), Y(y), 2.2, 0, 7); bg.fill(); } } }
     if (kind === 'cessna') { g.fillStyle = 'rgba(50,56,66,.22)'; bg.fillStyle = '#b0b0b0'; for (let z = -40; z < 23; z += .5) for (const y of [16.75, 9.2]) { g.beginPath(); g.arc(X(z), Y(y), 1.4, 0, 7); g.fill(); bg.beginPath(); bg.arc(X(z), Y(y), 2, 0, 7); bg.fill(); } }
@@ -95,8 +97,9 @@ function paintBody(kind) {
       bg.lineWidth = 12; bg.lineJoin = 'round'; bg.strokeStyle = '#d0d0d0'; outline(bg, X, Y, w); bg.stroke(); bg.fillStyle = '#606060'; bg.fill();
       gr = g.createLinearGradient(0, Y(21), 0, Y(17)); gr.addColorStop(0, '#46586b'); gr.addColorStop(1, '#7d92a6'); g.fillStyle = gr; g.fill();
       q.save(); q.scale(1 / F, 1 / F); q.beginPath(); q.rect(0, left ? 0 : H / 2, W, H / 2); q.clip(); outline(q, X, Y, w); q.fillStyle = 'rgb(0,14,205)'; q.fill(); q.restore();
-      // the seat backs and headrests show through as soft shapes
-      g.save(); outline(g, X, Y, w); g.clip(); g.fillStyle = 'rgba(16,20,26,.42)'; for (const z of kind === 'cessna' ? [8.2, -1.0] : [10.6, 1.2]) { g.beginPath(); g.ellipse(X(z), Y(17.2), 1.05 * s, 1.5 * sy, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(X(z), Y(19.0), .6 * s, .55 * sy, 0, 0, 7); g.fill(); } g.restore();
+      // the seat backs and headrests show through as soft shapes + diagonal sky reflection glint
+      g.save(); outline(g, X, Y, w); g.clip(); g.fillStyle = 'rgba(16,20,26,.42)'; for (const z of kind === 'cessna' ? [8.2, -1.0] : [10.6, 1.2]) { g.beginPath(); g.ellipse(X(z), Y(17.2), 1.05 * s, 1.5 * sy, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(X(z), Y(19.0), .6 * s, .55 * sy, 0, 0, 7); g.fill(); }
+      const gg = g.createLinearGradient(0, Y(21.5), 0, Y(16.5)); gg.addColorStop(0, 'rgba(255,255,255,.16)'); gg.addColorStop(0.45, 'rgba(255,255,255,.04)'); gg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gg; g.fillRect(0, Y(24), W, H / 2); g.restore();
     }
     // writing
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = `700 ${T.regH * sy}px Rajdhani, "Arial Narrow", sans-serif`; g.fillText(T.reg, X(T.regAt[0]), Y(T.regAt[1]) );
@@ -118,7 +121,12 @@ function paintWing(kind) {
       span(.76, 6, 51, .55, 3); span(.30, 3, 51, .2, 1.6); if (C) { span(.10, 3, 51, .16, 1.5); g.fillStyle = 'rgba(50,56,66,.24)'; bg.fillStyle = '#b6b6b6'; for (let x = 4; x < 51; x += .5) for (const k of [.10, .30, .62]) { const p = at(x, k); g.beginPath(); g.arc(X(p[0]), Y(p[1]), 1.4, 0, 7); g.fill(); bg.beginPath(); bg.arc(X(p[0]), Y(p[1]), 2.1, 0, 7); bg.fill(); } }
       for (const x of C ? [6.5, 13, 19.5, 26, 32, 38.5, 45, 51] : [7, 25, 51]) { const p = at(x, .02), n = at(x, .99); ln(...p, ...n, .2, 1.6); }
       ln(...at(25.2, .76), ...at(25.2, 1), .6, 3);
-      if (top) { const p = at(C ? 12 : 17, .24); g.fillStyle = '#c9ced6'; g.strokeStyle = 'rgba(30,34,42,.7)'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(X(p[0]), Y(p[1]), .62 * s, .62 * sz, 0, 0, 7); g.fill(); g.stroke(); if (!C) { g.fillStyle = 'rgba(28,31,37,.9)'; const a = at(5.6, .42); g.fillRect(Math.min(X(sx * 5.4), X(sx * 8.6)), Y(a[1]), 3.2 * s, 8.6 * sz); } }
+      if (top) {
+        const p = at(C ? 12 : 17, .24); g.fillStyle = '#c9ced6'; g.strokeStyle = 'rgba(30,34,42,.7)'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(X(p[0]), Y(p[1]), .62 * s, .62 * sz, 0, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = '#b91c1c'; g.font = `700 ${1.1 * sz}px sans-serif`; g.textAlign = 'center'; g.fillText('FUEL 100LL', X(p[0]), Y(p[1] - 1.5));
+        const ns = at(8.2, .68); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(X(ns[0] - 2), Y(ns[1])); g.lineTo(X(ns[0] + 2), Y(ns[1])); g.stroke(); g.fillText('NO STEP', X(ns[0]), Y(ns[1] - 1.2));
+        if (!C) { g.fillStyle = 'rgba(28,31,37,.9)'; const a = at(5.6, .42); g.fillRect(Math.min(X(sx * 5.4), X(sx * 8.6)), Y(a[1]), 3.2 * s, 8.6 * sz); }
+      }
       // yellow band before the tip
       g.fillStyle = YEL; const l = at(47.2, 0), r = at(50, 0); g.beginPath(); g.moveTo(X(l[0]), Y(l[1] + 2)); g.lineTo(X(r[0]), Y(r[1] + 2)); g.lineTo(X(r[0]), Y(r[1] - 20)); g.lineTo(X(l[0]), Y(l[1] - 20)); g.closePath(); g.fill();
     }

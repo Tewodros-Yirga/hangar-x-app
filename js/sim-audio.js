@@ -45,6 +45,9 @@ export function createSimAudio(ctx) {
   // airflow over the airframe (heard from the cockpit / chase camera)
   const flow = loopNoise(), flowF = ctx.createBiquadFilter(), flowG = ctx.createGain();
   flowF.type = 'lowpass'; flowF.frequency.value = 500; flowG.gain.value = 0; flow.connect(flowF).connect(flowG).connect(master);
+  // pre-stall aerodynamic buffet rumble inside the cockpit
+  const buf = loopNoise(), bufF = ctx.createBiquadFilter(), bufG = ctx.createGain();
+  bufF.type = 'lowpass'; bufF.frequency.value = 78; bufF.Q.value = 1.4; bufG.gain.value = 0; buf.connect(bufF).connect(bufG).connect(master);
   // ambient wind and rain (all around, not from the aircraft)
   const amb = loopNoise(), ambF = ctx.createBiquadFilter(), ambG = ctx.createGain();
   ambF.type = 'lowpass'; ambF.frequency.value = 300; ambG.gain.value = 0; amb.connect(ambF).connect(ambG).connect(master);
@@ -75,7 +78,7 @@ export function createSimAudio(ctx) {
     //      dist, panX (-1..1), radialV (m/s, + = away), cockpit, chase, wind, rain }
     update(s) {
       if (s.muted) {
-        T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05);
+        T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05); T(bufG.gain, 0, 0.05);
         T(ambG.gain, 0, 0.05); T(rainG.gain, 0, 0.05); T(hornG.gain, 0, 0.05);
         return;
       }
@@ -107,13 +110,15 @@ export function createSimAudio(ctx) {
       T(flowF.frequency, 250 + tas * 40, 0.2); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
       T(ambG.gain, 0.05 * Math.min(1.6, (s.wind || 0) / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + (s.wind || 0) * 40, 0.5);
       T(rainG.gain, 0.06 * (s.rain || 0) * (s.cockpit ? 1.6 : 1), 0.6);
-      // stall horn: inside a plane's cockpit, near the stall angle
-      T(hornG.gain, s.cockpit && plane && !s.onGround && s.aoa > (s.stallAoa || 11) ? 0.05 : 0, 0.03);
-      // touchdown: a thump (and a chirp for wheels at speed)
+      // stall horn + pre-stall aerodynamic buffet rumble inside a plane's cockpit
+      const aoaNow = s.aoa || 0, bufAmt = s.cockpit && plane && !s.onGround && aoaNow > 7.5 ? Math.min(1, (aoaNow - 7.5) / 5) : 0;
+      T(bufG.gain, bufAmt * 0.14 * Math.min(1.2, tas / 16), 0.08);
+      T(hornG.gain, s.cockpit && plane && !s.onGround && aoaNow > (s.stallAoa || 11) ? 0.05 : 0, 0.03);
+      // touchdown: a thump (and a chirp for wheels at speed, scaled by impact firmness)
       if (s.onGround && !prev.onGround && s.armed !== undefined) {
         const v = Math.max(0.3, s.impact || 0.5);
         burst({ freq: plane ? 90 : 70, dur: 0.22 + Math.min(0.3, v * 0.05), gain: Math.min(0.9, 0.15 + v * 0.18) });
-        if (plane && tas > 6) burst({ type: 'chirp', freq: 2600, dur: 0.12, gain: 0.25 });
+        if (plane && tas > 6) burst({ type: 'chirp', freq: 2450 + Math.min(700, v * 120), dur: 0.10 + Math.min(0.08, v * 0.015), gain: Math.min(0.36, 0.16 + v * 0.05) });
       }
       prev.onGround = s.onGround;
     },
