@@ -1931,7 +1931,15 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
     }
   });
   host.addEventListener('pointermove', e => {
-    const p = pts.get(e.pointerId); if (!p) return;
+    const p = pts.get(e.pointerId); if (!p) {
+      if (e.pointerType === 'mouse' && cam === 'cockpit' && ck && ck.switches) {
+        const r = host.getBoundingClientRect();
+        _ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+        _ray.setFromCamera(_ndc, camera);
+        host.style.cursor = _ray.intersectObjects(ck.switches, false).length ? 'pointer' : '';
+      } else if (host.style.cursor) host.style.cursor = '';
+      return;
+    }
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     if (pts.size === 1) {
