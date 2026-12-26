@@ -118,10 +118,16 @@ const CockpitPanel = (() => {
     }
     ctx.restore();
     ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = Y; ctx.beginPath(); ctx.moveTo(0, -r * 0.92); ctx.lineTo(-r * 0.06, -r * 1.02); ctx.lineTo(r * 0.06, -r * 1.02); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = Math.max(1, r * 0.018); ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = Y; ctx.strokeStyle = '#111216'; ctx.lineWidth = Math.max(1, r * 0.02);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.88); ctx.lineTo(-r * 0.075, -r * 1.03); ctx.lineTo(r * 0.075, -r * 1.03); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = r * 0.055;
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.28); ctx.lineTo(0, r * 0.32); ctx.moveTo(-r * 0.25, -r * 0.03); ctx.lineTo(r * 0.25, -r * 0.03); ctx.moveTo(-r * 0.1, r * 0.27); ctx.lineTo(r * 0.1, r * 0.27); ctx.stroke();
     ctx.strokeStyle = Y; ctx.lineWidth = r * 0.035;                 // the little plane in the middle
     ctx.beginPath(); ctx.moveTo(0, -r * 0.3); ctx.lineTo(0, r * 0.3); ctx.moveTo(-r * 0.25, -r * 0.05); ctx.lineTo(r * 0.25, -r * 0.05); ctx.moveTo(-r * 0.1, r * 0.25); ctx.lineTo(r * 0.1, r * 0.25); ctx.stroke();
-    ctx.restore();
+    ctx.strokeStyle = W; ctx.lineWidth = Math.max(1, r * 0.022);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.34); ctx.lineTo(0, -r * 0.72); ctx.stroke();
+    glass(ctx, r); ctx.restore();
   }
 
   // ---------------------------------------------------------------- C172 ---
@@ -137,8 +143,9 @@ const CockpitPanel = (() => {
     altimeter(ctx, gx + sx, gy, r, ft);
     turnCoord(ctx, gx - sx, gy + sy, r, d.turn, d.slip);
     heading(ctx, gx, gy + sy, r, d.hdg);
-    dial(ctx, gx + sx, gy + sy, r, { min: -2000, max: 2000, a0: -165, a1: 165, major: 500, minor: 100, value: fpm, label: 'VERT SPEED', unit: 'FT/MIN', fmt: v => Math.abs(v / 100) });
-    ctx.fillStyle = MUTE; ctx.font = `600 ${Math.max(6, r * 0.095)}px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText('UP', gx + sx - r * 0.48, gy + sy - r * 0.06); ctx.fillText('DN', gx + sx - r * 0.48, gy + sy + r * 0.09);
+    dial(ctx, gx + sx, gy + sy, r, { min: -2000, max: 2000, a0: -255, a1: 75, major: 500, minor: 100, value: fpm, label: 'VERT SPEED', unit: 'FT/MIN', fmt: v => Math.abs(v / 100) });
+    ctx.strokeStyle = Y; ctx.lineWidth = Math.max(1.5, r * 0.04); ctx.beginPath(); ctx.moveTo(gx + sx - r * 0.91, gy + sy); ctx.lineTo(gx + sx - r * 0.71, gy + sy); ctx.stroke();
+    ctx.fillStyle = MUTE; ctx.font = `600 ${Math.max(6, r * 0.095)}px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText('▲UP', gx + sx - r * 0.43, gy + sy - r * 0.065); ctx.fillText('▼DN', gx + sx - r * 0.43, gy + sy + r * 0.095);
     // engine and electrics (right side of the panel)
     const er = r * 0.72, ex = w * 0.66;
     dial(ctx, ex, gy, er, { min: 0, max: 35, a0: -130, a1: 130, major: 5, minor: 1, value: d.rpm / 100, label: 'RPM', unit: 'x100', bands: [{ from: 21, to: 27, c: GRN }, { from: 27, to: 35, c: RED }] });

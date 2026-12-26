@@ -6,7 +6,7 @@ export function createLooks(THREE) {
   const dummyD = new THREE.DepthTexture(1, 1); dummyD.compareFunction = THREE.LessEqualCompare; dummyD.needsUpdate = true;
   const v3 = (...a) => new THREE.Vector3(...a);
   const U = { uSun: { value: v3(0, 1, 0) }, uDay: { value: 1 }, uGold: { value: 0 }, uOver: { value: 0 }, uHaze: { value: 1 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2(3, 1) }, uCov: { value: .45 }, uNight: { value: 0 }, uWet: { value: 0 },
-    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uA: { value: dummy }, uB: { value: dummy }, uSt: { value: dummy }, uCy: { value: 0 }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uCan: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } };
+    uShade: { value: dummy }, uWx: { value: dummy }, uOff: { value: new THREE.Vector2() }, uLS: { value: dummyD }, uLM: { value: new THREE.Matrix4() }, uLon: { value: 0 }, uLSSz: { value: 2048 }, uA: { value: dummy }, uB: { value: dummy }, uSt: { value: dummy }, uCy: { value: 0 }, uG: { value: null }, uSunC: { value: v3(1, 1, 1) }, uCan: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } };
   const HALF = 20480;
   const ATMO = /* glsl */`
     uniform vec3 uSun, uSunC; uniform float uDay, uGold, uOver, uHaze, uTime, uNight, uCov; uniform sampler2D uWx; uniform vec2 uOff;
@@ -36,11 +36,11 @@ export function createLooks(THREE) {
       return c*T+s*(1.-T);
     }`;
   const SUN = /* glsl */`
-    uniform sampler2D uShade; uniform highp sampler2DShadow uLS; uniform mat4 uLM; uniform float uLon;
+    uniform sampler2D uShade; uniform highp sampler2DShadow uLS; uniform mat4 uLM; uniform float uLon, uLSSz;
     float sunAt(vec3 p){
       vec2 q=(p.xz+${HALF}.)/${HALF * 2}.; float s=(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.)?texture2D(uShade,q).r:1.;
       vec2 cp=p.xz+uSun.xz/max(uSun.y,.12)*(1500.-p.y); s*=1.-cloudCover(cp)*.72*(1.-uOver);
-      if(uLon>.5){ vec4 l=uLM*vec4(p,1.); vec3 c=l.xyz/l.w*.5+.5; float e=max(abs(c.x-.5),abs(c.y-.5)); if(e<.495&&c.z<1.){ vec2 o=vec2(.7/2048.); float z=c.z-.00022; float t=0.;
+      if(uLon>.5){ vec4 l=uLM*vec4(p,1.); vec3 c=l.xyz/l.w*.5+.5; float e=max(abs(c.x-.5),abs(c.y-.5)); if(e<.495&&c.z<1.){ vec2 o=vec2(.7/uLSSz); float z=c.z-.00022; float t=0.;
         t+=texture(uLS,vec3(c.xy+o*vec2(-1.,-.4),z)); t+=texture(uLS,vec3(c.xy+o*vec2(.4,-1.),z)); t+=texture(uLS,vec3(c.xy+o*vec2(1.,.4),z)); t+=texture(uLS,vec3(c.xy+o*vec2(-.4,1.),z)); s*=mix(t*.25,1.,smoothstep(.42,.495,e)); } }
       return s;
     }`;
