@@ -61,5 +61,10 @@ export function createMetro(THREE, L, ground, solid, map) {
     update(dt) { for (const T of trains) { const o = trains[0] === T ? trains[1] : trains[0]; if (T.dir < 0 && T.hold > 0 && T.hold <= dt && Math.abs(T.d - stops[0]) < 3 && (o.d < stops[0] + 60 || o.dir > 0 && o.d < stops[0] + 90)) T.hold = dt * 1.5;   // the turning track is taken: wait for it
       if (T.hold > 0) { T.hold -= dt; T.v = 0; } else { let next = T.dir > 0 ? END + 90 : 48; for (const s of stops) if (T.dir > 0 ? s > T.d + 1.5 && s < next : s < T.d - 1.5 && s > next) next = s; const left = Math.abs(next - T.d), vmax = Math.min(22, Math.sqrt(2 * 1.1 * left)); T.v = Math.min(vmax, T.v + 1.2 * dt); T.d += T.dir * T.v * dt; if (left < 1.6 || T.v < .05 && left < 3) { T.d = next; if (next < 50 || next > END) { T.dir = -T.dir; T.side = -T.side; T.k = T.dir > 0 ? 0 : 1; T.d = Math.max(0, Math.min(END, T.d)); T.hold = 6; } else T.hold = 9; T.v = 0; } }
       T.cars.forEach((m, k) => { const d = T.d + (k - 1.5) * 18.7; if (d < 0 || d > END - 60) { m.visible = false; return; } m.visible = true; const cr = T.dir > 0 ? Math.min(1, Math.max(0, (d - 70) / 130)) : 1; place(d, T.side * 2.05 * (T.dir > 0 ? cr * cr * (3 - 2 * cr) * 2 - 1 : 1), tmp); m.position.set(tmp[0], tmp[1], tmp[2]); m.rotation.set(-tmp[4], tmp[3], 0, 'YXZ'); }); }
-      for (const b of doorBeacons) b.mat.color.setHex(trains.some(T => T.side === b.side && T.hold > 1.5 && Math.abs(T.d - D[b.k]) < 2) ? 0x22c55e : 0x525866); } };
+      for (const b of doorBeacons) {
+        const openNow = trains.some(T => T.side === b.side && T.hold > 1.5 && Math.abs(T.d - D[b.k]) < 2);
+        const nearing = !openNow && trains.some(T => T.side === b.side && T.hold <= 0 && Math.abs(T.d - D[b.k]) < 140 && (T.dir > 0 ? T.d < D[b.k] : T.d > D[b.k]));
+        const blink = ((performance.now() * 0.006) | 0) & 1;
+        b.mat.color.setHex(openNow ? 0x22c55e : nearing && blink ? 0xf59e0b : 0x525866);
+      } } };
 }

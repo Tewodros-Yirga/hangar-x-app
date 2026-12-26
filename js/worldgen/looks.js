@@ -15,13 +15,17 @@ export function createLooks(THREE) {
       float h=max(d.y,0.), mu=max(dot(d,uSun),0.);
       vec3 zen=mix(vec3(.004,.007,.018),vec3(.035,.125,.40),uDay), hor=mix(vec3(.012,.018,.035),vec3(.40,.57,.78),uDay);
       float toward=pow(dot(normalize(d.xz+1e-5),normalize(uSun.xz+1e-5))*.5+.5,2.);
-      hor=mix(hor,mix(vec3(.42,.36,.42),vec3(1.05,.56,.24),toward),uGold*.85); zen=mix(zen,vec3(.10,.17,.36),uGold*.6);
+      hor=mix(hor,mix(vec3(.48,.34,.48),vec3(1.08,.56,.23),toward),uGold*.88);
+      // Belt of Venus: delicate rose-violet anti-solar glow just above the opposite horizon at dusk/dawn
+      float anti=pow(1.-toward,2.2)*exp(-abs(h-.09)*14.)*uGold*(1.-uOver*.85);
+      hor=mix(hor,hor+vec3(.24,.10,.22)*anti,1.);
+      zen=mix(zen,vec3(.09,.16,.36),uGold*.6);
       vec3 c=mix(hor,zen,1.-exp(-h*mix(3.4,2.4,uGold)));
       c+=uSunC*(pow(mu,6.)*.07+pow(mu,48.)*.22+pow(mu,700.)*1.2*disc)*(uDay+uGold*.6)*(1.-uOver*.9);
       if(uNight>.05){
         vec3 mn=normalize(vec3(-uSun.x,max(-uSun.y,.35),-uSun.z)); float mm=max(dot(d,mn),0.);
         c+=vec3(.78,.86,1.)*(pow(mm,24.)*.06+pow(mm,900.)*1.1*disc)*uNight*(1.-uOver*.9);
-        if(disc>.5&&d.y>.04){ vec2 sp=floor(d.xz/(d.y+.25)*260.); float sr=fract(sin(dot(sp,vec2(127.1,311.7)))*43758.5453); if(sr>.9965) c+=vec3(.92,.95,1.)*(sr-.9965)*240.*uNight*(1.-uOver)*smoothstep(.04,.22,d.y); }
+        if(disc>.5&&d.y>.04){ vec2 sp=floor(d.xz/(d.y+.25)*260.); float sr=fract(sin(dot(sp,vec2(127.1,311.7)))*43758.5453); if(sr>.9965){ float tw=.78+.22*sin(uTime*(2.1+fract(sr*91.)*3.5)+sr*628.); c+=vec3(.92,.95,1.)*(sr-.9965)*245.*tw*uNight*(1.-uOver)*smoothstep(.04,.22,d.y); } }
       }
       float g=dot(c,vec3(.3,.55,.15)); return mix(c,vec3(g)*vec3(.92,.97,1.04)*.85,uOver*.85);
     }
@@ -164,7 +168,7 @@ export function createLooks(THREE) {
           b*=1.-.22*smoothstep(.50,.66,st)-.10*smoothstep(.58,.60,st); b*=mix(1.,.84,step(.93,pt)*a2); } diffuseColor.rgb=b; }
       else if(t>7.&&t<8.) { float a=1.-smoothstep(.04,.13,fwidth(vF.x)); diffuseColor.rgb=base*(.9+.10*sin(vF.x*18.)*a)*(.85+.25*n); }
       else if(t>10.&&t<11.) { vec2 f=fract(vF.xy/vec2(1.1,1.7)); float a=step(.04,f.x)*step(.03,f.y); vec2 b=fract(vF.xy/vec2(24.,16.)); if(gN.y>.2&&(vF.x<30.||b.x<.9)){ diffuseColor.rgb=mix(vec3(.3),vec3(.012,.022,.055),a); gGl=a*.7; } } }`,
-    fEmit: /* glsl */`{ float wk=hh(floor(vF.xy/4.)+vF.w); vec3 warm=wk<.45?vec3(1.,.56,.22):wk<.80?vec3(1.,.72,.42):vec3(.78,.90,1.); totalEmissiveRadiance+=warm*gRoom*gLit*uNight*1.25; if(vF.z>10.5&&vF.z<11.5) totalEmissiveRadiance+=vColor.rgb*(.35+2.6*uNight+uOver*.5); if(vF.z>15.5){ float k=floor(vF.z-15.5), dr=step(2.5,k), lm=k-dr*3., ph=fract(uTime/64.+floor(vF.w*8.)/8.+dr*.5); float on=lm<.5?step(.47,ph):lm<1.5?step(.42,ph)*step(ph,.47):step(ph,.42); diffuseColor.rgb*=.12+.88*on; totalEmissiveRadiance+=vColor.rgb*on*(1.2+1.6*uNight); }
+    fEmit: /* glsl */`{ float wk=hh(floor(vF.xy/4.)+vF.w), flr=hh(vec2(floor(vF.y/3.5),vF.w*17.)); vec3 warm=wk<.42?vec3(1.,.54,.20):wk<.76?vec3(1.,.74,.44):vec3(.76,.90,1.); float litBoost=vF.z>3.8&&vF.z<4.8?(.65+.55*flr):1.; totalEmissiveRadiance+=warm*gRoom*gLit*uNight*1.28*litBoost; if(vF.z>10.5&&vF.z<11.5) totalEmissiveRadiance+=vColor.rgb*(.35+2.6*uNight+uOver*.5); if(vF.z>15.5){ float k=floor(vF.z-15.5), dr=step(2.5,k), lm=k-dr*3., ph=fract(uTime/64.+floor(vF.w*8.)/8.+dr*.5); float on=lm<.5?step(.47,ph):lm<1.5?step(.42,ph)*step(ph,.47):step(ph,.42); diffuseColor.rgb*=.12+.88*on; totalEmissiveRadiance+=vColor.rgb*on*(1.2+1.6*uNight); }
       if(vF.z>8.5&&vF.z<9.5) totalEmissiveRadiance+=vColor.rgb*6.*(.15+uNight)*step(.5,fract(uTime*.6));
       if(gGl>.0){ vec3 V=normalize(vWP-cameraPosition), N=normalize(vNW); N=normalize(N+(vec3(hh(floor(vF.xy/3.6)+1.),hh(floor(vF.xy/3.6)+2.),hh(floor(vF.xy/3.6)+3.))-.5)*.035); vec3 R=reflect(V,N); float F=.20+.8*pow(1.-max(-dot(V,N),0.),5.); vec3 s=R.y>0.02?skyCol(R,.6):mix(skyCol(vec3(R.x,.03,R.z),0.),vec3(.150,.155,.145)*uDay,smoothstep(.02,-.16,R.y)); float cl=R.y>.03&&distance(vWP,cameraPosition)<2500.?cloudCover(vWP.xz+R.xz/R.y*1500.)*.5*smoothstep(.03,.2,R.y):0.; s=mix(s,vec3(.85,.87,.9)*(uDay*.8+.02),cl); totalEmissiveRadiance+=s*F*gGl*.9; diffuseColor.rgb*=1.-gGl*.22; vec3 Hv=normalize(uSun-V); totalEmissiveRadiance+=uSunC*pow(max(dot(N,Hv),0.),420.)*5.*gGl*uDay*(1.-uOver)*sunAt(vWP); } }` });
   // --- roads: lanes are drawn from metres, so paint stays sharp at any distance ---
@@ -182,7 +186,7 @@ export function createLooks(THREE) {
       else if(k>4.5) p=ln(A,3.2,.14); else if(k<3.5) p=max(ln(u,0.,.13)*d1,ln(A,3.7,.13)); else p=ln(u,0.,.1)*step(fract(s/8.),.3)*.5;
       if(k>.5&&k<4.5&&k!=3.){ float w=k<1.5?9.5:k<2.5?6.:4.25; if(k<2.5||k>3.5) { float sw=smoothstep(w-1.3,w-1.27,A), jt=1.-smoothstep(.0,.025+fwidth(s),abs(fract(s/1.2)-.5)*-1.2+.6), kb=1.-smoothstep(w-1.12,w-1.09,A); a=mix(a,mix(vec3(.30,.29,.265)*(.72+.45*n2)*(1.-.35*jt*(1.-smoothstep(30.,90.,D))),vec3(.42,.41,.385),kb),sw*(k<2.5?1.:.9)); a*=1.-.35*smoothstep(w-1.6,w-1.3,A)*(1.-sw); } }
       diffuseColor.rgb=mix(a,pc,p*.86)*(1.-uWet*.4); }`,
-    fEmit: 'if(uNight>.05&&(vR.z<2.5||vR.z>3.5)){ float sp=vR.z<2.5?40.:32.; float s=abs(fract(vR.y/sp)-.5)*sp; float k=vR.z>3.5?.65*(1.-smoothstep(2200.,3900.,distance(vWP.xz,vec2(1150.,4450.)))):1.6; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*k*exp(-s*s/90.); }' });
+    fEmit: 'if(uNight>.05&&(vR.z<2.5||vR.z>3.5)){ float sp=vR.z<2.5?40.:32.; float s=abs(fract(vR.y/sp)-.5)*sp; float k=vR.z>3.5?.65*(1.-smoothstep(2200.,3900.,distance(vWP.xz,vec2(1150.,4450.)))):1.6; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.62,.3)*uNight*k*exp(-s*s/90.); } if(uWet>.02&&vR.z<8.5){ vec3 V=normalize(vWP-cameraPosition), R=reflect(V,vec3(0.,1.,0.)); float F=.04+.38*pow(1.-max(-V.y,0.),4.); float puddle=smoothstep(.42,.68,texture2D(uWx,vWP.xz/21.).a); totalEmissiveRadiance+=skyCol(vec3(R.x,max(R.y,.03),R.z),0.)*F*puddle*uWet*.55; }' });
   // --- water: sky and hills reflected in moving ripples, green-blue depth, wet edge ---
   const water = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, uniforms: U,
     vertexShader: 'attribute vec3 wd; varying vec3 vWP; varying vec3 vD; void main(){ vWP=(modelMatrix*vec4(position,1.)).xyz; vD=wd; gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }',

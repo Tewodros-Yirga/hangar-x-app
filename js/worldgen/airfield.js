@@ -28,6 +28,11 @@ export function createAirfield(THREE, L, ground) {
   for (const z of CROSSINGS) { F(0, R2.x + R2.half + 3, -17.5, z - TW, z + TW, TAX); F(1, R2.x + R2.half - 3, -8, z - .1, z + .1, YE); for (const x of [R2.x + R2.half + 28, -46]) for (const o of [0, .5, 1.3, 1.8]) F(1, x + o, x + o + .22, z - TW + 1, z + TW - 1, YE); }
   for (const [x0, x1, z0, z1] of PERIMETER) { F(0, x0, x1, z0, z1, 0x6d6e6c); const v = z1 - z0 > x1 - x0, c = v ? (x0 + x1) / 2 : (z0 + z1) / 2; for (let t = (v ? z0 : x0) + 6; t < (v ? z1 : x1) - 6; t += 9) v ? F(1, c - .08, c + .08, t, t + 3.5, W) : F(1, t, t + 3.5, c - .08, c + .08, W); }
   for (const [l, a, b, c, d, q] of PAVING) F(l, a, b, c, d, q);
+  // fuel farm concrete yard (z 1368..1452) + ARFF fire station turnout pad (z 175..265) + perimeter road links
+  F(0, 348, 442, 1368, 1452, 0x8e9094); F(0, 300, 348, 1404, 1416, 0x6d6e6c);
+  for (const [a, b, c, d] of [[352, 438, 1372, 1372.5], [352, 438, 1447.5, 1448], [352, 352.5, 1372, 1448], [437.5, 438, 1372, 1448]]) F(1, a, b, c, d, YE);
+  F(0, 335, 442, 175, 265, 0x909296); F(0, 300, 335, 210, 232, 0x6d6e6c);
+  for (const z of [192, 218, 244]) F(1, 338, 390, z - .15, z + .15, [0.85, 0.16, 0.14]);
   F(0, 478, 530, 1119.5, 1180.5, 0xb9bcbd); F(1, 300, 520, 1149.88, 1150.12, YE); for (const q of [-10, 10]) F(1, 478, 526, 1150 + q - .1, 1150 + q + .1, YE);   // your hangar's floor (abuts apron at x=478)
   // the helipad: a round concrete deck with a lit rim, white ring and H, a taxi strip to the runway, its own windsock
   F(0, 17.5, H.x - H.r + .6, H.z - 4, H.z + 4, 0x7a7b7c); for (let x = 20; x < H.x - H.r - 1; x += 3.2) F(1, x, x + 1.7, H.z - .1, H.z + .1, YE);
@@ -85,9 +90,36 @@ export function createAirfield(THREE, L, ground) {
     const f = [P(-12.5, 5.2, .12), P(-17.5, 11.4, .12), P(-19.8, 11.4, .12), P(-18.6, 5, .12)]; TM.quad(...f, tail); TM.quad(f[3], f[2], f[1], f[0], tail); for (const [u, v] of [[14, 0], [-2, 2.6], [-2, -2.6]]) { const g = [P(u - .5, 0, v - .3), P(u + .5, 0, v - .3), P(u + .5, 0, v + .3), P(u - .5, 0, v + .3)].map(p => [p[0], p[2]]); TM.prism(g, 0, 2 * s, DK, 0, 0); }
     for (const v of [-1, 1]) for (let u = -8; u < 14; u += 1.1) { const y = 3.75, w = v * 1.985; const A = [P(u, y - .2, w), P(u + .5, y - .2, w), P(u + .5, y + .25, w), P(u, y + .25, w)]; TM.quad(...A, DK); TM.quad(A[3], A[2], A[1], A[0], DK); } if (name) solids.push([x, z, 17 * s, 11 * s, name, 17 * s, 15 * s]); };
   const T = [0x1d6b45, 0xf1ab15, 0x9c2a2a, 0x1f3f78, 0x2c2f35].map(hex); [652, 768, 884, 1000].forEach((z, i) => plane(424, z, 0, 1.0, T[i % 5], 'a parked airliner')); for (let z = 372; z < 560; z += 17) { light(M, 330, z, .06, T[(z / 17 | 0) % 5]); solids.push([330, z, 5, 2.8, 'a parked aircraft', 4.6, 5.4]); } light(M, 514, 1131, Math.PI, T[1]); solids.push([514, 1131, 5, 2.8, 'a parked aircraft', 4.6, 5.4]);
-  // landing aids: the localizer rows beyond the far ends, a glide slope mast beside each touchdown zone
+  // landing aids: the localizer rows beyond the far ends, a glide slope mast beside each touchdown zone, and approach light stanchions
   { const OR = hex(0xd9481c), WH = hex(0xe8e8e4); for (const X of [0, R2.x]) { for (let k = -7; k <= 7; k++) { box(X + k * 1.9, 1890, .14, .14, 0, 2.3, OR); box(X + k * 1.9, 1889.2, .1, 1.7, 1.95, 2.15, OR); } box(X, 1890.3, 27, .16, 1.1, 1.25, OR); solids.push([X, 1890, 14, 2.4, 'the landing antennas', 13.6, 1.2]); box(X + 19, 1893, 4, 2.6, 0, 2.5, WH, 0, OR);
-      const gx = X - 58, gz = 205; for (let k = 0; k < 8; k++) box(gx, gz, .5, .5, k * 1.6, k * 1.6 + 1.6, k % 2 ? WH : OR); for (const y of [4.2, 8.2, 12]) box(gx, gz - .5, 2.6, .35, y, y + .7, WH); box(gx - 4, gz + 3, 3.4, 2.4, 0, 2.4, WH, 0, OR); solids.push([gx, gz, 1.6, 12.9, 'the glide slope mast', 1.4, .8]); } }
+      const gx = X - 58, gz = 205; for (let k = 0; k < 8; k++) box(gx, gz, .5, .5, k * 1.6, k * 1.6 + 1.6, k % 2 ? WH : OR); for (const y of [4.2, 8.2, 12]) box(gx, gz - .5, 2.6, .35, y, y + .7, WH); box(gx - 4, gz + 3, 3.4, 2.4, 0, 2.4, WH, 0, OR); solids.push([gx, gz, 1.6, 12.9, 'the glide slope mast', 1.4, .8]); }
+    // frangible steel crossbar rails & twin masts holding the RWY1 & RWY2 approach lighting bars
+    for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) { const az = e < 0 ? R.z0 - d : R.z1 + d; box(0, az, 6.8, .18, .84, .98, WH); for (const sx of [-2.8, 2.8]) box(sx, az, .18, .18, -.3, .92, OR); }
+    for (let d = 60; d <= 300; d += 60) { const az = R.z0 - d; box(R2.x, az, 4.8, .18, .84, .98, WH); for (const sx of [-1.9, 1.9]) box(R2.x + sx, az, .18, .18, -.3, .92, OR); } }
+  // Jet-A / Avgas fuel farm (x 355..435, z 1372..1448): containment berm, 4 white horizontal tanks, hazard bands, loading rack
+  { const FR = hex(0xc82822), FY = hex(0xf1ab15), FM = hex(0xc8cdd2), FC = hex(0x888b8e);
+    for (const [x, z, w, d] of [[395, 1376, 74, .9], [395, 1444, 74, .9], [358, 1410, .9, 68], [432, 1410, .9, 68]]) box(x, z, w, d, 0, 1.15, FC);
+    const hTank = (x, z, len, r, bandCol) => {
+      const rg = (u, rr, k = 0) => Array.from({ length: 16 }, (_, i) => { const t = i / 16 * 6.2832; return { p: [x + u, r + 1.5 + Math.sin(t) * rr, z + Math.cos(t) * rr], n: [k, Math.sin(t), Math.cos(t)] }; });
+      const h = len / 2; M.skin([rg(-h, .12, -1), rg(-h + .8, r * .92, -.4), rg(-h + 1.8, r), rg(h - 1.8, r), rg(h - .8, r * .92, .4), rg(h, .12, 1)], WHT, 0, .25, true, true);
+      M.skin([rg(-1.4, r + .08), rg(1.4, r + .08)], bandCol, 0, .2, true, true);
+      for (const sx of [-h * .62, 0, h * .62]) box(x + sx, z, .75, r * 1.45, 0, 1.5, FC);
+      solids.push([x, z, h, r * 2 + 1.6, 'a fuel tank', h + .5, r + .4]);
+    };
+    [1390, 1404, 1418, 1432].forEach((tz, i) => hTank(402, tz, 28, 3.8, i < 2 ? FR : FY));
+    box(370, 1410, 10, 26, 4.6, 5.1, WHT, 0, FY); for (const sx of [-4, 4]) for (const sz of [-11, 11]) box(370 + sx, 1410 + sz, .42, .42, 0, 4.6, DK);
+    box(383, 1410, 14, .45, 2.2, 2.65, FM); box(365, 1384, .35, .35, 0, 11, DK); box(365, 1436, .35, .35, 0, 11, DK); }
+  // ARFF fire station (x 396..436, z 179..259): 3 red bay doors, glazed watch tower, rescue beacon & parked lime-yellow crash tender
+  { const AR = hex(0xc62828), LY = hex(0xd4ea24);
+    box(414, 218, 36, 74, 0, 10.5, WHT, 0, hex(0x888b8e)); box(414, 218, 38, 76, 10.5, 11.4, AR);
+    for (const z of [192, 218, 244]) { box(395.8, z, .6, 12, 0, 8.2, AR); for (let y = 1.6; y < 7.8; y += 1.6) box(395.4, z, .15, 11.4, y, y + .22, DK); }
+    box(406, 250, 14, 14, 10.5, 20.5, WHT); box(406, 250, 15.2, 15.2, 16.5, 19.6, GL, S.GLASS, WHT); box(406, 250, 16.4, 16.4, 19.6, 20.6, AR);
+    solids.push([414, 218, 38, 20.6, 'the fire station', 19, 38]);
+    // parked ARFF crash tender truck facing west toward the runways
+    box(366, 202, 11.6, 3.3, .55, 2.7, LY); box(363, 202, 4.4, 3.1, 2.2, 3.7, LY); box(361.6, 202, 1.8, 3.16, 2.5, 3.45, GL);
+    for (const wx of [362.2, 366, 369.8]) for (const wz of [199.9, 204.1]) box(wx, wz, 1.15, .5, 0, 1.15, DK);
+    box(366, 202, 11.8, 3.36, 1.55, 1.82, AR); box(364.2, 202, 1.2, .45, 3.7, 4.25, DK); box(362.2, 202, .55, 1.8, 3.72, 3.92, [1, .08, .05], 11);
+    solids.push([366, 202, 6, 4.2, 'a fire truck', 6, 2]); }
   // lit signs where taxiways meet runways
   { const sign = (t, bg, fg, x, z, ry, w = 2.7, h = 1, y = .85, back = true) => { const c = document.createElement('canvas'); c.width = Math.min(1024, Math.max(256, Math.round(w * 96))); c.height = Math.min(256, Math.max(96, Math.round(h * 96))); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = fg; g.lineWidth = Math.max(4, c.height * .05); g.strokeRect(5, 5, c.width - 10, c.height - 10); g.fillStyle = fg; g.font = `700 ${Math.round(c.height * .62)}px Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, c.width / 2, c.height / 2 + 2, c.width - 28); const x2 = new THREE.CanvasTexture(c); x2.colorSpace = THREE.SRGBColorSpace; x2.anisotropy = 4;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), L.patch(new THREE.MeshLambertMaterial({ map: x2 }), 'sign', { fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.9;' })); m.position.set(x, y, z); m.rotation.y = ry; group.add(m); if (back) { const s = Math.sin(ry), k = Math.cos(ry), a = Math.abs(s) > .5; box(x - s * .14, z - k * .14, a ? .22 : w + .1, a ? w + .1 : .22, y - h / 2 - .05, y + h / 2 + .05, hex(0x222428)); } };
@@ -97,7 +129,9 @@ export function createAirfield(THREE, L, ground) {
     // illuminated terminal rooftop fascia signs & hangar door numbers (H1 / H2 / H3)
     sign('HANGAR-X INTL', '#111827', '#f1ab15', 465.2, 800, -E, 36, 4.4, roofY(466, 800) + 2.8, false);
     sign('HANGAR-X INTL', '#111827', '#f1ab15', 557.2, 800, E, 36, 4.4, roofY(556, 800) + 2.8, false);
-    [1150, 1225, 1300].forEach((z, i) => sign('H' + (i + 1), '#15171a', '#f1ab15', 472.6, z, -E, 4.8, 2.2, 17.8, false)); }
+    [1150, 1225, 1300].forEach((z, i) => sign('H' + (i + 1), '#15171a', '#f1ab15', 472.6, z, -E, 4.8, 2.2, 17.8, false));
+    sign('RESCUE · ARFF 1', '#991b1b', '#fef08a', 395.2, 218, -E, 22, 2.6, 9.6, false);
+    sign('JET-A1 · NO SMOKING', '#f1ab15', '#111827', 364.6, 1410, -E, 14, 1.8, 4.0, false); }
   // painted gate stand badges (1-4) on the apron concrete beside each gate airliner
   [652, 768, 884, 1000].forEach((z, i) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e0b030'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#18181b'; g.lineWidth = 8; g.strokeRect(4, 4, 120, 120); g.fillStyle = '#18181b'; g.font = '700 84px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), 64, 68); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), L.patch(new THREE.MeshLambertMaterial({ map: x, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -20 }), 'gate' + i, { pull: .0055 })); m.rotation.set(-Math.PI / 2, 0, Math.PI / 2); m.position.set(406, Y + .01, z + 10); m.renderOrder = 3; group.add(m); });
   // ground vehicles, fence posts line, windsock mast
@@ -110,7 +144,7 @@ export function createAirfield(THREE, L, ground) {
   { const o = M.out(), g = new THREE.BufferGeometry(); for (const [k, a, n, q] of [['position', o.p, 3], ['normal', o.n, 4, 1], ['color', o.c, 4, 1], ['fac', o.f, 4]]) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!q)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); const m = new THREE.Mesh(g, L.bld); m.userData.cast = 1; group.add(m); }
   // lights
   const p = [], c = [], lt = (x, y, z, q) => { p.push(x, y, z); c.push(...q); }; for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(s * 15, .4, z, [1, .93, .75]); for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(R2.x + s * (R2.half + 1), .4, z, [1, .93, .75]); for (let x = -R2.half + 1; x <= R2.half - 1; x += 3) { lt(R2.x + x, .4, R.z0 - 2, [.1, 1, .3]); lt(R2.x + x, .4, R.z1 + 2, [1, .1, .06]); } for (let d = 60; d <= 300; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z0 - d, [1, .95, .85]);
-  for (let x = -13; x <= 13; x += 2) { lt(x, .4, R.z0 - 2, [.1, 1, .3]); lt(x, .4, R.z1 + 2, [1, .1, .06]); } for (let z = R.z0; z <= R.z1; z += 45) for (const x of [169 - TW, 171 + TW]) if (![R.z0 + 10, 450, 600, 830, 1180, 1210, R.z1 - 10].some(q => Math.abs(z - q) < TW + 6)) lt(x, .4, z, [.1, .25, 1]); for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) for (const x of [-3, -1, 1, 3]) lt(x, 1, e < 0 ? R.z0 - d : R.z1 + d, [1, .95, .85]); for (let z = 380; z < 1300; z += 90) lt(470, 15, z, [1, .8, .55]); for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28319; lt(H.x + Math.cos(t) * (H.r + .6), .15, H.z + Math.sin(t) * (H.r + .6), i % 2 ? [1, .7, .1] : [.2, 1, .45]); } group.add(glowPoints(THREE, L, p, c, 2.4));
+  for (let x = -13; x <= 13; x += 2) { lt(x, .4, R.z0 - 2, [.1, 1, .3]); lt(x, .4, R.z1 + 2, [1, .1, .06]); } for (let z = R.z0; z <= R.z1; z += 45) for (const x of [169 - TW, 171 + TW]) if (![R.z0 + 10, 450, 600, 830, 1180, 1210, R.z1 - 10].some(q => Math.abs(z - q) < TW + 6)) lt(x, .4, z, [.1, .25, 1]); for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) for (const x of [-3, -1, 1, 3]) lt(x, 1, e < 0 ? R.z0 - d : R.z1 + d, [1, .95, .85]); for (let z = 380; z < 1300; z += 90) lt(470, 15, z, [1, .8, .55]); for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28319; lt(H.x + Math.cos(t) * (H.r + .6), .15, H.z + Math.sin(t) * (H.r + .6), i % 2 ? [1, .7, .1] : [.2, 1, .45]); } lt(365, 11.2, 1384, [1, .88, .66]); lt(365, 11.2, 1436, [1, .88, .66]); lt(406, 21.3, 250, [1, .12, .08]); lt(362.2, 4.1, 202, [1, .1, .06]); group.add(glowPoints(THREE, L, p, c, 2.4));
   const pp = [], pc = []; for (const [z, s] of [[R.z0 + 310, 1], [R.z1 - 310, -1]]) for (let i = 0; i < 4; i++) { pp.push(-s * (24 + i * 6) * -1, .8, z); pc.push(1, 1, 1); } const papi = glowPoints(THREE, L, pp, pc, 2.6, true); group.add(papi);
   const beacon = glowPoints(THREE, L, [512, 83.2, 500, 512, 83.2, 500], [1, 1, 1, .2, 1, .35], 3.2, true); group.add(beacon);
   // Runway End Identifier Lights (REIL): synchronized flashing white strobes flanking both thresholds of RWY1 & RWY2

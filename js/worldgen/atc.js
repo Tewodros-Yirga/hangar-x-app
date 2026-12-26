@@ -27,6 +27,14 @@ export function createAtc(THREE, L, tower) {
     if (!p.onGround && p.y > 14 && A.st !== 'air') { tower.drop('you'); A.st = 'air'; A.cleared = false; flown = true; msg('Tower', `${call}, airborne. Stay clear of the airliners on the runway to your right. Call again on final.`); }
     if (A.st === 'air' && p.onGround && p.v < 14) { A.st = Math.abs(p.x) < 60 ? 'down' : 'parked'; }
     greens.visible = A.st === 'taxi' || A.st === 'lineup' || A.st === 'home';
+    if (greens.visible) {
+      const C = greens.geometry.attributes.color, n = C.count, dir = A.st === 'home' ? -1 : 1, ph = (t * 7.5 * dir) % Math.max(1, n);
+      for (let i = 0; i < n; i++) {
+        const w = 0.42 + 1.35 * Math.pow(Math.max(0, Math.cos((i - ph) * 0.55)), 6);
+        C.setXYZ(i, 0.12 * w, 1.0 * w, 0.4 * w);
+      }
+      C.needsUpdate = true;
+    }
     A.show = t - say < 14 || A.st === 'gate' || A.st === 'taxi' && near < 90;
   }
   return A;

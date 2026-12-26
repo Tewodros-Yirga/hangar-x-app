@@ -62,7 +62,8 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     for (let i = 0; i < skyPos.count; i++) {
       const y = skyPos.getY(i) / R, k = Math.max(0, y), x = skyPos.getX(i) / R, z = skyPos.getZ(i) / R, hl = Math.hypot(x, z) || 1;
       const toward = Math.max(0, (x * sx + z * sz) / (hl * sl));   // 1 = under the sun
-      c.copy(h).lerp(gl, glowK * toward ** 3 * (1 - k) ** 2).lerp(t, Math.pow(k, 0.5));
+      const anti = Math.pow(Math.max(0, 1 - toward), 2) * Math.exp(-Math.abs(k - 0.08) * 14);
+      c.copy(h).lerp(gl, glowK * toward ** 3 * (1 - k) ** 2).lerp(new THREE.Color(0xc988a8), glowK * 0.25 * anti).lerp(t, Math.pow(k, 0.5));
       skyCol.setXYZ(i, c.r, c.g, c.b);
     }
     skyCol.needsUpdate = true;
@@ -118,7 +119,8 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     scene.environmentIntensity = 0.15 + 0.55 * A.day;
     // sun disc + glow, moon, stars
     for (const s of sunSprites) { s.position.copy(sunDir).multiplyScalar(850); s.visible = e > -1.5 && oc < 0.7; s.material.color.copy(sunC); }
-    moon.position.set(sunDir.x, 0, sunDir.z).multiplyScalar(-1).normalize().multiplyScalar(820); moon.position.y = 420;
+    const mEl = Math.max(0.18, Math.min(0.85, -el * 0.9 + 0.12));
+    moon.position.set(-sunDir.x, 0, -sunDir.z).normalize().multiplyScalar(820 * Math.cos(mEl)); moon.position.y = 820 * Math.sin(mEl);
     moon.material.opacity = A.night * (1 - oc) * 0.9;
     stars.material.opacity = A.night * (1 - oc);
     // clouds: how many, how grey

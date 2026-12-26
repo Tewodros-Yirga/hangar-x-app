@@ -1453,6 +1453,14 @@ function buildCockpit(kind) {
     add(new THREE.CylinderGeometry(0.055, 0.055, 0.26, 10), mat(0x18181b, { r: 0.5 }), bx, by, pz - 0.26, Math.PI / 2, 0, 0);
   }
   { const pc = document.createElement('canvas'); pc.width = 256; pc.height = 64; const pg = pc.getContext('2d'); pg.fillStyle = '#111214'; pg.fillRect(0, 0, 256, 64); pg.strokeStyle = '#f1ab15'; pg.lineWidth = 4; pg.strokeRect(4, 4, 248, 56); pg.fillStyle = '#f8fafc'; pg.font = '700 32px sans-serif'; pg.textAlign = 'center'; pg.fillText(c172 ? 'HX-172' : 'HX-40', 128, 43); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.MeshBasicMaterial({ map: pt, toneMapped: false }); litMats.push({ m: pm, k: 'bat' }); add(new THREE.PlaneGeometry(1.15, 0.28), pm, 3.2, top + 0.05, pz - 0.02, 0, Math.PI, 0); }
+  // quick-reference V-speed & checklist placard on far right glareshield (pilot right = -x)
+  { const cc = document.createElement('canvas'); cc.width = 256; cc.height = 160; const cg = cc.getContext('2d');
+    cg.fillStyle = '#f1efe8'; cg.fillRect(0, 0, 256, 160); cg.strokeStyle = '#1e293b'; cg.lineWidth = 6; cg.strokeRect(4, 4, 248, 152);
+    cg.fillStyle = '#0f172a'; cg.fillRect(4, 4, 248, 30); cg.fillStyle = '#f8fafc'; cg.font = '700 18px sans-serif'; cg.textAlign = 'center'; cg.fillText(c172 ? 'HX-172 SPEEDS' : 'HX-40 SPEEDS', 128, 25);
+    cg.fillStyle = '#1e293b'; cg.font = '700 17px monospace'; cg.textAlign = 'left';
+    ['VR   18 KT', 'VX   22 KT', 'VY   26 KT', 'VAPP 20 KT', 'VS0  14 KT'].forEach((s, i) => cg.fillText(s, 22, 58 + i * 21));
+    const ct = new THREE.CanvasTexture(cc); ct.colorSpace = THREE.SRGBColorSpace; const cm2 = new THREE.MeshBasicMaterial({ map: ct, toneMapped: false }); litMats.push({ m: cm2, k: 'bat' });
+    add(new THREE.PlaneGeometry(0.95, 0.6), cm2, -3.55, top + 0.42, pz - 0.34, 0.55, Math.PI, 0); }
   // centre pedestal (+x = left): throttle left, prop pitch centre (DA-40), mixture right, trim left, flap right
   add(new THREE.BoxGeometry(1.75, 3.2, 3.6), mat(0x26282c, { tex: true }), 0, top - PH - 3.0, pz - 1.9);
   { // printed quadrant label strip on top edge of pedestal
@@ -1517,6 +1525,7 @@ function buildCockpit(kind) {
       g.add(new THREE.Mesh(ag, mat(0x16181c, { r: 0.96, side: THREE.DoubleSide }))); }
   }
   add(new THREE.BoxGeometry(W + 1.4, 0.3, 16), mat(0x1d1f22), 0, ey - 9.0, ez + 2.4);                       // floor, right up to the firewall
+  for (const sx of [ex, -ex]) add(new THREE.BoxGeometry(2.6, 0.08, 3.8), mat(0x101114, { r: 0.96, tex: true }), sx, ey - 8.82, pz - 0.55);   // ribbed rubber footwell mats
   add(new THREE.BoxGeometry(W + 1.2, 6, 0.3), mat(0x202226, { r: 0.95 }), 0, ey - 7.4, pz + 1.6);             // firewall behind the pedals
   const pedals = [];
   for (const [sIdx, px] of [[0, ex + 0.9], [1, ex - 0.9], [0, -ex + 0.9], [1, -ex - 0.9]]) {
@@ -1569,6 +1578,7 @@ function buildCockpit(kind) {
     add(new THREE.BoxGeometry(0.62, 0.05, 0.42), mat(0x2a2c30, { r: 0.4, m: 0.5 }), 0, hy - 0.5, hz - 0.45);
     const cm = new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }); litMats.push({ m: cm, k: 'cmp' });
     add(new THREE.PlaneGeometry(0.46, 0.14), cm, 0, hy - 0.68, hz - 0.65, 0, Math.PI, 0).renderOrder = 2;
+    { const dc = document.createElement('canvas'); dc.width = 160; dc.height = 48; const dg = dc.getContext('2d'); dg.fillStyle = '#ece8dc'; dg.fillRect(0, 0, 160, 48); dg.strokeStyle = '#222'; dg.lineWidth = 3; dg.strokeRect(2, 2, 156, 44); dg.fillStyle = '#111'; dg.font = '700 12px monospace'; dg.textAlign = 'center'; dg.fillText('N:000 E:091', 80, 19); dg.fillText('S:179 W:271', 80, 36); const dt = new THREE.CanvasTexture(dc); dt.colorSpace = THREE.SRGBColorSpace; const dm2 = new THREE.MeshBasicMaterial({ map: dt, toneMapped: false }); litMats.push({ m: dm2, k: 'cmp' }); add(new THREE.PlaneGeometry(0.48, 0.15), dm2, 0, hy - 0.96, hz - 0.63, 0, Math.PI, 0).renderOrder = 2; }
   } else {
     // DA-40: one-piece bubble canopy, slim bow ahead, eyeball vents, grab handles, and magnetic compass
     { const bow = add(new THREE.TorusGeometry(W / 2 + 0.5, 0.11, 8, 40, Math.PI), frame, 0, ey - 2.2, ez + 2.2); bow.scale.set(1, 0.92, 1); }
@@ -2451,9 +2461,17 @@ function cockpitUi(nowMs) {
     const g = 9.81, v = Math.max(1, st.tas);
     const coordinated = Math.tan(st.roll * Math.PI / 180) * g / v * 180 / Math.PI;    // the turn rate this bank "should" give
     if (!ck || (cam !== 'cockpit' && camBlend.t >= 1)) return;   // nobody is looking at it
-    const cw0 = ck.canvas.width; CockpitPanel.draw(ck.canvas, aircraft, {
-      tas: st.tas, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
+    const cw0 = ck.canvas.width;
+    const { P } = viewScale(), O = org(), wx = -st.east * P + O.x, wz = st.north * P + O.z;
+    const gs = Math.hypot(st.vN || 0, st.vE || 0), gy = world.on ? world.groundAt(wx, wz).terrain : 0;
+    const wN = st.windN || 0, wE = st.windE || 0, windSpd = Math.hypot(wN, wE);
+    const windDir = windSpd > 0.1 ? (Math.atan2(-wE, -wN) * 180 / Math.PI + 360) % 360 : 0;   // blowing FROM direction
+    const rwList = inValley() ? [{ x: 0, z0: -110, z1: 1740, half: 14 }, { x: -250, z0: -110, z1: 1740, half: 22 }] : [{ x: 0, z0: -20 * P, z1: 20 * P, half: 3 * P }];
+    CockpitPanel.draw(ck.canvas, aircraft, {
+      tas: st.tas, gs, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, agl: Math.max(0, st.height - gy / P),
+      vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
+      windSpd, windDir, wx, wz, pScale: P, runways: rwList,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
     }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 2 : LIFE.q === 'medium' ? 1.5 : 1.1 });   // sharp panel: 2560 px on High (drawn only while you're in the cockpit)

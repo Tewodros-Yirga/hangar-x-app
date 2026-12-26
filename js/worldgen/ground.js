@@ -15,6 +15,7 @@ export const TW = 11.5;                                                    // ha
 export const CROSSINGS = [Rw.z0 + 10, 815, Rw.z1 - 10];                         // taxiways between the two runways
 export const PERIMETER = [[-391, -385, -368, 2046], [-391, 303, -368, -362], [297, 303, -362, 330], [297, 303, 1330, 2040], [-391, 303, 2040, 2046]];   // service road just inside the fence
 export const PAVED = [[-17.5, 17.5, Rw.z0 - 40, Rw.z1 + 40], [R2x - 25, R2x + 25, Rw.z0 - 30, Rw.z1 + 30], [170 - TW, 170 + TW, Rw.z0 - 2, Rw.z1 + 2], [234, 530, 325, 1335], [17, HELIPAD.x, HELIPAD.z - 4, HELIPAD.z + 4],
+  [300, 442, 1368, 1452], [300, 442, 175, 265],
   ...[Rw.z0 + 10, 600, 1180, Rw.z1 - 10].map(z => [17, 170, z - TW, z + TW]), ...[450, 830, 1210].map(z => [170, 235, z - TW, z + TW]), ...CROSSINGS.map(z => [R2x + 25, -17.5, z - TW, z + TW]), ...PERIMETER,
   [530, 567.4, 596, 1010], [567.4, 616, 651, 907], [616, 716, 736, 856], [616, 716, 610, 736], [616, 656, 893, 907]];
 // rounded corners where taxiways meet: [corner x, z, and which way the corner opens]

@@ -191,6 +191,10 @@ function furnish(D, k) {
       D.prism(rect(lx, lz, 0, .22, .22), ly - .5, ly + 4.8, DK, 0, .2); D.prism(rect(lx, lz, 0, .65, .65), ly + 4.8, ly + 5.2, [1, .86, .58], 11, .2);
     }
     for (let i = 0; i < 12; i++) { const t = i / 12 * 6.2832 + .18, X = x + Math.cos(t) * 12.6, Z = z + Math.sin(t) * 12.6, a = t + Math.PI / 2, b = (w, d, y0, y1, c, v = 0) => D.prism(rect(X, Z, a, w, d, 0, v), y + y0, y + y1, c, 0, .3, c, 0); b(2.1, .52, .55, .62, WD); b(2.1, .07, .75, 1.12, WD, -.28); b(1.75, .3, 0, .55, DK); }
+    // perimeter stone bollards around the central plaza + ornamental white planter urns flanking the 4 walkways
+    for (let i = 0; i < 12; i++) { const t = i / 12 * 6.2832 + .08, bx = x + Math.cos(t) * 15.1, bz = z + Math.sin(t) * 15.1; D.prism(rect(bx, bz, t, .34, .34), y - .2, y + .92, ST, 0, .2, WH, 0); D.prism(rect(bx, bz, t, .38, .38), y + .92, y + 1.02, hex(0xffd28e), 11, .2); }
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const s of [-1, 1]) { const ux = x + Math.cos(a) * 34 - Math.sin(a) * s * 3.1, uz = z + Math.sin(a) * 34 + Math.cos(a) * s * 3.1, uy = ground.heightAt(ux, uz); D.prism(rect(ux, uz, a, .95, .95), uy - .2, uy + .72, ST, 0, .2, WH, 0); D.prism(rect(ux, uz, a, 1.18, 1.18), uy + .72, uy + 1.12, WH, 0, .2, LF, 0); D.prism(rect(ux, uz, a, .85, .85), uy + 1.1, uy + 1.48, LF, 0, .2, FL[s > 0 ? 0 : 1], 0); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = x + sx * 9.8, pz = z + sz * 9.8; D.prism(rect(px, pz, 0, 1.1, 1.1), y, y + 1.15, WH, 0, .2, ST, 0); D.prism(rect(px, pz, 0, .62, .62), y + 1.15, y + 1.95, hex(0x88b4c4), 0, .2); }
   }
 }
 let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p; for (let i = 0; i < HP.length; i += 4) if (Math.hypot(HP[i] - x, HP[i + 2] - z) < 17) return true; return false; };

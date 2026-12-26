@@ -20,11 +20,17 @@ const CockpitPanel = (() => {
   function dial(ctx, x, y, r, o) {
     const { min, max, a0 = -135, a1 = 135, major, minor, label, unit, value, bands = [], fmt = v => v, ticks = true, needle = true } = o;
     ctx.save(); ctx.translate(x, y);
-    // bezel + face
+    // bezel outer shadow + recessed rim + 4 corner mounting screws
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc(0, r * 0.05, r * 1.16, 0, Math.PI * 2); ctx.fill();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.fillStyle = '#4f535b'; ctx.beginPath(); ctx.arc(sx * r * 0.9, sy * r * 0.9, r * 0.065, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#181a1e'; ctx.lineWidth = Math.max(1, r * 0.018);
+      ctx.beginPath(); ctx.moveTo(sx * r * 0.9 - r * 0.038, sy * r * 0.9 - r * 0.02); ctx.lineTo(sx * r * 0.9 + r * 0.038, sy * r * 0.9 + r * 0.02); ctx.stroke();
+    }
     const g = ctx.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r * 1.08);
-    g.addColorStop(0, '#2b2e35'); g.addColorStop(1, '#0d0e11');
+    g.addColorStop(0, '#2e3138'); g.addColorStop(1, '#0b0c0f');
     ctx.fillStyle = '#06070a'; ctx.beginPath(); ctx.arc(0, 0, r * 1.1, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#3a3d45'; ctx.lineWidth = r * 0.06; ctx.stroke();
+    ctx.strokeStyle = '#3f434c'; ctx.lineWidth = r * 0.06; ctx.stroke();
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     const ang = v => rad(a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * (a1 - a0) - 90);
     for (const b of bands) {                                       // coloured arcs (e.g. airspeed ranges)
@@ -46,10 +52,11 @@ const CockpitPanel = (() => {
     if (needle) {
       const a = ang(value);
       ctx.save(); ctx.rotate(a);
-      ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(r * 0.82, 0); ctx.lineTo(-r * 0.12, -r * 0.045); ctx.lineTo(-r * 0.12, r * 0.045); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.moveTo(r * 0.82, r * 0.03); ctx.lineTo(-r * 0.22, -r * 0.02); ctx.lineTo(-r * 0.22, r * 0.07); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(r * 0.82, 0); ctx.lineTo(-r * 0.12, -r * 0.045); ctx.lineTo(-r * 0.22, -r * 0.025); ctx.lineTo(-r * 0.22, r * 0.025); ctx.lineTo(-r * 0.12, r * 0.045); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.fillStyle = '#1a1c21'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#4a4d55'; ctx.lineWidth = r * 0.02; ctx.stroke();
+      ctx.strokeStyle = '#565a64'; ctx.lineWidth = r * 0.022; ctx.stroke();
     }
     glass(ctx, r);
     ctx.restore();
@@ -74,6 +81,8 @@ const CockpitPanel = (() => {
     ctx.save(); ctx.translate(x, y);
     ctx.strokeStyle = W; ctx.lineWidth = r * 0.04;
     for (const a of [-20, 20]) { ctx.save(); ctx.rotate(rad(a)); ctx.beginPath(); ctx.moveTo(-r * 0.9, 0); ctx.lineTo(-r * 0.72, 0); ctx.moveTo(r * 0.72, 0); ctx.lineTo(r * 0.9, 0); ctx.stroke(); ctx.restore(); }
+    ctx.fillStyle = MUTE; ctx.font = `700 ${Math.max(6, r * 0.13)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('L', -r * 0.62, r * 0.25); ctx.fillText('R', r * 0.62, r * 0.25);
     ctx.save(); ctx.rotate(rad(Math.max(-30, Math.min(30, turnDps / 3 * 20))));   // standard rate (3 deg/s) = on the mark
     ctx.fillStyle = W; ctx.fillRect(-r * 0.62, -r * 0.03, r * 1.24, r * 0.06);
     ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-r * 0.015, -r * 0.26, r * 0.03, r * 0.2);
@@ -120,6 +129,7 @@ const CockpitPanel = (() => {
     turnCoord(ctx, gx - sx, gy + sy, r, d.turn, d.slip);
     heading(ctx, gx, gy + sy, r, d.hdg);
     dial(ctx, gx + sx, gy + sy, r, { min: -2000, max: 2000, a0: -165, a1: 165, major: 500, minor: 100, value: fpm, label: 'VERT SPEED', unit: 'FT/MIN', fmt: v => Math.abs(v / 100) });
+    ctx.fillStyle = MUTE; ctx.font = `600 ${Math.max(6, r * 0.095)}px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText('UP', gx + sx - r * 0.48, gy + sy - r * 0.06); ctx.fillText('DN', gx + sx - r * 0.48, gy + sy + r * 0.09);
     // engine and electrics (right side of the panel)
     const er = r * 0.72, ex = w * 0.66;
     dial(ctx, ex, gy, er, { min: 0, max: 35, a0: -130, a1: 130, major: 5, minor: 1, value: d.rpm / 100, label: 'RPM', unit: 'x100', bands: [{ from: 21, to: 27, c: GRN }, { from: 27, to: 35, c: RED }] });
@@ -145,7 +155,15 @@ const CockpitPanel = (() => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, a); g.addColorStop(1, b);
     ctx.fillStyle = g;
-    if (flat) { ctx.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { ctx.fillStyle = 'rgba(0,0,0,.35)'; const sx = (i % 13 + 0.5) / 13 * w, sy = i < 13 ? 6 : h - 6; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, 7); ctx.fill(); } return; }   // + panel screws
+    if (flat) {
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(0,0,0,.38)'; ctx.lineWidth = 2;
+      for (const fx of [0.5, 0.8]) { ctx.beginPath(); ctx.moveTo(w * fx, 0); ctx.lineTo(w * fx, h); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1;
+      for (const fx of [0.5, 0.8]) { ctx.beginPath(); ctx.moveTo(w * fx + 2, 0); ctx.lineTo(w * fx + 2, h); ctx.stroke(); }
+      for (let i = 0; i < 26; i++) { const sx = (i % 13 + 0.5) / 13 * w, sy = i < 13 ? 7 : h - 7; ctx.fillStyle = '#0e0f12'; ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, 7); ctx.fill(); ctx.fillStyle = '#4e525c'; ctx.beginPath(); ctx.arc(sx - 0.5, sy - 0.5, 2.0, 0, 7); ctx.fill(); }
+      return;
+    }
     ctx.beginPath(); ctx.moveTo(0, h * 0.06); ctx.quadraticCurveTo(w / 2, -h * 0.05, w, h * 0.06); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;    // panel seams
@@ -180,17 +198,59 @@ const CockpitPanel = (() => {
     for (let p = -30; p <= 30; p += 5) { if (!p) continue; const yy = -p * ppd, ww = p % 10 ? w * 0.06 : w * 0.13;
       ctx.beginPath(); ctx.moveTo(-ww, yy); ctx.lineTo(ww, yy); ctx.stroke(); if (!(p % 10)) ctx.fillText(String(Math.abs(p)), -ww - 3, yy); }
     ctx.restore();
+    // roll pointer arc + fixed white index + rolling triangle + slip/skid bar
+    const rr = Math.min(w * 0.27, h * 0.36);
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.strokeStyle = W; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, rr, rad(-150), rad(-30)); ctx.stroke();
+    for (const a of [-60, -45, -30, -20, -10, 10, 20, 30, 45, 60]) {
+      const len = Math.abs(a) % 30 === 0 ? 8 : Math.abs(a) === 45 ? 6 : 4;
+      const ra = rad(a - 90);
+      ctx.beginPath(); ctx.moveTo(Math.cos(ra) * rr, Math.sin(ra) * rr); ctx.lineTo(Math.cos(ra) * (rr + len), Math.sin(ra) * (rr + len)); ctx.stroke();
+    }
+    ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(0, -rr - 2); ctx.lineTo(-4, -rr - 9); ctx.lineTo(4, -rr - 9); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.rotate(rad(-d.roll));
+    ctx.fillStyle = Y; ctx.beginPath(); ctx.moveTo(0, -rr + 1); ctx.lineTo(-4.5, -rr + 8); ctx.lineTo(4.5, -rr + 8); ctx.closePath(); ctx.fill();
+    const slipOff = Math.max(-1, Math.min(1, d.slip || 0)) * 12;
+    ctx.fillStyle = W; ctx.fillRect(slipOff - 5.5, -rr + 10, 11, 3);
+    ctx.restore();
+    ctx.restore();
     // aircraft symbol
     ctx.strokeStyle = '#000'; ctx.fillStyle = Y; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - w * 0.12, cy + h * 0.06); ctx.lineTo(cx - w * 0.05, cy + h * 0.06); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + w * 0.12, cy + h * 0.06); ctx.lineTo(cx + w * 0.05, cy + h * 0.06); ctx.closePath(); ctx.fill(); ctx.stroke();
-    // speed and altitude tapes
-    tapeBox(ctx, x + 6, cy, w * 0.15, h * 0.62, d.tas * 1.944, 5, 'KT', [[14, 40, GRN], [40, 52, Y], [52, 99, RED]]);
-    tapeBox(ctx, x + w - 6 - w * 0.17, cy, w * 0.17, h * 0.62, d.alt * 3.281, 20, 'FT');
-    // vertical speed on the right edge
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x + w - 5, cy - h * 0.22, 5, h * 0.44);
-    const vsy = Math.max(-1, Math.min(1, d.vs * 196.85 / 1500)) * h * 0.22;
-    ctx.fillStyle = W; ctx.fillRect(x + w - 6, cy - vsy - 1.5, 6, 3);
+    // speed and altitude tapes (+ GS and AGL boxes below)
+    const gsKt = Math.round((d.gs ?? d.tas) * 1.944), aglFt = Math.round((d.agl ?? d.alt) * 3.281);
+    tapeBox(ctx, x + 6, cy, w * 0.15, h * 0.56, d.tas * 1.944, 5, 'KT', [[14, 40, GRN], [40, 52, Y], [52, 99, RED]]);
+    ctx.fillStyle = 'rgba(0,0,0,.78)'; ctx.fillRect(x + 6, cy + h * 0.28 + 14, w * 0.15, 13);
+    ctx.fillStyle = '#67e8f9'; ctx.font = `700 8px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(`GS ${gsKt}`, x + 6 + w * 0.075, cy + h * 0.28 + 20.5);
+    tapeBox(ctx, x + w - 9 - w * 0.17, cy, w * 0.17, h * 0.56, d.alt * 3.281, 20, 'FT');
+    ctx.fillStyle = 'rgba(0,0,0,.78)'; ctx.fillRect(x + w - 9 - w * 0.17, cy + h * 0.28 + 14, w * 0.17, 13);
+    ctx.fillStyle = aglFt < 500 ? Y : GRN; ctx.font = `700 8px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(`AGL ${Math.max(0, aglFt)}`, x + w - 9 - w * 0.085, cy + h * 0.28 + 20.5);
+    // vertical speed on the right edge + numeric bug flag
+    const fpm = d.vs * 196.85;
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x + w - 6, cy - h * 0.22, 6, h * 0.44);
+    const vsy = Math.max(-1, Math.min(1, fpm / 1500)) * h * 0.22;
+    ctx.fillStyle = W; ctx.fillRect(x + w - 7, cy - vsy - 1.5, 7, 3);
+    if (Math.abs(fpm) >= 100) {
+      const ftxt = `${fpm > 0 ? '+' : ''}${Math.round(fpm / 50) * 50}`;
+      ctx.fillStyle = '#000'; ctx.strokeStyle = fpm < -800 ? Y : W; ctx.lineWidth = 1;
+      ctx.fillRect(x + w - 38, cy - vsy - 7, 30, 14); ctx.strokeRect(x + w - 38, cy - vsy - 7, 30, 14);
+      ctx.fillStyle = W; ctx.font = `700 7.5px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(ftxt, x + w - 23, cy - vsy + 0.5);
+    }
+    // wind vector box (relative to nose heading) at top-left next to speed tape
+    if (Number.isFinite(d.windSpd)) {
+      const wx = x + w * 0.19, wy = y + 18, wkt = Math.round(d.windSpd * 1.944);
+      ctx.fillStyle = 'rgba(0,0,0,.68)'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+      ctx.fillRect(wx, wy, 48, 22); ctx.strokeRect(wx, wy, 48, 22);
+      ctx.fillStyle = '#67e8f9'; ctx.font = `700 8px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText(`${wkt}KT`, wx + 4, wy + 7);
+      if (wkt >= 1) {
+        ctx.save(); ctx.translate(wx + 37, wy + 11); ctx.rotate(rad((d.windDir || 0) - d.hdg));
+        ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.moveTo(-3, 2); ctx.lineTo(0, 6); ctx.lineTo(3, 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = MUTE; ctx.font = `600 7px ${MONO}`; ctx.fillText(`${String(Math.round(((d.windDir || 0) + 360) % 360)).padStart(3, '0')}°`, wx + 4, wy + 17);
+    }
     // heading arc (HSI top) at the bottom
     const hr = h * 0.26, hy = y + h + hr * 0.45;
     ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.beginPath(); ctx.arc(cx, hy, hr, 0, Math.PI * 2); ctx.fill();
@@ -244,20 +304,45 @@ const CockpitPanel = (() => {
     bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts < 10.5 ? Y : GRN);
     bar(y + 86, 'AMPS', d.amps, 20, d.amps.toFixed(1));
     bar(y + 114, 'THR', d.thr, 1, `${Math.round(d.thr * 100)}%`);
-    // map (right): track, north up, rings
-    const mx = x + ew + (w - ew) / 2, my = y + h / 2, R = Math.min(w - ew, h) * 0.42;
-    ctx.strokeStyle = 'rgba(56,210,122,.25)'; ctx.lineWidth = 1;
-    for (const k of [0.5, 1]) { ctx.beginPath(); ctx.arc(mx, my, R * k, 0, Math.PI * 2); ctx.stroke(); }
-    const scale = R / 120;                                          // 120 m to the outer ring
-    const tr = d.track || [];
+    // map (right): north-up moving map with adaptive range, runways, track, heading vector & compass rose
+    const mx = x + ew + (w - ew) / 2, my = y + h * 0.49, R = Math.min(w - ew, h - 22) * 0.40;
+    const gsMps = d.gs ?? d.tas;
+    const range = d.range || (d.alt > 220 || gsMps > 38 ? 2400 : d.alt > 100 || gsMps > 22 ? 1200 : d.alt > 40 ? 600 : 300);
+    const scale = R / range;
+    ctx.strokeStyle = 'rgba(56,210,122,.28)'; ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(mx, my, R * 0.5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(mx, my, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(56,210,122,.8)'; ctx.font = `700 8px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('N', mx, my - R - 7); ctx.fillText('S', mx, my + R + 7); ctx.fillText('E', mx + R + 8, my); ctx.fillText('W', mx - R - 8, my);
+    // clip moving map features cleanly to the outer ring
+    ctx.save(); ctx.beginPath(); ctx.arc(mx, my, R, 0, Math.PI * 2); ctx.clip();
+    if (Array.isArray(d.runways) && Number.isFinite(d.wx) && Number.isFinite(d.wz)) {
+      for (const rw of d.runways) {
+        // world x is West, so East screen offset = (d.wx - rw.x) * scale
+        const rx = mx + (d.wx - rw.x) * scale, ry0 = my - (rw.z1 - d.wz) * scale, ry1 = my - (rw.z0 - d.wz) * scale;
+        const rwW = Math.max(3, (rw.half || 14) * 2 * scale);
+        ctx.fillStyle = '#475569'; ctx.fillRect(rx - rwW / 2, ry0, rwW, ry1 - ry0);
+        ctx.strokeStyle = 'rgba(248,250,252,.75)'; ctx.lineWidth = 0.8; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(rx, ry0); ctx.lineTo(rx, ry1); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    const tr = d.track || [], pS = d.pScale || 1;
     ctx.strokeStyle = Y; ctx.lineWidth = 1.5; ctx.beginPath();
-    tr.forEach(([e, n], i) => { const px = mx + (e - d.east) * scale, py = my - (n - d.north) * scale; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    tr.forEach(([e, n], i) => { const px = mx + (e - d.east) * pS * scale, py = my - (n - d.north) * pS * scale; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
     ctx.stroke();
-    ctx.save(); ctx.translate(mx, my); ctx.rotate(rad(d.hdg)); ctx.fillStyle = W;
-    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+    // cyan heading trend line ahead of aircraft nose
+    ctx.save(); ctx.translate(mx, my); ctx.rotate(rad(d.hdg));
+    ctx.strokeStyle = 'rgba(103,232,249,.65)'; ctx.lineWidth = 1.1; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, -R * 0.85); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.restore();
+    // bottom strip on map
+    ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(x + ew, y + h - 14, w - ew, 14);
+    ctx.font = `600 8px ${MONO}`; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left';
+    ctx.fillText(`GS ${Math.round(gsMps * 1.944)}KT  HDG ${String(Math.round((d.hdg + 360) % 360)).padStart(3, '0')}°`, x + ew + 6, y + h - 7);
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
     ctx.font = `600 9px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = Y; ctx.fillText('MFD · MAP', x + 4, y + 7);
-    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText('120 m', x + w - 4, y + 7);
+    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(range >= 1000 ? `${(range / 1000).toFixed(1)} km` : `${range} m`, x + w - 4, y + 7);
     ctx.restore();
   }
 
