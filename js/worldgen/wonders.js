@@ -6,7 +6,7 @@ export function createWonders(THREE, L, ground, map, glowPoints) {
   const rod = (a, b, r, c) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return part(g, c); };
   const inst = m => { m.onBeforeCompile = (f => sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('vWP=(modelMatrix*vec4(transformed,1.)).xyz;', 'vWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;'); })(m.onBeforeCompile); return m; };
   const plain = L.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'wonder'), many = inst(L.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'wonders')), WH = col(0xf2f2ef), YE = col(0xf1ab15), DK = col(0x25282c), GL = col(0x26343f), BR = col(0x6b4526);
-  const cast = m => { m.layers.enable(3); return m; }, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const cast = m => { m.layers.enable(3); return m; }, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), zAxis = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1);
   // --- the wheel ---
   const R = 58, NC = 32, W = map.wheel, wy = W ? ground.heightAt(W[0], W[1]) : 0, hub = wy + R + 9; let wheel = null, cab = null;
   if (W) { const base = new THREE.Group(); base.position.set(W[0], 0, W[1]); base.rotation.y = -W[2]; const g = [];
@@ -30,7 +30,7 @@ export function createWonders(THREE, L, ground, map, glowPoints) {
     hit(x, z, y) { for (const b of bal) if (Math.hypot(x - b.x, z - b.z) < 9.5 * b.s && y > b.y - 1 && y < b.y + 24 * b.s) return { name: 'a hot-air balloon' }; 
       if (W) { const dx = x - W[0], dz = z - W[1], c = Math.cos(W[2]), s = Math.sin(W[2]), u = dx * c + dz * s, w = -dx * s + dz * c, r = Math.hypot(u, y - hub); if (Math.abs(w) < 4.6 && (r > R - 5 && r < R + 3.6 || r < 3)) return { name: 'the great wheel' }; } return null; },
     update(dt, t, cam) {
-      if (W && Math.hypot(cam.x - W[0], cam.z - W[1]) < 7000) { const a = t * .022; wheel.rotation.z = a; for (let i = 0; i < NC; i++) { const b = a + i / NC * 6.28318; q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.sin(t * .9 + i) * .045); m4.compose(v.set(Math.cos(b) * R, hub + Math.sin(b) * R - 1.4, 0), q, one); cab.setMatrixAt(i, m4); } cab.instanceMatrix.needsUpdate = true; }
+      if (W && Math.hypot(cam.x - W[0], cam.z - W[1]) < 7000) { const a = t * .022; wheel.rotation.z = a; for (let i = 0; i < NC; i++) { const b = a + i / NC * 6.28318; q.setFromAxisAngle(zAxis, Math.sin(t * .9 + i) * .045); m4.compose(v.set(Math.cos(b) * R, hub + Math.sin(b) * R - 1.4, 0), q, one); cab.setMatrixAt(i, m4); } cab.instanceMatrix.needsUpdate = true; }
       bal.forEach((b, i) => { b.x -= 1.9 * dt; b.z += Math.sin(t * .01 + i) * .9 * dt; if (b.x < -3600) { b.x = 4200; b.y = 0; } const g = ground.heightAt(b.x, b.z), ah = ground.heightAt(b.x - 220, b.z), want = Math.max(g, ah) + b.h + Math.sin(t * .02 + i * 2) * 45; if (!b.y) b.y = want; const dy = Math.max(-2, Math.min(3, (want - b.y) * .06)); b.y += dy * dt; b.m.position.set(b.x, b.y, b.z); b.m.scale.setScalar(b.s); b.m.rotation.y = i + t * .02; b.gl.visible = (t * .11 + i * .37) % 1 < (dy > .3 ? .5 : .18); b.envGl.visible = b.gl.visible; });
  } };
 }

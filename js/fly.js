@@ -998,7 +998,7 @@ const touchDev = matchMedia('(pointer: coarse)').matches;
 // Auto on a full screen (far more pixels than the window): no more than the chip can fill smoothly. High and Ultra draw them all.
 const PIXELS = { high: 3.5e6, medium: 2.6e6, low: 1.6e6 };
 const resNow = () => { const d = qualDpr(LIFE.q), h = document.getElementById('scene'), px = h ? h.clientWidth * h.clientHeight * d * d : 0; return d * (touchDev || !px || LIFE.choice !== 'auto' ? 1 : Math.min(1, Math.sqrt(PIXELS[LIFE.q] / px))) * (inValley() ? LIFE.res || 1 : 1); };   // (the valley trims resolution in small steps, see updateLife)
-const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.75, low: 1.25 }; if (LIFE.ultra) return touchDev ? Math.min(d, 2.5) : Math.min(3, Math.max(2, d * 1.2)); return Math.min(cap[q] || cap.medium, !touchDev && q === 'high' && inValley() ? Math.max(d, 1.4) : d); };   // (ordinary screens: drawn a little larger, then scaled down = crisper)
+const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.75, low: 1.25 }; if (LIFE.ultra) return touchDev ? Math.min(d, 2.5) : Math.min(3, Math.max(2, d * 1.2)); return Math.min(cap[q] || cap.medium, d); };   // (native crispness on High; Ultra supersamples)
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1215,7 +1215,8 @@ function updateLife(dtS, x, y, z, hdg) {
   if (fpsEl && !fpsEl.hidden && now - (fpsEl._t || 0) > 250) { fpsEl._t = now; fpsEl.textContent = `${LIFE.fps.toFixed(0)} fps · ${(LIFE.ema * 1000).toFixed(1)} ms · ${LIFE.q} · ${renderer.domElement.width}×${renderer.domElement.height}`; }
   const armed = !!(st && st.armed), plane = aircraft > 0;
   // contact shadow
-  const gy = world.on ? world.groundAt(x, z).ground : 0, hy = Math.max(0, y - gy) / S;
+  const atG = world.on ? world.groundAt(x, z) : null;
+  const gy = atG ? atG.ground : 0, hy = Math.max(0, y - gy) / S;
   blob.position.set(x, gy + 0.035, z); blob.rotation.z = hdg;
   const k = Math.max(0, 1 - hy / 4);
   blob.scale.set(blobSize.w * S * (1 + hy * 0.08), blobSize.l * S * (1 + hy * 0.08), 1); const yS = y / S; dust.material.size = 0.45 * S;
@@ -1229,7 +1230,7 @@ function updateLife(dtS, x, y, z, hdg) {
   if (lights.beacon) { const b = (t % 1.0) < 0.14; lights.beacon.userData.hs.material.opacity = b ? 1 : 0.08; lights.beacon.userData.hs.scale.setScalar(b ? 0.35 : 0.15); }
   for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
   // prop-wash dust / low-water spray
-  const atG = world.on ? world.groundAt(x, z) : null, overWater = !!atG?.water;
+  const overWater = !!atG?.water;
   if (dust.visible && st) {
     let rate = 0;
     if (plane) {
