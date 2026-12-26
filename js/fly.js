@@ -1571,7 +1571,7 @@ function buildCockpit(kind) {
       rod([sx * 5.66, ey - 3.75, ez + 1.99], [sx * 6.08, ey - 3.3, ez + 2.01], 0.2, mat(0x2a2c30, { r: 0.5 }));
     }
     { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8, tex: true }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
-    const domeM = new THREE.MeshBasicMaterial({ color: 0xffe4b2, toneMapped: false }); litMats.push({ m: domeM, k: 'bat' });
+    const domeM = new THREE.MeshBasicMaterial({ color: 0xffe4b2, toneMapped: false }); litMats.push({ m: domeM, k: 'dome' });
     add(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 16), domeM, 0, hy + 0.34, ez + 1.5);             // overhead cabin dome lamp
     rod([0, hy - 0.2, hz - 0.2], [0, hy - 0.5, hz - 0.4], 0.04, mat(0x222222));                        // compass bracket
     add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, hy - 0.68, hz - 0.45);   // magnetic compass housing
@@ -2188,18 +2188,18 @@ function draw3d(dtS) {
       ck.face.emissiveIntensity = batOn ? (pOn ? 0.36 + 0.48 * nk : 0.04) : 0;
       for (const l of ck.litMats || []) {
         const b = l.k === 'avn' ? (pOn ? 1 : 0.08) : l.k === 'cmp' ? (batOn ? 0.95 - 0.18 * nk : 0.35) : (batOn ? 0.92 - 0.12 * nk : 0.25);
-        l.m.color.setScalar(b);
+        if (l.k === 'dome') l.m.color.setRGB(b, b * 0.89, b * 0.70); else l.m.color.setScalar(b);
       }
     }
     // wingtip condensation vortices (high AOA / bank or humid air)
     const vxWant = aircraft > 0 && !st.onGround && !st.crashed && st.tas > 14 && lights.nav.length === 2 && (Math.abs(st.roll) > 22 || (st.aoa || 0) > 8 || atmos.mist > 0.2 || atmos.rain > 0.2);
     vxFade += ((vxWant ? 1 : 0) - vxFade) * Math.min(1, dtS * 3);
     if (vxFade > 0.02 && lights.nav.length === 2) {
-      if (vxFill === 0) lights.nav.forEach((n, i) => { n.getWorldPosition(_lv); for (let k = 0; k < VX_N; k++) vxPos[i].set([_lv.x, _lv.y, _lv.z], k * 3); });
+      if (vxFill === 0) lights.nav.forEach((n, i) => { n.getWorldPosition(_lv); const a = vxPos[i]; for (let k = 0; k < VX_N; k++) { const o = k * 3; a[o] = _lv.x; a[o + 1] = _lv.y; a[o + 2] = _lv.z; } });
       vxFill = 1;
       lights.nav.forEach((n, i) => {
         const arr = vxPos[i]; arr.copyWithin(3, 0, (VX_N - 1) * 3);
-        n.getWorldPosition(_lv); arr.set([_lv.x, _lv.y, _lv.z], 0);
+        n.getWorldPosition(_lv); arr[0] = _lv.x; arr[1] = _lv.y; arr[2] = _lv.z;
         vxLines[i].visible = true; vxLines[i].material.opacity = 0.32 * vxFade; vxLines[i].geometry.attributes.position.needsUpdate = true;
       });
     } else { vxFill = 0; vxLines[0].visible = vxLines[1].visible = false; }
