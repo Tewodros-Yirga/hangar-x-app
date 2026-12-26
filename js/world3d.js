@@ -916,12 +916,18 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   const CARCOL = ['#dfe1e4', '#26282c', '#7d1114', '#1d3e70', '#5a5e63', '#a9acb0', '#c9ccce'].map(cc => new THREE.Color(cc));
   const carMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   function carBox(T, x, y, z, ax, az, col) {
-    const Lh = 2.2, Wh = 0.95, H = 1.5, nx = -az, nz = ax;
-    const C = (sl, sw, sy) => [x + ax * Lh * sl + nx * Wh * sw, y + (sy ? H : 0), z + az * Lh * sl + nz * Wh * sw];
-    const V = [C(-1, -1, 0), C(1, -1, 0), C(1, 1, 0), C(-1, 1, 0), C(-1, -1, 1), C(1, -1, 1), C(1, 1, 1), C(-1, 1, 1)];
-    const q = (a, b, cc, d, nX, nY, nZ) => { face(T, V[a], V[b], V[cc], [0, 0], [1, 0], [1, 1], col, nX, nY, nZ); face(T, V[a], V[cc], V[d], [0, 0], [1, 1], [0, 1], col, nX, nY, nZ); };
-    q(4, 5, 6, 7, 0, 1, 0); q(0, 1, 5, 4, -nx, 0, -nz); q(3, 2, 6, 7, nx, 0, nz); q(1, 2, 6, 5, ax, 0, az); q(0, 3, 7, 4, -ax, 0, -az);
+    const nx = -az, nz = ax;
+    const drawPart = (l0, l1, wh, y0, y1, c) => {
+      const P = (l, sw, yy) => [x + ax * l + nx * wh * sw, y + yy, z + az * l + nz * wh * sw];
+      const V = [P(l0, -1, y0), P(l1, -1, y0), P(l1, 1, y0), P(l0, 1, y0), P(l0, -1, y1), P(l1, -1, y1), P(l1, 1, y1), P(l0, 1, y1)];
+      const q = (a, b, cc, d, nX, nY, nZ) => { face(T, V[a], V[b], V[cc], [0, 0], [1, 0], [1, 1], c, nX, nY, nZ); face(T, V[a], V[cc], V[d], [0, 0], [1, 1], [0, 1], c, nX, nY, nZ); };
+      q(4, 5, 6, 7, 0, 1, 0); q(0, 1, 5, 4, -nx, 0, -nz); q(3, 2, 6, 7, nx, 0, nz); q(1, 2, 6, 5, ax, 0, az); q(0, 3, 7, 4, -ax, 0, -az);
+    };
+    drawPart(-2.2, 2.2, 0.94, 0, 0.80, col);                     // lower body + hood/boot
+    drawPart(-1.35, 0.95, 0.80, 0.80, 1.38, carGlass);          // tinted cabin greenhouse
+    drawPart(-1.25, 0.85, 0.78, 1.38, 1.48, col);               // painted roof panel
   }
+  const carGlass = new THREE.Color(0x1f2b36);
   function buildRoads(c, buf, count, landBuf) {
     const nwLon = tx2lon(c.tx, ZC), nwLat = ty2lat(c.ty, ZC), dv = new DataView(buf);
     const M = { pos: [], uv: [], idx: [] }, m = { pos: [], uv: [], idx: [] }, WD = { pos: [], uv: [], idx: [] }, lamps = [], cars = { pos: [], col: [], uv: [] }, piers = { pos: [], col: [], uv: [] };
