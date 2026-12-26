@@ -205,8 +205,8 @@ export function createLooks(THREE) {
         vec3 body=mix(mix(vec3(.14,.22,.14),vec3(.012,.065,.095),1.-exp(-dep*.30)),mix(vec3(.16,.49,.44),vec3(.008,.095,.155),1.-exp(-dep*.20)),smoothstep(-4200.,-6800.,p.y))*(uDay*.95+.02)*(.48+.52*sun);
         body+=vec3(.22,.34,.30)*caust*sun*uDay*(1.-uOver);
         vec3 c=mix(body,s,F);
-        vec3 Hh=normalize(uSun-V); float sp=pow(max(dot(N,Hh),0.),800.)*8.+pow(max(dot(N,Hh),0.),100.)*.32; c+=uSunC*sp*sun*uDay*(1.-uOver);
-        if(uNight>.05){ vec3 mn=normalize(vec3(-uSun.x,max(-uSun.y,.35),-uSun.z)); vec3 Hm=normalize(mn-V); c+=vec3(.65,.78,1.)*(pow(max(dot(N,Hm),0.),550.)*2.6+pow(max(dot(N,Hm),0.),75.)*.11)*uNight*(1.-uOver); }
+        vec3 Hh=normalize(uSun-V); float spFar=smoothstep(1800.,7000.,D); float sp=pow(max(dot(N,Hh),0.),800.)*mix(8.,3.2,spFar)+pow(max(dot(N,Hh),0.),100.)*mix(.32,.44,spFar); c+=uSunC*sp*sun*uDay*(1.-uOver);
+        if(uNight>.05){ vec3 mn=normalize(vec3(-uSun.x,max(-uSun.y,.35),-uSun.z)); vec3 Hm=normalize(mn-V); c+=vec3(.65,.78,1.)*(pow(max(dot(N,Hm),0.),550.)*mix(2.6,1.2,spFar)+pow(max(dot(N,Hm),0.),75.)*mix(.11,.16,spFar))*uNight*(1.-uOver); }
         // rushing river streaky rapids + shoreline froth
         float rFoam=riv*smoothstep(.50,.76,texture2D(uWx,(p-fl*1.15)*vec2(.14,.035)).a+.38*(1.-smoothstep(.0,.95,dep)))*(1.-smoothstep(.3,1.8,dep));
         float foam=max(rFoam*.85,smoothstep(.60,.78,texture2D(uWx,(p-fl*.5)/6.).a+.35*(1.-smoothstep(.0,.45,dep)))*(1.-smoothstep(.1,.75,dep)));

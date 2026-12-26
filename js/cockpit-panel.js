@@ -61,10 +61,14 @@ const CockpitPanel = (() => {
     glass(ctx, r);
     ctx.restore();
   }
-  function glass(ctx, r) {                                          // a faint reflection on the cover glass
+  function glass(ctx, r) {                                          // a faint reflection + curved streak on the cover glass
     const gl = ctx.createLinearGradient(-r, -r, r * 0.4, r * 0.2);
-    gl.addColorStop(0, 'rgba(255,255,255,.10)'); gl.addColorStop(0.5, 'rgba(255,255,255,0)');
+    gl.addColorStop(0, 'rgba(255,255,255,.11)'); gl.addColorStop(0.5, 'rgba(255,255,255,0)');
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.96, 0, Math.PI * 2); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,.075)'; ctx.lineWidth = Math.max(1.5, r * 0.14);
+    ctx.beginPath(); ctx.moveTo(-r * 0.85, r * 0.15); ctx.lineTo(r * 0.15, -r * 0.85); ctx.stroke();
+    ctx.restore();
   }
   // Altimeter: two hands (hundreds and thousands of feet) on a 0-9 dial
   function altimeter(ctx, x, y, r, ft) {
@@ -142,11 +146,12 @@ const CockpitPanel = (() => {
   }
   function lamp(ctx, x, y, text, on) {
     ctx.save(); ctx.font = `700 ${Math.max(8, 10)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(text).width + 14;
-    ctx.fillStyle = on ? (text === 'STALL' || text === 'LINK' ? RED : Y) : '#1a1b1f';
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    const tw = ctx.measureText(text).width + 14, col = text === 'STALL' || text === 'LINK' ? RED : Y;
+    if (on) { ctx.fillStyle = text === 'STALL' || text === 'LINK' ? 'rgba(255,80,80,.28)' : 'rgba(241,171,21,.28)'; ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, y - 13, tw + 8, 26, 6); ctx.fill(); }
+    ctx.fillStyle = on ? col : '#18191e';
+    ctx.strokeStyle = on ? '#0f1014' : '#353841'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 9, tw, 18, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = on ? '#000' : '#4a4d55'; ctx.fillText(text, x, y + 0.5);
+    ctx.fillStyle = on ? '#000' : '#525660'; ctx.fillText(text, x, y + 0.5);
     ctx.restore();
   }
   let flat = false;                                   // drawing a 3D panel texture: fill the whole rectangle
@@ -176,8 +181,18 @@ const CockpitPanel = (() => {
     const sh = h * 0.84, sy = h * 0.1, pw = Math.min(w * 0.4, sh * 1.45), px = w * 0.08, mx = px + pw + w * 0.04;
     screen(ctx, px, sy, pw, sh);
     pfd(ctx, px + 8, sy + 8, pw - 16, sh - 16, d);
+    lcdSheen(ctx, px + 8, sy + 8, pw - 16, sh - 16);
     screen(ctx, mx, sy, pw, sh);
     mfd(ctx, mx + 8, sy + 8, pw - 16, sh - 16, d);
+    lcdSheen(ctx, mx + 8, sy + 8, pw - 16, sh - 16);
+  }
+  function lcdSheen(ctx, x, y, w, h) {
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const g = ctx.createLinearGradient(x, y, x + w * 0.65, y + h * 0.55);
+    g.addColorStop(0, 'rgba(255,255,255,.06)'); g.addColorStop(0.55, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 3; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    ctx.restore();
   }
   function screen(ctx, x, y, w, h) {                               // the G1000 bezel with its knobs
     ctx.fillStyle = '#0b0c0e'; ctx.strokeStyle = '#3c3f46'; ctx.lineWidth = 2;

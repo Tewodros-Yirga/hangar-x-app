@@ -33,10 +33,11 @@ export function createAirfield(THREE, L, ground) {
   for (const [a, b, c, d] of [[352, 438, 1372, 1372.5], [352, 438, 1447.5, 1448], [352, 352.5, 1372, 1448], [437.5, 438, 1372, 1448]]) F(1, a, b, c, d, YE);
   F(0, 335, 442, 175, 265, 0x909296); F(0, 300, 335, 210, 232, 0x6d6e6c);
   for (const z of [192, 218, 244]) F(1, 338, 390, z - .15, z + .15, [0.85, 0.16, 0.14]);
+  for (let k = 0; k < 6; k++) F(1, 304, 310, 211.5 + k * 3.4, 213.4 + k * 3.4, W);   // zebra crosswalk across ARFF turnout road
   F(0, 478, 530, 1119.5, 1180.5, 0xb9bcbd); F(1, 300, 520, 1149.88, 1150.12, YE); for (const q of [-10, 10]) F(1, 478, 526, 1150 + q - .1, 1150 + q + .1, YE);   // your hangar's floor (abuts apron at x=478)
   for (const sz of [1124, 1176]) for (let k = 0; k < 5; k++) F(1, 456 + k * 3.8, 458.2 + k * 3.8, sz - 1.2, sz + 1.2, W);   // pedestrian walkways outside your hangar
-  // red/white apron stand safety boundary lines around the 4 airliner stands (built before flat.forEach!)
-  for (const z of [652, 768, 884, 1000]) for (const dz of [-24, 24]) for (let k = 0; k < 6; k++) F(1, 404 + k * 7, 408 + k * 7, z + dz - .16, z + dz + .16, k & 1 ? W : [0.82, 0.16, 0.14]);
+  // red/white apron stand safety boundary lines & nose-wheel lead-in stop bars at Gates 1-4 (built before flat.forEach!)
+  for (const z of [652, 768, 884, 1000]) { for (const dz of [-24, 24]) for (let k = 0; k < 6; k++) F(1, 404 + k * 7, 408 + k * 7, z + dz - .16, z + dz + .16, k & 1 ? W : [0.82, 0.16, 0.14]); F(1, 398, 434, z - .16, z + .16, YE); F(1, 418, 418.45, z - 3.6, z + 3.6, [0.85, 0.16, 0.14]); F(1, 413.8, 414.15, z - 2.4, z + 2.4, YE); }
   // segmented white circle & compass ticks around the windsock at (-55, 120)
   for (let i = 0; i < 12; i++) { const t = i / 12 * 6.28319, wx = -55 + Math.cos(t) * 9.5, wz = 120 + Math.sin(t) * 9.5; F(1, wx - .7, wx + .7, wz - .7, wz + .7, W); }
   // the helipad: a round concrete deck with a lit rim, white ring and H, a taxi strip to the runway, its own windsock
