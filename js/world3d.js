@@ -978,7 +978,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           const bl = bridgeLift(x, z);
           if (bl > 0.3) {
             lift += bl;
-            if (bl > 2.6 && k % 3 === 0) for (const sd of [-1, 1]) { const px = x + nx * (w - 0.6) * sd, pz = z + nz * (w - 0.6) * sd, py = terrainAt(px, pz); if (py != null && (yl + lift) - py > 2) abox(piers, px, py, pz, 1.4, (yl + lift) - py, 1.4, pierCol); }
+            if (bl > 2.6 && k % 3 === 0) {
+              for (const sd of [-1, 1]) { const px = x + nx * (w - 0.6) * sd, pz = z + nz * (w - 0.6) * sd, py = terrainAt(px, pz); if (py != null && (yl + lift) - py > 2) abox(piers, px, py, pz, 1.4, (yl + lift) - py, 1.4, pierCol); }
+              const cy = Math.min(yl, yr) + lift - 0.85; abox(piers, x, cy, z, Math.max(2, Math.abs(nx * w * 2) + 1.4), 0.75, Math.max(2, Math.abs(nz * w * 2) + 1.4), pierCol);
+            }
           }
         }
         P.push(x + nx * w, yl + lift, z + nz * w, x - nx * w, yr + lift, z - nz * w);
@@ -987,7 +990,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         const lStep = cls <= 1 ? 36 : 45;
         if (cls <= 3 && Math.floor(along / lStep) !== Math.floor((along - 12.01) / lStep)) {   // lamps every ~36 m on arterials, ~45 m on secondary/tertiary
           const sd = Math.floor(along / lStep) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
-          if (ly != null) lampsHere.push(lx, ly + (cls <= 1 ? 9 : 7), lz);
+          if (ly != null) { const lh = cls <= 1 ? 9 : 7; lampsHere.push(lx, ly + lh, lz); abox(piers, lx, ly - 0.3, lz, 0.22, lh + 0.3, 0.22, pierCol); }
         }
         if (cls <= 1 && carN < 150 && Math.floor(along / 24) !== Math.floor((along - 12.01) / 24)) {   // a vehicle in a lane every ~24 m
           const g = Math.floor(along / 24), sd = g % 2 ? 1 : -1, lane = w * 0.45;
