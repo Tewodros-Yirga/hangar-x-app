@@ -2290,12 +2290,12 @@ const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
-  if (unpowered) return `Flight battery <b>not plugged in</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> to inspect the aircraft'} · then plug the battery in (checklist)`;
+  if (unpowered) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
     if (st.crashed) return '';
     if (!st.armed) return st.event === 15 ? '<b>Landed itself after the glide</b> · ARM switch off, then on to fly again'
-      : 'Disarmed · MODE <b>Level</b> is easiest · throttle down, flip ARM (Space), full throttle (<b>W</b>), at ~10 m/s pull <b>↓</b> gently';
+      : 'Disarmed · MODE <b>Level</b> is easiest · throttle down, flip ARM (<b>Space</b>), full throttle (<b>W</b>), rotate at ~9.5 m/s (18 kt)';
     if (st.phase === 14) return `<b>Return home</b> · flying home at a safe height${st.linkLost ? ' (link lost)' : ' · AUX Off gives it back'}`;
     if (st.phase === 15) return `<b>Circling</b> · ${st.linkLost ? 'over home, waiting for the link (then a motor-off glide down)' : 'holding height · AUX Off gives it back'}`;
     if (st.phase === 16) return '<b>Link lost · gliding down</b> · motor off, gentle circles, wings level near the ground';
@@ -2307,8 +2307,8 @@ function doingText() {
   if (aircraft > 0) {
     if (st.crashed) return '';
     if (st.linkLost) return '<b>Link lost (failsafe)</b> · no flight controller: the receiver cut the motor and centred the controls';
-    if (!st.armed) return 'Disarmed · throttle down, flip ARM (Space), push <b>W</b> to accelerate down the runway, pull <b>↓</b> gently past ~9 m/s';
-    if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near 10 m/s to climb`;
+    if (!st.armed) return 'Disarmed · throttle down, flip ARM (<b>Space</b>), push <b>W</b> to accelerate, pull <b>↓</b> gently past ~9.5 m/s (18 kt)';
+    if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near 9.5 m/s (18 kt) to climb`;
     return `<b>Airborne (${aircraft === 2 ? 'DA-40' : 'Cessna 172'})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;
   }
   if (!st.armed) return st.crashed ? '' : `Disarmed · throttle at the bottom, then the ARM switch${st.gpsFitted ? ' · for Return home, wait ~5 s after power-up (GPS saves home at arming)' : ''}`;
@@ -2912,7 +2912,7 @@ let preDone = false;
 const PRE = [
   { id: 'tx', t: 'Transmitter on: throttle all the way down, ARM switch off', ok: () => tx.thr < 1080 && tx.arm < 1500 },
   { id: 'walk', t: 'Walk-around: propeller, control surfaces, battery strap (tap 3 parts)', ok: () => inspected.size >= 3 },
-  { id: 'bat', t: 'Plug in the flight battery and keep it still while the gyro calibrates', ok: () => !unpowered && !booting && !!sim },
+  { id: 'bat', t: 'Plug in the flight battery (stay still while the gyro calibrates)', ok: () => !unpowered && !booting && !!sim },
   { id: 'ready', t: 'Status light green; GPS has a fix (if fitted)', ok: () => !unpowered && st && st.ledGreen && !st.ledRed && (!st.gpsFitted || st.sats >= 6) },
   { id: 'ctl', t: () => aircraft > 0 ? 'Control check: move every stick both ways and watch the surfaces' : 'Control check: roll, pitch and yaw both ways (motors stay off)', ok: () => ['r', 'p', 'y'].every(k => ctlSeen[k][0] < 1300 && ctlSeen[k][1] > 1700) },
   { id: 'arm', t: 'Area clear: arm and take off', ok: () => st && st.armed && !st.onGround },

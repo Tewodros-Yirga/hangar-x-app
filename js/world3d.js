@@ -884,6 +884,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         abox(B, cx, top, cz, ps, ph, ps * (0.7 + rnd(3) * 0.4), penthouseCol);
         if (h > 75) { const spH = 12 + rnd(8) * 18; abox(B, cx, top + ph, cz, 0.7, spH, 0.7, penthouseCol); lp.push(cx, top + ph + spH + 0.6, cz); lc.push(1, 0.08, 0.05); }
         else if (h > 55) { lp.push(cx, top + ph + 1.2, cz); lc.push(1, 0.08, 0.05); }
+      } else if (kind === 6 && area > 600) {              // Bole terminal & widebody hangars: rooftop HVAC/vents + red beacons
+        const ps = Math.min(Math.sqrt(area) * 0.22, 12);
+        abox(B, cx - ps * 0.6, top, cz, ps * 0.55, 1.8, ps * 0.42, penthouseCol);
+        abox(B, cx + ps * 0.6, top, cz, ps * 0.55, 1.8, ps * 0.42, penthouseCol);
+        lp.push(cx, top + 2.4, cz); lc.push(1, 0.08, 0.05);
       }
       tgt.list.push({ pts, top, base, ...bb });
     }

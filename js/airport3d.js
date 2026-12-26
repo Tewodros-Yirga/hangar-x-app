@@ -168,6 +168,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       if (mpp < 3) for (let n = a.n0; n < a.n1; n += 7.5) { const [x0, y0] = PX(...XZ(a.u0, n)), [x1, y1] = PX(...XZ(a.u1, n)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
       g.strokeStyle = 'rgba(244,196,48,.9)'; g.lineWidth = Math.max(0.8, 0.5 / mpp);              // gate lead-in lines + taxi lane
       for (const gu of api.gates()) { const [x0, y0] = PX(...XZ(gu, a.n0 + 30)), [x1, y1] = PX(...XZ(gu, F.front - 6)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); const [s0, t0] = PX(...XZ(gu - 2.6, F.front - 34)), [s1, t1] = PX(...XZ(gu + 2.6, F.front - 34)); g.beginPath(); g.moveTo(s0, t0); g.lineTo(s1, t1); g.stroke(); }
+      if (mpp < 2.2 && g.setLineDash) { g.strokeStyle = 'rgba(220,56,44,.75)'; g.lineWidth = Math.max(0.7, 0.35 / mpp); g.setLineDash([4 / mpp, 3 / mpp]); for (const gu of api.gates()) { const c = [[gu - 20, F.front - 66], [gu + 20, F.front - 66], [gu + 20, F.front - 20], [gu - 20, F.front - 20]]; g.beginPath(); c.forEach(([u, n], i) => { const [px, py] = PX(...XZ(u, n)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.stroke(); } g.setLineDash([]); g.strokeStyle = 'rgba(244,196,48,.9)'; g.lineWidth = Math.max(0.8, 0.5 / mpp); }
       { const [x0, y0] = PX(...XZ(a.u0, a.n0 + 30)), [x1, y1] = PX(...XZ(a.u1, a.n0 + 30)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
       g.restore();
     },
@@ -237,6 +238,15 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         parts.push({ geo: BOX, m: mtx(x, y + 25.2, z, 0, yawN(), 0).multiply(mtx(0, 0, 0.34, 0, 0, 0, 3.0, 0.6, 0.08)), c: 0xfff3d1 });
         flood.push(x, y + 25, z);
         solids.push({ kind: 'cyl', x, z, r: 1.6, top: y + 26, name: 'a floodlight mast' });
+      }
+      // windsock mast on the grass beside the main runway threshold (+lit mast top)
+      if (F.rw.length) {
+        const r0 = F.rw[0], wu = r0.a[0] + 220, wn = r0.a[1] + r0.half + 34, [wx, wz] = XZ(wu, wn), wy = y0(wu, wn);
+        parts.push({ geo: CYL([0.65, 0.85, 10]), m: mtx(wx, wy + 0.15, wz, 0, 0, 0, 1, 0.3, 1), c: 0xd9d6cf });
+        parts.push({ geo: CYL([0.08, 0.11, 8]), m: mtx(wx, wy + 4.0, wz, 0, 0, 0, 1, 8.0, 1), c: 0xf2f3f5 });
+        for (let k = 0; k < 5; k++) parts.push({ geo: CYL([0.36 - k * 0.045, 0.40 - k * 0.045, 10]), m: mtx(wx, wy + 7.5 - k * 0.08, wz, 0, yawU(), Math.PI / 2).multiply(mtx(0, 0.32 + k * 0.62, 0, 0, 0, 0, 1, 0.62, 1)), c: k % 2 ? 0xf2f3f5 : 0xf97316 });
+        lp.push(wx, wy + 8.3, wz); lc.push(1, 0.25, 0.12);
+        solids.push({ kind: 'cyl', x: wx, z: wz, r: 1.0, top: wy + 8.4, name: 'the windsock mast' });
       }
       const mesh = new THREE.Mesh(merge(parts), solidMat); group.add(mesh); A.meshes.push(mesh);
       // the perimeter fence: chain-link panels on posts, 2.4 m
