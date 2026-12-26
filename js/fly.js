@@ -1558,6 +1558,8 @@ function buildCockpit(kind) {
       const vent = add(new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x77746c, { r: 0.45 }), sx * 3.2, hy + 0.42, ez + 2.7, Math.PI); vent.scale.y = 0.7;   // eyeball air vents
       tube([[sx * 3.4, hy + 0.35, ez + 0.6], [sx * 3.4, hy - 0.02, ez + 0.9], [sx * 3.4, hy - 0.02, ez + 1.7], [sx * 3.4, hy + 0.35, ez + 2.0]], 0.07, mat(0x8d8a82, { r: 0.6 }));   // grab handle
       const vis = add(new THREE.PlaneGeometry(3.2, 0.85), visorM, sx * 2.5, hy + 0.02, hz - 0.25, -0.35, 0, 0); vis.renderOrder = 3;   // hinged sun visor
+      rod([sx * 5.78, ey - 3.6, ez + 2.0], [sx * 10.6, hy + 0.9, ez + 2.2], 0.16, mat(0xf0efeb, { r: 0.36 }));   // iconic C172 wing strut outside door window
+      rod([sx * 5.66, ey - 3.75, ez + 1.99], [sx * 6.08, ey - 3.3, ez + 2.01], 0.2, mat(0x2a2c30, { r: 0.5 }));
     }
     { const o = add(new THREE.CapsuleGeometry(0.62, 1.3, 6, 18), mat(0xbcb6a9, { r: 0.8, tex: true }), 0, hy + 0.5, ez + 2.2, 0, 0, Math.PI / 2); o.scale.set(0.42, 1, 1); }      // overhead console
     const domeM = new THREE.MeshBasicMaterial({ color: 0xffe4b2, toneMapped: false }); litMats.push({ m: domeM, k: 'bat' });
@@ -2021,7 +2023,13 @@ function draw3d(dtS) {
     if (planeCtrls.ailR) planeCtrls.ailR.rotation.x =  ailCmd * 0.38;
     if (planeCtrls.ele)  planeCtrls.ele.rotation.x  =  eleCmd * 0.35;
     if (planeCtrls.rud)  planeCtrls.rud.rotation.y  =  rudCmd * 0.40;
-    if (planeCtrls.nose) planeCtrls.nose.rotation.y = -rudCmd * 0.35;
+    if (planeCtrls.nose) {
+      if (planeCtrls.nose.userData.y0 == null) planeCtrls.nose.userData.y0 = planeCtrls.nose.position.y;
+      const wantC = st.onGround ? Math.min(0.85, Math.max(0.12, -(st.vUp || 0) * 0.25 + (st.pitch < 0 ? -st.pitch * 0.04 : 0))) : 0;
+      planeCtrls.nose.userData.c = (planeCtrls.nose.userData.c || 0) + (wantC - (planeCtrls.nose.userData.c || 0)) * Math.min(1, dtS * 12);
+      planeCtrls.nose.position.y = planeCtrls.nose.userData.y0 + planeCtrls.nose.userData.c;
+      planeCtrls.nose.rotation.y = -rudCmd * 0.35;
+    }
   } else {
     for (let i = 0; i < 4; i++) {
       // Idle (armed, throttle down, ~1100 us) = slowly turning blades; faster = a blur
@@ -2068,6 +2076,12 @@ function draw3d(dtS) {
     _vEye.applyQuaternion(quad.quaternion).add(quad.position);
     _vLook.applyQuaternion(quad.quaternion).add(quad.position);
     _vUp.set(0, 1, 0).applyQuaternion(quad.quaternion);
+    if (aircraft > 0 && !st.onGround && !st.crashed) {
+      const hrTarget = Math.max(-0.045, Math.min(0.045, ((tx.roll - 1500) / 500) * 0.035));
+      head.hr = (head.hr || 0) + (hrTarget - (head.hr || 0)) * Math.min(1, dtS * 4.5);
+      _hq.setFromAxisAngle(_hv.copy(_vLook).sub(_vEye).normalize(), head.hr);
+      _vUp.applyQuaternion(_hq);
+    }
     camera.position.copy(_vEye);
     camera.up.copy(_vUp);
     camera.lookAt(_vLook);
