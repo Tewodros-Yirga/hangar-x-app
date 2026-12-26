@@ -189,6 +189,7 @@ function buildQuad(opts = {}) {
   piece(add(fc, new THREE.BoxGeometry(2.8, 0.16, 5.2), mat(COL.pcbBlack, { r: 0.5 }), 1.4, yT + 1.35, 0.3), 'ESP32 DevKit board');
   piece(add(fc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.55, 1.6), 'ESP32-WROOM module (shield can)');
   piece(add(fc, new THREE.BoxGeometry(1.6, 0.05, 0.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 1.4, yT + 1.44, 2.7), 'PCB antenna');
+  piece(add(fc, new THREE.BoxGeometry(0.8, 0.28, 0.9), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.54, -2.0), 'USB port (upload + bench test)');
   const mpu = M.part('MPU-6050 (centre, on foam)', 3);
   add(mpu, new THREE.BoxGeometry(1.6, 0.3, 1.0), mat(0xd9d4c4, { r: 0.9 }), -1.6, yT + 1.15, 0);              // foam pad
   add(mpu, new THREE.BoxGeometry(1.6, 0.12, 2.1), mat(COL.pcbBlue, { r: 0.4 }), -1.6, yT + 1.36, 0);
@@ -814,6 +815,7 @@ function buildPlane(kind, opts = {}) {
   piece(add(pfc, new THREE.BoxGeometry(3.4, 0.16, 6.0), mat(0x1f5f3a, { r: 0.55 }), 0, fcY, fcZ), 'Perfboard (servo headers on the back edge)');
   piece(add(pfc, new THREE.BoxGeometry(2.8, 0.16, 5.2), mat(COL.pcbBlack, { r: 0.5 }), 0, fcY + 0.3, fcZ + 0.2), 'ESP32 DevKit board');
   piece(add(pfc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, fcY + 0.5, fcZ + 1.5), 'ESP32-WROOM module (shield can)');
+  piece(add(pfc, new THREE.BoxGeometry(0.8, 0.28, 0.9), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, fcY + 0.5, fcZ - 2.1), 'USB port (upload + bench test)');
   for (let i = 0; i < 4; i++)                                  // servo / ESC headers: GPIO 25, 26, 27, 23
     piece(add(pfc, new THREE.BoxGeometry(0.75, 0.9, 0.3), mat(COL.black, { r: 0.6 }), -1.2 + i * 0.8, fcY + 0.5, fcZ - 2.8), ['Header GPIO 25: ailerons', 'Header GPIO 26: elevator', 'Header GPIO 27: ESC', 'Header GPIO 23: rudder'][i]);
   const pimu = M.part('MPU-6500 (flat at the CG, on foam)', 3);
@@ -821,6 +823,7 @@ function buildPlane(kind, opts = {}) {
   piece(add(pimu, new THREE.BoxGeometry(1.6, 0.35, 1.6), mat(0xf2f2f2, { r: 0.8 }), 0, fcY - 0.05, fcZ + 4.0), 'Foam pad');
   piece(add(pimu, new THREE.BoxGeometry(1.5, 0.12, 2.0), mat(0x2a6fd6, { r: 0.45 }), 0, fcY + 0.2, fcZ + 4.0), 'MPU-6500 / GY-521 board');
   const pbaro = M.part('Barometer BMP280 (under foam)', 2);
+  piece(add(pbaro, new THREE.BoxGeometry(1.0, 0.12, 1.0), mat(0x6c2a8a, { r: 0.4 }), 1.6, fcY - 0.18, fcZ + 4.0), 'BMP280 barometer PCB');
   piece(add(pbaro, new THREE.BoxGeometry(1.1, 0.5, 1.1), mat(0xf2f2f2, { r: 0.9 }), 1.6, fcY + 0.1, fcZ + 4.0), 'Foam (keeps prop wash off)');
   const pgps = M.part('GPS NEO-6M (on top, sees the sky)', 12);
   pgps.userData.explode = { dir: [0, 1, 0], mul: 1.2 };

@@ -42,23 +42,32 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
   const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = r => new THREE.CylinderGeometry(r[0], r[1], 1, r[2] || 14);
 
   // an airliner (A320-ish, ~38 m long, 34 m span), nose toward local +z, on its gear
-  function airliner(parts, M, white = 0xf2f3f5) {
+  function airliner(parts, M, white = 0xf2f3f5, lp, lc) {
     const add = (geo, m, c) => parts.push({ geo, m: M.clone().multiply(m), c });
     add(CYL([1.95, 1.95, 16]), mtx(0, 2.9, -0.5, Math.PI / 2, 0, 0, 1, 28, 1), white);                 // fuselage
     add(new THREE.SphereGeometry(1.95, 16, 10), mtx(0, 2.9, 13.5, 0, 0, 0, 1, 0.97, 1.9), white);       // nose
     add(new THREE.ConeGeometry(1.95, 8, 16), mtx(0, 3.25, -18.5, -Math.PI / 2, 0, 0), white);            // tail cone
     add(new THREE.BoxGeometry(1.4, 0.5, 0.8), mtx(0, 3.6, 15.4, 0, 0, 0), 0x1a2330);                     // cockpit windows
     for (const sd of [-1, 1]) {
-      add(BOX, mtx(sd * 8.9, 2.15, -1.2, 0, sd * 0.42, sd * 0.05, 16.5, 0.45, 5.8), white);              // swept wings
+      const wm = mtx(sd * 8.9, 2.15, -1.2, 0, sd * 0.42, sd * 0.05);
+      add(BOX, wm.clone().multiply(mtx(0, 0, 0, 0, 0, 0, 16.5, 0.45, 5.8)), white);                      // swept wings
+      add(BOX, wm.clone().multiply(mtx(sd * 8.15, 1.15, -0.35, -0.28, 0, sd * 0.14, 0.22, 2.4, 1.45)), 0x078930); // winglets
       add(CYL([1.1, 0.95, 16]), mtx(sd * 5.7, 1.3, 1.8, Math.PI / 2, 0, 0, 1, 3.8, 1), 0xd7dadf);         // engines
+      add(CYL([0.92, 0.92, 14]), mtx(sd * 5.7, 1.3, 3.66, Math.PI / 2, 0, 0, 1, 0.12, 1), 0x16191e);      // fan intake
+      add(CYL([0.72, 0.55, 12]), mtx(sd * 5.7, 1.3, -0.35, Math.PI / 2, 0, 0, 1, 0.6, 1), 0x464a50);      // exhaust nozzle
       add(BOX, mtx(sd * 3.0, 4.0, -17.2, 0, sd * 0.38, 0, 6.2, 0.28, 2.8), white);                       // tailplane
       add(BOX, mtx(sd * 2.6, 0.9, -1.0, 0, 0, 0, 0.35, 1.2, 0.35), 0x55585e);                            // main gear
       add(CYL([0.55, 0.55, 10]), mtx(sd * 2.6, 0.55, -1.0, 0, 0, Math.PI / 2, 1, 0.9, 1), 0x1b1c1f);
+      if (lp && lc) { _p.set(sd * 8.3, 2.35, -0.6).applyMatrix4(wm).applyMatrix4(M); lp.push(_p.x, _p.y, _p.z); lc.push(...(sd > 0 ? [1, 0.1, 0.06] : [0.12, 1, 0.25])); }
     }
     add(BOX, mtx(0, 0.95, 11.0, 0, 0, 0, 0.3, 1.2, 0.3), 0x55585e);                                       // nose gear
     add(CYL([0.42, 0.42, 10]), mtx(0, 0.45, 11.0, 0, 0, Math.PI / 2, 1, 0.5, 1), 0x1b1c1f);
     ETH.forEach((c, i) => add(BOX, mtx(0, 5.3 + i * 2.05, -15.2 - i * 0.95, -0.45, 0, 0, 0.42, 2.1, 5.4), c));   // tail fin, airline colours
     add(BOX, mtx(0, 2.6, -1, 0, 0, 0, 3.96, 0.35, 30), 0x078930);                                          // cheat line
+    if (lp && lc) {
+      _p.set(0, 3.8, -22.2).applyMatrix4(M); lp.push(_p.x, _p.y, _p.z); lc.push(0.95, 0.95, 0.95);
+      _p.set(0, 4.95, 1.5).applyMatrix4(M); lp.push(_p.x, _p.y, _p.z); lc.push(1, 0.1, 0.06);
+    }
   }
 
   // a canvas texture helper
@@ -158,7 +167,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       if (mpp < 3) for (let u = a.u0; u < a.u1; u += 7.5) { const [x0, y0] = PX(...XZ(u, a.n0)), [x1, y1] = PX(...XZ(u, a.n1)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
       if (mpp < 3) for (let n = a.n0; n < a.n1; n += 7.5) { const [x0, y0] = PX(...XZ(a.u0, n)), [x1, y1] = PX(...XZ(a.u1, n)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
       g.strokeStyle = 'rgba(244,196,48,.9)'; g.lineWidth = Math.max(0.8, 0.5 / mpp);              // gate lead-in lines + taxi lane
-      for (const gu of api.gates()) { const [x0, y0] = PX(...XZ(gu, a.n0 + 30)), [x1, y1] = PX(...XZ(gu, F.front - 6)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+      for (const gu of api.gates()) { const [x0, y0] = PX(...XZ(gu, a.n0 + 30)), [x1, y1] = PX(...XZ(gu, F.front - 6)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); const [s0, t0] = PX(...XZ(gu - 2.6, F.front - 34)), [s1, t1] = PX(...XZ(gu + 2.6, F.front - 34)); g.beginPath(); g.moveTo(s0, t0); g.lineTo(s1, t1); g.stroke(); }
       { const [x0, y0] = PX(...XZ(a.u0, a.n0 + 30)), [x1, y1] = PX(...XZ(a.u1, a.n0 + 30)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
       g.restore();
     },
@@ -167,9 +176,9 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
     build() {
       if (!A.ok) return;
       const y0 = (u, n) => api.plane(...XZ(u, n));
-      const parts = [], solids = A.solids = [];
+      const parts = [], solids = A.solids = [], lp = [], lc = [];
       const place = (u, n, ry = 0) => mtx(...(() => { const [x, z] = XZ(u, n); return [x, y0(u, n), z]; })(), 0, ry);
-      // ATC tower: control building, tapered concrete shaft, overhanging cab with slanted glass, roof, mast
+      // ATC tower: control building, tapered concrete shaft, overhanging cab with slanted glass & mullions, roof, mast
       { const [u, n] = F.tower, M = place(u, n, yawU());
         const add = (geo, m, c) => parts.push({ geo, m: M.clone().multiply(m), c });
         add(BOX, mtx(0, 4, 0, 0, 0, 0, 22, 8, 16), 0xd9d6cf);
@@ -177,6 +186,12 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         add(CYL([7.2, 4.6, 16]), mtx(0, 46.2, 0, 0, 0, 0, 1, 2.4, 1), 0xcfccc5);
         add(CYL([8.6, 8.6, 16]), mtx(0, 52.2, 0, 0, 0, 0, 1, 0.9, 1), 0x8d8f93);
         add(CYL([0.22, 0.22, 6]), mtx(0, 57, 0, 0, 0, 0, 1, 8, 1), 0x9a9da2);
+        add(new THREE.TorusGeometry(7.15, 0.1, 6, 24), mtx(0, 48.1, 0, Math.PI / 2, 0, 0), 0x55585e);      // observation catwalk rail
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * Math.PI * 2;
+          add(BOX, mtx(Math.sin(a) * 7.65, 49.9, Math.cos(a) * 7.65, 0.264, a, 0, 0.18, 5.0, 0.18), 0x50545a);  // slanted cab mullions
+          add(BOX, mtx(Math.sin(a) * 7.15, 47.75, Math.cos(a) * 7.15, 0, 0, 0, 0.14, 0.7, 0.14), 0x55585e);     // rail stanchions
+        }
         const cab = new THREE.Mesh(new THREE.CylinderGeometry(8.3, 7.0, 4.8, 16, 1, true), cabMat);   // glass, wider at the top like a real cab
         const [x, z] = XZ(u, n); cab.position.set(x, y0(u, n) + 49.9, z); group.add(cab); A.meshes.push(cab);
         solids.push({ kind: 'cyl', x, z, r: 9, top: y0(u, n) + 61, name: 'the control tower' });
@@ -186,6 +201,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       // surveillance radar on a lattice mast (the antenna turns: see update)
       { const [u, n] = F.radar, [x, z] = XZ(u, n), y = y0(u, n);
         parts.push({ geo: CYL([0.5, 1.6, 6]), m: mtx(x, y + 11, z, 0, 0, 0, 1, 22, 1), c: 0xc9c9c4 });
+        parts.push({ geo: CYL([0.65, 0.85, 10]), m: mtx(x, y + 22.15, z, 0, 0, 0, 1, 0.7, 1), c: 0x4b4f56 }); // rotor hub pedestal
         const arm = new THREE.Mesh(new THREE.BoxGeometry(7.5, 2.2, 0.5), new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.5 }));
         arm.position.set(x, y + 23.4, z); group.add(arm); A.meshes.push(arm); A.radarArm = arm;
         solids.push({ kind: 'cyl', x, z, r: 4.5, top: y + 25, name: 'the radar mast' });
@@ -197,16 +213,19 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         const nb = F.front, len = 24, bu = gu - 6;
         parts.push({ geo: BOX, m: place(bu, nb - len / 2, yawN()).multiply(mtx(0, 5.2, 0, 0, 0, 0, 3.4, 3.2, len)), c: 0xb9bdc2 });   // tunnel
         parts.push({ geo: CYL([2.6, 2.6, 12]), m: place(bu, nb - len, 0).multiply(mtx(0, 5.2, 0, 0, 0, 0, 1, 3.6, 1)), c: 0xa9adb3 });  // rotunda
-        parts.push({ geo: BOX, m: place(bu, nb - len + 3, 0).multiply(mtx(0, 1.8, 0, 0, 0, 0, 0.6, 3.6, 0.6)), c: 0x50545a });        // leg
+        parts.push({ geo: BOX, m: place(bu, nb - len - 2.4, yawN()).multiply(mtx(0, 5.2, 0, 0, 0, 0, 2.6, 3.0, 1.1)), c: 0x26292e });   // docking bellows
+        parts.push({ geo: BOX, m: place(bu, nb - len + 3, yawN()).multiply(mtx(0, 1.8, 0, 0, 0, 0, 0.6, 3.6, 0.6)), c: 0x50545a });     // leg
+        parts.push({ geo: BOX, m: place(bu, nb - len + 3, yawN()).multiply(mtx(0, 0.38, 0, 0, 0, 0, 1.6, 0.32, 0.5)), c: 0x3b3f45 });   // bogie axle
+        for (const sd of [-0.85, 0.85]) parts.push({ geo: CYL([0.38, 0.38, 10]), m: place(bu, nb - len + 3, yawN()).multiply(mtx(sd, 0.38, 0, 0, 0, Math.PI / 2, 1, 0.36, 1)), c: 0x1b1c1f });
         solids.push({ kind: 'box', u: bu, n: nb - len / 2, hu: 2.2, hn: len / 2 + 2.6, top: y0(bu, nb) + 7, name: 'a jet bridge' });
         const pn = nb - len - 21;                                          // plane centre: nose just short of the rotunda
-        airliner(parts, place(gu, pn, yawN()));
+        airliner(parts, place(gu, pn, yawN()), 0xf2f3f5, lp, lc);
         solids.push({ kind: 'box', u: gu, n: pn, hu: 17, hn: 20, top: y0(gu, pn) + 11, low: 5, name: 'a parked airliner' });
       });
       // remote stands on the west apron
       for (let k = 0; k < 3; k++) {
         const gu = F.apron.u0 + 90 + k * 62, pn = F.apron.n0 + 95;
-        airliner(parts, place(gu, pn, yawN() + Math.PI));
+        airliner(parts, place(gu, pn, yawN() + Math.PI), 0xf2f3f5, lp, lc);
         solids.push({ kind: 'box', u: gu, n: pn, hu: 17, hn: 20, top: y0(gu, pn) + 11, low: 5, name: 'a parked airliner' });
       }
       // apron floodlight masts
@@ -214,7 +233,8 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       for (let k = 0; k < 6; k++) {
         const u = F.apron.u0 + (F.apron.u1 - F.apron.u0) * (k + 0.5) / 6, n = F.apron.n0 + 12, [x, z] = XZ(u, n), y = y0(u, n);
         parts.push({ geo: CYL([0.25, 0.4, 6]), m: mtx(x, y + 12.5, z, 0, 0, 0, 1, 25, 1), c: 0x8d9095 });
-        parts.push({ geo: BOX, m: mtx(x, y + 25.2, z, 0, yawU(), 0, 3.2, 0.8, 0.6), c: 0x55585e });
+        parts.push({ geo: BOX, m: mtx(x, y + 25.2, z, 0, yawN(), 0, 3.2, 0.8, 0.6), c: 0x55585e });
+        parts.push({ geo: BOX, m: mtx(x, y + 25.2, z, 0, yawN(), 0).multiply(mtx(0, 0, 0.34, 0, 0, 0, 3.0, 0.6, 0.08)), c: 0xfff3d1 });
         flood.push(x, y + 25, z);
         solids.push({ kind: 'cyl', x, z, r: 1.6, top: y + 26, name: 'a floodlight mast' });
       }
@@ -238,7 +258,6 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         const pm = new THREE.Mesh(merge(postParts), solidMat); group.add(pm); A.meshes.push(pm);
       }
       // lights: PAPI (4 units left of each threshold), approach light bars, floodlights, tower beacon
-      const lp = [], lc = [];
       A.papiUnits = [];
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
         const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu;   // along the landing direction, left side
