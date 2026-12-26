@@ -1022,12 +1022,20 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (let d = 0; d <= L + 0.1; d += 60) for (const sd of [-1, 1]) {
         const x = ax + ux * d + nx * half * sd, z = az + uz * d + nz * half * sd, t = terrainAt(x, z);
         if (t == null) return null;
-        pos.push(x, t + 0.4, z); col.push(1, 0.95, 0.85);
+        const caution = L > 1200 && (d < 600 || d > L - 600);
+        pos.push(x, t + 0.4, z); col.push(...(caution ? [1, 0.72, 0.16] : [1, 0.95, 0.85]));
       }
-      for (const [ex, ez, end] of [[ax, az, 0], [bx, bz, 1]]) for (let w = -r.width / 2; w <= r.width / 2; w += 3) {
-        const t = terrainAt(ex + nx * w, ez + nz * w); if (t == null) return null;
-        pos.push(ex + nx * w - ux * (end ? -1 : 1), t + 0.4, ez + nz * w - uz * (end ? -1 : 1)); col.push(0.2, 1, 0.35);
-        pos.push(ex + nx * w + ux * (end ? -1 : 1), t + 0.4, ez + nz * w + uz * (end ? -1 : 1)); col.push(1, 0.15, 0.1);
+      for (const [ex, ez, end] of [[ax, az, 0], [bx, bz, 1]]) {
+        const dir = end ? 1 : -1;
+        for (let w = -r.width / 2; w <= r.width / 2; w += 3) {
+          const t = terrainAt(ex + nx * w, ez + nz * w); if (t == null) return null;
+          pos.push(ex + nx * w + ux * dir, t + 0.4, ez + nz * w + uz * dir); col.push(0.2, 1, 0.35);
+          pos.push(ex + nx * w - ux * dir, t + 0.4, ez + nz * w - uz * dir); col.push(1, 0.15, 0.1);
+        }
+        for (let d = 60; d <= 300; d += 60) {
+          const ax2 = ex + ux * dir * d, az2 = ez + uz * dir * d, t = terrainAt(ax2, az2);
+          if (t != null) { pos.push(ax2, t + 0.8, az2); col.push(1, 0.92, 0.78); }
+        }
       }
     }
     const g = new THREE.BufferGeometry();
