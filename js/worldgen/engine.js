@@ -114,7 +114,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   const SR = 760, sRT = new THREE.WebGLRenderTarget(2048, 2048); sRT.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); sRT.depthTexture.compareFunction = THREE.LessEqualCompare; sRT.depthTexture.minFilter = sRT.depthTexture.magFilter = THREE.LinearFilter;
   const sCam = new THREE.OrthographicCamera(-SR, SR, SR, -SR, 400, 4600); sCam.layers.set(3); let dirtyShadow = true, sAt = new THREE.Vector3(1e9, 0, 0), sSun = new THREE.Vector3(), sT = 0;
   function nearShadow(cam, now) {
-    const go = quality() !== 'low' && U.uSun.value.y > .06 && cam.y - 0 < 1500; if (!go) { U.uLon.value = 0; return; }
+    const go = quality() !== 'low' && U.uSun.value.y > .06 && cam.y - ground.heightAt(cam.x, cam.z) < 1500; if (!go) { U.uLon.value = 0; return; }
     const f = _f.set(-_e[8], 0, -_e[10]).normalize(), cx = cam.x + f.x * SR * .55, cz = cam.z + f.z * SR * .55;
     if (!(dirtyShadow && now - sT > 900) && Math.hypot(cx - sAt.x, cz - sAt.z) < 170 && sSun.dot(U.uSun.value) > .99995) return;
     sT = now; dirtyShadow = false; sAt.set(cx, ground.heightAt(cx, cz), cz); sSun.copy(U.uSun.value); sCam.position.copy(sAt).addScaledVector(sSun, 3000); sCam.up.set(0, 1, 0); sCam.lookAt(sAt); sCam.updateMatrixWorld(); sCam.updateProjectionMatrix();

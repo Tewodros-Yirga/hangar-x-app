@@ -24,8 +24,8 @@ export function createUndergrowth(THREE, L, ground, blocked, masks) {
       fPars: 'varying float vK;', fCol: o.tint, fNorm: 'normal=normalize(vNormal);' });
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = .6; mesh.receiveShadow = false; group.add(mesh); return { mesh, g, A, S, n, ...o };
   };
-  const GREEN = 'diffuseColor.rgb*=mix(vec3(.75,.85,.8),vec3(1.35,1.1,.8),vK);', GREY = 'diffuseColor.rgb*=.75+.5*vK;';
-  const sets = [kind(fern, 1500, { key: 'fern', tint: GREEN, sway: 2, s: [.8, 1.7], sink: .02, ok: (f, q) => f > .45 && q < .95 }), kind(bush, 800, { key: 'bush', tint: GREEN, sway: 1, s: [.9, 2.3], sink: .08, ok: (f, q) => q < (f > .35 ? .85 : .07) }), kind(rock, 300, { key: 'rock', tint: GREY, s: [.4, 2], sink: .05, ok: (f, q) => q < (f > .35 ? .6 : .13) }), kind(log, 90, { key: 'log', tint: GREY, s: [.8, 1.4], sink: .03, ok: (f, q) => f > .5 && q < .7 })];
+  const GREEN = 'diffuseColor.rgb*=mix(vec3(.75,.85,.8),vec3(1.35,1.1,.8),vK);', BUSH = GREEN + ' if(vK>.88) diffuseColor.rgb=mix(diffuseColor.rgb,vK>.94?vec3(.76,.52,.14):vec3(.56,.34,.64),.42);', GREY = 'diffuseColor.rgb*=.75+.5*vK;';
+  const sets = [kind(fern, 1500, { key: 'fern', tint: GREEN, sway: 2, s: [.8, 1.7], sink: .02, ok: (f, q) => f > .45 && q < .95 }), kind(bush, 800, { key: 'bush', tint: BUSH, sway: 1, s: [.9, 2.3], sink: .08, ok: (f, q) => q < (f > .35 ? .85 : .07) }), kind(rock, 300, { key: 'rock', tint: GREY, s: [.4, 2], sink: .05, ok: (f, q) => q < (f > .35 ? .6 : .13) }), kind(log, 90, { key: 'log', tint: GREY, s: [.8, 1.4], sink: .03, ok: (f, q) => f > .5 && q < .7 })];
   let at = [1e9, 1e9];
   return { group, update(cam, q) {
     const show = q !== 'low' && cam.y - ground.heightAt(cam.x, cam.z) < UP; group.visible = show; if (!show) { at = [1e9, 1e9]; return; }

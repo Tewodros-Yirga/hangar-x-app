@@ -169,6 +169,11 @@ export function createAirfield(THREE, L, ground) {
   const reilPos = [-19, R.z0 - 3, 19, R.z0 - 3, -19, R.z1 + 3, 19, R.z1 + 3, R2.x - R2.half - 4, R.z0 - 3, R2.x + R2.half + 4, R.z0 - 3, R2.x - R2.half - 4, R.z1 + 3, R2.x + R2.half + 4, R.z1 + 3];
   const reilPts = []; for (let i = 0; i < reilPos.length; i += 2) reilPts.push(reilPos[i], .9, reilPos[i + 1]);
   const reil = glowPoints(THREE, L, reilPts, new Array(reilPts.length).fill(1), 3.4, true); group.add(reil);
+  // Sequenced "rabbit" approach flashers running inward toward RWY1 (both ends) and RWY2 (36R)
+  const rabPts = [], rabMeta = [];
+  [420, 360, 300, 240, 180, 120, 60].forEach((d, idx) => { rabPts.push(0, 1.35, R.z0 - d); rabMeta.push(idx / 7); rabPts.push(0, 1.35, R.z1 + d); rabMeta.push(idx / 7); });
+  [300, 240, 180, 120, 60].forEach((d, idx) => { rabPts.push(R2.x, 1.35, R.z0 - d); rabMeta.push(idx / 5); });
+  const rabbit = glowPoints(THREE, L, rabPts, new Array(rabPts.length).fill(0), 4.6, true); group.add(rabbit);
   const makeLight = k => { const m = new Mesh(); light(m, 0, 0, 0, T[k % 5], true); return m.out(); };
   const makePlane = (s, k) => { TM = new Mesh(); plane(0, 0, 0, s, T[k % 5], null); const o = TM.out(); TM = M; return o; };
   return { group, makePlane, makeLight, night() { }, hit(x, z, y) { if (Math.abs(x - 60) > 620 || z < -500 || z > 2200) return null; for (const s of solids) if (y < s[3] && Math.abs(x - s[0]) < s[5] && Math.abs(z - s[1]) < s[6]) return { name: s[4] }; return null; },
@@ -189,6 +194,16 @@ export function createAirfield(THREE, L, ground) {
       const wOn = ph < .12 ? 1 : .05, gOn = ph >= .5 && ph < .62 ? 1 : .05;
       BC.setXYZ(0, wOn, wOn, wOn); BC.setXYZ(1, .2 * gOn, gOn, .35 * gOn); BC.needsUpdate = true;
       reil.visible = (t % 0.5) < 0.08;
+      rabbit.visible = L.U.uNight.value > 0.08 || L.U.uOver.value > 0.35 || L.U.uHaze.value > 1.8;
+      if (rabbit.visible) {
+        const RC = rabbit.geometry.attributes.color, rp = (t * 2.0) % 1;
+        for (let i = 0; i < rabMeta.length; i++) {
+          const dd = Math.abs(((rp - rabMeta[i] + 1.5) % 1) - 0.5);
+          const v = dd < 0.08 ? 1.4 * (1 - dd / 0.08) : 0;
+          RC.setXYZ(i, v, v * 0.98, v * 0.92);
+        }
+        RC.needsUpdate = true;
+      }
       radar.rotation.y = t * 1.1;
     } };
 }
