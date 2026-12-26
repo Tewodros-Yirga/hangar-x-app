@@ -99,7 +99,7 @@ export function createLooks(THREE) {
       float cr1=.5, cr2=.5; if(forest>.1&&D>350.){ cr1=texture2D(uWx,xz/61.).a; cr2=texture2D(uWx,xz.yx/143.).a; } vec3 canopy=mix(vec3(.028,.058,.015),vec3(.102,.158,.040),smoothstep(.3,.75,cr1*.6+cr2*.4))*(.72+.6*w2.r); canopy=mix(canopy,canopy*vec3(.92,.98,.95),smoothstep(150.,600.,y));
       vec3 c=mix(grass,mix(fl,canopy,smoothstep(500.,2300.,D)),smoothstep(.36,.60,forest+(w3.a-.5)*.42+(w2.a-.5)*.55+(texture2D(uWx,xz/23.).a-.5)*.22*(1.-smoothstep(2500.,7000.,D))));
       // rock where it is too steep for soil, scree and bare ground up high
-      vec3 rock=mix(vec3(.24,.205,.165),vec3(.34,.315,.285),w2.r)*(rk.rgb*1.7-.05); rock=mix(rock,rock*vec3(.82,.86,.95),smoothstep(800.,1700.,y));
+      vec3 rock=mix(vec3(.24,.205,.165),vec3(.34,.315,.285),w2.r)*(rk.rgb*1.7-.05); rock=mix(rock,rock*vec3(.82,.86,.95),smoothstep(800.,1700.,y)); rock*=mix(vec3(1.),vec3(1.24,.96,.78),uGold*smoothstep(650.,1450.,y)*smoothstep(.15,.4,sl));
       float kr=smoothstep(.30,.44,sl+(rk.a-.5)*.22+(w2.a-.5)*.16+B.z*.07*inn); vec3 scree=vec3(.27,.235,.19)*(gr.rgb*1.4+.3); float alp=smoothstep(1050.,1600.,y+(n-.5)*600.);
       c=mix(c,scree,max(alp*.85,smoothstep(.17,.30,sl+(w2.r-.5)*.2)*.35*(1.-forest))); c=mix(c,rock,kr);
       // town: paving, yards, lawns

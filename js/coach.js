@@ -74,6 +74,7 @@ export function createCoach(ctx) {
     if (r.crashed) return r.plane ? 'Keep the wings level and the nose a touch up; arrive slower and lower.' : 'Ease the throttle down slowly in the last metre: a gentle sink, not a drop.';
     if (r.bounces) return r.plane ? 'Bounced: you touched down too fast. Hold it just off the ground and let the speed bleed off (flare).' : 'Bounced: too much sink at the end. Slow the descent just above the pad.';
     if (r.sink > (r.plane ? 1.3 : 1)) return 'Firm: flatten the descent in the last couple of metres.';
+    if (r.plane && r.speed > r.vRef * 1.35) return r.vRef > 10.5 ? 'Fast at high elevation: thin air floats longer — trim slower on final and close throttle earlier.' : 'Too fast on touchdown: bleed speed off on final before flaring.';
     if (r.plane && Math.abs(r.crab) > 8) return 'Crabbed at touchdown: straighten the nose with rudder just before the wheels touch.';
     if (r.plane && Math.abs(r.offLine) > r.halfWidth * 0.5) return 'Off the centre line: line up earlier on final and make small corrections.';
     if (Math.abs(r.bank) > 6) return 'A wing low at touchdown: level the wings before the flare.';

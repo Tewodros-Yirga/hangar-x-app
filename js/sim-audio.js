@@ -107,7 +107,7 @@ export function createSimAudio(ctx) {
       const rollAmt = s.onGround ? Math.min(1, tas / 22) : 0;
       T(rollF.frequency, 90 + rollAmt * 140, 0.08);
       T(rollG.gain, (plane ? 0.14 : 0.05) * Math.pow(rollAmt, 1.3), 0.08);
-      T(flowF.frequency, 250 + tas * 40, 0.2); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
+      T(flowF.frequency, 250 + tas * 40, 0.2); T(flowF.Q, 0.65 + Math.min(1.4, Math.max(0, tas - 18) / 20), 0.25); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
       T(ambG.gain, 0.05 * Math.min(1.6, (s.wind || 0) / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + (s.wind || 0) * 40, 0.5);
       T(rainG.gain, 0.06 * (s.rain || 0) * (s.cockpit ? 1.6 : 1), 0.6);
       // stall horn + pre-stall aerodynamic buffet rumble inside a plane's cockpit
