@@ -73,7 +73,12 @@ const CockpitPanel = (() => {
   // Altimeter: two hands (hundreds and thousands of feet) on a 0-9 dial
   function altimeter(ctx, x, y, r, ft) {
     dial(ctx, x, y, r, { min: 0, max: 1000, a0: 0, a1: 360 - 36, major: 100, minor: 20, value: ((ft % 1000) + 1000) % 1000, label: 'ALT', unit: 'FEET', fmt: v => v / 100 });
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rad((ft / 10000) * 360 - 90));
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = '#090a0d'; ctx.strokeStyle = '#525660'; ctx.lineWidth = 1;
+    ctx.fillRect(r * 0.28, -r * 0.1, r * 0.44, r * 0.2); ctx.strokeRect(r * 0.28, -r * 0.1, r * 0.44, r * 0.2);
+    ctx.fillStyle = W; ctx.font = `600 ${Math.max(5, r * 0.11)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('29.92', r * 0.5, 0);
+    ctx.rotate(rad((ft / 10000) * 360 - 90));
     ctx.fillStyle = Y; ctx.beginPath(); ctx.moveTo(r * 0.5, 0); ctx.lineTo(-r * 0.08, -r * 0.07); ctx.lineTo(-r * 0.08, r * 0.07); ctx.closePath(); ctx.fill();
     ctx.restore();
     ctx.fillStyle = W; ctx.font = `600 ${Math.max(8, r * 0.17)}px ${MONO}`; ctx.textAlign = 'center';
