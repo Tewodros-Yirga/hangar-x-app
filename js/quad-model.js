@@ -758,6 +758,13 @@ function buildPlane(kind, opts = {}) {
   }
 
   // Shared propulsion, electronics, servos & linkages (clearly revealed in X-ray!)
+  const ext = M.part('Exterior ELT antenna, exhaust stubs & pitot tube', 4);
+  for (const sx of [-1, 1]) add(ext, new THREE.CylinderGeometry(0.22, 0.26, 2.0, 10), mat(0x525866, { m: 0.8, r: 0.4 }), sx * 1.4, yThrust - 3.1, 27.6, Math.PI * 0.62, 0, sx * 0.14);   // twin chrome exhaust stubs
+  add(ext, new THREE.CylinderGeometry(0.055, 0.075, 4.2, 8), mat(COL.metal, { m: 0.85, r: 0.25 }), 0, isC ? yThrust + 5.0 : yThrust + 3.2, isC ? -18.5 : -19.0, -0.38, 0, 0);   // swept aft ELT whip antenna (seated into spine)
+  if (isC) {
+    add(ext, new THREE.CylinderGeometry(0.07, 0.07, 1.3, 8), mat(COL.metal, { m: 0.9, r: 0.2 }), 22.0, 19.65, 10.6);   // C172 under-wing pitot mast
+    add(ext, new THREE.CylinderGeometry(0.075, 0.075, 2.3, 8), mat(COL.metal, { m: 0.9, r: 0.2 }), 22.0, 19.05, 11.75, Math.PI / 2, 0, 0);   // C172 pitot probe
+  }
   const mot = M.part('Motor 2814 (~1400 KV) + mount', 70);
   add(mot, new THREE.CylinderGeometry(1.75, 1.75, 3.0, 28), mat(COL.black, { r: 0.35, m: 0.5 }), 0, yThrust, isC ? 33.4 : 34.4, Math.PI / 2, 0, 0);
   add(mot, new THREE.CylinderGeometry(1.55, 1.55, 1.0, 24), mat(0x9b622c, { r: 0.45, m: 0.6 }), 0, yThrust, isC ? 33.2 : 34.2, Math.PI / 2, 0, 0);
