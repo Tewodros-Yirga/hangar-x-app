@@ -1446,6 +1446,7 @@ function buildCockpit(kind) {
     add(new THREE.PlaneGeometry(W, 0.47), lm, 0, top - PH - 1.62, pz - 0.21, 0, Math.PI, 0);
   }
   // magneto / ignition key switch (left lower panel), circuit breakers (right lower panel), tail placard
+  add(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 20), mat(0x22252a, { r: 0.5 }), 4.55, top - PH - 1.1, pz - 0.17, Math.PI / 2, 0, 0);
   add(new THREE.CylinderGeometry(0.24, 0.26, 0.16, 18), mat(0x16171a, { r: 0.4 }), 4.55, top - PH - 1.1, pz - 0.22, Math.PI / 2, 0, 0);
   add(new THREE.BoxGeometry(0.06, 0.28, 0.14), mat(0xcbd5e1, { m: 0.85, r: 0.25 }), 4.55, top - PH - 1.1, pz - 0.34, 0, 0, -0.45);
   for (let i = 0; i < 8; i++) {
@@ -1590,8 +1591,10 @@ function buildCockpit(kind) {
     }
     rod([0, top + 0.3, pz - 0.3], [0, top + 0.55, pz - 0.35], 0.035, mat(0x222222));
     add(new THREE.BoxGeometry(0.56, 0.36, 0.36), mat(0x141414, { r: 0.5 }), 0, top + 0.72, pz - 0.35);
+    add(new THREE.BoxGeometry(0.62, 0.05, 0.42), mat(0x2a2c30, { r: 0.4, m: 0.5 }), 0, top + 0.9, pz - 0.35);
     const cm = new THREE.MeshBasicMaterial({ map: cmpTex, toneMapped: false }); litMats.push({ m: cm, k: 'cmp' });
     add(new THREE.PlaneGeometry(0.46, 0.14), cm, 0, top + 0.72, pz - 0.55, 0, Math.PI, 0).renderOrder = 2;
+    { const dc = document.createElement('canvas'); dc.width = 160; dc.height = 48; const dg = dc.getContext('2d'); dg.fillStyle = '#ece8dc'; dg.fillRect(0, 0, 160, 48); dg.strokeStyle = '#222'; dg.lineWidth = 3; dg.strokeRect(2, 2, 156, 44); dg.fillStyle = '#111'; dg.font = '700 12px monospace'; dg.textAlign = 'center'; dg.fillText('N:000 E:091', 80, 19); dg.fillText('S:179 W:271', 80, 36); const dt = new THREE.CanvasTexture(dc); dt.colorSpace = THREE.SRGBColorSpace; const dm2 = new THREE.MeshBasicMaterial({ map: dt, toneMapped: false }); litMats.push({ m: dm2, k: 'cmp' }); add(new THREE.PlaneGeometry(0.48, 0.15), dm2, 0, top + 0.44, pz - 0.53, 0, Math.PI, 0).renderOrder = 2; }
     rod([-W / 2 + 0.6, ey - 2.0, ez - 2.5], [0, ey + 3.1, ez - 2.6], 0.13, frame); rod([0, ey + 3.1, ez - 2.6], [W / 2 - 0.6, ey - 2.0, ez - 2.5], 0.13, frame);   // bow behind you
   }
   // the controls

@@ -8,7 +8,7 @@
 // on this device (localStorage hx.drills, landings in hx.landings).
 //
 // The page passes a context: { $, toast, aircraft(), heading0(), setWind(v, fromDeg, gust),
-//   setTime(id), cutLink(on), power(), select(kind), modeLevel() }.
+//   setTime(id), cutLink(on), power(), select(kind), modeStab() }.
 
 const STORE_L = 'hx.landings', STORE_D = 'hx.drills';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };

@@ -20,8 +20,8 @@ export class Mesh {
   skin(rings, col, t = 0, sd = 0, close = true, two = false) { let v = 0; for (let i = 0; i < rings.length - 1; i++) { const A = rings[i], B = rings[i + 1], N = A.length, dv = Math.hypot(...A[0].p.map((q, k) => q - B[0].p[k])); let u = 0; for (let j = 0; j < (close ? N : N - 1); j++) { const J = (j + 1) % N, du = Math.hypot(...A[j].p.map((q, k) => q - A[J].p[k])), uv = [[u, v], [u + du, v], [u + du, v + dv], [u, v + dv]], c = typeof col === 'function' ? col(i, j) : col, P = [A[j], A[J], B[J], B[j]]; this.sq(P.map(q => q.p), P.map(q => q.n), c, t, sd, uv); if (two) this.sq(P.map(q => q.p).reverse(), P.map(q => q.n.map(w => -w)).reverse(), c, 0, sd); u += du; } v += dv; } }
   // an upright prism over a polygon (counter-clockwise seen from above in x/z with x = west): walls + top
   prism(pts, y0, y1, col, t, sd, topCol = col, topT = S.ROOF, pts1 = pts) {
-    const n = pts.length; let u = 0;
-    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], A = pts1[i], B = pts1[(i + 1) % n], w = Math.hypot(b[0] - a[0], b[1] - a[1]); this.quad([b[0], y0, b[1]], [a[0], y0, a[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], col, t, sd + i * 0.013, w, y1 - y0, this.base == null ? 0 : y0 - this.base); u += w; }
+    const n = pts.length;
+    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], A = pts1[i], B = pts1[(i + 1) % n], w = Math.hypot(b[0] - a[0], b[1] - a[1]); this.quad([b[0], y0, b[1]], [a[0], y0, a[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], col, t, sd + i * 0.013, w, y1 - y0, this.base == null ? 0 : y0 - this.base); }
     const e0 = pts1[0], e1 = pts1[1], el = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1, ex = (e1[0] - e0[0]) / el, ez = (e1[1] - e0[1]) / el, lc = q => [(q[0] - e0[0]) * ex + (q[1] - e0[1]) * ez, (q[1] - e0[1]) * ex - (q[0] - e0[0]) * ez];   // (metres along the first edge)
     if (topCol) for (let i = 1; i < n - 1; i++) this.tri([pts1[0][0], y1, pts1[0][1]], [pts1[i + 1][0], y1, pts1[i + 1][1]], [pts1[i][0], y1, pts1[i][1]], topCol, topT, sd, lc(pts1[0]), lc(pts1[i + 1]), lc(pts1[i]));
   }

@@ -91,6 +91,8 @@ function paintBody(kind) {
     // doors
     for (const d of [T.door, T.bag]) if (d) { line(.55, 3); outline(g, X, Y, d); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.3; g.save(); g.translate(1.8, 1.8); outline(g, X, Y, d); g.stroke(); g.restore(); bg.strokeStyle = '#242424'; bg.lineWidth = 4; outline(bg, X, Y, d); bg.stroke(); }
     g.fillStyle = '#8b929d'; g.fillRect(X(T.handle[0]) - 20, Y(T.handle[1]) - 5, 40, 10); g.fillStyle = '#3b4048'; g.fillRect(X(T.handle[0]) - 20, Y(T.handle[1]) + 5, 40, 3);
+    if (T.bag) { g.fillStyle = '#8b929d'; g.fillRect(X(-7.3) - 13, Y(14.6) - 4, 26, 8); g.fillStyle = '#3b4048'; g.fillRect(X(-7.3) - 13, Y(14.6) + 4, 26, 2.5); bg.fillStyle = '#d4d4d4'; bg.fillRect(X(-7.3) - 13, Y(14.6) - 4, 26, 8); }
+    { const ox = Math.min(X(32.8), X(30.6)); g.strokeStyle = 'rgba(38,44,54,.45)'; g.lineWidth = 2.0; g.strokeRect(ox, Y(18.2), Math.abs(X(30.6) - X(32.8)), 1.5 * sy); bg.strokeStyle = '#303030'; bg.lineWidth = 3; bg.strokeRect(ox, Y(18.2), Math.abs(X(30.6) - X(32.8)), 1.5 * sy); g.fillStyle = '#475569'; g.beginPath(); g.arc(X(31.1), Y(17.45), 3.5, 0, 7); g.fill(); }
     // static pressure port with subtle red caution ring
     { const sx = X(21.8), sy2 = Y(14.3); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2.4; g.beginPath(); g.arc(sx, sy2, 11, 0, 7); g.stroke(); g.fillStyle = '#181a1f'; g.beginPath(); g.arc(sx, sy2, 3.2, 0, 7); g.fill(); }
     // windows: rubber seal, then glass that is lighter low down; the finish canvas makes it mirror the sky
@@ -128,6 +130,12 @@ function paintWing(kind) {
         g.fillStyle = '#b91c1c'; g.font = `700 ${1.1 * sz}px sans-serif`; g.textAlign = 'center'; g.fillText('FUEL 100LL', X(p[0]), Y(p[1] - 1.5));
         const ns = at(8.2, .68); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(X(ns[0] - 2), Y(ns[1])); g.lineTo(X(ns[0] + 2), Y(ns[1])); g.stroke(); g.fillText('NO STEP', X(ns[0]), Y(ns[1] - 1.2));
         if (!C) { g.fillStyle = 'rgba(28,31,37,.9)'; const a = at(5.6, .42); g.fillRect(Math.min(X(sx * 5.4), X(sx * 8.6)), Y(a[1]), 3.2 * s, 8.6 * sz); }
+      } else {
+        for (const ix of [12, 22, 32, 42]) {
+          const p = at(ix, .45); g.strokeStyle = 'rgba(42,48,58,.42)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(p[0]), Y(p[1]), .75 * s, .55 * sz, 0, 0, 7); g.stroke();
+          bg.strokeStyle = '#383838'; bg.lineWidth = 2.5; bg.beginPath(); bg.ellipse(X(p[0]), Y(p[1]), .75 * s, .55 * sz, 0, 0, 7); bg.stroke();
+        }
+        if (sx < 0) { const p = at(17.5, .28); g.fillStyle = '#525866'; g.fillRect(X(p[0]) - 10, Y(p[1]) - 6, 20, 12); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2; g.strokeRect(X(p[0]) - 12, Y(p[1]) - 8, 24, 16); }
       }
       // yellow band before the tip
       g.fillStyle = YEL; const l = at(47.2, 0), r = at(50, 0); g.beginPath(); g.moveTo(X(l[0]), Y(l[1] + 2)); g.lineTo(X(r[0]), Y(r[1] + 2)); g.lineTo(X(r[0]), Y(r[1] - 20)); g.lineTo(X(l[0]), Y(l[1] - 20)); g.closePath(); g.fill();

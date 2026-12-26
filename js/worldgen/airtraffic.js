@@ -22,14 +22,16 @@ export function createAirTraffic(THREE, L, solid, field) {
       bx(P - 20, z - 6.2, 2.2, 6.4, .35, .95, Y); for (const e of [-2, 2]) for (const q of [-.9, .9]) bx(P - 20 + q, z - 6.2 + e, .28, .7, 0, .7, DK);
       { const a = [P - 20.5, .95, z - 9.2], b = [P - 19.5, .95, z - 9.2], c = [P - 19.5, 2.7, z - 2.2], d = [P - 20.5, 2.7, z - 2.2]; M.quad(a, b, c, d, DK); M.quad(d, c, b, a, DK); }
       for (let k = 0; k < 3; k++) { bx(P - 20.4 + k * 1.1, z - 11.4, .85, .6, 0, .55 + (k % 2) * .3, [hex(0x7a3b2e), hex(0x2d4a6e), hex(0x3c3f45)][k]); }
-      bx(P + 9, z + 6.4, 2.5, 2.2, .5, 2.4, WH); bx(P + 9, z + 5, 2.6, 5.2, 2.1, 4.6, WH); for (const q of [-1.05, 1.05]) bx(P + 9 + q, z + 6, .3, .9, 0, .9, DK);
+      bx(P + 9, z + 6.4, 2.5, 2.2, .5, 2.4, WH); bx(P + 9, z + 7.52, 2.1, .08, 1.35, 2.02, [.03, .045, .06]); for (const q of [-1.27, 1.27]) bx(P + 9 + q, z + 6.8, .08, .9, 1.35, 2.02, [.03, .045, .06]);
+      bx(P + 9, z + 4.4, 2.2, 3.6, .5, .95, DK); bx(P + 9, z + 5, 2.6, 5.2, 2.1, 4.6, WH); for (const q of [-1.05, 1.05]) for (const e of [3.2, 6]) bx(P + 9 + q, z + e, .3, .9, 0, .9, DK);
+      for (const q of [-.7, .7]) for (const e of [3.5, 5.0]) bx(P + 9 + q, z + e, .18, .18, .9, 2.15, DK);
       M.prism(rect(P + 9, z + 6.4, 0, .4, .4), 2.4, 2.75, hex(0xf59e0b), 11, 0, hex(0xf59e0b), 11); bx(P - 17, z - 6.2, 3.8, .12, .05, .18, DK);   // beacon on catering lift + GPU ground cable
       // yellow pushback tug & resting towbar parked clear of the wingtip inside each gate stand
       bx(P - 24, z + 21, 3.8, 2.1, .35, 1.35, Y); bx(P - 23.6, z + 21, 1.7, 1.9, 1.35, 2.0, [.03, .045, .06]); for (const wx of [-1.25, 1.25]) for (const wz of [-.95, .95]) bx(P - 24 + wx, z + 21 + wz, .85, .36, 0, .82, DK); M.prism(rect(P - 23.6, z + 21, 0, .35, .35), 2.0, 2.3, hex(0xf59e0b), 11, 0, hex(0xf59e0b), 11); bx(P - 20.5, z + 21, 3.4, .18, .18, .32, DK);
       for (const [u, v] of [[-7.5, 27.5], [-7.5, -27.5], [-21, 0]]) { bx(P + u, z + v, .42, .42, 0, .05, DK); M.prism(rect(P + u, z + v, 0, .3, .3), .05, .72, OR, 0, 0, OR, 0, rect(P + u, z + v, 0, .06, .06)); } }
     group.add(solid(M.out())); }
   const all = [...liners, ...club], atc = createAtc(THREE, L, tower); group.add(atc.greens); atc.reset = begin; begin();
-  const show = (m, dt, t) => { m.g.visible = m.on; if (!m.on) return; m.g.position.set(m.x, m.y + .05, m.z); m.g.rotation.set(m.bank, -m.h, m.pitch); m.land.visible = m.v > 12 || m.y > 1; m.strobe.visible = (m.y > 1 || m.v > 16) && (t + m.x * 0) % 1.1 < .07; if (m.bcn) m.bcn.visible = (m.v > .5 || m.y > 1) && ((t * .9 + (m.id.charCodeAt(1) * .37)) % 1) < .16; };
+  const show = (m, dt, t) => { m.g.visible = m.on; if (!m.on) return; m.g.position.set(m.x, m.y + .05, m.z); m.g.rotation.set(m.bank, -m.h, m.pitch); m.land.visible = m.v > 12 || m.y > 1; m.strobe.visible = (m.y > 1 || m.v > 16) && (t + m.id.charCodeAt(1) * .41) % 1.1 < .07; if (m.bcn) m.bcn.visible = (m.v > .5 || m.y > 1) && ((t * .9 + (m.id.charCodeAt(1) * .37)) % 1) < .16; };
   return { group, movers: all, tower, atc,
     hit(x, z, y) { for (const m of all) { const sc = m.sc || 1; if (!m.on || Math.abs(x - m.x) > 24 * sc || Math.abs(z - m.z) > 24 * sc || y < m.y - 1 || y > m.y + 11.5 * sc) continue; const c = Math.cos(m.h), q = Math.sin(m.h), u = (x - m.x) * c + (z - m.z) * q, v = -(x - m.x) * q + (z - m.z) * c; if (m.big ? Math.abs(v) < 2.4 * sc && Math.abs(u) < 19 * sc || Math.abs(v) < 17.5 * sc && u < 4 * sc && u > -7 * sc && y < m.y + 5.5 * sc : y < m.y + 3 && (Math.abs(v) < .9 && u > -5.2 && u < 2.8 || Math.abs(v) < 5.6 && Math.abs(u + .3) < 1)) return { name: m.big ? 'an airliner' : 'a club aircraft' }; } return null; },
     // you: the aircraft being flown (nobody takes the main runway while it is in use)

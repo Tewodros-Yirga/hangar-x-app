@@ -835,8 +835,10 @@ function buildPlane(kind, opts = {}) {
   piece(add(psig, new THREE.SphereGeometry(0.3, 12, 8), mat(0x22c55e, { extra: { emissive: 0x22c55e, emissiveIntensity: 0.8 } }), 1.9, fcY + 0.4, fcZ - 1.0), 'Status light (GPIO 32/33)');
 
   const rx = M.part('Receiver (same as the quad): Arduino Nano + nRF24 + adapter', 12);
-  add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0);
-  add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yThrust - 0.2, 0.4);
+  piece(add(rx, new THREE.BoxGeometry(1.8, 0.2, 4.4), mat(0x2675bd, { r: 0.4 }), 0, yThrust - 0.5, 4.0), 'Arduino Nano board');
+  piece(add(rx, new THREE.BoxGeometry(0.75, 0.26, 0.6), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, yThrust - 0.32, 6.0), 'USB port (Nano upload + bench test)');
+  piece(add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yThrust - 0.2, 0.4), 'nRF24L01+ radio + adapter');
+  add(rx, new THREE.BoxGeometry(0.46, 0.14, 0.46), mat(COL.pcbBlack, { r: 0.5 }), 0, yThrust - 0.04, 0.6);
   add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yThrust + 2.8, -0.8, -0.3, 0, 0);
   
 

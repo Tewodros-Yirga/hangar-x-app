@@ -261,10 +261,10 @@ const CockpitPanel = (() => {
     const vsy = Math.max(-1, Math.min(1, fpm / 1500)) * h * 0.22;
     ctx.fillStyle = W; ctx.fillRect(x + w - 7, cy - vsy - 1.5, 7, 3);
     if (Math.abs(fpm) >= 100) {
-      const ftxt = `${fpm > 0 ? '+' : ''}${Math.round(fpm / 50) * 50}`;
-      ctx.fillStyle = '#000'; ctx.strokeStyle = fpm < -800 ? Y : W; ctx.lineWidth = 1;
-      ctx.fillRect(x + w - 38, cy - vsy - 7, 30, 14); ctx.strokeRect(x + w - 38, cy - vsy - 7, 30, 14);
-      ctx.fillStyle = W; ctx.font = `700 7.5px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(ftxt, x + w - 23, cy - vsy + 0.5);
+      const ftxt = `VS ${fpm > 0 ? '+' : ''}${Math.round(fpm / 50) * 50}`, vx = x + w - 58, vy = y + 18;
+      ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.strokeStyle = fpm < -800 ? Y : W; ctx.lineWidth = 1;
+      ctx.fillRect(vx, vy, 50, 14); ctx.strokeRect(vx, vy, 50, 14);
+      ctx.fillStyle = fpm < -800 ? Y : W; ctx.font = `700 7.5px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(ftxt, vx + 25, vy + 7);
     }
     // wind vector box (relative to nose heading) at top-left next to speed tape
     if (Number.isFinite(d.windSpd)) {
@@ -289,6 +289,7 @@ const CockpitPanel = (() => {
     ctx.fillStyle = '#000'; ctx.strokeStyle = W; ctx.font = `700 11px ${MONO}`; ctx.textAlign = 'center';
     ctx.fillRect(cx - 22, hy - hr - 16, 44, 15); ctx.strokeRect(cx - 22, hy - hr - 16, 44, 15);
     ctx.fillStyle = W; ctx.fillText(`${String(Math.round((d.hdg + 360) % 360)).padStart(3, '0')}°`, cx, hy - hr - 8);
+    ctx.beginPath(); ctx.moveTo(cx, hy - hr + 6); ctx.lineTo(cx - 4.5, hy - hr - 1); ctx.lineTo(cx + 4.5, hy - hr - 1); ctx.closePath(); ctx.fill();
     // top strip
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
     ctx.font = `600 9px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = Y; ctx.fillText('PFD', x + 4, y + 7);
@@ -329,7 +330,7 @@ const CockpitPanel = (() => {
       ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(txt, x + ew - 5, yy); ctx.textAlign = 'left';
     };
     bar(y + 30, 'RPM', d.rpm, 3000, String(Math.round(d.rpm / 10) * 10), d.rpm > 2700 ? RED : GRN);
-    bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts < 10.5 ? Y : GRN);
+    bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts > 0 && d.volts < 9.9 ? RED : d.volts < 10.5 ? Y : GRN);
     bar(y + 86, 'AMPS', d.amps, 20, d.amps.toFixed(1));
     bar(y + 114, 'THR', d.thr, 1, `${Math.round(d.thr * 100)}%`);
     ctx.fillStyle = d.armed ? 'rgba(56,210,122,.20)' : '#1a1f28'; ctx.fillRect(x + 5, y + 140, ew - 10, 18);

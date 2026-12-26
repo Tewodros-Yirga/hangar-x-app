@@ -26,7 +26,7 @@ const blocked = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; 
 // masks: what grows / what is built where. A: slope normal, forest, moisture (2048²). B: city, farmland, bare rock, height (1024²)
 function masks() {
   const A = new Uint8Array(N * N * 4), B = new Uint8Array(M * M * 4), urb = new Float32Array(M * M);
-  for (const b of map.buildings) { const i = Math.round((b[0] + HALF) / 40), j = Math.round((b[1] + HALF) / 40), w = b[6] < 2 ? .10 : .7; for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const k = (j + q) * M + i + p; if (k > 0 && k < M * M) urb[k] += w * Math.max(0, 1 - Math.hypot(p, q) / 2.7); } }
+  for (const b of map.buildings) { const i = Math.round((b[0] + HALF) / 40), j = Math.round((b[1] + HALF) / 40), w = b[6] < 2 ? .10 : .7; for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const ii = i + p, jj = j + q; if (ii >= 0 && ii < M && jj >= 0 && jj < M) urb[jj * M + ii] += w * Math.max(0, 1 - Math.hypot(p, q) / 2.7); } }
   forest = new Uint8Array(M * M);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const k = j * M + i, x = -HALF + i * 40, z = -HALF + j * 40, h = H[j * 2 * N + i * 2], i1 = Math.min(N - 1, i * 2 + 2), j1 = Math.min(N - 1, j * 2 + 2), s = Math.hypot(H[j * 2 * N + i1] - h, H[j1 * N + i * 2] - h) / 40;
@@ -86,9 +86,9 @@ function trees(cx, cz) {
   return L.map(a => new Float32Array(a));
 }
 const nearJ = (x, z, r) => junctions().some(J => Math.abs(J.x - x) < r && Math.abs(J.z - z) < r);
-const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * 40, z + j * 40)) || []) if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } return false; };
-const blocked2 = (x, z) => { for (const o of hash.get(key(x, z)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
-const fence = () => setBlocked((x, z) => { for (const o of hash.get(key(x, z)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
+const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } return false; };
+const blocked2 = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
+const fence = () => setBlocked((x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
   // the shapes for the whole city now; close-up detail (balconies, gardens, roof plant) later, block by block
   const cells = new Map(), none = new Mesh(); const det = {}; for (const b of map.buildings) { const k = Math.floor(b[0] / 900) + '_' + Math.floor(b[1] / 900), q = det[cellOf(b)] ??= [0, 0, 0, 0]; q[0] += b[0]; q[1] += b[8]; q[2] += b[1]; q[3]++; if (!cells.has(k)) cells.set(k, new Mesh()); none.nv = none.ni = 0; building(cells.get(k), none, b); }

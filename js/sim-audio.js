@@ -80,11 +80,13 @@ export function createSimAudio(ctx) {
       if (s.muted) {
         T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05); T(bufG.gain, 0, 0.05);
         T(ambG.gain, 0, 0.05); T(rainG.gain, 0, 0.05); T(hornG.gain, 0, 0.05);
+        prev.onGround = s.onGround;
         return;
       }
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
       const near = s.cockpit ? 1 : 1 / (1 + Math.pow(Math.max(0, s.dist) / 7, 1.25));
-      T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || s.outs.some(o => o > 0.01) ? 1 : 0), 0.08);
+      const rolling = s.onGround && (s.tas || 0) > 1;
+      T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || rolling || s.outs.some(o => o > 0.01) ? 1 : 0), 0.08);
       T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, s.dist * 22), 0.1);
       T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX)), 0.05);
       const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(60, s.radialV || 0)));
