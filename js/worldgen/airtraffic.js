@@ -24,6 +24,8 @@ export function createAirTraffic(THREE, L, solid, field) {
       for (let k = 0; k < 3; k++) { bx(P - 20.4 + k * 1.1, z - 11.4, .85, .6, 0, .55 + (k % 2) * .3, [hex(0x7a3b2e), hex(0x2d4a6e), hex(0x3c3f45)][k]); }
       bx(P + 9, z + 6.4, 2.5, 2.2, .5, 2.4, WH); bx(P + 9, z + 5, 2.6, 5.2, 2.1, 4.6, WH); for (const q of [-1.05, 1.05]) bx(P + 9 + q, z + 6, .3, .9, 0, .9, DK);
       M.prism(rect(P + 9, z + 6.4, 0, .4, .4), 2.4, 2.75, hex(0xf59e0b), 11, 0, hex(0xf59e0b), 11); bx(P - 17, z - 6.2, 3.8, .12, .05, .18, DK);   // beacon on catering lift + GPU ground cable
+      // yellow pushback tug & resting towbar parked clear of the wingtip inside each gate stand
+      bx(P - 24, z + 21, 3.8, 2.1, .35, 1.35, Y); bx(P - 23.6, z + 21, 1.7, 1.9, 1.35, 2.0, [.03, .045, .06]); for (const wx of [-1.25, 1.25]) for (const wz of [-.95, .95]) bx(P - 24 + wx, z + 21 + wz, .85, .36, 0, .82, DK); M.prism(rect(P - 23.6, z + 21, 0, .35, .35), 2.0, 2.3, hex(0xf59e0b), 11, 0, hex(0xf59e0b), 11); bx(P - 20.5, z + 21, 3.4, .18, .18, .32, DK);
       for (const [u, v] of [[-7.5, 27.5], [-7.5, -27.5], [-21, 0]]) { bx(P + u, z + v, .42, .42, 0, .05, DK); M.prism(rect(P + u, z + v, 0, .3, .3), .05, .72, OR, 0, 0, OR, 0, rect(P + u, z + v, 0, .06, .06)); } }
     group.add(solid(M.out())); }
   const all = [...liners, ...club], atc = createAtc(THREE, L, tower); group.add(atc.greens); atc.reset = begin; begin();

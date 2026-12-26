@@ -324,6 +324,14 @@ const CockpitPanel = (() => {
     ctx.strokeStyle = d.armed ? GRN : '#3b4250'; ctx.lineWidth = 1; ctx.strokeRect(x + 5, y + 140, ew - 10, 18);
     ctx.fillStyle = d.armed ? GRN : MUTE; ctx.textAlign = 'center'; ctx.fillText(d.armed ? 'ARMED' : 'SAFE', x + ew / 2, y + 149.5);
     if (d.fcMode) { ctx.fillStyle = d.failsafe ? RED : '#67e8f9'; ctx.fillText(d.fcMode, x + ew / 2, y + 172); }
+    if (Number.isFinite(d.trim)) {
+      const tx = x + ew / 2, ty = y + 196, tw = ew - 16;
+      ctx.fillStyle = MUTE; ctx.textAlign = 'center'; ctx.fillText('TRIM', tx, ty);
+      ctx.fillStyle = '#222831'; ctx.fillRect(tx - tw / 2, ty + 7, tw, 5);
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(tx - 0.5, ty + 5, 1, 9);
+      const tPos = tx + Math.max(-1, Math.min(1, d.trim / 0.3)) * (tw / 2 - 2);
+      ctx.fillStyle = Y; ctx.fillRect(tPos - 2, ty + 4, 4, 11);
+    }
     ctx.textAlign = 'left';
     // map (right): north-up moving map with adaptive range, runways, track, heading vector & compass rose
     const mx = x + ew + (w - ew) / 2, my = y + h * 0.49, R = Math.min(w - ew, h - 22) * 0.40;

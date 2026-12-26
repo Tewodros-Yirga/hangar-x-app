@@ -152,9 +152,10 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
           if (d[0] < -hw) d[0] += RAIN_W; else if (d[0] > hw) d[0] -= RAIN_W;
           if (d[2] < -hw) d[2] += RAIN_W; else if (d[2] > hw) d[2] -= RAIN_W;
           if (d[1] < -16) { d[1] += RAIN_H; d[0] = Math.random() * RAIN_W - hw; d[2] = Math.random() * RAIN_W - hw; }
-          if (inside && Math.hypot(d[0], d[2]) < 5.5) { rainPos.set([0, -1e4, 0, 0, -1e4, 0], i * 6); continue; }
+          const o = i * 6;
+          if (inside && Math.hypot(d[0], d[2]) < 5.5) { rainPos[o] = rainPos[o + 3] = 0; rainPos[o + 1] = rainPos[o + 4] = -1e4; rainPos[o + 2] = rainPos[o + 5] = 0; continue; }
           const x = cam.x + d[0], y = cam.y + d[1], z = cam.z + d[2], k = 0.065;
-          rainPos.set([x, y, z, x - vx * k, y + fall * k * 1.6, z - vz * k], i * 6);
+          rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z; rainPos[o + 3] = x - vx * k; rainPos[o + 4] = y + fall * k * 1.6; rainPos[o + 5] = z - vz * k;
         }
         rainGeo.attributes.position.needsUpdate = true;
       }

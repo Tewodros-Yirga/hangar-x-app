@@ -2480,7 +2480,7 @@ function cockpitUi(nowMs) {
       hdg, roll: st.roll, pitch: st.pitch, turn: ckTurn, slip: (coordinated - ckTurn) / 12, aoa: st.aoa || 0,
       windSpd, windDir, wx, wz, pScale: P, runways: rwList,
       rpm: thr * 2700 + (st.armed && thr > 0.04 ? 600 : 0), volts: st.fcVolts || st.volts || 0, amps: st.amps || 0, thr,
-      armed: !!st.armed, fcMode: planeFc ? (st.posActive ? 'AUTO' : (PLANE_MODES[st.mode] || '').toUpperCase()) : (st.linkLost ? 'FSAFE' : st.armed ? 'MANUAL' : 'READY'),
+      armed: !!st.armed, trim: trimE, fcMode: planeFc ? (st.posActive ? 'AUTO' : (PLANE_MODES[st.mode] || '').toUpperCase()) : (st.linkLost ? 'FSAFE' : st.armed ? 'MANUAL' : 'READY'),
       failsafe: !!st.linkLost, track, east: st.east, north: st.north,
     }, { w: 1280, h: 508, scale: LIFE.q === 'high' ? 2 : LIFE.q === 'medium' ? 1.5 : 1.1 });   // sharp panel: 2560 px on High (drawn only while you're in the cockpit)
     if (ck.canvas.width !== cw0) ck.tex.dispose();      // a new size needs a new texture (uploading into the old one failed, and froze the instruments)

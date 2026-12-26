@@ -120,17 +120,18 @@ export function createAirfield(THREE, L, ground) {
       const rg = (u, rr, k = 0) => Array.from({ length: 16 }, (_, i) => { const t = i / 16 * 6.2832; return { p: [x + u, r + 1.5 + Math.sin(t) * rr, z + Math.cos(t) * rr], n: [k, Math.sin(t), Math.cos(t)] }; });
       const h = len / 2; M.skin([rg(-h, .12, -1), rg(-h + .8, r * .92, -.4), rg(-h + 1.8, r), rg(h - 1.8, r), rg(h - .8, r * .92, .4), rg(h, .12, 1)], WHT, 0, .25, true, true);
       M.skin([rg(-1.4, r + .08), rg(1.4, r + .08)], bandCol, 0, .2, true, true);
+      box(x + h * .38, z, .32, .32, r * 2 + 1.4, r * 2 + 3.0, FM);   // tank pressure-relief vent stack
       for (const sx of [-h * .62, 0, h * .62]) box(x + sx, z, .75, r * 1.45, 0, 1.5, FC);
       solids.push([x, z, h, r * 2 + 1.6, 'a fuel tank', h + .5, r + .4]);
     };
     [1390, 1404, 1418, 1432].forEach((tz, i) => hTank(402, tz, 28, 3.8, i < 2 ? FR : FY));
-    box(370, 1410, 10, 26, 4.6, 5.1, WHT, 0, FY); for (const sx of [-4, 4]) for (const sz of [-11, 11]) box(370 + sx, 1410 + sz, .42, .42, 0, 4.6, DK);
-    box(383, 1410, 14, .45, 2.2, 2.65, FM); box(365, 1384, .35, .35, 0, 11, DK); box(365, 1436, .35, .35, 0, 11, DK); }
+    box(370, 1410, 10, 26, 4.6, 5.1, WHT, 0, FY); for (const sx of [-4, 4]) for (const sz of [-11, 11]) { box(370 + sx, 1410 + sz, .42, .42, 0, 4.6, DK); box(370 + sx + Math.sign(sx) * .8, 1410 + sz + Math.sign(sz) * .8, .28, .28, 0, 1.1, FY); }
+    box(374.5, 1410, .38, .38, .15, 1.35, FR); box(383, 1410, 14, .45, 2.2, 2.65, FM); box(365, 1384, .35, .35, 0, 11, DK); box(365, 1436, .35, .35, 0, 11, DK); }
   // ARFF fire station (x 396..436, z 179..259): 3 red bay doors, glazed watch tower, rescue beacon & parked lime-yellow crash tender
   { const AR = hex(0xc62828), LY = hex(0xd4ea24);
     box(414, 218, 36, 74, 0, 10.5, WHT, 0, hex(0x888b8e)); box(414, 218, 38, 76, 10.5, 11.4, AR);
-    for (const z of [192, 218, 244]) { box(395.8, z, .6, 12, 0, 8.2, AR); for (let y = 1.6; y < 7.8; y += 1.6) box(395.4, z, .15, 11.4, y, y + .22, DK); }
-    box(406, 250, 14, 14, 10.5, 20.5, WHT); box(406, 250, 15.2, 15.2, 16.5, 19.6, GL, S.GLASS, WHT); box(406, 250, 16.4, 16.4, 19.6, 20.6, AR);
+    for (const z of [192, 218, 244]) { box(395.8, z, .6, 12, 0, 8.2, AR); for (let y = 1.6; y < 7.8; y += 1.6) box(395.4, z, .15, 11.4, y, y + .22, DK); box(395.3, z, .35, 1.4, 8.55, 8.95, [1, .45, .1], 11); }
+    box(406, 250, 14, 14, 10.5, 20.5, WHT); box(406, 250, 15.2, 15.2, 16.5, 19.6, GL, S.GLASS, WHT); box(406, 250, 16.4, 16.4, 19.6, 20.6, AR); box(406, 250, .4, .4, 20.6, 22.1, DK); box(406, 250, .75, .75, 22.1, 22.75, [1, .08, .05], 11);
     solids.push([414, 218, 38, 20.6, 'the fire station', 19, 38]);
     // parked ARFF crash tender truck facing west toward the runways
     box(366, 202, 11.6, 3.3, .55, 2.7, LY); box(363, 202, 4.4, 3.1, 2.2, 3.7, LY); box(361.6, 202, 1.8, 3.16, 2.5, 3.45, GL);
