@@ -802,25 +802,23 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       let base = Infinity, hiT = -Infinity; for (const [x, z] of pts) { const t = terrainAt(x, z); if (t != null) { base = Math.min(base, t); hiT = Math.max(hiT, t); } }
       if (!isFinite(base)) { base = 0; hiT = 0; }
       const seed = (pts[0][0] * 13.1 + pts[0][1] * 7.7) | 0, rnd = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
-      if (fromG) h *= 0.7 + rnd(7) * 0.9;
-      // Our own metropolis: a smooth "downtown" field gives tall glass-tower clusters (CBDs)
-      // that fall away to mid-rises and then houses at the edges — a real varied skyline, built
-      // on the real footprints but with our own heights (the data's heights are only guesses).
+      if (fromG) h = Math.max(4.4, h * (0.95 + rnd(7) * 1.1));
+      // Real-scale metropolis: broad mid-rise corridors rising to 18-38 storey glass/concrete
+      // high-rises and 42-60 storey landmark towers in the city centres (~3.8 m per storey).
       const dt = downtownAt(cx, cz);                   // 0 (suburb) .. 1 (city centre)
-      const canRise = area > 170 || kind === 1 || kind === 2;
+      const canRise = area > 140 || kind === 1 || kind === 2;
       let glassB = false, office = false, hangar = false;
-      if (kind === 6) {                                // the airport's own: a glass terminal, metal hangars
-        glassB = !!(apt && apt.nearTerminal(cx, cz)); hangar = !glassB; h = Math.max(h, glassB ? 17 : 14);
-      } else if (canRise && (h > 9 || rnd(10) < 0.04 + dt * 0.3)) {
-        // Addis, not Manhattan: mostly 4-12 storey concrete mid-rises; real towers (15-35
-        // storeys) are a minority on big plots in the centres; a landmark 40+ is rare.
-        let storeys = 3 + rnd(14) * (3 + dt * 9);
-        if (area > 500 && rnd(12) < 0.04 + dt * 0.16) storeys = 14 + rnd(13) * (6 + dt * 18);
-        if (area > 1200 && dt > 0.6 && rnd(15) < 0.06) storeys = 38 + rnd(13) * 14;
-        h = Math.max(h, storeys * 3.4 + (kind === 2 ? 2 : 0));   // ~3.4 m per storey
-        glassB = h > 30 ? rnd(11) < 0.35 + dt * 0.3 : rnd(11) < 0.08;   // glass mostly on the towers
+      if (kind === 6) {                                // the airport's own: a tall glass terminal, widebody hangars
+        glassB = !!(apt && apt.nearTerminal(cx, cz)); hangar = !glassB; h = Math.max(h, glassB ? 25 : 21);
+      } else if (canRise && (h > 8.5 || rnd(10) < 0.08 + dt * 0.36)) {
+        let storeys = 5 + rnd(14) * (5 + dt * 11);
+        if (area > 380 && rnd(12) < 0.08 + dt * 0.24) storeys = 18 + rnd(13) * (10 + dt * 20);
+        if (area > 900 && dt > 0.5 && rnd(15) < 0.12) storeys = 42 + rnd(13) * 18;
+        h = Math.max(h, storeys * 3.8 + (kind === 2 ? 3 : 0));   // ~3.8 m per storey incl. plenum & parapet
+        glassB = h > 34 ? rnd(11) < 0.40 + dt * 0.3 : rnd(11) < 0.12;
         office = !glassB;
-      } else if (h > 6.5 || kind === 1 || kind === 2) { office = true; }
+      } else if (h > 6.2 || kind === 1 || kind === 2) { h = Math.max(h, 7.6); office = true; }
+      else { h = Math.max(h, 4.4); }
       const tall = glassB || office || hangar, T = glassB ? G : office ? A : hangar ? B : C;
       if (lodOnly && (!tall || h < 14)) continue;          // far tile: the skyline only
       // on a slope: walls reach 4 m below the lowest corner, the roof stands h above the highest
@@ -848,7 +846,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (nv === 4 && !tall && kind !== 3) {          // pitched roof along the long side
         const k0 = lens[0] + lens[2] >= lens[1] + lens[3] ? 0 : 1, P = i => pts[(k0 + i) % 4];
         const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const r1 = mid(P(0), P(3)), r2 = mid(P(1), P(2)), rise = Math.min(1.6, Math.min(lens[1 - k0], lens[3 - k0]) * 0.28), ry = top + rise;
+        const r1 = mid(P(0), P(3)), r2 = mid(P(1), P(2)), rise = Math.min(2.4, Math.min(lens[1 - k0], lens[3 - k0]) * 0.32), ry = top + rise;
         for (const [a, b, ra, rb] of [[P(0), P(1), r1, r2], [P(2), P(3), r2, r1]]) {   // two slopes, facing up and out
           const ox = (a[0] + b[0]) / 2 - cx, oz = (a[1] + b[1]) / 2 - cz;
           face(B, [a[0], top, a[1]], [b[0], top, b[1]], [rb[0], ry, rb[1]], [0, 0], [1, 0], [1, 1], roofC, ox, 2, oz);
@@ -868,9 +866,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       } else if (!tall && area > 35 && rnd(5) < 0.34) {   // a house's black water tank
         const sp = Math.min(3, Math.sqrt(area) * 0.25);
         abox(B, cx + (rnd(1) - 0.5) * sp, top, cz + (rnd(2) - 0.5) * sp, 1.25, 1.5, 1.25, rotoCol);
-      } else if (glassB && kind !== 6 && area > 200) {    // a mechanical penthouse crowns a glass tower
-        const ps = Math.min(Math.sqrt(area) * 0.5, 14);
-        abox(B, cx, top, cz, ps, 2.6 + rnd(6) * 2.6, ps * (0.7 + rnd(3) * 0.4), penthouseCol);
+      } else if (glassB && kind !== 6 && area > 200) {    // a mechanical penthouse (+ spire & red beacon on tall towers)
+        const ps = Math.min(Math.sqrt(area) * 0.5, 14), ph = 3.2 + rnd(6) * 3.4;
+        abox(B, cx, top, cz, ps, ph, ps * (0.7 + rnd(3) * 0.4), penthouseCol);
+        if (h > 75) { const spH = 12 + rnd(8) * 18; abox(B, cx, top + ph, cz, 0.7, spH, 0.7, penthouseCol); lp.push(cx, top + ph + spH + 0.6, cz); lc.push(1, 0.08, 0.05); }
+        else if (h > 55) { lp.push(cx, top + ph + 1.2, cz); lc.push(1, 0.08, 0.05); }
       }
       tgt.list.push({ pts, top, base, ...bb });
     }
