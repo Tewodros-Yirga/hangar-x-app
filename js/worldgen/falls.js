@@ -27,10 +27,10 @@ export function createFalls(THREE, L, ground) {
   // rainbows: sunlight in the mist, 40-42.5 degrees around the point opposite the sun as seen from each pixel
   // (so the arc moves with you, and shows only with the sun behind you), with the faint second bow outside it
   { const C = [], O = [], I = []; for (const [fx, fz, dx, dz] of FALLS) { const x = fx + dx * 16, z = fz + dz * 16, y = h(x, z) + 22, k = C.length / 3; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { C.push(x, y, z); O.push(u, v); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('co', new THREE.Float32BufferAttribute(O, 2)); g.setIndex(I);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('co', new THREE.Float32BufferAttribute(O, 2)); g.setIndex(I); g.computeBoundingSphere(); if (g.boundingSphere) g.boundingSphere.radius += 80;
     const b = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: L.U, vertexShader: 'attribute vec2 co; varying vec2 vC; varying vec3 vWP; void main(){ vC=co; vec4 q=viewMatrix*vec4(position,1.); q.xy+=co*62.; vWP=(cameraPosition+(vec4(q.xyz,0.)*viewMatrix).xyz); gl_Position=projectionMatrix*q; }',
       fragmentShader: `#include <common>\nvarying vec2 vC; varying vec3 vWP;\n${L.ATMO}${L.SUN}
       vec3 spec(float h){ return clamp(vec3(1.-abs(h-.82)*3.2,1.-abs(h-.5)*3.2,1.-abs(h-.2)*3.4),0.,1.)+vec3(.25,0.,.3)*clamp(1.-abs(h-.04)*7.,0.,1.); }
-      void main(){ float an=degrees(acos(clamp(dot(normalize(vWP-cameraPosition),-uSun),-1.,1.))); vec3 c=spec((an-39.6)/3.)+spec(1.-(an-50.2)/4.5)*.28; float f=smoothstep(1.,.35,length(vC))*uDay*(1.-uOver)*(.6+.8*texture2D(uWx,vC*.07+uTime*.004).a)*smoothstep(2600.,900.,distance(vWP,cameraPosition)); gl_FragColor=vec4(c*f*.34*(.4+.6*sunAt(vWP)),1.); }` })); b.frustumCulled = false; b.renderOrder = 8; group.add(b); }
+      void main(){ float an=degrees(acos(clamp(dot(normalize(vWP-cameraPosition),-uSun),-1.,1.))); vec3 c=spec((an-39.6)/3.)+spec(1.-(an-50.2)/4.5)*.28; float f=smoothstep(1.,.35,length(vC))*uDay*(1.-uOver)*(.6+.8*texture2D(uWx,vC*.07+uTime*.004).a)*smoothstep(2600.,900.,distance(vWP,cameraPosition)); gl_FragColor=vec4(c*f*.34*(.4+.6*sunAt(vWP)),1.); }` })); b.frustumCulled = true; b.renderOrder = 8; group.add(b); }
   return group;
 }
