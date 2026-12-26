@@ -305,9 +305,22 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(ax + nx * sd * (w / 2 - 1.5 / mpp), ay + ny * sd * (w / 2 - 1.5 / mpp)); g.lineTo(bx + nx * sd * (w / 2 - 1.5 / mpp), by + ny * sd * (w / 2 - 1.5 / mpp)); g.stroke(); }
       g.setLineDash([30 / mpp, 20 / mpp]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
       g.lineWidth = 30 / mpp;                                      // threshold "piano keys"
-      for (const [ex, ey, dir] of [[ax, ay, 1], [bx, by, -1]]) for (let q = -7; q <= 7; q++) {
-        if (!q) continue; const off = q / 7.6 * (w / 2 - 2 / mpp), x0 = ex + nx * off + ux * dir * 6 / mpp, y0 = ey + ny * off + uy * dir * 6 / mpp;
-        g.lineWidth = 1.8 / mpp; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + ux * dir * 30 / mpp, y0 + uy * dir * 30 / mpp); g.stroke();
+      for (const [ex, ey, dir] of [[ax, ay, 1], [bx, by, -1]]) {
+        for (let q = -7; q <= 7; q++) {
+          if (!q) continue; const off = q / 7.6 * (w / 2 - 2 / mpp), x0 = ex + nx * off + ux * dir * 6 / mpp, y0 = ey + ny * off + uy * dir * 6 / mpp;
+          g.lineWidth = 1.8 / mpp; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + ux * dir * 30 / mpp, y0 + uy * dir * 30 / mpp); g.stroke();
+        }
+        // aiming-point rectangles (300 m) & touchdown-zone bars (150 m, 450 m) on long runways
+        if (L * mpp > 1000) for (const sd of [-1, 1]) {
+          g.lineWidth = Math.max(1.2, 6 / mpp);
+          const ax0 = ex + nx * sd * 9 / mpp + ux * dir * 300 / mpp, ay0 = ey + ny * sd * 9 / mpp + uy * dir * 300 / mpp;
+          g.beginPath(); g.moveTo(ax0, ay0); g.lineTo(ax0 + ux * dir * 45 / mpp, ay0 + uy * dir * 45 / mpp); g.stroke();
+          for (const [d, k] of [[150, 2], [450, 1]]) for (let j = 0; j < k; j++) {
+            g.lineWidth = Math.max(0.8, 1.8 / mpp);
+            const tx = ex + nx * sd * (6.5 + j * 3.2) / mpp + ux * dir * d / mpp, ty = ey + ny * sd * (6.5 + j * 3.2) / mpp + uy * dir * d / mpp;
+            g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx + ux * dir * 22 / mpp, ty + uy * dir * 22 / mpp); g.stroke();
+          }
+        }
       }
       g.restore();
     }
