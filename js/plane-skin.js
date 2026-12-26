@@ -91,6 +91,8 @@ function paintBody(kind) {
     // doors
     for (const d of [T.door, T.bag]) if (d) { line(.55, 3); outline(g, X, Y, d); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.3; g.save(); g.translate(1.8, 1.8); outline(g, X, Y, d); g.stroke(); g.restore(); bg.strokeStyle = '#242424'; bg.lineWidth = 4; outline(bg, X, Y, d); bg.stroke(); }
     g.fillStyle = '#8b929d'; g.fillRect(X(T.handle[0]) - 20, Y(T.handle[1]) - 5, 40, 10); g.fillStyle = '#3b4048'; g.fillRect(X(T.handle[0]) - 20, Y(T.handle[1]) + 5, 40, 3);
+    // static pressure port with subtle red caution ring
+    { const sx = X(21.8), sy2 = Y(14.3); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2.4; g.beginPath(); g.arc(sx, sy2, 11, 0, 7); g.stroke(); g.fillStyle = '#181a1f'; g.beginPath(); g.arc(sx, sy2, 3.2, 0, 7); g.fill(); }
     // windows: rubber seal, then glass that is lighter low down; the finish canvas makes it mirror the sky
     for (const w of T.glass) {
       outline(g, X, Y, w); g.lineWidth = 11; g.lineJoin = 'round'; g.strokeStyle = '#23272e'; g.stroke();

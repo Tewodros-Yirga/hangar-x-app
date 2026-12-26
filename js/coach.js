@@ -106,7 +106,7 @@ export function createCoach(ctx) {
   }
   function finish(passed, text) {
     const d = S.drill; if (!d) return '';
-    const key = `${d.id}.${ctx.aircraft()}`;
+    if (d.id === 'rth') ctx.cutLink(false);
     if (passed) ctx.toast(`✓ ${d.name}: done`, 4000);
     S.drill = null; renderDrills();
     return `${d.name}: ${passed ? 'passed ✓' : 'not yet'}${text ? ` · ${text}` : ''}`;

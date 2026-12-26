@@ -143,6 +143,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
       // "Now" follows the clock: re-light once a minute
       const key = `${A.time}|${A.weather}|${A.lat.toFixed(2)}|${A.lon.toFixed(2)}|${A.time === 'now' ? Math.floor(Date.now() / 60000) : ''}`;
       if (key !== A.lastKey) { A.lastKey = key; apply(); }
+      if (A.night > 0.05 && A.overcast < 0.9) stars.material.opacity = A.night * (1 - A.overcast) * (0.9 + 0.1 * Math.sin(performance.now() * 0.0018));
       if (rain.visible) {
         const day = 1 - api.night; rainMat.color.setRGB(0.28 + 0.46 * day, 0.32 + 0.46 * day, 0.40 + 0.42 * day); rainMat.opacity = 0.28 + 0.24 * day;
         const fall = 11, vx = -windE, vz = windN, hw = RAIN_W / 2;          // world x = west
