@@ -34,6 +34,7 @@ export function createAirfield(THREE, L, ground) {
   F(0, 335, 442, 175, 265, 0x909296); F(0, 300, 335, 210, 232, 0x6d6e6c);
   for (const z of [192, 218, 244]) F(1, 338, 390, z - .15, z + .15, [0.85, 0.16, 0.14]);
   F(0, 478, 530, 1119.5, 1180.5, 0xb9bcbd); F(1, 300, 520, 1149.88, 1150.12, YE); for (const q of [-10, 10]) F(1, 478, 526, 1150 + q - .1, 1150 + q + .1, YE);   // your hangar's floor (abuts apron at x=478)
+  for (const sz of [1124, 1176]) for (let k = 0; k < 5; k++) F(1, 456 + k * 3.8, 458.2 + k * 3.8, sz - 1.2, sz + 1.2, W);   // pedestrian walkways outside your hangar
   // the helipad: a round concrete deck with a lit rim, white ring and H, a taxi strip to the runway, its own windsock
   F(0, 17.5, H.x - H.r + .6, H.z - 4, H.z + 4, 0x7a7b7c); for (let x = 20; x < H.x - H.r - 1; x += 3.2) F(1, x, x + 1.7, H.z - .1, H.z + .1, YE);
   for (const s of [-1, 1]) F(1, H.x + s * 2.6 - .5, H.x + s * 2.6 + .5, H.z - 3.9, H.z + 3.9, W); F(1, H.x - 2.1, H.x + 2.1, H.z - .5, H.z + .5, W);
@@ -76,7 +77,10 @@ export function createAirfield(THREE, L, ground) {
     // the open one is yours: lit inside, a clean floor, benches, a stairway and a friend's aircraft
     solids.push([502, z - 30, 30, 9, 'the hangar wall', 29, 1.4], [502, z + 30, 30, 9, 'the hangar wall', 29, 1.4], [529, z, 30, 16, 'the hangar wall', 1.5, 30]);
     for (const x of [481, 493, 505, 517]) for (const s of [-1, 0, 1]) box(x, z + s * 11, 1, 8, s ? 14.6 : 15.8, s ? 14.8 : 16, hex(0xffffff), 11);
-    box(526.5, z + 14, 1.6, 12, 0, 1, hex(0x9a7048)); box(527.2, z + 14, .3, 12, 1, 2.6, DK); for (let k = 0; k < 5; k++) box(526.4, z + 9.5 + k * 2.2, .7, .8, 1, 1.35 + (k % 3) * .15, hex([0xb0291f, 0xf1ab15, 0x24395a][k % 3])); for (const k of [0, 1]) box(526.6, z - 8 - k * 2.4, 1.1, 1.9, 0, 1.35, hex(0xb0291f)); for (let k = 0; k < 4; k++) M.prism(rect(525 - (k & 1) * 1.1, z - 15 - (k >> 1) * 1.1, 0, .8, .8), 0, 1.05, hex(0x2566b0), 0, 0); }
+    box(526.5, z + 14, 1.6, 12, 0, 1, hex(0x9a7048)); box(527.2, z + 14, .3, 12, 1, 2.6, DK); for (let k = 0; k < 5; k++) box(526.4, z + 9.5 + k * 2.2, .7, .8, 1, 1.35 + (k % 3) * .15, hex([0xb0291f, 0xf1ab15, 0x24395a][k % 3])); for (const k of [0, 1]) box(526.6, z - 8 - k * 2.4, 1.1, 1.9, 0, 1.35, hex(0xb0291f)); for (let k = 0; k < 4; k++) M.prism(rect(525 - (k & 1) * 1.1, z - 15 - (k >> 1) * 1.1, 0, .8, .8), 0, 1.05, hex(0x2566b0), 0, 0);
+    // orange safety cones framing the open hangar mouth + yellow wheel chocks beside workbench
+    for (const sz of [-25, -18, 18, 25]) { box(476.2, z + sz, .5, .5, 0, .06, DK); M.prism(rect(476.2, z + sz, 0, .38, .38), .06, .82, hex(0xe8590c), 0, 0, WHT, 0, rect(476.2, z + sz, 0, .08, .08)); }
+    for (const cx2 of [511.2, 516.8]) box(cx2, z - 19.6, .35, .28, 0, .22, hex(0xf1ab15)); }
   // parked aircraft: airliners at the gates, light aircraft on the south apron
   let TM = M;
   // a four-seat high-wing trainer, 8.3 m long, 11 m span, nose along +x
