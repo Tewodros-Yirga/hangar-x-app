@@ -248,6 +248,17 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         lp.push(wx, wy + 8.3, wz); lc.push(1, 0.25, 0.12);
         solids.push({ kind: 'cyl', x: wx, z: wz, r: 1.0, top: wy + 8.4, name: 'the windsock mast' });
       }
+      // PAPI unit concrete pads & dark yellow-trimmed housings (matches A.papiUnits below)
+      for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(tu, tn);
+        for (let k = 0; k < 4; k++) {
+          const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n), wy = y0(u, n);
+          const pm = mtx(x, wy, z, 0, ry, 0);
+          parts.push({ geo: BOX, m: pm.clone().multiply(mtx(0, 0.08, 0, 0, 0, 0, 1.15, 0.16, 0.9)), c: 0x8b8d90 });
+          parts.push({ geo: BOX, m: pm.clone().multiply(mtx(0, 0.46, 0, 0, 0, 0, 0.9, 0.62, 0.62)), c: 0x1f2226 });
+          parts.push({ geo: BOX, m: pm.clone().multiply(mtx(0, 0.62, -0.32, 0, 0, 0, 0.78, 0.24, 0.08)), c: 0xf1ab15 });
+        }
+      }
       const mesh = new THREE.Mesh(merge(parts), solidMat); group.add(mesh); A.meshes.push(mesh);
       // the perimeter fence: chain-link panels on posts, 2.4 m
       { const f = F.fence, c = [[f.u0, f.n0], [f.u1, f.n0], [f.u1, f.n1], [f.u0, f.n1], [f.u0, f.n0]], pos = [], uv = [], idx = [], postParts = [];
