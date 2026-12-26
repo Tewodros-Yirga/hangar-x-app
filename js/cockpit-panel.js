@@ -139,15 +139,16 @@ const CockpitPanel = (() => {
     dial(ctx, ex, gy, er, { min: 0, max: 35, a0: -130, a1: 130, major: 5, minor: 1, value: d.rpm / 100, label: 'RPM', unit: 'x100', bands: [{ from: 21, to: 27, c: GRN }, { from: 27, to: 35, c: RED }] });
     dial(ctx, ex + er * 2.5, gy, er, { min: 9, max: 13, a0: -120, a1: 120, major: 1, minor: 0.25, value: d.volts, label: 'VOLTS', unit: 'BATT', bands: [{ from: 9, to: 9.9, c: RED }, { from: 9.9, to: 10.5, c: Y }, { from: 10.5, to: 12.6, c: GRN }] });
     dial(ctx, ex + er * 5, gy, er, { min: 0, max: 20, a0: -120, a1: 120, major: 5, minor: 1, value: d.amps, label: 'AMPS', unit: 'MOTOR' });
-    // annunciators
-    lamp(ctx, ex - er, gy + sy * 0.72, 'STALL', d.aoa > 11);
-    lamp(ctx, ex + er * 1.6, gy + sy * 0.72, 'LOW VOLT', d.volts > 0 && d.volts < 10.5);
-    lamp(ctx, ex + er * 4.2, gy + sy * 0.72, 'LINK', d.failsafe);
+    // annunciators (single row above radio stack so 3D COM1/XPDR never overlaps)
+    lamp(ctx, ex - er * 0.7, gy + sy * 0.72, 'STALL', d.aoa > 11);
+    lamp(ctx, ex + er * 1.35, gy + sy * 0.72, 'LOW VOLT', d.volts > 0 && d.volts < 10.5);
+    lamp(ctx, ex + er * 3.45, gy + sy * 0.72, 'LINK', d.failsafe);
+    lamp(ctx, ex + er * 5.2, gy + sy * 0.72, 'ARMED', !!d.armed, GRN);
   }
-  function lamp(ctx, x, y, text, on) {
+  function lamp(ctx, x, y, text, on, onCol) {
     ctx.save(); ctx.font = `700 ${Math.max(8, 10)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(text).width + 14, col = text === 'STALL' || text === 'LINK' ? RED : Y;
-    if (on) { ctx.fillStyle = text === 'STALL' || text === 'LINK' ? 'rgba(255,80,80,.28)' : 'rgba(241,171,21,.28)'; ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, y - 13, tw + 8, 26, 6); ctx.fill(); }
+    const tw = ctx.measureText(text).width + 14, col = onCol || (text === 'STALL' || text === 'LINK' ? RED : Y);
+    if (on) { ctx.fillStyle = col === GRN ? 'rgba(56,210,122,.28)' : col === RED ? 'rgba(255,80,80,.28)' : 'rgba(241,171,21,.28)'; ctx.beginPath(); ctx.roundRect(x - tw / 2 - 4, y - 13, tw + 8, 26, 6); ctx.fill(); }
     ctx.fillStyle = on ? col : '#18191e';
     ctx.strokeStyle = on ? '#0f1014' : '#353841'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 9, tw, 18, 3); ctx.fill(); ctx.stroke();
@@ -319,6 +320,11 @@ const CockpitPanel = (() => {
     bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts < 10.5 ? Y : GRN);
     bar(y + 86, 'AMPS', d.amps, 20, d.amps.toFixed(1));
     bar(y + 114, 'THR', d.thr, 1, `${Math.round(d.thr * 100)}%`);
+    ctx.fillStyle = d.armed ? 'rgba(56,210,122,.20)' : '#1a1f28'; ctx.fillRect(x + 5, y + 140, ew - 10, 18);
+    ctx.strokeStyle = d.armed ? GRN : '#3b4250'; ctx.lineWidth = 1; ctx.strokeRect(x + 5, y + 140, ew - 10, 18);
+    ctx.fillStyle = d.armed ? GRN : MUTE; ctx.textAlign = 'center'; ctx.fillText(d.armed ? 'ARMED' : 'SAFE', x + ew / 2, y + 149.5);
+    if (d.fcMode) { ctx.fillStyle = d.failsafe ? RED : '#67e8f9'; ctx.fillText(d.fcMode, x + ew / 2, y + 172); }
+    ctx.textAlign = 'left';
     // map (right): north-up moving map with adaptive range, runways, track, heading vector & compass rose
     const mx = x + ew + (w - ew) / 2, my = y + h * 0.49, R = Math.min(w - ew, h - 22) * 0.40;
     const gsMps = d.gs ?? d.tas;

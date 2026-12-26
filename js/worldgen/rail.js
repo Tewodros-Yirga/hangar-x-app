@@ -16,7 +16,7 @@ export function createRail(THREE, L, ground, solid) {
     if (i % 10 === 0) for (const s of [-1, 1]) { const q = A(s * 4.4, Y + 1.15); lp.push(q[0], q[1], q[2]); lc.push(1, .76, .38); }
     // arches: one every four steps, on tall piers
     if (g < Y - 7) { const k = i % 4, f = t => Y - 2.6 - 11 * (1 - Math.sqrt(Math.max(0, 1 - ((t - 2) / 1.82) ** 2))), sub = 3; for (let q = 0; q < sub; q++) { const t0 = k + q / sub, t1 = k + (q + 1) / sub, lp = (o, y, u) => { const a = A(o, y), b = B(o, y); return [a[0] + (b[0] - a[0]) * u, y, a[2] + (b[2] - a[2]) * u]; }, u0 = q / sub, u1 = (q + 1) / sub, y0 = f(t0), y1 = f(t1); for (const s of [-1, 1]) both(lp(s * 3.7, y0, u0), lp(s * 3.7, y1, u1), lp(s * 3.7, Y - 1.5, u1), lp(s * 3.7, Y - 1.5, u0), CON, S.CONCRETE); both(lp(-3.7, y0, u0), lp(-3.7, y1, u1), lp(3.7, y1, u1), lp(3.7, y0, u0), DK, S.CONCRETE); }
-      if (k === 0) { const n = nrm(i); M.prism(rect(P[i][0], P[i][1], Math.atan2(n[1], n[0]), 8.4, 4.2), g - 4, Y - 13, CON, S.CONCRETE, .3, CON, 0); M.prism(rect(P[i][0], P[i][1], Math.atan2(n[1], n[0]), 7.5, 3.4), Y - 13, Y - 1.5, CON, S.CONCRETE, .3); } }
+      if (k === 0) { const n = nrm(i); M.prism(rect(P[i][0], P[i][1], Math.atan2(n[1], n[0]), 8.4, 4.2), g - 4, Y - 13, CON, S.CONCRETE, .3, CON, 0); M.prism(rect(P[i][0], P[i][1], Math.atan2(n[1], n[0]), 7.5, 3.4), Y - 13, Y - 1.5, CON, S.CONCRETE, .3); if (i % 8 === 0 && g < LAKE.level - 1) for (const s of [-1, 1]) { lp.push(P[i][0] + n[0] * s * 4.45, LAKE.level + 2.2, P[i][1] + n[1] * s * 4.45); lc.push(1, .52, .14); } } }
     else if (g < Y - .4) for (const s of [-1, 1]) both(A(s * 4.6, g - 3), B(s * 4.6, g - 3), B(s * 4.6, Y - 1.5), A(s * 4.6, Y - 1.5), CON, S.CONCRETE);
   }
   // tunnel mouths + green/amber entry signals
