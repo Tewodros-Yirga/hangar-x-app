@@ -1620,15 +1620,22 @@ function buildCockpit(kind) {
     add(new THREE.CylinderGeometry(0.9, 1.0, 0.25, 20), mat(0x101113), 0, 0.12, 0, 0, 0, 0, st);   // boot
     ctrl.push({ stick: st });
   }
-  // seats + shoulder harnesses + rear cabin bench & bulkhead so looking back feels complete
-  const fabric = mat(c172 ? 0x34383f : 0x26292e, { r: 0.95 }), beltM = mat(0x18191c, { r: 0.85 });
+  // seats + rails/pedestals + soft ambient grounding shadows + shoulder harnesses + rear cabin bench & bulkhead
+  const fabric = mat(c172 ? 0x34383f : 0x26292e, { r: 0.95 }), beltM = mat(0x18191c, { r: 0.85 }), railM = mat(0x3a3e44, { m: 0.65, r: 0.45 });
+  const aoC = document.createElement('canvas'); aoC.width = aoC.height = 64; const aoG = aoC.getContext('2d'), aoGr = aoG.createRadialGradient(32, 32, 6, 32, 32, 31); aoGr.addColorStop(0, 'rgba(0,0,0,0.52)'); aoGr.addColorStop(1, 'rgba(0,0,0,0)'); aoG.fillStyle = aoGr; aoG.fillRect(0, 0, 64, 64);
+  const aoM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(aoC), transparent: true, depthWrite: false, opacity: 0.8 });
   for (const sx of [ex, -ex]) {
     add(new THREE.BoxGeometry(3.3, 0.6, 3.3), fabric, sx, ey - 7.5, ez - 2.1);                 // seat base
+    add(new THREE.BoxGeometry(2.5, 1.05, 2.3), mat(0x191b1f, { r: 0.9 }), sx, ey - 8.32, ez - 2.15);   // seat pedestal
+    for (const rx of [-1.05, 1.05]) add(new THREE.BoxGeometry(0.16, 0.1, 4.6), railM, sx + rx, ey - 8.81, ez - 1.9);   // floor seat rails
+    add(new THREE.PlaneGeometry(4.4, 4.8), aoM, sx, ey - 8.83, ez - 2.0, -Math.PI / 2);        // under-seat grounding shadow
+    add(new THREE.PlaneGeometry(3.0, 2.8), aoM, sx, ey - 8.77, pz + 0.35, -Math.PI / 2);       // pedal footwell shadow
     add(new THREE.BoxGeometry(3.3, 5.4, 0.6), fabric, sx, ey - 4.7, ez - 3.7, -0.14, 0, 0);    // seat back, slightly reclined
     add(new THREE.BoxGeometry(2.2, 1.4, 0.55), fabric, sx, ey - 1.5, ez - 4.05, -0.14, 0, 0);  // headrest
     add(new THREE.BoxGeometry(0.5, 1.6, 3.0), fabric, sx + (sx > 0 ? 1.7 : -1.7), ey - 6.6, ez - 2.1);  // armrest / side bolster
     add(new THREE.BoxGeometry(0.45, 4.9, 0.08), beltM, sx + (sx > 0 ? 0.6 : -0.6), ey - 4.5, ez - 3.35, -0.14, 0, sx > 0 ? 0.18 : -0.18);   // shoulder harness
   }
+  add(new THREE.PlaneGeometry(W + 0.2, 4.4), aoM, 0, ey - 9.03, ez - 6.4, -Math.PI / 2);       // rear bench shadow
   add(new THREE.BoxGeometry(W - 0.6, 0.65, 3.0), fabric, 0, ey - 7.4, ez - 6.6);               // rear bench cushion
   add(new THREE.BoxGeometry(W - 0.6, 4.6, 0.55), fabric, 0, ey - 4.9, ez - 8.2, -0.12, 0, 0);  // rear seat back
   add(new THREE.BoxGeometry(W + 1.0, 7.6, 0.35), mat(c172 ? 0x4b4842 : 0x24272b, { r: 0.95 }), 0, ey - 5.2, ez - 8.8);   // rear bulkhead
