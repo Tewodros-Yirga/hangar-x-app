@@ -43,8 +43,9 @@ export function createLandside(THREE, L, solid, glowPoints) {
   // drop-off canopy signs, taxi rank sign, glass bus/drop-off shelters & kerb bollards
   for (const [z, w] of [[812, 9], [872, 9]]) { box(566, z, .2, .2, 0, 4.4, DK); box(566, z, .24, w, 3.4, 4.4, DK); box(565.85, z, .05, w - .6, 3.6, 4.2, Y, 11); box(562.5, z, 3.2, w - 1.2, 2.75, 2.9, WH); box(561.2, z, .14, w - 1.4, .1, 2.75, hex(0x4d7288)); for (const s of [-1, 1]) box(562.5, z + s * (w / 2 - .8), 2.8, .18, 0, 2.75, DK); }
   for (let z = 665; z < 890; z += 6) if (Math.abs(z - 790) > 6) { box(566.9, z, .16, .16, 0, .92, DK); box(566.9, z, .18, .18, .72, .84, Y, 11); }
-  // luggage trolley bays outside terminal doors
+  // luggage trolley bays & digital taxi-queue totem outside terminal doors
   for (const z of [710, 756, 832]) for (let k = 0; k < 3; k++) { const x = 551.5 + k * .65; box(x, z, .52, .85, .12, .2, DK); box(x, z - .38, .5, .08, .2, .95, hex(0xb8bcc2)); }
+  box(558, 804, .32, 1.35, 0, 3.2, DK); box(558.18, 804, .06, 1.15, 1.3, 2.95, hex(0x7fd4ff), 11); box(557.82, 804, .06, 1.15, 1.3, 2.95, Y, 11);
   // car park: cars standing in the bays (some bays are free), trees between the rows, a ticket gate
   const CARS = [0xe9eaec, 0x1c1f24, 0x8c9299, 0x9c1f22, 0x1f4377, 0xd8d2c2, 0x33513f].map(hex), bays = []; let k = 0; for (const z of [622, 652, 682, 712]) for (let x = 629.35; x < 710; x += 2.7) for (const s of [-1, 1]) { k++; const h = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1; if (h < .36) continue; const c = CARS[(h * 977 | 0) % 7], cz = z + s * 2.6; carInto(M, (h * 331 | 0) % 3, c, p => [x + s * p[0], .02 + p[1], cz + s * p[2]], p => [s * p[0], p[1], s * p[2]], 0); bays.push([x + 1.35, z + s * 5.6]); }
   box(619, 677.4, 1, .8, 0, 1.3, Y); box(619, 671.8, .12, 6.6, .95, 1.07, WH); solids.push([619, 677, 1, 2, 'the car park gate']);

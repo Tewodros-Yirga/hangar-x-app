@@ -44,6 +44,8 @@ export function createCoast(THREE, L, ground, solid, glowPoints) {
     for (let x = 2950; x > 1790; x -= 34) { const z = shoreAt(x, 90); lamp(x + 8, z, H(x + 8, z), 5.6); }
     // offshore swim-zone safety buoy line & colorful kayaks pulled up near both beach bars
     for (let x = 1810; x <= 2390; x += 18) { const z = shoreAt(x, -18), c = ((x / 18 | 0) % 2) ? hex(0xff6b1a) : Y; M.prism(ring(x, z, .34, 8), W - .12, W + .42, c, 0, 0, WH, 0); }
+    // floating wooden swim raft & diving platform offshore from the resort beach
+    for (const rx of [2140, 1950]) { const rz = shoreAt(rx, -34); box(rx, rz, 7.2, 5.2, W - .25, W + .55, WD); for (const sx of [-3.3, 3.3]) for (const sz of [-2.3, 2.3]) M.prism(ring(rx + sx, rz + sz, .42, 8), W - .45, W + .22, hex(0x2566b0), 0, 0); box(rx, rz - 2.6, .65, 2.8, W + .55, W + .72, WH); }
     const KY = [0xe63946, 0xf1ab15, 0x06b6d4, 0x2a9d8f].map(hex);
     for (const bx of [2250, 2040]) for (let k = 0; k < 4; k++) { const kx = bx + (k - 1.5) * 2.2 + (k < 2 ? -10 : 10), kz = shoreAt(kx, 22 + (k & 1) * 2.2), ky = H(kx, kz), c = KY[(k + (bx > 2100 ? 0 : 2)) % 4]; M.prism(rect(kx, kz, .18 * (k - 1.5), .78, 3.8), ky + .04, ky + .34, c, 0, .2, c, 0, rect(kx, kz, .18 * (k - 1.5), .52, 3.2)); M.prism(rect(kx, kz, .18 * (k - 1.5), .48, 1.05), ky + .32, ky + .38, DK, 0, 0); } }
   // marina promenade bollards & wooden safety rails
