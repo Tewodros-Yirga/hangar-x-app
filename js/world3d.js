@@ -966,9 +966,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         P.push(x + nx * w, yl + lift, z + nz * w, x - nx * w, yr + lift, z - nz * w);
         U.push(0, along / 10, 1, along / 10);
         if (k) { const i = base + k * 2; I.push(i - 2, i, i - 1, i, i + 1, i - 1); }   // faces up: before this fix roads were culled from above (only the paint showed)
-        if (cls <= 3 && Math.floor(along / 45) !== Math.floor((along - 12.01) / 45)) {   // a lamp every ~45 m, alternate sides
-          const sd = Math.floor(along / 45) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
-          if (ly != null) lampsHere.push(lx, ly + 7, lz);
+        const lStep = cls <= 1 ? 36 : 45;
+        if (cls <= 3 && Math.floor(along / lStep) !== Math.floor((along - 12.01) / lStep)) {   // lamps every ~36 m on arterials, ~45 m on secondary/tertiary
+          const sd = Math.floor(along / lStep) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
+          if (ly != null) lampsHere.push(lx, ly + (cls <= 1 ? 9 : 7), lz);
         }
         if (cls <= 1 && carN < 150 && Math.floor(along / 24) !== Math.floor((along - 12.01) / 24)) {   // a vehicle in a lane every ~24 m
           const g = Math.floor(along / 24), sd = g % 2 ? 1 : -1, lane = w * 0.45;
