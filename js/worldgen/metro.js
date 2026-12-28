@@ -56,7 +56,7 @@ export function createMetro(THREE, L, ground, solid, map) {
   const cells = new Map(); for (let i = 0; i < N; i++) { const q = p(i), k = Math.floor(q[0] / 60) * 1e5 + Math.floor(q[2] / 60); cells.has(k) ? cells.get(k).push(i) : cells.set(k, [i]); }
   return { group, at, stations: map.metro.st,
     // is a train standing at this platform with its doors open?
-    open(k, side) { return trains.some(T => T.side === side && T.hold > 1.5 && Math.abs(T.d - D[k]) < 2); },
+    open(k, side) { return stops[k] != null && trains.some(T => T.side === side && T.hold > 1.5 && Math.abs(T.d - stops[k]) < 2); },
     near(x, z) { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of cells.get((a + i) * 1e5 + b + j) || []) { const q = p(k); if (Math.hypot(q[0] - x, q[2] - z) < 9) return true; } return false; },
     hit(x, z, y) { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of cells.get((a + i) * 1e5 + b + j) || []) { const q = p(k), d = Math.hypot(q[0] - x, q[2] - z), st = map.metro.st.some(s => Math.abs(s - k) < 6); if (st ? d < 10 && y > q[1] - 1 && y < q[1] + 10 : d < 5.6 && y > q[1] - 2.4 && y < q[1] + 4) return { name: st ? 'a metro station' : 'the metro line' }; } return null; },
     update(dt) { for (const T of trains) { const o = trains[0] === T ? trains[1] : trains[0]; if (T.dir < 0 && T.hold > 0 && T.hold <= dt && Math.abs(T.d - stops[0]) < 3 && (o.d < stops[0] + 60 || o.dir > 0 && o.d < stops[0] + 90)) T.hold = dt * 1.5;   // the turning track is taken: wait for it

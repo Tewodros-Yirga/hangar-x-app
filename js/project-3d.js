@@ -193,7 +193,7 @@ function disposeModel() {
   model.root.traverse(o => {
     if (o.isMesh || o.isSprite) {
       o.geometry && o.geometry.dispose();
-      if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); }
+      if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); }
     }
   });
   model = null; baseParts = [];
@@ -468,6 +468,9 @@ function selectByName(name) {
   selectedPart = b.obj;
   b.obj.traverse(o => { if (o.isMesh && o.material?.emissive && !origEmissive.some(e => e.mat === o.material)) { origEmissive.push({ mat: o.material, em: o.material.emissive.clone() }); o.material.emissive.setHex(0x6b4700); } });
   $('p3dPartName').textContent = b.obj.userData.partName;
+  const mass = b.obj.userData.massG ? `~${b.obj.userData.massG} g typical` : '';
+  $('p3dPartWeight').dataset.mass = mass;
+  $('p3dPartWeight').textContent = mass;
   $('p3dPartApart').hidden = b.kids.length < 2;
   $('p3dPartCard').hidden = false;
   syncSlider();

@@ -15,7 +15,7 @@ export function createWreck(THREE, scene) {
   let W = null, head = 0; const R = Math.random, v3 = () => new THREE.Vector3(), tq = new THREE.Quaternion(), te = new THREE.Euler(), tv = v3(), m4 = new THREE.Matrix4();
   // one particle: kind 0 = mist/smoke (grows), 1 = drop/shard (falls), 2 = flame (glows)
   function emit(k, x, y, z, vx, vy, vz, life, size, c, a) { const p = P[head = (head + 1) % MAX]; Object.assign(p, { k, x, y, z, vx, vy, vz, life, t: 0, size, c, a }); pts.visible = true; }
-  function clear() { if (!W) return; for (const d of W.debris) { scene.remove(d.o); } for (const p of P) p.life = 0; pts.visible = foam.visible = scorch.visible = fireGlow.visible = false; scorch.material.uniforms.uA.value = 0; fireGlow.intensity = 0; W.quad.visible = true; W = null; }
+  function clear() { if (!W) return; for (const d of W.debris) { scene.remove(d.o); } for (const p of P) p.life = 0; pts.visible = foam.visible = scorch.visible = fireGlow.visible = false; foam.material.uniforms.uA.value = 0; scorch.material.uniforms.uA.value = 0; fireGlow.intensity = 0; W.quad.visible = true; W = null; }
   // the airframe as its bolted-together parts: every mesh goes to the nearest named part above it
   function breakUp(quad, vel, S, speed) {
     quad.updateMatrixWorld(true); const parts = new Map(), out = [];

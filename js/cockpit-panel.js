@@ -277,7 +277,7 @@ const CockpitPanel = (() => {
         ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.moveTo(-3, 2); ctx.lineTo(0, 6); ctx.lineTo(3, 2); ctx.stroke();
         ctx.restore();
       }
-      ctx.fillStyle = MUTE; ctx.font = `600 7px ${MONO}`; ctx.fillText(`${String(Math.round(((d.windDir || 0) + 360) % 360)).padStart(3, '0')}°`, wx + 4, wy + 17);
+      ctx.fillStyle = MUTE; ctx.font = `600 7px ${MONO}`; ctx.fillText(`${String(((Math.round(d.windDir || 0) % 360) + 360) % 360).padStart(3, '0')}°`, wx + 4, wy + 17);
     }
     // heading arc (HSI top) at the bottom
     const hr = h * 0.26, hy = y + h + hr * 0.45;
@@ -288,7 +288,7 @@ const CockpitPanel = (() => {
     ctx.restore();
     ctx.fillStyle = '#000'; ctx.strokeStyle = W; ctx.font = `700 11px ${MONO}`; ctx.textAlign = 'center';
     ctx.fillRect(cx - 22, hy - hr - 16, 44, 15); ctx.strokeRect(cx - 22, hy - hr - 16, 44, 15);
-    ctx.fillStyle = W; ctx.fillText(`${String(Math.round((d.hdg + 360) % 360)).padStart(3, '0')}°`, cx, hy - hr - 8);
+    ctx.fillStyle = W; ctx.fillText(`${String(((Math.round(d.hdg) % 360) + 360) % 360).padStart(3, '0')}°`, cx, hy - hr - 8);
     ctx.beginPath(); ctx.moveTo(cx, hy - hr + 6); ctx.lineTo(cx - 4.5, hy - hr - 1); ctx.lineTo(cx + 4.5, hy - hr - 1); ctx.closePath(); ctx.fill();
     // top strip
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
@@ -330,7 +330,7 @@ const CockpitPanel = (() => {
       ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(txt, x + ew - 5, yy); ctx.textAlign = 'left';
     };
     bar(y + 30, 'RPM', d.rpm, 3000, String(Math.round(d.rpm / 10) * 10), d.rpm > 2700 ? RED : GRN);
-    bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts > 0 && d.volts < 9.9 ? RED : d.volts < 10.5 ? Y : GRN);
+    bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts > 0 && d.volts < 9.9 ? RED : d.volts > 0 && d.volts < 10.5 ? Y : d.volts > 0 ? GRN : MUTE);
     bar(y + 86, 'AMPS', d.amps, 20, d.amps.toFixed(1));
     bar(y + 114, 'THR', d.thr, 1, `${Math.round(d.thr * 100)}%`);
     ctx.fillStyle = d.armed ? 'rgba(56,210,122,.20)' : '#1a1f28'; ctx.fillRect(x + 5, y + 140, ew - 10, 18);
@@ -381,7 +381,7 @@ const CockpitPanel = (() => {
     // bottom strip on map
     ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(x + ew, y + h - 14, w - ew, 14);
     ctx.font = `600 8px ${MONO}`; ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left';
-    ctx.fillText(`GS ${Math.round(gsMps * 1.944)}KT  HDG ${String(Math.round((d.hdg + 360) % 360)).padStart(3, '0')}°`, x + ew + 6, y + h - 7);
+    ctx.fillText(`GS ${Math.round(gsMps * 1.944)}KT  HDG ${String(((Math.round(d.hdg) % 360) + 360) % 360).padStart(3, '0')}°`, x + ew + 6, y + h - 7);
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
     ctx.font = `600 9px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = Y; ctx.fillText('MFD · MAP', x + 4, y + 7);
     ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(range >= 1000 ? `${(range / 1000).toFixed(1)} km` : `${range} m`, x + w - 4, y + 7);

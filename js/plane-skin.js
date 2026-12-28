@@ -10,6 +10,7 @@ const YEL = '#f1ab15', INK = '#1a1c20', WHITE = '#f3f4f6';
 // Lay the canvas over a mesh. Each triangle belongs to one side, so writing reads the right way round on both.
 function project(geo, pick) {
   const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, uv = new Float32Array(P.count * 2);
+  if (g !== geo) geo.dispose();
   for (let t = 0; t + 2 < P.count; t += 3) {
     const ax = P.getX(t), ay = P.getY(t), az = P.getZ(t), bx = P.getX(t + 1) - ax, by = P.getY(t + 1) - ay, bz = P.getZ(t + 1) - az, cx = P.getX(t + 2) - ax, cy = P.getY(t + 2) - ay, cz = P.getZ(t + 2) - az;
     const f = pick(ax + (bx + cx) / 3, bz * cx - bx * cz);
@@ -24,7 +25,7 @@ export const bodySkin = geo => project(geo, x => (x > 0 ? LEFT : RIGHT));
 export const wingSkin = geo => project(geo, (x, ny) => (ny > 0 ? TOP : UNDER));
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function texture(c, srgb) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
+function texture(c, srgb) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.shared = true; return t; }
 
 // Smooth closed outline through [z, y] points; a point with a third value is a sharp corner.
 function outline(g, X, Y, pts) {
@@ -135,7 +136,7 @@ function paintWing(kind) {
           const p = at(ix, .45); g.strokeStyle = 'rgba(42,48,58,.42)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(p[0]), Y(p[1]), .75 * s, .55 * sz, 0, 0, 7); g.stroke();
           bg.strokeStyle = '#383838'; bg.lineWidth = 2.5; bg.beginPath(); bg.ellipse(X(p[0]), Y(p[1]), .75 * s, .55 * sz, 0, 0, 7); bg.stroke();
         }
-        if (sx < 0) { const p = at(17.5, .28); g.fillStyle = '#525866'; g.fillRect(X(p[0]) - 10, Y(p[1]) - 6, 20, 12); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2; g.strokeRect(X(p[0]) - 12, Y(p[1]) - 8, 24, 16); }
+        if (sx > 0) { const p = at(C ? 22.0 : 17.5, C ? .26 : .28); g.fillStyle = '#525866'; g.fillRect(X(p[0]) - 10, Y(p[1]) - 6, 20, 12); g.strokeStyle = 'rgba(185,28,28,.75)'; g.lineWidth = 2; g.strokeRect(X(p[0]) - 12, Y(p[1]) - 8, 24, 16); bg.strokeStyle = '#383838'; bg.lineWidth = 2.5; bg.strokeRect(X(p[0]) - 10, Y(p[1]) - 6, 20, 12); }
       }
       // yellow band before the tip
       g.fillStyle = YEL; const l = at(47.2, 0), r = at(50, 0); g.beginPath(); g.moveTo(X(l[0]), Y(l[1] + 2)); g.lineTo(X(r[0]), Y(r[1] + 2)); g.lineTo(X(r[0]), Y(r[1] - 20)); g.lineTo(X(l[0]), Y(l[1] - 20)); g.closePath(); g.fill();

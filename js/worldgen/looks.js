@@ -63,8 +63,6 @@ export function createLooks(THREE) {
         .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);\n#include <tonemapping_fragment>');
     }; m.customProgramCacheKey = () => 'hxgen-' + key; return m;
   }
-  const VN = 'uniform mat4 viewMatrix;';                          // (declared by three already; kept for clarity)
-  VN;
   // --- ground ---
   const terrain = patch(new THREE.MeshLambertMaterial({ color: 0xffffff }), 'terrain', {
     vPars: 'attribute float wet; varying float vWet; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vWet=wet;',
@@ -242,7 +240,7 @@ ${ATMO}
       g=(g+a*4.)/16.; m=(m+a)/9.; s=sqrt(max((s+a*a)/9.-m*m,0.))*2.6+.05; a=g;
       vec4 e=uIP*vec4(vU*2.-1.,.5,1.); vec3 d=normalize((uCW*vec4(normalize(e.xyz),0.)).xyz); float t=clamp(abs((1900.-cameraPosition.y)/(abs(d.y)+.02)),600.,30000.); vec4 q=uPV*vec4(cameraPosition+d*t,1.); vec2 p=q.xy/q.w*.5+.5; bool ok=q.w>0.&&p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.; vec4 h=clamp(texture2D(tH,p),m-s,m+s); gl_FragColor=ok?mix(h,a,uK):g; }` });
   const comp = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tK: { value: null }, tD: { value: null }, uPx: { value: new THREE.Vector2() }, uIP: { value: null }, uCW: { value: null }, uSh: { value: .42 }, uDone: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK; uniform highp sampler2D tD; uniform vec2 uPx; uniform mat4 uIP,uCW; uniform float uSh,uDone; vec3 tm(vec3 c){ return c/(1.+c); }
+    fragmentShader: `varying vec2 vU; uniform sampler2D tC,tK; uniform highp sampler2D tD; uniform vec2 uPx; uniform mat4 uIP,uCW; uniform float uSh,uDone;
       void main(){ vec3 c=min(texture2D(tC,vU).rgb,vec3(30.)); vec4 k=uDone>.5?vec4(0.,0.,0.,1.):texture2D(tK,vU); float z=uDone>.5?1.:texture2D(tD,vU).r;
       if(z<1.){ vec4 e=uIP*vec4(vU*2.-1.,z*2.-1.,1.); vec3 v=e.xyz/e.w; float l=length(v); vec3 d=(uCW*vec4(v/l,0.)).xyz; float o=cameraPosition.y, dy=abs(d.y)<1e-4?1e-4:d.y, a=(1330.-o)/dy, b=(3100.-o)/dy, t0=(o>1330.&&o<3100.)?0.:(max(a,b)<0.?1e9:min(a,b)); if(l<t0) k=vec4(0.,0.,0.,1.); }
       // light sharpening: lifts fine detail, held back at strong edges so nothing rings

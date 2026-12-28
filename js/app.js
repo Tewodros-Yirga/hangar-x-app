@@ -255,7 +255,7 @@
       } else if (gps.pos) {
         const [e, n] = gps.pos, dist = Math.hypot(e, n);
         $('homeDist').textContent = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
-        $('homeBrg').textContent = dist < 5 ? '--' : String(Math.round((Math.atan2(-e, -n) * 180 / Math.PI + 360) % 360)).padStart(3, '0') + '°';
+        $('homeBrg').textContent = dist < 5 ? '--' : String(Math.round((Math.atan2(-e, -n) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '°';
       }
 
       // Signal: radio link (sim/ESP32) or local sensors (phone)

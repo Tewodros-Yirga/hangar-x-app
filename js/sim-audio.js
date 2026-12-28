@@ -71,7 +71,7 @@ export function createSimAudio(ctx) {
     }
   }
 
-  const prev = { onGround: true, t: 0 };
+  const prev = { onGround: true };
   const T = (p, v, k = 0.06) => p.setTargetAtTime(v, ctx.currentTime, k);
   return {
     // s: { kind (0 quad, 1/2 plane), outs[4] 0..1, volts, armed, onGround, impact, tas, aoa, stallAoa,

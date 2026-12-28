@@ -20,7 +20,7 @@ export const PAVED = [[-17.5, 17.5, Rw.z0 - 40, Rw.z1 + 40], [R2x - 25, R2x + 25
   [530, 567.4, 596, 1010], [567.4, 616, 651, 907], [616, 716, 736, 856], [616, 716, 610, 736], [616, 656, 893, 907]];
 // rounded corners where taxiways meet: [corner x, z, and which way the corner opens]
 export const FILLET = 17, FILLETS = (() => { const o = [], zs = [Rw.z0 + 10, 600, 1180, Rw.z1 - 10]; for (const s of [-1, 1]) { for (const z of zs) { if (!((z < 0 && s < 0) || (z > 1700 && s > 0))) o.push([170 - TW, z + s * TW, -1, s]); o.push([17.5, z + s * TW, 1, s]); } for (const z of [450, 830, 1210]) o.push([170 + TW, z + s * TW, 1, s], [235, z + s * TW, -1, s]); for (const z of CROSSINGS) o.push([-17.5, z + s * TW, -1, s], [R2x + 25, z + s * TW, 1, s]); } return o; })();
-export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; for (const [a, b, p, q] of FILLETS) { const u = FILLET - (x - a) * p, v = FILLET - (z - b) * q; if (u > 0 && v > 0 && u <= FILLET && v <= FILLET && u * u + v * v > (FILLET - m) * (FILLET - m)) return true; } return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
+export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z < -375 - m || z > 2050 + m) return false; for (const [a, b, c, d] of PAVED) if (x > a - m && x < b + m && z > c - m && z < d + m) return true; const rF = Math.max(0, FILLET - m); for (const [a, b, p, q] of FILLETS) { const u = FILLET - (x - a) * p, v = FILLET - (z - b) * q; if (u > 0 && v > 0 && u <= FILLET && v <= FILLET && u * u + v * v > rF * rF) return true; } return Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < HELIPAD.r + 1.1 + m || Math.hypot(x - R2x - 8, z - 1724) < 33 + m; };
 // the town side of the airport: plaza, drop-off road, car park (drawn by landside.js; no trees, grass or houses there)
 export const LANDSIDE = [530, 735, 596, 1050];
 export const CITY = { x: 1150, z: 4450, r: 3850, ang: 0.13 };
@@ -83,7 +83,7 @@ export function makeGround(H, calm) {                              // H: Float32
   }
   function heightAt(x, z) {
     let h = grid(x, z), bk = 1;
-    for (const f of FALLS) { const dx = x - f[0], dz = z - f[1]; if (Math.abs(dx) > 170 || Math.abs(dz) > 170) continue; const t = dx * f[2] + dz * f[3], c = Math.abs(-dx * f[3] + dz * f[2]), R = f[5]; if (Math.abs(t) > R || c > 120) continue; const w = smooth(120, 45, c), u = smooth(-4, 13, t); h += w * mix(f[4] * (R + t), -f[4] * (R - t), u); bk = Math.min(bk, 1 - w); }
+    if (z > -200 && z < 10600 && x > -6400 && x < 6400) for (const f of FALLS) { const dx = x - f[0], dz = z - f[1]; if (Math.abs(dx) > 170 || Math.abs(dz) > 170) continue; const t = dx * f[2] + dz * f[3], c = Math.abs(-dx * f[3] + dz * f[2]), R = f[5]; if (Math.abs(t) > R || c > 120) continue; const w = smooth(120, 45, c), u = smooth(-4, 13, t); h += w * mix(f[4] * (R + t), -f[4] * (R - t), u); bk = Math.min(bk, 1 - w); }
     h += bk > 0.02 ? bump(x, z) * bk : 0;
     const L = waterLevel(z), li = lakeIn(x, z);
     if (li > -260) {                                               // lake: a gentle beach, then deeper

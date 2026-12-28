@@ -1694,7 +1694,7 @@ function disposeTree(obj) {
     if (o.geometry) o.geometry.dispose();
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of mats) {
-      if (m.map && m.map !== propBlurTex) m.map.dispose();
+      if (m.map && m.map !== propBlurTex && !m.map.userData?.shared) m.map.dispose();
       m.dispose();
     }
   });
@@ -2513,7 +2513,7 @@ function cockpitUi(nowMs) {
     $('osdTl').textContent = `${num(st.fcVolts, 1)}V  ${Math.round(st.amps || 0)}A`;
     $('osdTr').textContent = `LQ ${Math.round(st.rxQuality)}%${st.linkLost ? ' FAILSAFE' : ''}`;
     $('osdBl').textContent = `${st.armed ? 'ARMED' : 'DISARMED'} ${fmtT(st.t)}`;
-    $('osdBr').textContent = `${num(st.baroH, 1)}m  ${num(Math.hypot(st.vN, st.vE) * 3.6, 0)}km/h  ${String(Math.round(hdg)).padStart(3, '0')}°`;
+    $('osdBr').textContent = `${num(st.baroH, 1)}m  ${num(Math.hypot(st.vN, st.vE) * 3.6, 0)}km/h  ${String(Math.round(hdg) % 360).padStart(3, '0')}°`;
   }
 }
 
