@@ -132,10 +132,15 @@
   };
 
   const KEY = PID === 'c' ? 'hangarx.buying.c' : 'hangarx.buying';
-  let ticks = {};
-  try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { ticks = {}; }
+  const parseTicks = raw => {
+    try {
+      const v = JSON.parse(raw || '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch { return {}; }
+  };
+  let ticks = parseTicks((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ticks)); } catch { /* storage full */ } };
-  const br = v => 'Br ' + v.toLocaleString('en-US');
+  const br = v => 'Br ' + (Number.isFinite(v) ? v : 0).toLocaleString('en-US');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let hideDone = false;
 
@@ -205,5 +210,5 @@
     render();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
-  addEventListener('storage', e => { if (e.key === KEY) { try { ticks = JSON.parse(e.newValue || '{}') || {}; } catch { ticks = {}; } render(); } });
+  addEventListener('storage', e => { if (e.key === KEY) { ticks = parseTicks(e.newValue); render(); } });
 })();

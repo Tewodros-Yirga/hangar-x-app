@@ -160,9 +160,11 @@
   const pairs = a => { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
 
   // ---------- the popup ----------
-  let ui = null;
+  let ui = null, openGen = 0;
   function close() {
+    openGen++;
     if (!ui) return;
+    cancelAnimationFrame(ui.raf);
     const { root, back } = ui; ui = null;
     root.classList.remove('open');
     setTimeout(() => root.remove(), 220);
@@ -178,7 +180,7 @@
 
   function setView(box, instant) {
     const { svg, full } = ui;
-    const asp = ui.stage.clientWidth / Math.max(1, ui.stage.clientHeight);   // layout size: the box may still be scaling in
+    const asp = Math.max(1, ui.stage.clientWidth) / Math.max(1, ui.stage.clientHeight);   // layout size: the box may still be scaling in
     let [x0, y0, x1, y1] = box || [full.x, full.y, full.x + full.width, full.y + full.height];
     if (box) {                                    // padding, a sensible minimum size, the stage's shape
       const pad = 70; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
@@ -277,11 +279,26 @@
   async function open(url, title, back) {
     const key = keyFor(url);
     if (!key) { if (window.UI) UI.toast('No step-by-step guide for this sheet yet.'); return; }
-    const L = await loadLib();
-    const sch = L.SCHEMATIC_TEMPLATES[key].build();
-    const { steps } = buildSteps(sch, L);
-    const raw = await (await fetch(url)).text();
-    if (ui) close();
+    const myGen = ++openGen;
+    let L, sch, steps, raw;
+    try {
+      L = await loadLib();
+      if (myGen !== openGen) return;
+      sch = L.SCHEMATIC_TEMPLATES[key].build();
+      ({ steps } = buildSteps(sch, L));
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      raw = await res.text();
+      if (myGen !== openGen) return;
+    } catch (e) {
+      if (myGen === openGen && window.UI) window.UI.toast(`Could not open guide: ${e.message || e}`, 3500);
+      return;
+    }
+    if (ui) {
+      const prevGen = openGen;
+      close();
+      openGen = prevGen;
+    }
     const root = document.createElement('div');
     root.className = 'bs-overlay';
     root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', `Build it step by step: ${title}`);
@@ -304,6 +321,7 @@
     const stage = root.querySelector('.bs-stage');
     stage.innerHTML = raw.replace(/^<\?xml[^>]*>\s*/, '');
     const svg = stage.querySelector('svg');
+    if (!svg) { root.remove(); if (window.UI) window.UI.toast('Could not read schematic SVG.'); return; }
     svg.removeAttribute('width'); svg.removeAttribute('height');
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svg.classList.add('bs-on');
@@ -312,10 +330,11 @@
     const marks = el('g', { class: 'bs-marks' }, svg);
     ui = { root, stage, svg, marks, full, steps, L, i: 0, back, map: mapSvg(svg, sch, L), vb: null, raf: 0, overview: false };
     root.querySelector('.bs-x').onclick = close;
-    root.querySelector('.bs-back').onclick = () => go(ui.i - 1);
-    root.querySelector('.bs-next').onclick = () => (ui.i === steps.length - 1 ? close() : go(ui.i + 1));
+    root.querySelector('.bs-back').onclick = () => { if (ui) go(ui.i - 1); };
+    root.querySelector('.bs-next').onclick = () => { if (!ui) return; if (ui.i === steps.length - 1) close(); else go(ui.i + 1); };
     const ov = root.querySelector('.bs-overview');
     ov.onclick = () => {
+      if (!ui) return;
       ui.overview = !ui.overview; ov.setAttribute('aria-pressed', String(ui.overview)); ov.classList.toggle('on', ui.overview);
       setView(ui.overview ? null : (ui.steps[ui.i].kind === 'done' ? null : boxOf(ui.steps[ui.i])));
     };
@@ -332,10 +351,16 @@
     // for tests: the step list of a template key
     async plan(key) { const L = await loadLib(); return buildSteps(L.SCHEMATIC_TEMPLATES[key].build(), L).steps; },
     async coverage(url) {
-      const L = await loadLib(), sch = L.SCHEMATIC_TEMPLATES[keyFor(url)].build(), { steps } = buildSteps(sch, L);
-      const raw = await (await fetch(url)).text(), div = document.createElement('div');
+      const key = keyFor(url);
+      if (!key) throw new Error(`No template for ${url}`);
+      const L = await loadLib(), sch = L.SCHEMATIC_TEMPLATES[key].build(), { steps } = buildSteps(sch, L);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const raw = await res.text(), div = document.createElement('div');
       div.innerHTML = raw.replace(/^<\?xml[^>]*>\s*/, ''); document.body.appendChild(div);
-      const m = mapSvg(div.querySelector('svg'), sch, L); div.remove();
+      const svg = div.querySelector('svg');
+      const m = svg ? mapSvg(svg, sch, L) : { parts: new Map(), wires: new Map() };
+      div.remove();
       const wireIds = steps.filter(s => s.kind === 'wire').map(s => s.wire.id), partIds = steps.filter(s => s.kind === 'part').map(s => s.part.id);
       return {
         steps: steps.length, parts: sch.parts.length, wires: sch.wires.length,

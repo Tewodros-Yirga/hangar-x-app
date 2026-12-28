@@ -12,8 +12,9 @@
   let lineBuf = '';                                // { text, until, resolve, timer } while a command waits for its answer
 
   if (!('serial' in navigator)) {
-    $('bHint').textContent = 'This browser has no USB serial (Web Serial). Use Chrome or Edge on a computer, or Chrome on Android with a USB-OTG cable.';
-    $('bConnect').disabled = true;
+    const hint = $('bHint') || $('bState');
+    if (hint) hint.textContent = 'No USB serial (Web Serial) in this browser. Use Chrome or Edge on desktop, or Chrome on Android with a USB-OTG cable.';
+    if ($('bConnect')) $('bConnect').disabled = true;
   }
 
   function print(text) {

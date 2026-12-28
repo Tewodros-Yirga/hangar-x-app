@@ -133,7 +133,11 @@
   // ---------- Ticks (saved on this device) ----------
   const KEY = isC ? 'hangarx.project.c' : 'hangarx.project';
   let ticks = {};
-  try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}').done || {}; } catch { ticks = {}; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || '{}');
+    const done = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed.done : null;
+    ticks = done && typeof done === 'object' && !Array.isArray(done) ? done : {};
+  } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
   const D = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]) || HX_PROJECT;
   // Alternatives are shown but never counted in progress or totals.
@@ -596,7 +600,10 @@
           const ctx = c.getContext('2d'); ctx.fillStyle = '#fbf8ef'; ctx.fillRect(0, 0, c.width, c.height);
           ctx.drawImage(img, 0, 0, c.width, c.height);
           URL.revokeObjectURL(svgUrl);
-          c.toBlob(b => { saveBlob(b, `${name}.png`); UI.toast(`Downloaded ${name}.png`); res(); });
+          c.toBlob(b => {
+            if (!b) { rej(new Error('PNG export failed')); return; }
+            saveBlob(b, `${name}.png`); UI.toast(`Downloaded ${name}.png`); res();
+          });
         };
         img.onerror = () => { URL.revokeObjectURL(svgUrl); rej(new Error('could not render sheet')); };
         img.src = svgUrl;
@@ -609,14 +616,16 @@
   (() => {
     const viewer = $('sheetViewer'), stage = $('svStage'), page = $('svPage');
     let sc = 1, tx = 0, ty = 0, natW = 1480, natH = 1050, lastFocus = null;
-    let curUrl = '', curName = 'hangarx-schematic';
+    let curUrl = '', curName = 'hangarx-schematic', openGen = 0;
     const apply = () => { page.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`; };
     const fit = () => {
       const r = stage.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || natW <= 0 || natH <= 0) return;
       sc = Math.min(r.width / natW, r.height / natH) * 0.98;
       tx = (r.width - natW * sc) / 2; ty = (r.height - natH * sc) / 2; apply();
     };
     const zoomAt = (k, cx, cy) => {
+      if (!(sc > 0) || !Number.isFinite(k) || k <= 0) return;
       const ns = Math.max(0.15, Math.min(6, sc * k));
       tx = cx - (cx - tx) * (ns / sc); ty = cy - (cy - ty) * (ns / sc); sc = ns; apply();
     };
@@ -629,6 +638,7 @@
     let curTitle = '';
     buildBtn.onclick = () => window.BuildSteps && curUrl && BuildSteps.open(curUrl, curTitle, buildBtn);
     async function open(url, title, dlName) {
+      const myGen = ++openGen;
       lastFocus = document.activeElement;
       curUrl = url; curName = dlName || 'hangarx-schematic'; curTitle = title;
       buildBtn.hidden = !(window.BuildSteps && BuildSteps.has(url));
@@ -636,9 +646,14 @@
       page.innerHTML = '<p class="hint anim-loading"><span class="anim" data-anim="prop-loader"></span>Loading…</p>';
       viewer.hidden = false; document.body.classList.add('no-scroll');
       try {
-        const txt = await (await fetch(url)).text();
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const txt = await res.text();
+        if (myGen !== openGen || viewer.hidden) return;
         page.innerHTML = txt.replace(/^<\?xml[^>]*>\s*/, '');
-        const svg = page.querySelector('svg'), vb = svg.viewBox.baseVal;
+        const svg = page.querySelector('svg');
+        if (!svg) throw new Error('Invalid sheet SVG');
+        const vb = svg.viewBox.baseVal;
         natW = vb.width || 1480; natH = vb.height || 1050;
         svg.setAttribute('width', natW); svg.setAttribute('height', natH);
         // Wires draw themselves in on open. Each wire's dash is its FULL length (a capped
@@ -703,10 +718,15 @@
           tip.hidden = false;
           tip.querySelector('.sv-tip-x').onclick = () => { if (activeEl) activeEl.classList.remove('sv-hit'); activeEl = null; tip.hidden = true; };
         });
-      } catch { page.innerHTML = '<p class="hint">Could not load the sheet.</p>'; }
+      } catch {
+        if (myGen !== openGen || viewer.hidden) return;
+        page.innerHTML = '<p class="hint">Could not load the sheet.</p>';
+      }
+      if (myGen !== openGen || viewer.hidden) return;
       fit(); $('svClose').focus();
     }
     function close() {
+      openGen++;
       viewer.hidden = true; document.body.classList.remove('no-scroll'); page.innerHTML = '';
       const tip = viewer.querySelector('.sv-tip'); if (tip) tip.hidden = true;
       if (lastFocus) lastFocus.focus();
@@ -739,8 +759,8 @@
       const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 1) { tx += e.clientX - prev[0]; ty += e.clientY - prev[1]; apply(); return; }
       const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = stage.getBoundingClientRect();
-      if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
-      pinch = d;
+      if (pinch > 0 && Number.isFinite(d) && d > 0) zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      pinch = d > 0 && Number.isFinite(d) ? d : null;
     });
     const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
     stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
