@@ -7,7 +7,7 @@ export function createRail(THREE, L, ground, solid) {
   const group = new THREE.Group(), Y = LAKE.level + 26, zAt = x => -5350 + 330 * Math.sin(x / 1250), P = [], M = new Mesh(), CON = hex(0xcfc8b8), DK = hex(0x5a5650), BAL = hex(0x6e675d), ST = hex(0x8c9096), lp = [], lc = [];
   const edge = d => { let x = -300; while (Math.abs(x) < 7500 && ground.heightAt(x, zAt(x)) < Y + 13) x += d; return x + d * 6; }, x0 = edge(10), x1 = edge(-10);
   { let x = x0, s = 0; P.push([x, zAt(x), 0]); while (x > x1) { const dz = (zAt(x - 1) - zAt(x)), dx = 10 / Math.hypot(1, dz); x -= dx; const q = P[P.length - 1], z = zAt(x); s += Math.hypot(x - q[0], z - q[1]); P.push([x, z, s]); } }
-  const N = P.length, LEN = P[N - 1][2], nrm = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, at = (i, o, y) => { const n = nrm(i); return [P[i][0] + n[0] * o, y, P[i][1] + n[1] * o]; };
+  const N = P.length, LEN = P[N - 1][2], nrm = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, at = (i, o, y) => { const n = nrm(i); return [P[i][0] + n[0] * o, y, P[i][1] + n[1] * o]; };
   const both = (a, b, c, d, col, t = 0) => { M.quad(a, b, c, d, col, t, .4, 10, 3); M.quad(d, c, b, a, col, t, .4, 10, 3); };
   for (let i = 0; i < N - 1; i++) {
     const g = ground.heightAt(P[i][0], P[i][1]); if (g > Y + 14) continue; const A = (o, y) => at(i, o, y), B = (o, y) => at(i + 1, o, y);
