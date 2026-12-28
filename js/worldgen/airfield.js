@@ -6,7 +6,7 @@ import { RUNWAY as R, RUNWAY2 as R2, HELIPAD as H, CROSSINGS, PERIMETER, TW, FIL
 import { building } from './architecture.js';
 export function glowPoints(THREE, L, pos, col, size, always) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...L.U, uS: { value: size }, uAl: { value: always ? 1 : 0 } }, vertexShader: 'attribute vec3 color; varying vec3 vC; varying float vA; uniform float uS,uNight,uAl,uHaze; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; float d=-p.z; float px=uS*900./d; gl_PointSize=clamp(px,2.2,46.); vA=max(uNight,uAl*.55)*min(1.,.35+px/2.2*.65)*exp(-d*uHaze/26000.); vC=color; }',
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...L.U, uS: { value: size }, uAl: { value: always ? 1 : 0 } }, vertexShader: 'attribute vec3 color; varying vec3 vC; varying float vA; uniform float uS,uNight,uAl,uHaze; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; float d=-p.z; float px=uS*900./max(d,.5); gl_PointSize=clamp(px,2.2,46.); vA=max(uNight,uAl*.55)*min(1.,.35+px/2.2*.65)*exp(-d*uHaze/26000.); vC=color; }',
     fragmentShader: 'varying vec3 vC; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=exp(-r*r*5.)+.9*exp(-r*r*40.); gl_FragColor=vec4(vC*a*vA*1.6*step(r,1.),1.); }' });
   const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 20; return p;
 }

@@ -67,6 +67,7 @@ export function createMetro(THREE, L, ground, solid, map) {
         const openNow = trains.some(T => T.side === b.side && T.hold > 1.5 && Math.abs(T.d - D[b.k]) < 2);
         const nearing = !openNow && trains.some(T => T.side === b.side && T.hold <= 0 && Math.abs(T.d - D[b.k]) < 140 && (T.dir > 0 ? T.d < D[b.k] : T.d > D[b.k]));
         const blink = ((clock * 6) | 0) & 1;
-        b.mat.color.setHex(openNow ? 0x22c55e : nearing && blink ? 0xf59e0b : 0x525866);
+        const hx = openNow ? 0x22c55e : nearing && blink ? 0xf59e0b : 0x525866;
+        if (b.hex !== hx) { b.hex = hx; b.mat.color.setHex(hx); }
       } } };
 }
