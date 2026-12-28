@@ -130,7 +130,8 @@ export function createCoach(ctx) {
         }
         if (d.id === 'hover') {
           const inBox = Math.hypot(ex.x, ex.z) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;
-          S.hoverT = inBox ? S.hoverT + ex.dt : Math.max(0, S.hoverT - ex.dt * 2);
+          const dt = Math.max(0, ex.dt || 0);
+          S.hoverT = inBox ? S.hoverT + dt : Math.max(0, S.hoverT - dt * 2);
           const el = $('drillNow'); if (el) el.textContent = `Hover box: ${S.hoverT.toFixed(1)} / 20 s in the box`;
           if (S.hoverT >= 20) {
             const sc = 100; S.best[k] = Math.max(S.best[k] ?? 0, sc); save(STORE_D, S.best);
@@ -153,7 +154,7 @@ export function createCoach(ctx) {
             r.drillMsg = finish(ok, S.drill.id === 'deadstick' && S.d.powerAfter ? 'power was used below 40 m' : '');
           }
           S.landings.push({ t: Date.now(), plane, craft: ctx.aircraft(), score: r.score, sink: r.sink, bounces: r.bounces }); S.landings = S.landings.slice(-50); save(STORE_L, S.landings);
-          showReport(r); S.td = null;
+          showReport(r); S.td = null; S.air = false; S.last = null;
         }
         return;
       }
@@ -164,7 +165,7 @@ export function createCoach(ctx) {
         // runway frame: along the start heading through the start point (x = west, z = north)
         const fx = -Math.sin(hd), fz = Math.cos(hd), along = ex.x * fx + ex.z * fz, off = -ex.x * fz + ex.z * fx;
         const r = { plane, sink: Math.max(0, -(a.vUp || 0)), speed: plane ? (a.tas ?? gs) : gs, bank: a.roll || 0,
-          crab: gs > 2 ? ((((a.yaw - track) % 360) + 540) % 360 - 180) : 0, offLine: off, along: along + (ex.thrOff ?? 15), padDist: Math.hypot(ex.x, ex.z),
+          crab: gs > 2 ? (((((a.yaw || 0) - track) % 360) + 540) % 360 - 180) : 0, offLine: off, along: along + (ex.thrOff ?? 15), padDist: Math.hypot(ex.x, ex.z),
           halfWidth: ex.halfWidth || 3, vRef: ex.vRef || 9 };
         S.td = { t: performance.now(), r, bounces: 0, bounce: false };
       }

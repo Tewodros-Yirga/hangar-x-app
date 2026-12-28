@@ -293,7 +293,7 @@ const CockpitPanel = (() => {
     // top strip
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
     ctx.font = `600 9px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = Y; ctx.fillText('PFD', x + 4, y + 7);
-    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(`TAS ${Math.round(d.tas * 1.944)}KT  AOA ${d.aoa.toFixed(0)}°`, x + w - 4, y + 7);
+    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(`TAS ${Math.round((d.tas || 0) * 1.944)}KT  AOA ${(d.aoa || 0).toFixed(0)}°`, x + w - 4, y + 7);
     if (d.aoa > 11) { ctx.fillStyle = RED; ctx.font = `700 12px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText('STALL', cx, cy - h * 0.25); }
     ctx.restore();
   }
@@ -331,7 +331,7 @@ const CockpitPanel = (() => {
     };
     bar(y + 30, 'RPM', d.rpm, 3000, String(Math.round(d.rpm / 10) * 10), d.rpm > 2700 ? RED : GRN);
     bar(y + 58, 'VOLTS', d.volts - 9, 3.6, d.volts ? d.volts.toFixed(1) : '--', d.volts > 0 && d.volts < 9.9 ? RED : d.volts > 0 && d.volts < 10.5 ? Y : d.volts > 0 ? GRN : MUTE);
-    bar(y + 86, 'AMPS', d.amps, 20, d.amps.toFixed(1));
+    bar(y + 86, 'AMPS', d.amps || 0, 20, (d.amps || 0).toFixed(1));
     bar(y + 114, 'THR', d.thr, 1, `${Math.round(d.thr * 100)}%`);
     ctx.fillStyle = d.armed ? 'rgba(56,210,122,.20)' : '#1a1f28'; ctx.fillRect(x + 5, y + 140, ew - 10, 18);
     ctx.strokeStyle = d.armed ? GRN : '#3b4250'; ctx.lineWidth = 1; ctx.strokeRect(x + 5, y + 140, ew - 10, 18);

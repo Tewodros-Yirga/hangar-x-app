@@ -12,10 +12,10 @@ export function sunPosition(date, lat, lon) {
   const rad = Math.PI / 180, d = (date.getTime() / 86400000) + 2440587.5 - 2451545.0;
   const g = (357.529 + 0.98560028 * d) * rad, q = 280.459 + 0.98564736 * d;
   const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, e = (23.439 - 0.00000036 * d) * rad;
-  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.max(-1, Math.min(1, Math.sin(e) * Math.sin(L))));
   const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
   const H = (gmst * 15 + lon) * rad - ra, la = lat * rad;
-  const el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  const el = Math.asin(Math.max(-1, Math.min(1, Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H))));
   const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
   return { el: el / rad, az: ((az / rad) + 360) % 360 };   // degrees; azimuth from north, clockwise
 }
@@ -99,7 +99,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     // the light comes from at least just above the horizon (a sun under the ground would light from below)
     const elL = Math.max(el, 4 * Math.PI / 180);
     sunDir.set(-Math.sin(az) * Math.cos(elL), Math.sin(elL), Math.cos(az) * Math.cos(elL)).normalize();
-    const e = p.el, oc = { clear: 0, few: 0.1, overcast: 0.85, rain: 1, mist: 0.55 }[A.weather];
+    const e = p.el, oc = { clear: 0, few: 0.1, overcast: 0.85, rain: 1, mist: 0.55 }[A.weather] ?? 0.1;
     A.overcast = oc; A.rain = A.weather === 'rain' ? 1 : 0; A.mist = A.weather === 'mist' ? 1 : A.weather === 'rain' ? 0.45 : 0;
     A.day = sm(-6, 8, e); A.night = 1 - sm(-12, -2, e);
     const golden = sm(-4, 2, e) * (1 - sm(8, 22, e));                 // sunrise / sunset light

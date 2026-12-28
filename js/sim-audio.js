@@ -84,11 +84,11 @@ export function createSimAudio(ctx) {
         return;
       }
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
-      const near = s.cockpit ? 1 : 1 / (1 + Math.pow(Math.max(0, s.dist) / 7, 1.25));
+      const near = s.cockpit ? 1 : 1 / (1 + Math.pow(Math.max(0, s.dist || 0) / 7, 1.25));
       const rolling = s.onGround && (s.tas || 0) > 1;
       T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || rolling || s.outs.some(o => o > 0.01) ? 1 : 0), 0.08);
-      T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, s.dist * 22), 0.1);
-      T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX)), 0.05);
+      T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, Math.max(0, s.dist || 0) * 22), 0.1);
+      T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX || 0)), 0.05);
       const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(60, s.radialV || 0)));
       const plane = s.kind > 0, n = plane ? 1 : 4, revMax = plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
       let total = 0;
@@ -105,13 +105,13 @@ export function createSimAudio(ctx) {
       const avg = total / n;
       T(washF.frequency, 500 + avg * 1600, 0.1); T(washG.gain, (plane ? 0.18 : 0.22) * Math.pow(avg, 1.3), 0.1);
       // airflow: only with the camera on board / just behind
-      const tas = s.tas || 0;
+      const tas = Math.max(0, s.tas || 0), wind = Math.max(0, s.wind || 0), rainAmt = Math.max(0, s.rain || 0);
       const rollAmt = s.onGround ? Math.min(1, tas / 22) : 0;
       T(rollF.frequency, 90 + rollAmt * 140, 0.08);
       T(rollG.gain, (plane ? 0.14 : 0.05) * Math.pow(rollAmt, 1.3), 0.08);
       T(flowF.frequency, 250 + tas * 40, 0.2); T(flowF.Q, 0.65 + Math.min(1.4, Math.max(0, tas - 18) / 20), 0.25); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
-      T(ambG.gain, 0.05 * Math.min(1.6, (s.wind || 0) / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + (s.wind || 0) * 40, 0.5);
-      T(rainG.gain, 0.06 * (s.rain || 0) * (s.cockpit ? 1.6 : 1), 0.6);
+      T(ambG.gain, 0.05 * Math.min(1.6, wind / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + wind * 40, 0.5);
+      T(rainG.gain, 0.06 * rainAmt * (s.cockpit ? 1.6 : 1), 0.6);
       // stall horn + pre-stall aerodynamic buffet rumble inside a plane's cockpit
       const aoaNow = s.aoa || 0, bufAmt = s.cockpit && plane && !s.onGround && aoaNow > 7.5 ? Math.min(1, (aoaNow - 7.5) / 5) : 0;
       T(bufG.gain, bufAmt * 0.14 * Math.min(1.2, tas / 16), 0.08);

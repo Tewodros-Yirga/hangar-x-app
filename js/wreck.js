@@ -32,7 +32,7 @@ export function createWreck(THREE, scene) {
   const tb = new THREE.Box3();
   function start({ quad, vel, S, water, waterY, groundAt, speed, day }) {
     clear(); const p = quad.getWorldPosition(v3()); U.uL.value = .12 + .88 * day;
-    W = { t: 0, quad, S, water, waterY, groundAt, debris: [], p, q: quad.quaternion.clone(), vel: vel.clone(), speed, az: Math.atan2(vel.x, vel.z) + 2.5, fire: 0, sunk: false };
+    W = { t: 0, dt: 0, quad, S, water, waterY, groundAt, debris: [], p, q: quad.quaternion.clone(), vel: vel.clone(), speed, az: Math.atan2(vel.x, vel.z) + 2.5, fire: 0, sunk: false };
     const e = Math.min(1, speed / 45), s = S / 10;
     if (water) {
       W.p.y = waterY; const n = 130 + 170 * e; for (let i = 0; i < n; i++) { const a = R() * 6.283, u = (1 + R() * 5) * s * (.5 + e), up = (3 + R() * 13) * (.35 + e) * Math.sqrt(s); emit(R() < .45 ? 0 : 1, p.x + Math.cos(a) * s * 2 * R(), waterY + .1, p.z + Math.sin(a) * s * 2 * R(), Math.cos(a) * u + vel.x * .16, up, Math.sin(a) * u + vel.z * .16, 1.1 + R() * 1.5, (.12 + R() * .35) * s * 1.5, [.88, .93, .96], .75); }
@@ -66,7 +66,7 @@ export function createWreck(THREE, scene) {
       if (W.hard) { const q = W.c || p, gy = W.groundAt(q.x, q.z, q.y); scorch.visible = true; scorch.position.set(q.x, gy + .05, q.z); scorch.scale.setScalar((1.6 + 2.1 * Math.min(1, t / 4)) * s); scorch.material.uniforms.uA.value = .62 * Math.min(1, t / 2.2); }
       if (W.hard && t < 52 && R() < dt * (t < 30 ? 13 : 5)) { const q = W.c || p; emit(0, q.x + (R() - .5) * s, q.y + .6 * s, q.z + (R() - .5) * s, .9 + R() * .5, 1.7 + R() * 1.3, (R() - .5) * .5, 4 + R() * 3, (.8 + R() * .9) * s, W.fire > 0 ? [.13, .13, .14] : [.5, .5, .51], t < 30 ? .24 : .14); }
     }
-    let n = 0; P.forEach((q, i) => { if (q.life > 0) { q.t += dt; q.life -= dt; const f = q.life / (q.life + q.t); if (q.k === 1) q.vy -= 9.8 * dt; else { const d = Math.exp(-dt * (q.k ? .6 : 1.1)); q.vx *= d; q.vz *= d; q.vy *= q.k ? 1 : Math.exp(-dt * .5); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (W.water && q.y < W.waterY - .1) q.life = 0; pos[i * 3] = q.x; pos[i * 3 + 1] = q.y; pos[i * 3 + 2] = q.z; col[i * 4] = q.c[0]; col[i * 4 + 1] = q.c[1]; col[i * 4 + 2] = q.c[2]; col[i * 4 + 3] = q.a * Math.min(1, f * 1.8, q.t * 14); sz[i] = q.size * (q.k === 0 ? 1 + (1 - f) * 2.6 : q.k === 2 ? .5 + f * .6 : 1); n++; } else { sz[i] = 0; col[i * 4 + 3] = 0; pos[i * 3 + 1] = -1e4; } });
+    let n = 0; P.forEach((q, i) => { if (q.life > 0) { q.t += dt; q.life -= dt; const f = Math.max(0, q.life) / (Math.max(0, q.life) + q.t || 1); if (q.k === 1) q.vy -= 9.8 * dt; else { const d = Math.exp(-dt * (q.k ? .6 : 1.1)); q.vx *= d; q.vz *= d; q.vy *= q.k ? 1 : Math.exp(-dt * .5); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (W.water && q.y < W.waterY - .1) q.life = 0; pos[i * 3] = q.x; pos[i * 3 + 1] = q.y; pos[i * 3 + 2] = q.z; col[i * 4] = q.c[0]; col[i * 4 + 1] = q.c[1]; col[i * 4 + 2] = q.c[2]; col[i * 4 + 3] = q.a * Math.max(0, Math.min(1, f * 1.8, q.t * 14)); sz[i] = q.size * (q.k === 0 ? 1 + (1 - f) * 2.6 : q.k === 2 ? .5 + f * .6 : 1); n++; } else { sz[i] = 0; col[i * 4 + 3] = 0; pos[i * 3 + 1] = -1e4; } });
     for (const a of Object.values(geo.attributes)) a.needsUpdate = true; pts.visible = n > 0;
   }
   // a slow walk round the scene, a little above it

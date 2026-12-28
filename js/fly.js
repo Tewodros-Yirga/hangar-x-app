@@ -1691,11 +1691,15 @@ const propState = [0, 1, 2, 3, 4].map(i => ({ a: i === 4 ? Math.PI / 2 : 0, d: 0
 let bladeSets = [];
 
 function disposeTree(obj) {
+  const seenTex = new Set();
   obj.traverse(o => {
     if (o.geometry) o.geometry.dispose();
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of mats) {
-      if (m.map && m.map !== propBlurTex && !m.map.userData?.shared) m.map.dispose();
+      for (const k of ['map', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        const t = m[k];
+        if (t && t !== propBlurTex && !t.userData?.shared && !seenTex.has(t)) { seenTex.add(t); t.dispose(); }
+      }
       m.dispose();
     }
   });
@@ -2978,7 +2982,7 @@ function taxiStep(dt) {
   a.t += dt;
   if (a.done) { pads.thrY = -1; pads.yawX = 0; if (a.t > .4 && a.t < 1.4 && tx.arm > 1500) setArm(false); if (a.t > 1.6) { setArm(true); a.done = false; off('Lined up, home saved here. Full throttle (W), then pull ↓ gently'); } return; }
   if (!st.armed) { pads.thrY = -1; pads.yawX = 0; if (a.t > .5 && tx.arm < 1500) setArm(true); return; }
-  const p = wxz(), R = A.route; let q = R[a.i], b = R[a.i - 1], l = Math.hypot(q[0] - b[0], q[1] - b[1]), ux = (q[0] - b[0]) / l, uz = (q[1] - b[1]) / l, along = (p.x - b[0]) * ux + (p.z - b[1]) * uz, left = l - along;
+  const p = wxz(), R = A.route; let q = R[a.i], b = R[a.i - 1], l = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, ux = (q[0] - b[0]) / l, uz = (q[1] - b[1]) / l, along = (p.x - b[0]) * ux + (p.z - b[1]) * uz, left = l - along;
   if (left < (a.i === R.length - 1 ? 2 : 9) && !(a.i === A.hold && !A.cleared)) { if (a.i === R.length - 1) { a.t = 0; a.done = true; pads.thrY = -1; return; } a.i++; return; }
   const s = Math.min(l + 6, along + 13), tx2 = b[0] + ux * s, tz2 = b[1] + uz * s, want = Math.atan2(-(tx2 - p.x), tz2 - p.z), e0 = want - st.yaw * Math.PI / 180, e = Math.atan2(Math.sin(e0), Math.cos(e0));
   pads.yawX = Math.max(-1, Math.min(1, e * 2.2));

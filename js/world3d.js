@@ -36,7 +36,7 @@ function limiter(n) {
 
 export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) {
   const W = {
-    on: false, lat0: 0, lon0: 0, e0: 0, kx: K, group: new THREE.Group(), chunks: new Map(), elev: new Map(),
+    on: false, gen: 0, lat0: 0, lon0: 0, e0: 0, kx: K, group: new THREE.Group(), chunks: new Map(), elev: new Map(),
     region: null, bIndex: null, bData: null, far: null, ready: false, coverR: 0, status: '',
   };
   W.group.visible = false; scene.add(W.group);
@@ -297,7 +297,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (clipped) g.restore();
     for (const r of ix?.runways || []) {                         // runways: asphalt, edge lines, centre dashes, threshold bars
       const [ax, ay] = P(r.a[1], r.a[0]), [bx, by] = P(r.b[1], r.b[0]), L = Math.hypot(bx - ax, by - ay);
-      if (Math.max(ax, bx) < -L || Math.min(ax, bx) > S + L || Math.max(ay, by) < -L || Math.min(ay, by) > S + L) continue;
+      if (L < 1e-3 || Math.max(ax, bx) < -L || Math.min(ax, bx) > S + L || Math.max(ay, by) < -L || Math.min(ay, by) > S + L) continue;
       const w = r.width / mpp, ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux;
       g.save(); g.lineCap = 'butt';
       g.strokeStyle = '#3f4146'; g.lineWidth = w; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
@@ -343,7 +343,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const zt = elevTile(13, c.tx >> 2, c.ty >> 2);
       if (!c.mesh || c.res !== want.res || c.mesh.geometry.userData.missing?.some(k => W.elev.get(k)?.h)) {   // (rebuilt once its real heights arrive)
         await zt.p;
-        if (!W.chunks.has(c.key)) return;
+        if (W.chunks.get(c.key) !== c) return;
         const g = buildTerrainGeo(c.tx, c.ty, want.res);
         if (!c.mesh) { c.mesh = new THREE.Mesh(g, placeholder); c.mesh.receiveShadow = true; W.group.add(freeze(c.mesh)); }
         else { c.mesh.geometry.dispose(); c.mesh.geometry = g; }
@@ -351,7 +351,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       }
       if (c.level !== want.level) {
         const t = await paintGround(c, want.level);
-        if (!W.chunks.has(c.key)) { if (t) t.dispose(); return; }
+        if (W.chunks.get(c.key) !== c) { if (t) t.dispose(); return; }
         if (t) {
           const old = c.mesh.material;
           c.mesh.material = groundMat(t);
@@ -374,9 +374,10 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
   // 3×3 zoom-11 tiles (~57 km) at 1/4 detail, imagery at zoom 12: the horizon. It
   // sits under the streamed chunks and is clipped away where they already are.
   const farUni = { uCam: { value: new THREE.Vector2() }, uCover: { value: 0 } };
-  async function buildFar() {
+  async function buildFar(still = () => true) {
     const Z = 11, cx = Math.floor(lon2tx(W.lon0, Z)), cy = Math.floor(lat2ty(W.lat0, Z));
     await Promise.all([...Array(9)].map((_, i) => elevTile(Z, cx - 1 + (i % 3), cy - 1 + Math.floor(i / 3)).p));
+    if (!still()) return;
     const N = 3 * 48, pos = [], uv = [], idx = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const lon = tx2lon(cx - 1 + 3 * i / N, Z), lat = ty2lat(cy - 1 + 3 * j / N, Z), [x, z] = toXZ(lat, lon);
@@ -742,11 +743,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.roadBuf === undefined) c.roadBuf = r;                 // (buildings keep off the roads)
     // the heavy part (thousands of outlines -> one mesh) waits its turn: one job per frame
     const bld = c.bld;
-    if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildRoads(c, r, W.bIndex.roadTiles[k], l); });
-    if (b) buildQ.push(buildBuildings(c, b, W.bIndex.tiles[k], false, () => c.bld === bld && W.chunks.has(c.key)));
-    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildTrees(c, l); });
-    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) buildWater(c, l); });
-    buildQ.push(() => { if (c.bld === bld && W.chunks.has(c.key)) { W.group.add(freeze(bld.group)); dropLod(c); } });
+    if (r) buildQ.push(() => { if (c.bld === bld && W.chunks.get(c.key) === c) buildRoads(c, r, W.bIndex.roadTiles[k], l); });
+    if (b) buildQ.push(buildBuildings(c, b, W.bIndex.tiles[k], false, () => c.bld === bld && W.chunks.get(c.key) === c));
+    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.get(c.key) === c) buildTrees(c, l); });
+    if (l) buildQ.push(() => { if (c.bld === bld && W.chunks.get(c.key) === c) buildWater(c, l); });
+    buildQ.push(() => { if (c.bld === bld && W.chunks.get(c.key) === c) { W.group.add(freeze(bld.group)); dropLod(c); } });
   }
   const buildQ = [];
   // the skyline from afar: the same tile's tall buildings only (same heights, same towers),
@@ -756,7 +757,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (!n) return;
     if (c.bBuf === undefined) c.bBuf = await tileData('b', n, k);
     const lod = c.lod;
-    if (c.bBuf) buildQ.push(buildBuildings(c, c.bBuf, n, true, () => c.lod === lod && !c.bld && W.chunks.has(c.key), () => W.group.add(freeze(lod.group))));
+    if (c.bBuf) buildQ.push(buildBuildings(c, c.bBuf, n, true, () => c.lod === lod && !c.bld && W.chunks.get(c.key) === c, () => W.group.add(freeze(lod.group))));
   }
   function dropLod(c) { if (!c.lod) return; W.group.remove(c.lod.group); c.lod.group.traverse(o => o.geometry?.dispose()); c.lod = null; }
   function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => { if (o.geometry && o.geometry !== canopyGeo0 && o.geometry !== trunkGeo0) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); c.bld = null; }
@@ -849,7 +850,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (let k = 0; k < nv; k++) {                    // walls, facing out
         const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % nv], len = Math.hypot(x2 - x1, z2 - z1);
         const u0 = along / uw, u1 = (along + len) / uw, vb = (b0 - base) / uh, v1 = (wTop - base) / uh + (tall ? 1 / FH : 0); along += len;
-        const ox = (x1 + x2) / 2 - cx, oz = (z1 + z2) / 2 - cz;
+        const ox = z2 - z1, oz = x1 - x2;   // exact outward normal for CCW footprint (including concave L/U buildings)
         face(T, [x1, b0, z1], [x2, b0, z2], [x2, wTop, z2], [u0, vb], [u1, vb], [u1, v1], col, ox, 0, oz);
         face(T, [x1, b0, z1], [x2, wTop, z2], [x1, wTop, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
       }
@@ -1086,12 +1087,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     for (const [tx, tz, r, top] of c.bld.trees) if (y < top && Math.abs(x - tx) < r && Math.abs(z - tz) < r && Math.hypot(x - tx, z - tz) < r) return { name: 'a tree', top };
     return null;
   }
-  async function loadAptTaxiways() {                 // the airport's taxiway centre lines from the land tiles it covers
+  async function loadAptTaxiways(still = () => true) {                 // the airport's taxiway centre lines from the land tiles it covers
     const fr = apt.frame, f = fr.fence, seen = new Set(), lines = [];
     const lls = [[f.u0, f.n0], [f.u1, f.n0], [f.u1, f.n1], [f.u0, f.n1]].map(([u, n]) => toLatLon(fr.ax + fr.ux * u + fr.nx * n, fr.az + fr.uz * u + fr.nz * n));
     const txs = lls.map(l => Math.floor(lon2tx(l[1], ZC))), tys = lls.map(l => Math.floor(lat2ty(l[0], ZC)));
     for (let tx = Math.min(...txs); tx <= Math.max(...txs); tx++) for (let ty = Math.min(...tys); ty <= Math.max(...tys); ty++) {
-      const k = `${tx}_${ty}`, buf = await tileData('l', W.bIndex?.landTiles?.[k], k); if (!buf) continue;
+      const k = `${tx}_${ty}`, buf = await tileData('l', W.bIndex?.landTiles?.[k], k); if (!still()) return; if (!buf) continue;
       const dv = new DataView(buf), nwLon = tx2lon(tx, ZC), nwLat = ty2lat(ty, ZC); let o = 0;
       while (o < buf.byteLength) {
         const cls = dv.getUint8(o), kind = dv.getUint8(o + 1), nn = dv.getUint16(o + 2, true); let p = o + 4; o = p + nn * 4;
@@ -1101,7 +1102,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         if (seen.has(key)) continue; seen.add(key); lines.push(pts);
       }
     }
-    if (W.on && apt.ok) apt.buildTaxiways(lines);
+    if (still() && W.on && apt.ok) apt.buildTaxiways(lines);
   }
   function buildingAt(x, z) {
     const [lat, lon] = toLatLon(x, z), c = W.chunks.get(`${Math.floor(lon2tx(lon, ZC))}_${Math.floor(lat2ty(lat, ZC))}`);
@@ -1118,34 +1119,35 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     // the field moved, or the world switched on: start streaming around lat/lon
     async enable(lat, lon, opts = {}) {
       api.disable();
+      const gen = W.gen, still = () => W.on && W.gen === gen;
       Object.assign(W, { on: true, flatten: opts.flatten !== false, rwXZ: [], lat0: lat, lon0: lon, kx: K * Math.cos(lat * Math.PI / 180), ready: false, status: 'Loading terrain…' });
       setDowntownCenters(); W.loading = true;
       W.group.visible = true;
       const e = await elevTile(13, Math.floor(lon2tx(lon, 13)), Math.floor(lat2ty(lat, 13))).p;
-      if (!W.on || W.lat0 !== lat) return false;
+      if (!still()) return false;
       if (!e) { W.status = 'offline'; W.on = false; W.group.visible = false; return false; }
       W.e0 = elevAt(lat, lon) ?? 0;
       W.region = REGIONS.find(r => lat >= r.bbox[0] && lat <= r.bbox[2] && lon >= r.bbox[1] && lon <= r.bbox[3]) || null;
       if (W.region) {
         try {
           const ix = await fetch(`world/${W.region.name}/index.json`).then(r => r.json());
-          if (W.on && W.lat0 === lat && ix.format === 2) {
+          if (still() && ix.format === 2) {
             W.bIndex = ix;
-            W.rwXZ = (ix.runways || []).map(r => { const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az); return { ax, az, ux: (bx - ax) / L, uz: (bz - az) / L, L, half: r.width / 2 }; });
+            W.rwXZ = (ix.runways || []).map(r => { const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az); return { ax, az, ux: L ? (bx - ax) / L : 0, uz: L ? (bz - az) / L : 0, L, half: r.width / 2 }; }).filter(r => r.L > 1);
           }
         } catch { /* buildings are a bonus: terrain still works */ }
       }
       if (W.bIndex) {                                   // the airport: graded field, structures, taxiways
-        const ok = await apt.setup(W.rwXZ.map(r => ({ ax: r.ax, az: r.az, bx: r.ax + r.ux * r.L, bz: r.az + r.uz * r.L, ux: r.ux, uz: r.uz, L: r.L, half: r.half })), () => W.on && W.lat0 === lat);
-        if (!W.on || W.lat0 !== lat) return false;
+        const ok = await apt.setup(W.rwXZ.map(r => ({ ax: r.ax, az: r.az, bx: r.ax + r.ux * r.L, bz: r.az + r.uz * r.L, ux: r.ux, uz: r.uz, L: r.L, half: r.half })), still);
+        if (!still()) return false;
         if (ok) {
           // starting on the airfield: make the graded runway under you height 0, so ALT reads 0 on the ground
           const p0 = apt.plane(0, 0); if (apt.weight(0, 0) > 0.5 && Math.abs(p0) < 80) { W.e0 += p0; apt.shift(-p0); }
-          apt.build(); loadAptTaxiways().catch(() => {});
+          apt.build(); loadAptTaxiways(still).catch(() => {});
         }
       }
       W.loading = false;
-      buildFar().catch(() => {});
+      buildFar(still).catch(() => {});
       W.status = ''; return true;
     },
     setNight(k) {
@@ -1154,6 +1156,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       cityMat.visible = lampMat.visible = rwMat.visible = k > 0.01;   // (by day: not drawn at all, not drawn invisible)
     },
     disable() {
+      W.gen++;
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       apt && apt.dispose();
       if (rwDeck) { W.group.remove(rwDeck); rwDeck.traverse(o => { o.geometry?.dispose(); if (o.material?.map && o.material !== runwayMat) { o.material.map.dispose(); o.material.dispose(); } }); rwDeck = null; }

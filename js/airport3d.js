@@ -254,7 +254,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       // PAPI unit concrete pads & dark yellow-trimmed housings (matches A.papiUnits below)
       const leftSign = (F.nx * F.uz - F.nz * F.ux) >= 0 ? 1 : -1;
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn) || 1, tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);
         for (let k = 0; k < 4; k++) {
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n), wy = y0(u, n);
           const pm = mtx(x, wy, z, 0, ry, 0);
@@ -285,7 +285,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       // lights: PAPI (4 units left of each threshold), approach light bars, floodlights, tower beacon
       A.papiUnits = [];
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign;   // along the landing direction, left side
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn) || 1, tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign;   // along the landing direction, left side
         for (let k = 0; k < 4; k++) {                    // 300 m in, 15 m outside the edge, 9 m apart; ICAO angles 3.5 / 3.17 / 2.83 / 2.5° (inner = red first)
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n);
           A.papiUnits.push({ x, y: y0(u, n) + 0.8, z, deg: [3.5, 3.1667, 2.8333, 2.5][k] });
@@ -339,7 +339,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         if (s.kind === 'cyl' ? Math.hypot(x - s.x, z - s.z) < s.r : Math.abs(u - s.u) < s.hu && Math.abs(n - s.n) < s.hn) if (y < s.top) return s;
       }
       for (const [x0, z0, x1, z1] of A.fenceSeg) {      // the fence: 2.4 m high, a thin line
-        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
+        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
         if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.8 && y < api.plane(x, z) + 2.4) return { name: 'the airport fence' };
       }
       return null;

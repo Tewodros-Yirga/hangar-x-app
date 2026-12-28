@@ -7,6 +7,8 @@ const Instruments = (() => {
 
   // Same instrument as attitude-indicator/index.html
   function attitude(ctx, size, pitch, roll) {
+    if (!(size > 0)) return;
+    pitch = Number.isFinite(pitch) ? pitch : 0; roll = Number.isFinite(roll) ? roll : 0;
     const c = size / 2, R = size * 0.46, ppd = R / 25;
     ctx.clearRect(0, 0, size, size);
     ctx.save();
@@ -77,6 +79,8 @@ const Instruments = (() => {
   // opts: { step, labelEvery, range, min, side: 'left'|'right', unit, digits }
   function tape(ctx, w, h, value, opts) {
     const { step, labelEvery, range, min = -Infinity, side, unit } = opts;
+    if (!(range > 0) || !(step > 0)) return;
+    value = Number.isFinite(value) ? value : 0;
     const ppu = h / (range * 2);       // pixels per unit
     const mid = h / 2;
     ctx.clearRect(0, 0, w, h);
@@ -134,6 +138,7 @@ const Instruments = (() => {
 
   // Horizontal heading tape: readout box on top, ticks along the bottom
   function heading(ctx, w, h, hdg) {
+    hdg = Number.isFinite(hdg) ? hdg : 0;
     const range = 60, ppd = w / (range * 2), mid = w / 2;
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(20,20,20,0.92)'; ctx.fillRect(0, 0, w, h);
@@ -173,8 +178,9 @@ const Instruments = (() => {
 
     // Auto-zoom: fit the furthest point (track or aircraft), in "nice" steps
     let far = 50;
-    for (const p of track) far = Math.max(far, Math.abs(p[0]), Math.abs(p[1]));
-    if (pos) far = Math.max(far, Math.abs(pos[0]), Math.abs(pos[1]));
+    for (const p of track) if (Number.isFinite(p[0]) && Number.isFinite(p[1])) far = Math.max(far, Math.abs(p[0]), Math.abs(p[1]));
+    const posOk = pos && Number.isFinite(pos[0]) && Number.isFinite(pos[1]);
+    if (posOk) far = Math.max(far, Math.abs(pos[0]), Math.abs(pos[1]));
     const nice = [50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000];
     const span = nice.find(n => n >= far * 1.15) || far * 1.2;
     const ppm = (Math.min(w, h) / 2 - 8) / span;          // pixels per metre
@@ -207,15 +213,17 @@ const Instruments = (() => {
     if (track.length > 1) {
       ctx.lineWidth = 2; ctx.lineCap = 'round';
       for (let i = 1; i < track.length; i++) {
+        const a = track[i - 1], b = track[i];
+        if (!Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) continue;
         ctx.strokeStyle = `rgba(241,171,21,${(0.15 + 0.85 * i / track.length).toFixed(2)})`;
-        ctx.beginPath(); ctx.moveTo(X(track[i - 1][0]), Y(track[i - 1][1])); ctx.lineTo(X(track[i][0]), Y(track[i][1])); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke();
       }
     }
 
     // Aircraft: arrow pointing along the heading
-    if (pos) {
+    if (posOk) {
       ctx.save();
-      ctx.translate(X(pos[0]), Y(pos[1])); ctx.rotate(rad(hdg));
+      ctx.translate(X(pos[0]), Y(pos[1])); ctx.rotate(rad(Number.isFinite(hdg) ? hdg : 0));
       ctx.fillStyle = stale ? '#777' : WHITE; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath();
       ctx.stroke(); ctx.fill();
