@@ -128,7 +128,7 @@ class TxSim {
     const t = new TxSim(opts);
     const fc = fcExports;                                   // (a function: the flight module is made after this one)
     const tmem = () => new Uint8Array(t.x.memory.buffer), fmem = () => new Uint8Array(fc().memory.buffer);
-    const toAir = (ptr, len) => { const a = fc().hx_air_buf(); fmem().set(tmem().subarray(ptr, ptr + len), a); };
+    const toAir = (ptr, len) => { const n = Math.max(0, Math.min(32, len | 0)), a = fc().hx_air_buf(); fmem().set(tmem().subarray(ptr, ptr + n), a); };
     const env = FcSim.mathEnv();
     Object.assign(env, {
       hx_tx_yield: () => t.yieldNow(),
@@ -136,7 +136,7 @@ class TxSim {
       hxNrfConfig: (d, ch, l, ce, rate, pa) => fc().hx_air_config(d, ch, l, ce, rate, pa),
       hxNrfRxCount: d => fc().hx_air_rx_count(d),
       hxNrfRxSize: d => fc().hx_air_rx_size(d),
-      hxNrfRxPop: (d, ptr, len) => { fc().hx_air_rx_pop(d, len); const a = fc().hx_air_buf(); tmem().set(fmem().subarray(a, a + len), ptr); },
+      hxNrfRxPop: (d, ptr, len) => { const n = Math.max(0, Math.min(32, len | 0)); fc().hx_air_rx_pop(d, n); const a = fc().hx_air_buf(); tmem().set(fmem().subarray(a, a + n), ptr); },
       hxNrfRxFlush: d => fc().hx_air_rx_flush(d),
       hxNrfAckCount: d => fc().hx_air_ack_count(d),
       hxNrfAckPush: (d, ptr, len) => { toAir(ptr, len); fc().hx_air_ack_push(d, len); },
