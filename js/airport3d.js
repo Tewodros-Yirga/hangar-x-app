@@ -250,7 +250,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       }
       // PAPI unit concrete pads & dark yellow-trimmed housings (matches A.papiUnits below)
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(tu, tn);
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);
         for (let k = 0; k < 4; k++) {
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n), wy = y0(u, n);
           const pm = mtx(x, wy, z, 0, ry, 0);
@@ -281,7 +281,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       // lights: PAPI (4 units left of each threshold), approach light bars, floodlights, tower beacon
       A.papiUnits = [];
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu;   // along the landing direction, left side
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);   // along the landing direction, left side
         for (let k = 0; k < 4; k++) {                    // 300 m in, 15 m outside the edge, 9 m apart; angles 3.5 / 3.17 / 2.83 / 2.5°
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n);
           A.papiUnits.push({ x, y: y0(u, n) + 0.8, z, deg: [3.5, 3.1667, 2.8333, 2.5][k] });
@@ -304,7 +304,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       if (!A.ok || !lines.length) return;
       const pos = [], uv = [], idx = [], w = 11.5;
       // a taxiway stops at the runway edge (its markings never run across a runway): split it there
-      const onRunway = (x, z) => { const u = U(x, z), n = N(x, z); return F.rw.some(r => { const t = (u - r.a[0]) / (r.b[0] - r.a[0]); return t > -0.02 && t < 1.02 && Math.abs(n - (r.a[1] + (r.b[1] - r.a[1]) * t)) < r.half - 0.6; }); };   // (pavement tucks just under the runway edge)
+      const onRunway = (x, z) => { const u = U(x, z), n = N(x, z); return F.rw.some(r => { const du = r.b[0] - r.a[0], dn = r.b[1] - r.a[1], L2 = du * du + dn * dn || 1, t = ((u - r.a[0]) * du + (n - r.a[1]) * dn) / L2; return t > -0.02 && t < 1.02 && Math.abs((u - r.a[0]) * (-dn) + (n - r.a[1]) * du) / Math.sqrt(L2) < r.half - 0.6; }); };   // (pavement tucks just under the runway edge)
       const runs = [];
       for (const raw of lines) {
         let run = [];
@@ -355,7 +355,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
     },
     setNight(k) { lightMat.visible = k > 0.01; lightMat.opacity = Math.min(1, k * 1.3); cabMat.emissiveIntensity = k * 0.9; papiMat.size = 5 + k * 3; },
     dispose() {
-      for (const m of A.meshes) { group.remove(m); m.geometry?.dispose(); }
+      for (const m of A.meshes) { group.remove(m); m.geometry?.dispose(); if (m === A.radarArm) m.material?.dispose(); }
       A.meshes = []; A.solids = []; A.fenceSeg = []; A.papi = null; A.papiUnits = []; A.radarArm = null; A.ok = false; F = null;
     },
   };

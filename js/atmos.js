@@ -78,11 +78,13 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
       col.push(c.r, c.g, c.b);
     }
     sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    env.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-    if (sunI > 0.01) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(sunC).multiplyScalar(40 * sunI) })); b.position.copy(sunDir).multiplyScalar(9); env.add(b); }
+    const sMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+    env.add(new THREE.Mesh(sg, sMat));
+    let sunG = null, sunM = null;
+    if (sunI > 0.01) { sunG = new THREE.SphereGeometry(0.5, 16, 8); sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color(sunC).multiplyScalar(40 * sunI) }); const b = new THREE.Mesh(sunG, sunM); b.position.copy(sunDir).multiplyScalar(9); env.add(b); }
     const pm = new THREE.PMREMGenerator(renderer), old = scene.environment;
     scene.environment = pm.fromScene(env, 0.03).texture; pm.dispose(); old?.dispose?.();
-    sg.dispose();
+    sg.dispose(); sMat.dispose(); sunG?.dispose(); sunM?.dispose();
   }
 
   function apply() {

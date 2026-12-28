@@ -380,7 +380,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const N = 3 * 48, pos = [], uv = [], idx = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const lon = tx2lon(cx - 1 + 3 * i / N, Z), lat = ty2lat(cy - 1 + 3 * j / N, Z), [x, z] = toXZ(lat, lon);
-      const e = elevAt(lat, lon, Z); pos.push(x, hAt(e, x, z) - 35, z);   // well under the detailed ground: its coarse hills stood up as a grey "wall" at the edge (35 m is invisible 7 km out) uv.push(i / N, 1 - j / N);
+      const e = elevAt(lat, lon, Z); pos.push(x, hAt(e, x, z) - 35, z); uv.push(i / N, 1 - j / N);   // well under the detailed ground: its coarse hills stood up as a grey "wall" at the edge (35 m is invisible 7 km out)
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
     const g = new THREE.BufferGeometry();
@@ -497,9 +497,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         for (const fx of [0.27, 0.73]) g.fillRect(W2 * fx - 1.2, 0, 2.4, 77);
       } else g.fillRect(W2 / 2 - 1.5, 0, 3, 77);              // dashed centre line: 3 m paint, 7 m gap
     } else {                                                    // side streets: older asphalt, patched, no lane paint
-      g.fillStyle = '#56585b'; g.fillRect(0, 0, 64, 256);
-      for (let i = 0; i < 900; i++) { const v = 62 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},.45)`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 1); }
-      for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '35,36,38' : '120,120,118'},.22)`; g.fillRect(4 + Math.random() * 40, Math.random() * 230, 8 + Math.random() * 14, 10 + Math.random() * 26); }   // patches
+      g.fillStyle = '#56585b'; g.fillRect(0, 0, W2, 256);
+      for (let i = 0; i < 1800; i++) { const v = 62 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v},${v + 2},.45)`; g.fillRect(Math.random() * W2, Math.random() * 256, 1, 1); }
+      for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '35,36,38' : '120,120,118'},.22)`; g.fillRect(4 + Math.random() * (W2 - 24), Math.random() * 230, 8 + Math.random() * 14, 10 + Math.random() * 26); }   // patches
       g.fillStyle = 'rgba(150,148,140,.5)'; g.fillRect(0, 0, 3, 256); g.fillRect(W2 - 3, 0, 3, 256);   // kerb edges
       g.fillStyle = 'rgba(232,232,222,.7)'; g.fillRect(W2 / 2 - 1, 0, 2, 52);                    // a thin dashed centre line
     }
@@ -662,8 +662,8 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (!items.length) return;
       c.bld.trees = [];
       const trunks = items.filter(t => !t.bush).length;
-      const canopy = new THREE.InstancedMesh(canopyGeo0.clone(), canopyMat, items.length);
-      const trunk = trunks ? new THREE.InstancedMesh(trunkGeo0.clone(), trunkMat, trunks) : null;
+      const canopy = new THREE.InstancedMesh(canopyGeo0, canopyMat, items.length);
+      const trunk = trunks ? new THREE.InstancedMesh(trunkGeo0, trunkMat, trunks) : null;
       canopy.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3), 3);
       const M = new THREE.Matrix4(), col = new THREE.Color(); let ti = 0;
       for (let i = 0; i < items.length; i++) {
@@ -759,7 +759,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (c.bBuf) buildQ.push(buildBuildings(c, c.bBuf, n, true, () => c.lod === lod && !c.bld && W.chunks.has(c.key), () => W.group.add(freeze(lod.group))));
   }
   function dropLod(c) { if (!c.lod) return; W.group.remove(c.lod.group); c.lod.group.traverse(o => o.geometry?.dispose()); c.lod = null; }
-  function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); c.bld = null; }
+  function dropDetail(c) { if (!c.bld) return; W.group.remove(c.bld.group); c.bld.group.traverse(o => { if (o.geometry && o.geometry !== canopyGeo0 && o.geometry !== trunkGeo0) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); c.bld = null; }
   // one triangle, wound so it faces (nx, ny, nz): buildings are one-sided (half the drawing work)
   function face(T, a, b, d, ua, ub, ud, cc, nx, ny, nz) {
     const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
@@ -975,6 +975,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       for (let k = 0; k < pts.length; k++) {
         const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
         let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const prevAlong = along;
         if (k) along += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
         const nx = -dz, nz = dx, [x, z] = pts[k];
         const yl = terrainAt(x + nx * w, z + nz * w), yr = terrainAt(x - nx * w, z - nz * w);
@@ -994,11 +995,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         U.push(0, along / 10, 1, along / 10);
         if (k) { const i = base + k * 2; I.push(i - 2, i, i - 1, i, i + 1, i - 1); }   // faces up: before this fix roads were culled from above (only the paint showed)
         const lStep = cls <= 1 ? 36 : 45;
-        if (cls <= 3 && Math.floor(along / lStep) !== Math.floor((along - 12.01) / lStep)) {   // lamps every ~36 m on arterials, ~45 m on secondary/tertiary
+        if (cls <= 3 && Math.floor(along / lStep) !== Math.floor(prevAlong / lStep)) {   // lamps every ~36 m on arterials, ~45 m on secondary/tertiary
           const sd = Math.floor(along / lStep) % 2 ? 1 : -1, lx = x + nx * (w + 1.2) * sd, lz = z + nz * (w + 1.2) * sd, ly = terrainAt(lx, lz);
           if (ly != null) { const lh = cls <= 1 ? 9 : 7; lampsHere.push(lx, ly + lh, lz); abox(piers, lx, ly - 0.3, lz, 0.22, lh + 0.3, 0.22, pierCol); abox(piers, lx - nx * 0.45 * sd, ly + lh - 0.08, lz - nz * 0.45 * sd, Math.abs(nx) * 0.95 + 0.36, 0.18, Math.abs(nz) * 0.95 + 0.36, pierCol); }
         }
-        if (cls <= 1 && carN < 150 && Math.floor(along / 24) !== Math.floor((along - 12.01) / 24)) {   // a vehicle in a lane every ~24 m
+        if (cls <= 1 && carN < 150 && Math.floor(along / 24) !== Math.floor(prevAlong / 24)) {   // a vehicle in a lane every ~24 m
           const g = Math.floor(along / 24), sd = g % 2 ? 1 : -1, lane = w * 0.45;
           const lx = x + nx * lane * sd, lz = z + nz * lane * sd, ly = terrainAt(lx, lz);
           if (ly != null) { carsHere.push([lx, ly + 0.35, lz, dx * sd, dz * sd, (g + n) % CARCOL.length]); carN++; }
