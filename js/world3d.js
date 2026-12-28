@@ -666,17 +666,17 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const canopy = new THREE.InstancedMesh(canopyGeo0, canopyMat, items.length);
       const trunk = trunks ? new THREE.InstancedMesh(trunkGeo0, trunkMat, trunks) : null;
       canopy.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3), 3);
-      const M = new THREE.Matrix4(), col = new THREE.Color(); let ti = 0;
+      const M = new THREE.Matrix4(), sc = new THREE.Vector3(), col = new THREE.Color(); let ti = 0;
       for (let i = 0; i < items.length; i++) {
         const t = items[i];
         const cr = t.bush ? 0.7 + t.r * 0.7 : t.euc ? 0.7 + t.r * 0.6 : 1.3 + t.r * 1.9;
         const ch = t.bush ? cr * 0.8 : t.euc ? cr * (3.1 + t.r2 * 1.9) : cr * (1.1 + t.r2 * 0.6);
         const th = t.bush ? 0 : t.euc ? 5 + t.r * 6 : 2.4 + t.r * 4.2, cy = t.y + (t.bush ? ch * 0.6 : th + ch * 0.5);
-        M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(cr, ch, cr)); M.setPosition(t.x, cy, t.z);
+        M.makeRotationY(t.yaw); sc.set(cr, ch, cr); M.scale(sc); M.setPosition(t.x, cy, t.z);
         canopy.setMatrixAt(i, M); c.bld.trees.push([t.x, t.z, cr * 0.8, cy + ch * 0.85]);
         col.setHSL(0.22 + t.r2 * 0.12, 0.32 + t.r * 0.22, (t.bush ? 0.26 : 0.22) + t.r2 * 0.16); // greens to dry olive
         canopy.instanceColor.setXYZ(i, col.r, col.g, col.b);
-        if (trunk) { M.makeRotationY(t.yaw); M.scale(new THREE.Vector3(0.8 + t.r2 * 0.5, th, 0.8 + t.r2 * 0.5)); M.setPosition(t.x, t.y, t.z); trunk.setMatrixAt(ti++, M); }
+        if (trunk) { const tr = 0.8 + t.r2 * 0.5; M.makeRotationY(t.yaw); sc.set(tr, th, tr); M.scale(sc); M.setPosition(t.x, t.y, t.z); trunk.setMatrixAt(ti++, M); }
       }
       canopy.instanceColor.needsUpdate = true; canopy.castShadow = false; canopy.receiveShadow = false;
       canopy.frustumCulled = false; c.bld.group.add(canopy);
@@ -806,10 +806,12 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const nv = dv.getUint8(o), kraw = dv.getUint8(o + 1), kind = kraw & 0x7f, fromG = kraw & 0x80; let h = dv.getUint16(o + 2, true) / 10; o += 4;   // (0x80 = from Google Open Buildings: height is only a guess)
       let pts = [];
       for (let k = 0; k < nv; k++, o += 4) pts.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
-      let ar = 0; for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; }
+      if (nv < 3) continue;
+      let ar = 0, cx = 0, cz = 0;
+      for (let k = 0; k < nv; k++) { const a = pts[k], b = pts[(k + 1) % nv]; ar += a[0] * b[1] - b[0] * a[1]; cx += a[0]; cz += a[1]; }
       const area = Math.abs(ar) / 2;
       if (ar < 0) pts.reverse();                       // counter-clockwise seen from above (x = west, z = north)
-      const cx = pts.reduce((a, p) => a + p[0], 0) / nv, cz = pts.reduce((a, p) => a + p[1], 0) / nv;
+      cx /= nv; cz /= nv;
       if (Math.hypot(cx, cz) < 160 || nearRunway(cx, cz, 70) || (kind !== 6 && apt && apt.inside(cx, cz))) continue;   // keep the field, runways and airside clear
       if (segGrid.size && (fromG || area < 400) && (onRoad(cx, cz) || pts.some(([x, z]) => onRoad(x, z)))) continue;   // keep the streets open
       if (fromG && area < 14) continue;                 // sheds and lean-tos: clutter at this scale
@@ -855,9 +857,11 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         face(T, [x1, b0, z1], [x2, wTop, z2], [x1, wTop, z1], [u0, vb], [u1, v1], [u0, v1], col, ox, 0, oz);
       }
       const roofC = new THREE.Color(tall ? (glassB ? 0x3a3f46 : 0x9b9a95) : ROOF[(rnd(3) * ROOF.length) | 0]).multiplyScalar(0.9 + rnd(4) * 0.15);
-      const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
-      const bb = { minx: Math.min(...pts.map(p => p[0])), maxx: Math.max(...pts.map(p => p[0])), minz: Math.min(...pts.map(p => p[1])), maxz: Math.max(...pts.map(p => p[1])) };
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+      for (let k = 0; k < nv; k++) { const px = pts[k][0], pz = pts[k][1]; if (px < minx) minx = px; if (px > maxx) maxx = px; if (pz < minz) minz = pz; if (pz > maxz) maxz = pz; }
+      const bb = { minx, maxx, minz, maxz };
       if (nv === 4 && !tall && kind !== 3) {          // pitched roof along the long side
+        const lens = pts.map((p, k) => Math.hypot(pts[(k + 1) % nv][0] - p[0], pts[(k + 1) % nv][1] - p[1]));
         const k0 = lens[0] + lens[2] >= lens[1] + lens[3] ? 0 : 1, P = i => pts[(k0 + i) % 4];
         const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const r1 = mid(P(0), P(3)), r2 = mid(P(1), P(2)), rise = Math.min(2.4, Math.min(lens[1 - k0], lens[3 - k0]) * 0.32), ry = top + rise;
@@ -1068,6 +1072,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         }
       }
     }
+    if (!pos.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const p = new THREE.Points(g, rwMat); p.frustumCulled = false; p.renderOrder = 2; W.group.add(freeze(p)); return p;
@@ -1136,6 +1141,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
             W.rwXZ = (ix.runways || []).map(r => { const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az); return { ax, az, ux: L ? (bx - ax) / L : 0, uz: L ? (bz - az) / L : 0, L, half: r.width / 2 }; }).filter(r => r.L > 1);
           }
         } catch { /* buildings are a bonus: terrain still works */ }
+        if (!still()) return false;
       }
       if (W.bIndex) {                                   // the airport: graded field, structures, taxiways
         const ok = await apt.setup(W.rwXZ.map(r => ({ ax: r.ax, az: r.az, bx: r.ax + r.ux * r.L, bz: r.az + r.uz * r.L, ux: r.ux, uz: r.uz, L: r.L, half: r.half })), still);

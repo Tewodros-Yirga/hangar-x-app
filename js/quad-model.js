@@ -106,15 +106,23 @@ function buildQuad(opts = {}) {
     for (const a of [45, 135, 225, 315]) s.holes.push(circlePath(r1 + Math.cos(a * D2R) * 0.95, Math.sin(a * D2R) * 0.95, 0.14));
     return s;
   })();
+  const armGeo = slab(armShape, armH, 0.12);
   const MOTORS = [[1, 'front-right', -1, 1, 'ccw'], [2, 'rear-right', -1, -1, 'cw'], [3, 'rear-left', 1, -1, 'ccw'], [4, 'front-left', 1, 1, 'cw']];
   for (const [n, , dx, dz] of MOTORS) {
     const front = dz > 0, phi = Math.atan2(-dz, dx);          // rotate +x onto the arm direction
-    const arm = add(frame, slab(armShape, armH, 0.12), mat(front ? COL.yellow : COL.black, { r: 0.6 }), 0, yBot, 0);
+    const arm = add(frame, armGeo, mat(front ? COL.yellow : COL.black, { r: 0.6 }), 0, yBot, 0);
     arm.rotation.y = phi;
     arm.userData.arm = n;
   }
 
   // Motors, props, ESCs, spin arrows, number labels
+  const propBladeGeo = (() => {
+    const s = new THREE.Shape();                                 // planform: root -> tip along +x
+    s.moveTo(0.6, -0.35); s.bezierCurveTo(3.5, -1.25, 8.5, -1.0, 12.4, -0.35); s.quadraticCurveTo(12.9, 0, 12.4, 0.3);
+    s.bezierCurveTo(8.5, 0.75, 3.5, 0.9, 0.6, 0.35); s.lineTo(0.6, -0.35);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 20 });
+    g.rotateX(Math.PI / 2); return g;
+  })();
   for (const [n, where, dx, dz, spin] of MOTORS) {
     const u = new THREE.Vector3(dx, 0, dz).normalize(), p = u.clone().multiplyScalar(R), y0 = yTop + 0.1;
     const motor = M.part(`Motor ${n} (${where}, ${spin.toUpperCase()})`, 55);
@@ -127,17 +135,10 @@ function buildQuad(opts = {}) {
 
     const prop = M.part(`Propeller ${n} (${spin.toUpperCase()}, 10×4.5)`, 10);
     const yP = y0 + 2.45, bladeM = mat(dz > 0 ? COL.yellow : COL.grey, { r: 0.45, extra: { side: THREE.DoubleSide } });
-    const blade = (() => {
-      const s = new THREE.Shape();                                 // planform: root -> tip along +x
-      s.moveTo(0.6, -0.35); s.bezierCurveTo(3.5, -1.25, 8.5, -1.0, 12.4, -0.35); s.quadraticCurveTo(12.9, 0, 12.4, 0.3);
-      s.bezierCurveTo(8.5, 0.75, 3.5, 0.9, 0.6, 0.35); s.lineTo(0.6, -0.35);
-      const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 20 });
-      g.rotateX(Math.PI / 2); return g;
-    })();
     const hub = new THREE.Group(); hub.position.set(p.x, yP, p.z); hub.rotation.y = n * 0.9; prop.add(hub);
     const pitch = (spin === 'cw' ? -1 : 1) * 12 * D2R;
     for (const k of [0, 1]) {
-      const b = add(hub, blade, bladeM, 0, 0, 0); b.rotation.set(pitch, k * Math.PI, 0, 'YXZ');
+      const b = add(hub, propBladeGeo, bladeM, 0, 0, 0); b.rotation.set(pitch, k * Math.PI, 0, 'YXZ');
     }
     add(hub, new THREE.CylinderGeometry(0.75, 0.75, 0.55, 24), mat(COL.char, { r: 0.4 }), 0, 0, 0);
     add(prop, new THREE.ConeGeometry(0.5, 0.8, 20), mat(COL.metal, { r: 0.2, m: 1 }), p.x, yP + 0.65, p.z);               // prop nut
@@ -821,8 +822,8 @@ function buildPlane(kind, opts = {}) {
   // Labels (control surfaces & CG)
   for (const [txt, x, y, z, col] of [
     ['AIL (GPIO 25)', -36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'], ['AIL (GPIO 25)', 36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'],
-    ['ELE (26)', 0, (isC ? yThrust + 1.4 : yThrust + 14.4) + 3.2, -37.5, '#7dd3fc'],
-    ['RUD (23)', 0, yThrust + 18.5, -39.5, '#c4b5fd'],
+    ['ELE (26)', 0, (isC ? yThrust + 1.4 : yThrust + 9.2) + 3.2, -37.5, '#7dd3fc'],
+    ['RUD (23)', 0, yThrust + (isC ? 18.5 : 11.4), -39.5, '#c4b5fd'],
     ['ESC (27)', 0, yThrust + 6.5, 36.5, '#6ee7b7'],
     ['CG ~29% MAC', 0, wingRefY + 4.8, 10.5, '#f1ab15'],
   ]) {

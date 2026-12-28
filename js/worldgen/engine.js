@@ -51,7 +51,12 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
       // the far plains: endless ground under the horizon, so the world never shows an edge
       build().catch(e => { err = e.message; console.error(e); });
       return true;
-    })().catch(e => { loaded = null; throw e; });
+    })().catch(e => {
+      for (const w of W.splice(0)) w.terminate();
+      wait.clear();
+      loaded = null;
+      throw e;
+    });
   }
   const unzip = async u => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const geo = (o) => { const g = new THREE.BufferGeometry(); for (const [k, a, n, norm] of o) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!norm)); return g; };
@@ -158,7 +163,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
     groundAt(x, z, y) { if (y != null) { you.x = x; you.y = y; you.z = z; } const t = ground.heightAt(x, z), b = buildingAt(x, z), w = b ? -1e9 : water(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, w, roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; r.water = !b && t < w - .3 && r.ground === w; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || land?.hit(x, z, y) || sights?.hit(x, z, y) || coast?.hit(x, z, y) || life?.hit(x, z, y) || treeAt(x, z, y) || (!b && y < w + .1 && t < w - .3 ? { name: 'the water' } : null); return r; },
     update(cam) {
       if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; { const wx = U.uWind.value.x, wy = U.uWind.value.y, wl = Math.hypot(wx, wy); U.uOff.value.x -= dt * (wl > .1 ? wx * 1.8 : 4.2); U.uOff.value.y -= dt * (wl > .1 ? wy * 1.8 : 1.4); } light(dt); { if (T.you) Object.assign(you, T.you(now / 1000)); const h = you.y > 900 ? 999 : you.y - ground.heightAt(you.x, you.z), k = dt > 0 ? 1 / dt : 0; low.vx += ((you.x - low.x) * k - low.vx) * Math.min(1, dt * 8); low.vz += ((you.z - low.z) * k - low.vz) * Math.min(1, dt * 8); if (Math.abs(you.x - low.x) + Math.abs(you.z - low.z) > 200) low.vx = low.vz = 0; low.x = you.x; low.z = you.z; const v = Math.hypot(low.vx, low.vz); low.ux = v > .5 ? low.vx / v : 0; low.uz = v > .5 ? low.vz / v : 1; low.low = h < 16 && v > 6; low.people = low.cars = 0; }
-      traffic?.update(dt, cam, low); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); under?.update(cam, quality()); { const t = Math.min(1, forestAt(cam.x, cam.z) * 1.6) * Math.min(1, Math.max(0, (62 - cam.y + ground.heightAt(cam.x, cam.z)) / 45)); U.uCan.value += (t - U.uCan.value) * (1 - Math.exp(-dt * 2.1)); } rail?.update(dt); apron?.update(dt, now / 1000); air?.update(dt, now / 1000, you); jets?.update(cam, ultra() ? 'ultra' : quality()); sights?.update(dt, now / 1000, cam); coast?.update(dt, now / 1000); metro?.update(dt); people?.update(dt, now / 1000, cam, quality(), low); field?.update(now / 1000, cam);
+      traffic?.update(dt, cam, low); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); under?.update(cam, quality()); { const t = Math.min(1, forestAt(cam.x, cam.z) * 1.6) * Math.min(1, Math.max(0, (62 - cam.y + ground.heightAt(cam.x, cam.z)) / 45)); U.uCan.value += (t - U.uCan.value) * (1 - Math.exp(-dt * 2.1)); } rail?.update(dt); apron?.update(dt, now / 1000); air?.update(dt, now / 1000, you); jets?.update(cam, ultra() ? 'ultra' : quality()); sights?.update(dt, now / 1000, cam); coast?.update(dt, now / 1000, cam); metro?.update(dt); people?.update(dt, now / 1000, cam, quality(), low); field?.update(now / 1000, cam);
       if (now - scan < 90) return; scan = now; frame++;
       const out = [], S = 8000, R = 6, bx = Math.floor(cam.x / S), bz = Math.floor(cam.z / S); let all = true; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (!walk((bx + i) * S, (bz + j) * S, S, cam, out) && Math.abs(i) < 2 && Math.abs(j) < 2) all = false; pump(); const show = new Set(out);
       for (const [k, t] of tiles) { if (t.mesh) t.mesh.visible = show.has(t); if (frame - t.seen > 25 && !t.busy) { if (t.mesh) { root.remove(t.mesh); t.mesh.geometry.dispose(); } tiles.delete(k); } }
@@ -187,7 +192,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
         sf = sf % 8 + 1; const hl = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }; JP.copy(camera.projectionMatrix); const e = camera.projectionMatrix.elements; jx = hl(sf, 2) * 2 / size.x; jy = hl(sf, 3) * 2 / size.y; e[8] += jx; e[9] += jy; }
       renderer.setRenderTarget(colour); renderer.render(scene, camera);
       if (steady) camera.projectionMatrix.copy(JP);
-      const c = L.cloud.uniforms, A = L.accum.uniforms, C = L.comp.uniforms, a = renderer.shadowMap.autoUpdate, H = [Math.round(size.x * (T.hist || Z.hist)), Math.round(size.y * (T.hist || Z.hist))]; renderer.shadowMap.autoUpdate = false;
+      const c = L.cloud.uniforms, A = L.accum.uniforms, C = L.comp.uniforms, a = renderer.shadowMap.autoUpdate, H = [Math.max(2, Math.round(size.x * (T.hist || Z.hist))), Math.max(2, Math.round(size.y * (T.hist || Z.hist)))]; renderer.shadowMap.autoUpdate = false;
       if (!hist[0] || hist[0].width !== H[0] || hist[0].height !== H[1]) { hist.forEach(t => t.dispose()); hist = [0, 1].map(() => new THREE.WebGLRenderTarget(H[0], H[1], { type: THREE.HalfFloatType, depthBuffer: false })); cut = true; }
       // turning view: lean on the new picture more, so the old one doesn't smear behind it
       { const e = camera.matrixWorld.elements, now = performance.now(), dt = Math.max(.004, (now - fz.t) / 1000), w = Math.acos(Math.min(1, Math.abs(e[8] * fz.x + e[9] * fz.y + e[10] * fz.z))) / dt; turn += (Math.min(2, w) - turn) * (1 - Math.exp(-dt * 13)); fz.dt = Math.min(.05, dt); Object.assign(fz, { x: e[8], y: e[9], z: e[10], t: now }); }
