@@ -213,5 +213,6 @@ export function createAirfield(THREE, L, ground) {
         RC.needsUpdate = true;
       }
       radar.rotation.y = t * 1.1;
+      radar.updateMatrix();
     } };
 }

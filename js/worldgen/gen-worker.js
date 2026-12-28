@@ -9,11 +9,11 @@ import { building, setBlocked } from './architecture.js';
 const { N, CELL, HALF } = G, M = N / 2, NZ = makeNoise(G.SEED + 3);
 let H, calm, flow, map, ground, forest, SH;
 const hash = new Map(), HC = 100, key = (x, z) => Math.floor(x / HC) * 1e5 + Math.floor(z / HC), into = (x, z, o) => { const k = key(x, z); hash.has(k) ? hash.get(k).push(o) : hash.set(k, [o]); };
-const gun = async (u) => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const gun = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status} ${u}`); return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 const post = (id, o, t = []) => self.postMessage({ id, ...o }, t);
 
 async function init(base) {
-  const [a, c, f, m] = await Promise.all([gun(base + 'height.bin'), gun(base + 'calm.bin'), gun(base + 'flow.bin'), fetch(base + 'map.json').then(r => r.json())]);
+  const [a, c, f, m] = await Promise.all([gun(base + 'height.bin'), gun(base + 'calm.bin'), gun(base + 'flow.bin'), fetch(base + 'map.json').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status} ${base}map.json`); return r.json(); })]);
   H = new Float32Array(N * N); for (let j = 0; j < N; j++) { let p = 0; for (let i = 0; i < N; i++) { const k = j * N + i, z = a[k] | a[N * N + k] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 0xffff; H[k] = p / 10 - 500; } }
   calm = c; flow = f; map = m; ground = G.makeGround(H, calm);
   map.buildings.forEach(b => into(b[0], b[1], { b, r: Math.hypot(b[3], b[4]) / 2 }));

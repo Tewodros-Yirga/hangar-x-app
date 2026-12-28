@@ -36,8 +36,8 @@ export function createTower() {
     free(id, keys) { for (const k of keys) if (own[k] === id) delete own[k]; } };
 }
 export class Mover {
-  constructor(id, tower, acc) { this.id = id; this.tw = tower; this.acc = acc; this.P = null; this.on = false; this.pitch = this.bank = this.h = 0; }
-  start(P, d = 0) { this.P = P; this.d = d; this.v = 0; this.i = 0; this.n = 0; while (P.nd[this.n] < d) this.n++; this.on = true; this.done = false; this.t = 0; this.orb = null; this.pitch = this.bank = this.rv = 0; while (this.i < P.O.length - 2 && P.O[this.i + 1].d < d) this.i++; this.v = P.O[this.i].v; this.h = P.O[this.i].h; this.place(0); }
+  constructor(id, tower, acc) { this.id = id; this.tw = tower; this.acc = acc; this.P = null; this.on = false; this.x = this.y = this.z = this.pitch = this.bank = this.h = 0; }
+  start(P, d = 0) { this.P = P; this.d = d; this.v = 0; this.i = 0; this.n = 0; while (this.n < P.nd.length && P.nd[this.n] < d) this.n++; this.on = true; this.done = false; this.t = 0; this.orb = null; this.pitch = this.bank = this.rv = 0; while (this.i < P.O.length - 2 && P.O[this.i + 1].d < d) this.i++; this.v = P.O[this.i].v; this.h = P.O[this.i].h; this.place(0); }
   next() { this.n++; this.t = 0; }
   place(dt) {
     const { O } = this.P; while (this.i < O.length - 2 && O[this.i + 1].d <= this.d) this.i++; const a = O[this.i], b = O[this.i + 1], t = Math.min(1, (this.d - a.d) / (b.d - a.d || 1)); this.x = a.x + (b.x - a.x) * t; this.z = a.z + (b.z - a.z) * t; const y0 = this.y; this.y = a.y + (b.y - a.y) * t; let h = a.h + wrap(b.h - a.h) * (a.rev === b.rev ? t : 0), turn = 0;
