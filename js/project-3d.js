@@ -106,6 +106,7 @@ const buildModel = (k, opts) => k === 'hxtx' ? buildTransmitter(opts)
   : buildQuad(opts);
 
 function clearSelection() {
+  cancelAnimationFrame(tween); tween = 0;
   if (selectedPart) {
     origEmissive.forEach(({ mat, em }) => { if (mat && mat.emissive) mat.emissive.copy(em); });
     const was = baseParts.find(b => b.obj === selectedPart);
@@ -188,12 +189,23 @@ function animateExplode(b) {
 
 function disposeModel() {
   clearSelection();
+  cancelAnimationFrame(tween); tween = 0;
   if (!model) return;
   scene.remove(model.root);
+  const seenGeo = new Set(), seenMat = new Set(), seenTex = new Set();
+  const texKeys = ['map', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'];
   model.root.traverse(o => {
-    if (o.isMesh || o.isSprite) {
-      o.geometry && o.geometry.dispose();
-      if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); }
+    if (o.geometry && !seenGeo.has(o.geometry)) { seenGeo.add(o.geometry); o.geometry.dispose(); }
+    if (!o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || seenMat.has(m)) continue;
+      seenMat.add(m);
+      for (const k of texKeys) {
+        const t = m[k];
+        if (t && !seenTex.has(t) && !t.userData?.shared) { seenTex.add(t); t.dispose(); }
+      }
+      m.dispose();
     }
   });
   model = null; baseParts = [];
@@ -426,7 +438,7 @@ $('p3dSolder').onclick = async () => {
 };
 $('p3dPartClear').onclick = () => { clearSelection(); applyExplode(globalAmt); };
 $('p3dPartApart').onclick = () => animateExplode(subAmt > 0.2 ? 0 : 0.8);
-$('p3dExplode').oninput = e => { if (selectedPart) focusPart(+e.target.value > 0.02); applyExplode(+e.target.value); };
+$('p3dExplode').oninput = e => { cancelAnimationFrame(tween); tween = 0; if (selectedPart) focusPart(+e.target.value > 0.02); applyExplode(+e.target.value); };
 const toggleSpin = () => {
   if (!controls) return;
   controls.autoRotate = !controls.autoRotate;

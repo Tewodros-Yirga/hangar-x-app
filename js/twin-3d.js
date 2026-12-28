@@ -42,7 +42,10 @@ function start(host) {
   // heading + = clockwise from above.
   let lastData = 0;
   addEventListener(host.dataset.event, e => {
-    const { pitch = 0, roll = 0, heading = 0 } = e.detail || {};
+    const d = e.detail || {};
+    const pitch = Number.isFinite(d.pitch) ? d.pitch : 0;
+    const roll = Number.isFinite(d.roll) ? d.roll : 0;
+    const heading = Number.isFinite(d.heading) ? d.heading : 0;
     quad.rotation.set(-pitch * Math.PI / 180, -heading * Math.PI / 180, roll * Math.PI / 180);
     lastData = performance.now();
   });
@@ -61,7 +64,7 @@ function start(host) {
   let drawn = false;
   const loop = () => {
     requestAnimationFrame(loop);
-    if (!visible || host.closest('[hidden]')) return;
+    if (!visible || !host.clientWidth || !host.clientHeight || host.closest('[hidden]')) return;
     if (drawn && !dragging && performance.now() - lastData > 1500) return;   // nothing new: save the battery
     controls.update(); renderer.render(scene, camera); drawn = true;
   };

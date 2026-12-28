@@ -126,10 +126,11 @@ function partObject(part, wire) {
       break;
     }
     case 'wing': {
-      const af = airfoil(p.thickness / 100, p.camber / 100), half = p.span / 2, st = 9, secs = [];
+      const span = Math.max(0.01, p.span), rootChord = Math.max(0.01, p.rootChord);
+      const af = airfoil(p.thickness / 100, p.camber / 100), half = span / 2, st = 9, secs = [];
       for (let i = 0; i < st; i++) {
-        const x = -half + p.span * i / (st - 1), f = Math.abs(x) / half;
-        const c = p.rootChord * (1 - (1 - p.taper) * f);
+        const x = -half + span * i / (st - 1), f = Math.abs(x) / half;
+        const c = rootChord * (1 - (1 - p.taper) * f);
         const y0 = Math.abs(x) * Math.tan(p.dihedral * Math.PI / 180);
         const zq = -Math.abs(x) * Math.tan(p.sweep * Math.PI / 180);           // quarter-chord sweeps back
         secs.push(af.map(([xc, yc]) => new THREE.Vector3(x, y0 + yc * c, zq + (0.25 - xc) * c)));
@@ -225,7 +226,7 @@ function mainWing(design) {
 export function balance(design, objects) {
   let M = 0, thrust = 0; const c = new THREE.Vector3(), tmp = new THREE.Vector3(), box = new THREE.Box3();
   for (const part of design.parts) {
-    const m = +part.mass || 0, objs = objects.get(part.id) || [];
+    const m = Math.max(0, +part.mass || 0), objs = objects.get(part.id) || [];
     for (const o of objs) {
       if (m) { box.setFromObject(o); box.getCenter(tmp); c.addScaledVector(tmp, m); M += m; }
       if (part.type === 'motor' && +part.thrust) thrust += +part.thrust;
@@ -235,10 +236,10 @@ export function balance(design, objects) {
   const wing = mainWing(design);
   if (wing && out.cg) {
     const w = wing.p, lam = w.taper, half = w.span / 2;
-    const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
-    const yMac = (w.span / 6) * (1 + 2 * lam) / (1 + lam);               // spanwise station of the MAC
+    const mac = ((2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam || 1)) || 1;
+    const yMac = (w.span / 6) * (1 + 2 * lam) / (1 + lam || 1);               // spanwise station of the MAC
     const zLE = wing.pos[2] - yMac * Math.tan(w.sweep * D2R) + 0.25 * mac;  // MAC leading edge (z forward)
-    const area = w.span * w.rootChord * (1 + lam) / 2;
+    const area = (w.span * w.rootChord * (1 + lam) / 2) || 1;
     const tailed = design.parts.some(p => p.role === 'stab') || design.parts.some(p => p.type === 'fin' && !p.mirror);
     out.wing = { mac, zLE, area, half, y: wing.pos[1], pct: (zLE - out.cg.z) / mac * 100,
       range: tailed ? [25, 33] : null, loading: M / (area / 100) };
@@ -283,13 +284,15 @@ function stats(design, root, bal = {}) {
   const wing = mainWing(design);
   if (wing) {
     const w = wing.p, lam = w.taper, area = w.span * w.rootChord * (1 + lam) / 2;
-    const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam);
-    out.push({ label: 'Wing area', value: `${(area / 100).toFixed(1)} dm²` }, { label: 'Aspect ratio', value: (w.span * w.span / area).toFixed(1) },
-             { label: 'Mean chord', value: `${mac.toFixed(1)} cm` });
-    const stab = design.parts.find(p => p.role === 'stab' && p.type === 'wing');
-    if (stab) {
-      const s = stab.p, sh = s.span * s.rootChord * (1 + s.taper) / 2, lh = Math.abs(wing.pos[2] - stab.pos[2]);
-      out.push({ label: 'Tail volume (Vh)', value: (sh * lh / (area * mac)).toFixed(2), hint: 'Rule of thumb for trainers: about 0.4–0.6' });
+    const mac = (2 / 3) * w.rootChord * (1 + lam + lam * lam) / (1 + lam || 1);
+    if (area > 0 && mac > 0) {
+      out.push({ label: 'Wing area', value: `${(area / 100).toFixed(1)} dm²` }, { label: 'Aspect ratio', value: (w.span * w.span / area).toFixed(1) },
+               { label: 'Mean chord', value: `${mac.toFixed(1)} cm` });
+      const stab = design.parts.find(p => p.role === 'stab' && p.type === 'wing');
+      if (stab) {
+        const s = stab.p, sh = s.span * s.rootChord * (1 + s.taper) / 2, lh = Math.abs(wing.pos[2] - stab.pos[2]);
+        out.push({ label: 'Tail volume (Vh)', value: (sh * lh / (area * mac)).toFixed(2), hint: 'Rule of thumb for trainers: about 0.4–0.6' });
+      }
     }
   }
   // Propeller clearance: closest pair of propellers (works for any multirotor)
@@ -347,9 +350,9 @@ function stats(design, root, bal = {}) {
   if (bal.multi && bal.mass > 0) {
     const bat = design.parts.find(p => /batter|lipo/i.test(p.name));
     const mAh = (bat && +(bat.name.match(/(\d{3,5})\s*mAh/i) || [])[1]) || (typeof Settings !== 'undefined' ? +Settings.get().capacityMah : 0);
-    const cells = (bat && +(bat.name.match(/(\d)\s*S\b/) || [])[1]) || (typeof Settings !== 'undefined' ? +Settings.get().cells : 3);
+    const cells = Math.max(1, (bat && +(bat.name.match(/(\d)\s*S\b/) || [])[1]) || (typeof Settings !== 'undefined' ? +Settings.get().cells : 3) || 3);
     const watts = bal.mass / 7, amps = watts / (cells * 3.7);
-    if (mAh) {
+    if (mAh && amps > 0) {
       const min = 0.8 * mAh / 1000 / amps * 60;
       out.push({ label: 'Hover estimate', value: `~${Math.round(min)} min`, warn: min < 6,
         hint: `Rough: ~${Math.round(watts)} W, ~${amps.toFixed(1)} A from ${cells}S ${mAh} mAh (typical 7 g/W, 80 % of the pack). Real flying uses more than hovering.` });
@@ -646,7 +649,7 @@ export function newDesign(name, template) {
     const tmp = buildDesign(d).root;
     const box = new THREE.Box3().setFromObject(tmp);
     disposeRoot(tmp);
-    for (const p of d.parts) p.pos[1] = +(p.pos[1] - box.min.y).toFixed(2);
+    if (Number.isFinite(box.min.y)) for (const p of d.parts) p.pos[1] = +(p.pos[1] - box.min.y).toFixed(2);
   }
   for (const p of d.parts) { p.pos = p.pos.map(v => +(+v).toFixed(2)); p.rot = p.rot.map(v => +(+v).toFixed(1)); }
   autoBalance(d);                                     // planes start with the battery placed for a sensible CG
