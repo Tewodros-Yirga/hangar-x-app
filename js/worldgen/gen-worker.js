@@ -159,7 +159,7 @@ function furnish(D, k) {
         const cx2 = px + dx * o - dz / l * s * (r.w / 2 - .1) + Math.cos(a) * u, cz2 = pz + dz * o + dx / l * s * (r.w / 2 - .1) + Math.sin(a) * u, C = CARS[(H(n + u * 3) * CARS.length) | 0], y2 = r.p[i + 1] + (r.p[i + 5] - r.p[i + 1]) * o + .24, van = H(n + u * 5) < .16, q = (w, d, m = 0) => rect(cx2, cz2, a, w, d, m, 0), P = (A, y0, y1, c, T, B, t = 0) => D.prism(A, y2 + y0, y2 + y1, c, t, .3, T || c, 0, B), GL = [.03, .04, .05];
         if (!van) { const f = H(n + u * 7) < .5 ? 1 : -1, ca = Math.cos(a) * f, sa = Math.sin(a) * f; carInto(D, (H(n + u * 9) * 3) | 0, C, p => [cx2 + ca * p[2] + sa * p[0], y2 + p[1], cz2 + sa * p[2] - ca * p[0]], p => [ca * p[2] + sa * p[0], p[1], sa * p[2] - ca * p[0]], 0); continue; }
         for (const m of [-1.32, 1.32]) P(q(.64, 1.76, m), 0, .62, [.012, .012, .013]);
-        P(q(4.25, 1.72), .24, .55, C, C, q(4.35, 1.78)); P(q(4.35, 1.78), .55, van ? 1.05 : .82, C, C, q(van ? 4.3 : 4.1, 1.66)); if (van) { P(q(4.1, 1.62, -.05), 1.05, 1.55, GL, GL, q(3.7, 1.5, -.15)); P(q(3.7, 1.5, -.15), 1.55, 1.95, C, C, q(3.5, 1.4, -.15)); } else { P(q(2.75, 1.56, -.15), .82, 1.32, GL, GL, q(1.75, 1.3, -.2)); P(q(1.8, 1.34, -.2), 1.32, 1.38, C, C, q(1.6, 1.2, -.2)); }
+        P(q(4.25, 1.72), .24, .55, C, C, q(4.35, 1.78)); P(q(4.35, 1.78), .55, 1.05, C, C, q(4.3, 1.66)); P(q(4.1, 1.62, -.05), 1.05, 1.55, GL, GL, q(3.7, 1.5, -.15)); P(q(3.7, 1.5, -.15), 1.55, 1.95, C, C, q(3.5, 1.4, -.15));
         P(q(.05, 1.3, 2.16), .6, .72, [.75, .75, .68]); P(q(.05, 1.4, -2.16), .62, .74, [.35, .02, .015]); }
       if (h < .2) { b(1.8, .5, .42, .48, WD); b(1.8, .06, .6, .95, WD, 0, .26); for (const u of [-.75, .75]) b(.08, .45, -.3, .42, DK, u); }
       else if (h < .42) { b(1.5, 1.1, -.4, .55, ST); b(1.25, .85, .55, 1.15 + H(n + .3) * .5, [LF[0] * 1.2, LF[1] * 1.2, LF[2]]); if (H(n + .6) < .5) b(1, .6, 1.1, 1.75, [.30 * H(n + .7) + .1, .05, .10 * H(n + .8)]); }
@@ -197,7 +197,7 @@ function furnish(D, k) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = x + sx * 9.8, pz = z + sz * 9.8; D.prism(rect(px, pz, 0, 1.1, 1.1), y, y + 1.15, WH, 0, .2, ST, 0); D.prism(rect(px, pz, 0, .62, .62), y + 1.15, y + 1.95, hex(0x88b4c4), 0, .2); }
   }
 }
-let HP; const nearHighway = (x, z) => { HP ||= map.roads.find(r => r.c === 0).p; for (let i = 0; i < HP.length; i += 4) if (Math.hypot(HP[i] - x, HP[i + 2] - z) < 17) return true; return false; };
+let HP; const nearHighway = (x, z) => { HP ||= map.roads.filter(r => r.c === 0).map(r => r.p); for (const p of HP) for (let i = 0; i < p.length; i += 4) if (Math.hypot(p[i] - x, p[i + 2] - z) < 17) return true; return false; };
 function water() {
   const P = [], F = [], ix = [], V = (x, z, u, v) => { const y = G.waterLevel(z); P.push(x, y, z); F.push(y - ground.heightAt(x, z), u, v); return P.length / 3 - 1; };
   let pr = null; for (let z = -HALF; z <= 13000; z += 25) { const hw = G.riverHalf(z) + 9, xr = G.riverX(z), row = []; for (let k = 0; k <= 10; k++) row.push(V(xr + (k / 5 - 1) * hw, z, .0, -1)); if (pr) for (let k = 0; k < 10; k++) { const xm = xr; if (G.lakeIn(xm, z) > 0) continue; ix.push(pr[k], row[k], pr[k + 1], pr[k + 1], row[k], row[k + 1]); } pr = row; }
@@ -218,7 +218,7 @@ function cloudNoise(n = 64) {
   // twice as fine, through a smooth curve in all three directions: a coarse volume shows its layers as lines in the clouds
   let S = Float32Array.from(D), dim = [n, n, n]; for (let ax = 0; ax < 3; ax++) { const e = [...dim]; e[ax] *= 2; const o = new Float32Array(e[0] * e[1] * e[2] * 2), str = [1, dim[0], dim[0] * dim[1]][ax] * 2; for (let z = 0, k = 0; z < e[2]; z++) for (let y = 0; y < e[1]; y++) for (let x = 0; x < e[0]; x++) { const c = [x, y, z], i = c[ax] >> 1, h = c[ax] & 1; c[ax] = 0; const b0 = ((c[2] * dim[1] + c[1]) * dim[0] + c[0]) * 2, at = j => b0 + ((j + n) % n) * str, a = at(i - 1), b = at(i), d = at(i + 1); for (let g = 0; g < 2; g++, k++) o[k] = h ? (S[b + g] + S[d + g]) * .5 : S[a + g] * .125 + S[b + g] * .75 + S[d + g] * .125; } S = o; dim = e; }
   const D2 = Uint8Array.from(S, v => v + .5);
-  const m = 256, W = new Uint8Array(m * m * 4), t = (f, x, y) => { const u = x / m, v = y / m, q = (a2, b2) => f(a2, b2), s = 1 / m; return mix(mix(q(x, y), q(x - m, y), smooth(.0, 1, u)), mix(q(x, y - m), q(x - m, y - m), smooth(0, 1, u)), smooth(0, 1, v)); };
+  const m = 256, W = new Uint8Array(m * m * 4), t = (f, x, y) => { const u = x / m, v = y / m, q = (a2, b2) => f(a2, b2); return mix(mix(q(x, y), q(x - m, y), smooth(.0, 1, u)), mix(q(x, y - m), q(x - m, y - m), smooth(0, 1, u)), smooth(0, 1, v)); };
   for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const k = (y * m + x) * 4; W[k] = clamp(t((p, q) => NZ.fbm(p / 26, q / 26, 4), x, y) * 1.25 + .5, 0, 1) * 255; W[k + 1] = clamp(t((p, q) => NZ.fbm(p / 60 + 7, q / 60, 3), x, y) * 1.3 + .5, 0, 1) * 255; W[k + 2] = clamp(t((p, q) => NZ.fbm(p / 9 + 3, q / 40, 5), x, y) * 1.4 + .5, 0, 1) * 255; W[k + 3] = clamp(t((p, q) => NZ.fbm(p / 5, q / 5, 4), x, y) * 1.2 + .5, 0, 1) * 255; }
   return { D: D2, W };
 }
@@ -234,8 +234,8 @@ self.onmessage = async ({ data: q }) => {
     if (q.t === 'init') { await init(q.base); const { A, B } = masks(), c = cloudNoise(), g = groundTex(); post(q.id, { A, B, D: c.D, W: c.W, g, map }, [A.buffer, B.buffer, c.D.buffer, c.W.buffer, g.buffer]); }
     else if (q.t === 'city') { const { c, det } = city(); post(q.id, { c, det }, c.flatMap(o => Object.values(o.a).map(v => v.buffer))); }
     else if (q.t === 'detail') { const d = detail(q.k); post(q.id, { d }, Object.values(d).map(v => v.buffer)); }
-    else if (q.t === 'roads') post(q.id, roads());
-    else if (q.t === 'water') post(q.id, water());
+    else if (q.t === 'roads') { const o = roads(); post(q.id, o, [o.st.buffer, o.J.buffer, o.doors.buffer, o.lamps.buffer, ...Object.values(o.br).map(v => v.buffer), ...o.tiles.flatMap(t => [t.p.buffer, t.f.buffer])]); }
+    else if (q.t === 'water') { const o = water(); post(q.id, o, [o.P.buffer, o.F.buffer, o.ix.buffer]); }
     else if (q.t === 'tile') { const o = tile(q.x, q.z, q.s); post(q.id, o, [o.P.buffer, o.Q.buffer, o.W.buffer]); }
     else if (q.t === 'trees') { const L = trees(q.x, q.z); post(q.id, { L }, L.map(a => a.buffer)); }
     else if (q.t === 'shade') { const o = sunShade(...q.sun); post(q.id, { o }, [o.buffer]); }

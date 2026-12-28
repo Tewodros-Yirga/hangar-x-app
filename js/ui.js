@@ -198,7 +198,7 @@ const UI = (() => {
       const page = html.replace('</body>', '<script>addEventListener("load",()=>setTimeout(()=>print(),400))<\/script></body>');
       const url = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
       const w = window.open(url, '_blank');
-      if (!w) toast('Allow pop-ups to print, or download the picture (PNG) instead', 4500);
+      if (!w) { URL.revokeObjectURL(url); toast('Allow pop-ups to print, or download the picture (PNG) instead', 4500); return; }
       setTimeout(() => URL.revokeObjectURL(url), 120000);
       return;
     }

@@ -63,6 +63,7 @@
   }
   async function disconnect() {
     reading = false;
+    if (capture) { clearTimeout(capture.timer); const c = capture; capture = null; c.reject(new Error('disconnected')); }
     try { await writer.close(); } catch { }
     try { await port.close(); } catch { }
     port = null; writer = null;
@@ -82,7 +83,7 @@
   function ask(line, until, ms = 8000) {
     return new Promise(async (resolve, reject) => {
       if (capture) { reject(new Error('busy')); return; }
-      capture = { text: '', until, resolve, timer: setTimeout(() => { const c = capture; capture = null; c ? resolve(c.text) : reject(new Error('timeout')); }, ms) };
+      capture = { text: '', until, resolve, reject, timer: setTimeout(() => { const c = capture; capture = null; c ? resolve(c.text) : reject(new Error('timeout')); }, ms) };
       if (!(await send(line))) { clearTimeout(capture.timer); capture = null; reject(new Error('not connected')); }
     });
   }

@@ -442,7 +442,7 @@ function ogiveSpinnerGeo(rBase, len) {
 function wheelPantGeo(w, h, len) {
   const pts = [];
   for (let i = 0; i <= 18; i++) {
-    const t = i / 18, x = t * 2 - 1;
+    const t = i / 18;
     // Teardrop: fuller forward (+z -> t near 0.65), tapering smoothly aft (t -> 0)
     const env = Math.max(0.001, 1.16 * Math.pow(t, 0.72) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 3.2))));
     pts.push(new THREE.Vector2(env * 0.5, (t - 0.55) * len));
@@ -470,22 +470,6 @@ function buildPropBladeGeo(radius, maxChord, pitchRootDeg = 28, pitchTipDeg = 12
       const px = (0.35 - xc) * c, py = yc * c;
       return [px * ct - py * st, y, px * st + py * ct];
     }));
-  }
-  return loftRings(secs, { flip: true });
-}
-
-// Curved streamline canopy/windshield shell lofted over a sequence of [z, yc, hw, archH].
-function canopyShellGeo(rows) {
-  const archPts = 20, secs = [];
-  for (const [z, yc, hw, ah] of rows) {
-    const ring = [];
-    // Upper dome arch from -hw (+x left) over top to +hw (-x right), then flat under-return
-    for (let i = 0; i <= archPts; i++) {
-      const a = Math.PI * (1 - i / archPts);      // PI (-x right side) -> 0 (+x left side)
-      ring.push([hw * Math.cos(a), yc + ah * Math.sin(a), z]);
-    }
-    ring.push([hw * 0.72, yc - 0.15, z], [0, yc - 0.2, z], [-hw * 0.72, yc - 0.15, z]);
-    secs.push(ring);
   }
   return loftRings(secs, { flip: true });
 }
@@ -532,10 +516,6 @@ function buildPlane(kind, opts = {}) {
   const M = newModel(), isC = kind === 'cessna', shell = !!opts.xray;
   const shellM = (color, r = 0.42, m = 0.08) => mat(color, {
     r, m, extra: shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {},
-  });
-  const glassM = () => new THREE.MeshStandardMaterial({
-    color: 0x162638, roughness: 0.08, metalness: 0.32,
-    ...(shell ? { transparent: true, opacity: 0.24, depthWrite: false } : {}),
   });
   // the painted skin (plane-skin.js): windows, doors, stripes, registration
   const skin = planeSkin(isC ? 'cessna' : 'da40'), see = shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {};
@@ -588,7 +568,7 @@ function buildPlane(kind, opts = {}) {
 
     // High strut-braced wing (NACA 2412: straight inner panel + tapered outer panel + rounded Cessna tips)
     const wing = M.part('Main wing (108 cm, NACA 2412 + struts + flaps)', 165);
-    const wingY = 20.1, zLE = 15.2, span = 108, rootC = 17.5, tipC = 12.2, dih = 1.8;
+    const wingY = 20.1, zLE = 15.2, rootC = 17.5, tipC = 12.2, dih = 1.8;
     const yAt = s => wingY + s * Math.tan(dih * D2R);
     const wStations = [
       [0,    yAt(0),    zLE,       rootC, 0, afWingC],

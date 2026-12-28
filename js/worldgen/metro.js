@@ -4,7 +4,7 @@ import { Mesh, S, hex, rect } from './mesh.js';
 export function createMetro(THREE, L, ground, solid, map) {
   const group = new THREE.Group(), Q = map.metro.p, N = Q.length / 3, M = new Mesh(), HULL = hex(0xf2f3f1), ST = hex(0x9aa0a6), DK = hex(0x3b3f45), LED = hex(0x7fd4ff), LEDY = hex(0xf1ab15), GL = hex(0x4d7288), D = new Float32Array(N), p = i => { const k = Math.max(0, Math.min(N - 1, i)) * 3; return [Q[k], Q[k + 1], Q[k + 2]]; };
   for (let i = 1; i < N; i++) { const a = p(i - 1), b = p(i); D[i] = D[i - 1] + Math.hypot(a[0] - b[0], a[2] - b[2]); }
-  const nr = i => { const a = p(i - 1), b = p(i + 1), l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [-(b[2] - a[2]) / l, (b[0] - a[0]) / l]; }, at = (i, o, y) => { const n = nr(i), q = p(i); return [q[0] + n[0] * o, q[1] + y, q[2] + n[1] * o]; }, two = (a, b, c, d, col, t = 0) => { M.quad(a, b, c, d, col, t, .4, 10, 2); M.quad(d, c, b, a, col, t, .4, 10, 2); };
+  const nr = i => { const a = p(i - 1), b = p(i + 1), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [-(b[2] - a[2]) / l, (b[0] - a[0]) / l]; }, at = (i, o, y) => { const n = nr(i), q = p(i); return [q[0] + n[0] * o, q[1] + y, q[2] + n[1] * o]; }, two = (a, b, c, d, col, t = 0) => { M.quad(a, b, c, d, col, t, .4, 10, 2); M.quad(d, c, b, a, col, t, .4, 10, 2); };
   let portal = -1;
   for (let i = 0; i < N - 1; i++) { const q = p(i), g = ground.heightAt(q[0], q[2]); if (q[1] < g - 7.5) { if (portal < 0) portal = i; continue; } if (q[1] < g + .5 && portal < 0) portal = i;
     const st = [[-4.3, .9], [-4.3, -.1], [-2, -1.9], [2, -1.9], [4.3, -.1], [4.3, .9], [4, .9], [4, .1], [-4, .1], [-4, .9]]; for (let k = 0; k < st.length; k++) { const [o0, y0] = st[k], [o1, y1] = st[(k + 1) % st.length]; two(at(i, o0, y0), at(i + 1, o0, y0), at(i + 1, o1, y1), at(i, o1, y1), k === 7 ? DK : HULL); }
@@ -51,6 +51,7 @@ export function createMetro(THREE, L, ground, solid, map) {
     const q0 = at(k - 4, side * 4.38, 2.66), q1 = at(k + 4, side * 4.38, 2.66), dx = q1[0] - q0[0], dz = q1[2] - q0[2], ln = Math.hypot(dx, dz), mat = new THREE.MeshBasicMaterial({ color: 0xf1ab15, toneMapped: false });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, ln), mat); bar.position.set((q0[0] + q1[0]) / 2, q0[1], (q0[2] + q1[2]) / 2); bar.rotation.y = Math.atan2(dx, dz); group.add(bar); return { k, side, mat };
   }));
+  let clock = 0;
   const trains = [1, -1].map((side, t) => ({ side, d: t ? D[N - 1] * .6 : D[map.metro.st[0]], v: 0, k: t ? 0 : 1, dir: t ? -1 : 1, hold: 4, cars: [0, 1, 2, 3].map(k => { const m = k ? new THREE.Mesh(car.geometry, car.material) : (t ? new THREE.Mesh(car.geometry, car.material) : car); m.layers.enable(3); m.frustumCulled = false; group.add(m); return m; }) })), stops = map.metro.st.map(i => D[i]), END = D[N - 1];
   const place = (d, off, out) => { let lo = 0, hi = N - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; D[m] < d ? lo = m : hi = m; } const t = (d - D[lo]) / (D[hi] - D[lo] || 1), a = at(lo, off, .24), b = at(hi, off, .24); for (let k = 0; k < 3; k++) out[k] = a[k] + (b[k] - a[k]) * t; out[3] = Math.atan2(b[0] - a[0], b[2] - a[2]); out[4] = Math.atan2(b[1] - a[1], Math.hypot(b[0] - a[0], b[2] - a[2])); return out; }, tmp = [];
   const cells = new Map(); for (let i = 0; i < N; i++) { const q = p(i), k = Math.floor(q[0] / 60) * 1e5 + Math.floor(q[2] / 60); cells.has(k) ? cells.get(k).push(i) : cells.set(k, [i]); }
@@ -59,13 +60,13 @@ export function createMetro(THREE, L, ground, solid, map) {
     open(k, side) { return stops[k] != null && trains.some(T => T.side === side && T.hold > 1.5 && Math.abs(T.d - stops[k]) < 2); },
     near(x, z) { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of cells.get((a + i) * 1e5 + b + j) || []) { const q = p(k); if (Math.hypot(q[0] - x, q[2] - z) < 9) return true; } return false; },
     hit(x, z, y) { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of cells.get((a + i) * 1e5 + b + j) || []) { const q = p(k), d = Math.hypot(q[0] - x, q[2] - z), st = map.metro.st.some(s => Math.abs(s - k) < 6); if (st ? d < 10 && y > q[1] - 1 && y < q[1] + 10 : d < 5.6 && y > q[1] - 2.4 && y < q[1] + 4) return { name: st ? 'a metro station' : 'the metro line' }; } return null; },
-    update(dt) { for (const T of trains) { const o = trains[0] === T ? trains[1] : trains[0]; if (T.dir < 0 && T.hold > 0 && T.hold <= dt && Math.abs(T.d - stops[0]) < 3 && (o.d < stops[0] + 60 || o.dir > 0 && o.d < stops[0] + 90)) T.hold = dt * 1.5;   // the turning track is taken: wait for it
+    update(dt) { clock += dt; for (const T of trains) { const o = trains[0] === T ? trains[1] : trains[0]; if (T.dir < 0 && T.hold > 0 && T.hold <= dt && Math.abs(T.d - stops[0]) < 3 && (o.d < stops[0] + 60 || o.dir > 0 && o.d < stops[0] + 90)) T.hold = dt * 1.5;   // the turning track is taken: wait for it
       if (T.hold > 0) { T.hold -= dt; T.v = 0; } else { let next = T.dir > 0 ? END + 90 : 48; for (const s of stops) if (T.dir > 0 ? s > T.d + 1.5 && s < next : s < T.d - 1.5 && s > next) next = s; const left = Math.abs(next - T.d), vmax = Math.min(22, Math.sqrt(2 * 1.1 * left)); T.v = Math.min(vmax, T.v + 1.2 * dt); T.d += T.dir * T.v * dt; if (left < 1.6 || T.v < .05 && left < 3) { T.d = next; if (next < 50 || next > END) { T.dir = -T.dir; T.side = -T.side; T.k = T.dir > 0 ? 0 : 1; T.d = Math.max(0, Math.min(END, T.d)); T.hold = 6; } else T.hold = 9; T.v = 0; } }
       T.cars.forEach((m, k) => { const d = T.d + (k - 1.5) * 18.7; if (d < 0 || d > END - 60) { m.visible = false; return; } m.visible = true; const cr = T.dir > 0 ? Math.min(1, Math.max(0, (d - 70) / 130)) : 1; place(d, T.side * 2.05 * (T.dir > 0 ? cr * cr * (3 - 2 * cr) * 2 - 1 : 1), tmp); m.position.set(tmp[0], tmp[1], tmp[2]); m.rotation.set(-tmp[4], tmp[3], 0, 'YXZ'); }); }
       for (const b of doorBeacons) {
         const openNow = trains.some(T => T.side === b.side && T.hold > 1.5 && Math.abs(T.d - D[b.k]) < 2);
         const nearing = !openNow && trains.some(T => T.side === b.side && T.hold <= 0 && Math.abs(T.d - D[b.k]) < 140 && (T.dir > 0 ? T.d < D[b.k] : T.d > D[b.k]));
-        const blink = ((performance.now() * 0.006) | 0) & 1;
+        const blink = ((clock * 6) | 0) & 1;
         b.mat.color.setHex(openNow ? 0x22c55e : nearing && blink ? 0xf59e0b : 0x525866);
       } } };
 }

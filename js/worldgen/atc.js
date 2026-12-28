@@ -10,14 +10,14 @@ export function createAtc(THREE, L, tower) {
   const A = { on: false, st: 'off', text: '', from: '', n: 0, cleared: false, greens, start, stop, update, route: TAXI, hold: HOLD };
   let say = 0, call = 'HX172', t = 0, entered = false;
   const msg = (from, s) => { if (A.text === s) return; A.from = from; A.text = s; A.n++; say = t; };
-  function stop() { tower.drop('you'); A.on = false; A.st = 'off'; A.text = ''; A.cleared = false; entered = false; greens.visible = false; }
+  function stop() { tower.drop('you'); A.on = false; A.st = 'off'; A.text = ''; A.cleared = false; A.show = false; entered = false; say = -1e9; greens.visible = false; }
   function start(kind, inHangar) { stop(); A.reset?.(); call = kind === 2 ? 'HX40' : 'HX172'; A.on = true; A.st = inHangar ? 'gate' : 'runway'; if (!inHangar) { tower.ask('you', ['rwy1'], null); A.cleared = true; entered = true; msg('Tower', `${call}, runway 36 left, cleared for take-off.`); } }
   // p: { x, y, z, v (m/s over the ground), vs, onGround }
   function update(p, dt) {
     if (!A.on) return; t += dt; const near = Math.hypot(p.x - TAXI[HOLD][0], p.z - TAXI[HOLD][1]);
     if (A.st === 'gate') { if (tower.ask('you', ['taxi', 'exit'], null)) { A.st = 'taxi'; msg('Ground', `${call}, good day. Taxi to holding point C, runway 36 left. Follow the green lights.`); } else msg('Ground', `${call}, hold position. Traffic on the taxiway, I will call you.`); }
-    else if (A.st === 'taxi') { if (near < 75 || Math.abs(p.x) < 40) { if (tower.ask('you', ['rwy1'], null)) { A.cleared = true; entered = false; A.st = 'lineup'; msg('Tower', `${call}, runway 36 left, line up and take off when ready.`); } else msg('Tower', `${call}, hold short of runway 36 left. Traffic on the runway.`); } }
-    else if (A.st === 'lineup') { if (Math.abs(p.x) < 28) { tower.free('you', ['taxi', 'exit']); entered = true; } else if (entered && p.onGround && p.x > 60) { tower.free('you', ['rwy1']); A.cleared = false; entered = false; A.st = 'parked'; msg('Ground', `${call}, runway vacated. Call when ready to depart again.`); } }
+    else if (A.st === 'taxi') { if (near < 75 || Math.abs(p.x) < 40 && p.z > -160 && p.z < 1800) { if (tower.ask('you', ['rwy1'], null)) { A.cleared = true; entered = false; A.st = 'lineup'; msg('Tower', `${call}, runway 36 left, line up and take off when ready.`); } else msg('Tower', `${call}, hold short of runway 36 left. Traffic on the runway.`); } }
+    else if (A.st === 'lineup') { if (Math.abs(p.x) < 28) { tower.free('you', ['taxi', 'exit']); entered = true; } else if (entered && p.onGround && Math.abs(p.x) > 60) { tower.free('you', ['rwy1']); A.cleared = false; entered = false; A.st = 'parked'; msg('Ground', p.x > 60 ? `${call}, runway vacated. Call when ready to depart again.` : `${call}, runway vacated to the west. Caution runway 36 right.`); } }
     else if (A.st === 'air') {
       const fin = Math.abs(p.x) < 170 && p.z > -3600 && p.z < 400 && p.y < 320 && p.vs < 1.5;
       if (fin && !A.cleared) { if (tower.ask('you', ['rwy1', 'exit'], null)) { A.cleared = true; msg('Tower', `${call}, runway 36 left, cleared to land.`); } else msg('Tower', `${call}, traffic on the runway. Go around.`); }

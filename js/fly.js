@@ -1093,6 +1093,7 @@ function navLight(color, halo) {
 const lights = { nav: [], strobes: [], beacon: null, leds: [] };
 const _lv = new THREE.Vector3();
 function setupLife(kind) {
+  navLights.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
   navLights.clear(); lights.nav = []; lights.strobes = []; lights.beacon = null; lights.leds = [];
   const sp = quad.position.clone(), sr = quad.rotation.clone(), sc = quad.scale.x; quad.scale.setScalar(1);
   quad.position.set(0, 0, 0); quad.rotation.set(0, 0, 0); quad.updateMatrixWorld(true);
@@ -1172,7 +1173,7 @@ function setQuality(q) {
   const sm = LIFE.ultra ? 4096 : q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
   sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  birds.visible = cloudShadows.visible = !low; dust.visible = false;   // (no puffs behind the aircraft)
+  birds.visible = !low; cloudShadows.visible = !world.on && !low; dust.visible = false;   // (no puffs behind the aircraft; no flat cloud shadows over real terrain)
   try { resize(); } catch { /* not yet set up: the first resize uses the new ratio */ }
   syncQualBtn();
 }
@@ -1217,7 +1218,7 @@ function updateLife(dtS, x, y, z, hdg) {
   // contact shadow
   const atG = world.on ? world.groundAt(x, z) : null;
   const gy = atG ? atG.ground : 0, hy = Math.max(0, y - gy) / S;
-  blob.position.set(x, gy + 0.035, z); blob.rotation.z = hdg;
+  blob.position.set(x, gy + 0.035, z); blob.rotation.z = -hdg;
   const k = Math.max(0, 1 - hy / 4);
   blob.scale.set(blobSize.w * S * (1 + hy * 0.08), blobSize.l * S * (1 + hy * 0.08), 1); const yS = y / S; dust.material.size = 0.45 * S;
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
@@ -1280,7 +1281,7 @@ function updateLife(dtS, x, y, z, hdg) {
       p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1);
       const k = p.sp.visible ? 1 : 0; _cm.makeScale(p.sp.scale.x * k, p.sp.scale.y * k, 1).setPosition(p.sp.position); cloudMesh.setMatrixAt(ci++, _cm);
     }
-    if (cl.shadow) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
+    if (cl.shadow && cloudShadows.visible) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
   }
   cloudMesh.instanceMatrix.needsUpdate = true;
   // birds
@@ -2224,7 +2225,8 @@ function draw3d(dtS) {
       rainCtx.clearRect(0, 0, rw, rh);
       rainCtx.save();
       // clip streaks to the upper windshield pane so drops never draw over ceiling/header/door/glareshield/gauges
-      const yTop = (aircraft === 2 ? 0.08 : 0.24) * rh, yBot = 0.45 * rh;
+      const yfTop = aircraft === 2 ? 0.08 : 0.24, yfBot = 0.45;
+      const yTop = yfTop * rh, yBot = yfBot * rh;
       rainCtx.beginPath(); rainCtx.rect(0.18 * rw, yTop, 0.72 * rw, yBot - yTop); rainCtx.clip();
       rainCtx.strokeStyle = `rgba(220,234,248,${(0.24 + 0.12 * (1 - nk)) * atmos.rain})`;
       rainCtx.lineWidth = 1.3;
@@ -2232,7 +2234,7 @@ function draw3d(dtS) {
       rainCtx.beginPath();
       for (const d of rainDrops) {
         d.y -= d.sp * spd * dtS * 0.55; d.x += (d.x - 0.5) * d.sp * spd * dtS * 0.35;
-        if (d.y < 0.21 || d.x < 0.16 || d.x > 0.92) { d.x = 0.18 + Math.random() * 0.72; d.y = 0.26 + Math.random() * 0.18; }
+        if (d.y < yfTop - d.len * (0.4 + 0.4 * spd) || d.y > yfBot + 0.02 || d.x < 0.16 || d.x > 0.92) { d.x = 0.18 + Math.random() * 0.72; d.y = yfTop + 0.02 + Math.random() * (yfBot - yfTop - 0.02); }
         const px = d.x * rw, py = d.y * rh, ll = d.len * rh * (0.4 + 0.4 * spd), dx = (d.x - 0.5) * ll * 0.5;
         rainCtx.moveTo(px, py); rainCtx.lineTo(px - dx, py + ll);
       }
@@ -2271,6 +2273,7 @@ function draw3d(dtS) {
   }
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
   skyMesh.position.set(camera.position.x, world.on ? camera.position.y : 0, camera.position.z);
+  if (inValley() && valley.looks?.U?.uWind) valley.looks.U.uWind.value.set(-(st.windE || 0), st.windN || 0);
   world.update(camera.position);
   ground.position.set(camera.position.x, -0.05, camera.position.z);
   grassTex.offset.set((camera.position.x / GRASS_M) % 1, (-camera.position.z / GRASS_M) % 1);

@@ -83,7 +83,7 @@ const Sessions = (() => {
     for (let i = 0; i < seconds * hz; i++) {
       sim.step(dt);
       const f = sim.frame();
-      frames.push([Math.round(i * 1000 / hz), +f.pitch.toFixed(1), +f.roll.toFixed(1), Math.round(f.heading),
+      frames.push([Math.round(i * 1000 / hz), +f.pitch.toFixed(1), +f.roll.toFixed(1), ((Math.round(f.heading) % 360) + 360) % 360,
         +f.airspeed.toFixed(1), Math.round(f.altitude), Math.round(f.vs), +f.battery.toFixed(1),
         f.sats, f.rssi, +f.lat.toFixed(6), +f.lon.toFixed(6), null, null, null]);
     }

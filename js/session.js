@@ -249,7 +249,7 @@
       temps.length ? `<b>IMU temperature</b> ${Math.min(...temps)}–${Math.max(...temps)} °C${Math.max(...temps) - Math.min(...temps) > 15 ? ' (a big change: gyro drift follows it, recalibrate warm if level drifts)' : ''}.` : '',
       hasVib && `<b>Loop overruns</b> ${overruns}${overruns > 50 ? ': the 250 Hz loop ran late often (I²C trouble?)' : ''}.`,
       restart ? `<b>Restarted in flight:</b> ${restart}. Check the power wiring / BEC before flying again.` : '',
-      wl ? `<b>Wind</b> (estimated from circling) ${Math.hypot(wl.windN, wl.windE).toFixed(1)} m/s from ${Math.round((Math.atan2(-wl.windE, -wl.windN) * 180 / Math.PI + 360) % 360)}°.` : '',
+      wl ? `<b>Wind</b> (estimated from circling) ${Math.hypot(wl.windN, wl.windE).toFixed(1)} m/s from ${String(Math.round((Math.atan2(-wl.windE, -wl.windN) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}°.` : '',
     ].filter(Boolean);
     $('healthNotes').innerHTML = notes.join('<br>');
   }

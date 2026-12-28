@@ -14,7 +14,7 @@ export function createLooks(THREE) {
     vec3 skyCol(vec3 d, float disc){
       float h=max(d.y,0.), mu=max(dot(d,uSun),0.);
       vec3 zen=mix(vec3(.004,.007,.018),vec3(.035,.125,.40),uDay), hor=mix(vec3(.012,.018,.035),vec3(.40,.57,.78),uDay);
-      float toward=pow(dot(normalize(d.xz+1e-5),normalize(uSun.xz+1e-5))*.5+.5,2.);
+      float toward=pow(max(0.,dot(normalize(d.xz+1e-5),normalize(uSun.xz+1e-5))*.5+.5),2.);
       hor=mix(hor,mix(vec3(.48,.34,.48),vec3(1.08,.56,.23),toward),uGold*.88);
       // Belt of Venus: delicate rose-violet anti-solar glow just above the opposite horizon at dusk/dawn
       float anti=pow(max(0.,1.-toward),2.2)*exp(-abs(h-.09)*14.)*uGold*(1.-uOver*.85);
@@ -116,7 +116,7 @@ export function createLooks(THREE) {
   const tree = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'tree', {
     vPars: 'attribute vec4 iA; attribute vec4 iB; varying float vT,vSp; varying vec3 vL,vON;',
     vNorm: 'float cR=cos(iB.x), sR=sin(iB.x); mat3 rY=mat3(cR,0.,-sR,0.,1.,0.,sR,0.,cR); vON=objectNormal; objectNormal=rY*objectNormal;',
-    vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz-=uWind.yx*vec2(1.,-1.)*sw*.35; transformed+=iA.xyz; vT=iB.z; vSp=iB.w;',
+    vBody: 'float hh=transformed.y; float sw=(sin(uTime*1.3+iB.x*7.+iA.x*.05)*.5+sin(uTime*2.9+iB.z*20.)*.2+.35)*.0011*hh*hh; vL=transformed; transformed=rY*(transformed*vec3(1.,.86+.3*iB.y,1.))*iA.w; transformed.xz+=uWind*sw*.35; transformed+=iA.xyz; vT=iB.z; vSp=iB.w;',
     fPars: 'varying float vT,vSp; varying vec3 vL,vON; vec3 gLf=vec3(0.); vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }',
     fCol: `{ vec3 an=abs(vON); vec2 lu=an.y>max(an.x,an.z)?vL.xz:an.x>an.z?vL.zy:vL.xy; float l=texture2D(uWx,lu/38.+vT).a, l2=texture2D(uWx,lu.yx/13.+vT*3.).a; float leaf=step(.001,vColor.g-vColor.r); float D=distance(vWP,cameraPosition), rim=abs(dot(normalize(vNormal),normalize(vViewPosition))); float nz=l*.5+l2*.5; if(D<220.) nz+=(texture2D(uWx,lu/4.7+vT*5.).a-.5)*.42*(1.-smoothstep(120.,220.,D)); float cut=mix(.60-rim*.62,.0,smoothstep(220.,260.,D)); if(leaf>.5&&D<260.&&nz<cut) discard; float lv=.42+smoothstep(.30,.70,nz)*1.25;
       if(leaf>.5&&D<65.){ float nr=1.-smoothstep(22.,65.,D), hit=0., lt=.34; for(int k=0;k<3;k++){ float t0=float(k)*1.1+.4, c0=cos(t0), s0=sin(t0); vec2 p=mat2(c0,-s0,s0,c0)*lu*(k==0?4.9:k==1?5.7:4.2)*(vSp<.5?1.35:1.); p+=(texture2D(uWx,lu/5.+float(k)*.3).rg-.5)*2.6+vT*19.; vec2 id=floor(p), h=h22(id+float(k)*31.); vec2 e=fract(p)-.5; float a=h.x*6.283, ca=cos(a), sa=sin(a); e=mat2(ca,-sa,sa,ca)*e; float w=(vSp<.5?.085:.21)*(1.-pow(abs(e.x)*2.05,2.)); if(abs(e.x)<.485&&abs(e.y)<w){ hit=1.; lt=(.72+.62*h.y)*(1.-.22*float(k))*(.86+.35*smoothstep(-w,w,e.y)); gLf=vec3(h-.5,h.y-h.x)*1.1*nr; break; } }
@@ -195,7 +195,7 @@ export function createLooks(THREE) {
         float sea=riv>.5?0.:smoothstep(-6550.,-7500.,p.y);
         { vec2 w1=vec2(.35,.94)/61., w2=vec2(-.48,.88)/37., w3=vec2(.78,.62)/23.; float a=(texture2D(uWx,p/900.).r-.5)*9.; vec2 sl=w1*61.*cos(dot(p,w1)*6.283+uTime*.95+a)*.052+w2*37.*cos(dot(p,w2)*6.283+uTime*1.25-a*1.4)*.040+w3*23.*cos(dot(p,w3)*6.283+uTime*1.6+a*2.)*.028; N=normalize(N+vec3(sl.x,0.,sl.y)*sea*(1.-smoothstep(500.,2600.,D))*smoothstep(.4,5.,vD.x)); }
         vec3 R=reflect(V,N); R.y=abs(R.y)+.004; float F=.025+.975*pow(1.-max(dot(-V,N),0.),5.); vec3 s=skyCol(R,0.);
-        float hill=0.; vec2 rd=normalize(R.xz); for(int i=1;i<7;i++){ float t=float(i*i)*110.; vec2 q=(p+rd*t+${HALF}.)/${HALF * 2}.; float g=texture2D(uB,q).a*2805.-60.; hill=max(hill,smoothstep(-30.,60.,g-(vWP.y+t*R.y/length(R.xz)))*exp(-t/9000.)); } vec3 hc=mix(vec3(.045,.075,.03)*(uDay+.02),s,.18); s=mix(s,hc,hill*.85);
+        float hill=0.; float rxl=max(length(R.xz),1e-4); vec2 rd=R.xz/rxl; for(int i=1;i<7;i++){ float t=float(i*i)*110.; vec2 q=(p+rd*t+${HALF}.)/${HALF * 2}.; float g=texture2D(uB,q).a*2805.-60.; hill=max(hill,smoothstep(-30.,60.,g-(vWP.y+t*R.y/rxl))*exp(-t/9000.)); } vec3 hc=mix(vec3(.045,.075,.03)*(uDay+.02),s,.18); s=mix(s,hc,hill*.85);
         float cl=R.y>.05?cloudCover(p+R.xz/R.y*1500.)*smoothstep(.05,.25,R.y)*(1.-hill):0.; s=mix(s,vec3(.8,.84,.9)*(uDay*.75+.01),cl*.6);
         float sun=sunAt(vWP), dep=max(vD.x,0.);
         // sun caustics shimmer gently on shallow lake/sea sandbars and clear river gravel beds

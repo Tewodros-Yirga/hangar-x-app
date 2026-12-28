@@ -575,7 +575,8 @@
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
     try {
-      const raw = await (await fetch(url)).text();
+      const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const raw = await r.text();
       if (fmt === 'svg') {
         saveBlob(new Blob([raw], { type: 'image/svg+xml' }), `${name}.svg`);
         UI.toast(`Downloaded ${name}.svg`);

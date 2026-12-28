@@ -5,7 +5,7 @@ const WH = hex(0xf4f4f1), GL = [.022, .036, .05], RED = hex(0x8c2a22), WD = hex(
 // a round-bilged hull: stations from stern to bow, each a section from keel to rail
 export function hull(M, l, w, d, h, col, o = {}) {
   const n = o.n || 14, R = [], sheer = o.sheer ?? .25, fine = o.fine ?? .42;
-  for (let i = 0; i <= n; i++) { const t = i / n, f = t < fine ? .86 + .14 * Math.sin(t / fine * Math.PI / 2) : Math.cos((t - fine) / (1 - fine) * Math.PI / 2) ** (o.blunt ?? .7), z = (t - .5) * l, y1 = h * (1 + sheer * Math.max(0, (t - .55) / .45) ** 2), rake = t > .9 ? 0 : 0, b = Math.max(.012, f) * w / 2, kn = Math.max(0, 1 - Math.max(0, (t - .72) / .28) ** 2);
+  for (let i = 0; i <= n; i++) { const t = i / n, f = t < fine ? .86 + .14 * Math.sin(t / fine * Math.PI / 2) : Math.cos((t - fine) / (1 - fine) * Math.PI / 2) ** (o.blunt ?? .7), z = (t - .5) * l, y1 = h * (1 + sheer * Math.max(0, (t - .55) / .45) ** 2), b = Math.max(.012, f) * w / 2, kn = Math.max(0, 1 - Math.max(0, (t - .72) / .28) ** 2);
     R.push([[0, -d * (.4 + .6 * kn)], [b * .62 * kn, -d * .86 * (.4 + .6 * kn)], [b * (.86 * kn + .10), -d * .3], [b * (.93 - .10 * (1 - kn)), 0], [b * .97, y1 * .22], [b, y1]].map(([x, y], k) => [x, y, z + (k - 3) * (t > .86 ? (t - .86) / .14 : 0) * h * .16])); }
   for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) { const a = R[i][k], b = R[i][k + 1], c = R[i + 1][k + 1], e = R[i + 1][k], cc = k < 3 ? o.under || RED : k === 3 ? o.boot || col : col, m = p => [-p[0], p[1], p[2]]; M.quad(a, b, c, e, cc); M.quad(m(e), m(c), m(b), m(a), cc); }
   for (let i = 0; i < n; i++) { const a = R[i][5], b = R[i + 1][5], m = p => [-p[0], p[1], p[2]], q = o.deck || WD; const dn = p => [p[0], p[1] - (o.rail || 0), p[2]]; M.quad(m(dn(a)), m(dn(b)), dn(b), dn(a), q); }

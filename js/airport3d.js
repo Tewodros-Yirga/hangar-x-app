@@ -28,13 +28,15 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
   const mtx = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz)).clone();
   function merge(parts) {                              // [{ geo, m, c }] -> one geometry with vertex colours
-    const pos = [], nor = [], col = [];
+    const pos = [], nor = [], col = [], seen = new Set();
     for (const { geo, m, c } of parts) {
+      seen.add(geo);
       const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.applyMatrix4(m); if (!g.attributes.normal) g.computeVertexNormals();
       const P = g.attributes.position, N = g.attributes.normal, C = new THREE.Color(c);
       for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(C.r, C.g, C.b); }
       g.dispose();
     }
+    for (const geo of seen) if (geo !== BOX) geo.dispose();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeBoundingSphere(); return g;
@@ -138,6 +140,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       for (const [u, n, h] of pts) { const v = [1, u, n]; for (let i = 0; i < 3; i++) { T[i] += v[i] * h; for (let j = 0; j < 3; j++) S[i][j] += v[i] * v[j]; } }
       const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
       const D = det(S), col = (i) => S.map((row, r) => row.map((v, c) => c === i ? T[r] : v));
+      if (Math.abs(D) < 1e-6) return false;
       Fl.plane = [det(col(0)) / D, det(col(1)) / D, det(col(2)) / D];
       if (!still()) return false;
       F = Fl; A.ok = true; return true;
@@ -249,8 +252,9 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
         solids.push({ kind: 'cyl', x: wx, z: wz, r: 1.0, top: wy + 8.4, name: 'the windsock mast' });
       }
       // PAPI unit concrete pads & dark yellow-trimmed housings (matches A.papiUnits below)
+      const leftSign = (F.nx * F.uz - F.nz * F.ux) >= 0 ? 1 : -1;
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);
         for (let k = 0; k < 4; k++) {
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n), wy = y0(u, n);
           const pm = mtx(x, wy, z, 0, ry, 0);
@@ -281,8 +285,8 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       // lights: PAPI (4 units left of each threshold), approach light bars, floodlights, tower beacon
       A.papiUnits = [];
       for (const r of F.rw) for (const [p, q] of [[r.a, r.b], [r.b, r.a]]) {
-        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn, sn = tu, ry = Math.atan2(F.ux * tu + F.nx * tn, F.uz * tu + F.nz * tn);   // along the landing direction, left side
-        for (let k = 0; k < 4; k++) {                    // 300 m in, 15 m outside the edge, 9 m apart; angles 3.5 / 3.17 / 2.83 / 2.5°
+        const du = q[0] - p[0], dn = q[1] - p[1], L = Math.hypot(du, dn), tu = du / L, tn = dn / L, su = -tn * leftSign, sn = tu * leftSign;   // along the landing direction, left side
+        for (let k = 0; k < 4; k++) {                    // 300 m in, 15 m outside the edge, 9 m apart; ICAO angles 3.5 / 3.17 / 2.83 / 2.5° (inner = red first)
           const u = p[0] + tu * 300 + su * (r.half + 15 + k * 9), n = p[1] + tn * 300 + sn * (r.half + 15 + k * 9), [x, z] = XZ(u, n);
           A.papiUnits.push({ x, y: y0(u, n) + 0.8, z, deg: [3.5, 3.1667, 2.8333, 2.5][k] });
         }

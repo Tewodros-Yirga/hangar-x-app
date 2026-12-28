@@ -61,8 +61,11 @@ class QuadSource {
 
   async connect() {
     const server = await this.device.gatt.connect();
+    if (this.stopped) return;
     const svc = await server.getPrimaryService(QuadSource.SERVICE);
+    if (this.stopped) return;
     this.chr = await svc.getCharacteristic(QuadSource.TLM);
+    if (this.stopped) return;
     this.onValue = e => {
       const f = QuadSource.decode(e.target.value, this.st, this.cells);
       if (f && !this.stopped) this.onFrame(f);

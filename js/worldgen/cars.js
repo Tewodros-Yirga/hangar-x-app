@@ -19,7 +19,7 @@ export function carInto(M, kind, col, at = p => p, turn = n => n, fine = 1) {
   const crown = [-1, -.5, 0, .5, 1].map(u => [u * wr, R - .045 * u * u * u * u]); for (let k = 0; k < 4; k++) { const [xa, ya] = crown[k], [xb, yb] = crown[k + 1]; quad([xa, ya, z1], [xb, yb, z1], [xb, yb, z2], [xa, ya, z2], col); }
   const pane = (a, b, c, d, n, q = GL, m = .06, k = .05) => { const f = (u, v) => mix(mix(a, b, u), mix(d, c, u), v).map((e, i) => e + n[i] * .012); quad(f(m, k), f(1 - m, k), f(1 - m, 1 - k), f(m, 1 - k), q); };
   pane(B(-1, z0), B(1, z0), T(1, z1), T(-1, z1), [0, .6, .8]); pane(B(1, z3, .03), B(-1, z3, .03), T(-1, z2), T(1, z2), [0, .5, -.86], GL, .09, .12);
-  for (const s of [-1, 1]) { const a = B(s, z0), b = B(s, z3), c = T(s, z2), d = T(s, z1), n = [s * .9, .4, 0]; side(s, a, b, c, d, col);
+  for (const s of [-1, 1]) { const a = B(s, z0), b = B(s, z3), c = T(s, z2), d = T(s, z1); side(s, a, b, c, d, col);
     const lo = z => [s * (wb + .01), y0 + .035, z], up = z => [s * (wr + .022), R - .10, z]; for (const [p, q, r, t] of [[z0 - .20, K.bp + .05, K.bp + .05, z1 - .05], [K.bp - .05, z3 + .30, z2 + .02, K.bp - .05]]) side(s, lo(p), lo(q), up(r), up(t), GL);
     // seams, handles, mirrors, lamps
     if (fine) { const X = s * .921; for (const z of [z0 - .06, K.bp, Math.max(z2 - .12, K.b + 1.2)]) side(s, [X, .34, z + .006], [X, .34, z - .006], [X, K.belt - .19, z - .006], [X, K.belt - .19, z + .006], BK); for (const z of [K.bp + .22, K.bp - .55]) side(s, [X + s * .008, K.belt - .25, z], [X + s * .008, K.belt - .25, z - .17], [X + s * .008, K.belt - .215, z - .17], [X + s * .008, K.belt - .215, z], GR);

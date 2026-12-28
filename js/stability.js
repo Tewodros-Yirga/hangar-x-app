@@ -36,7 +36,8 @@ const Stability = (() => {
   function analyze(rows, { strictness = 'normal', quad = false } = {}) {
     const k = STRICT[strictness] || 1;
     if (rows.length < 20) return null;
-    const dtS = (rows[rows.length - 1].t - rows[0].t) / 1000 / (rows.length - 1) || 0.1;
+    const rawDt = (rows[rows.length - 1].t - rows[0].t) / 1000 / (rows.length - 1);
+    const dtS = Number.isFinite(rawDt) && rawDt > 0 ? rawDt : 0.1;
     const half = Math.max(1, Math.round(WINDOW_S / dtS / 2));
     const airborne = rows.map(r => quad ? r.altitude > 5 : (r.altitude > 10 && r.airspeed > 15));   // ft, kt
 

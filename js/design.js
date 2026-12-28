@@ -100,6 +100,7 @@ let model = null, objects = new Map(), selectedId = null, tool = 'select', wire 
 // CG marker (the classic black/yellow quartered ball) and the recommended CG band on the wing
 const cgGroup = new THREE.Group(); scene.add(cgGroup);
 function drawCG() {
+  cgGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
   cgGroup.clear(); cgGroup.visible = showCG;
   if (!bal || !bal.cg) return;
   const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length(), r = Math.max(1, size * 0.018);
@@ -162,7 +163,9 @@ function afterChange({ list = true, props = true } = {}) {
 function attachSelection() {
   const objs = selectedId && objects.get(selectedId);
   if (objs && objs.length) {
-    selBox.setFromObject(objs.length > 1 ? groupBounds(objs) : objs[0]); selBox.visible = true;
+    if (objs.length > 1) { const h = groupBounds(objs); selBox.setFromObject(h); h.geometry.dispose(); h.material.dispose(); }
+    else selBox.setFromObject(objs[0]);
+    selBox.visible = true;
     if (tool !== 'select' && !explodeF) { gizmo.attach(objs[0]); gizmo.setMode(tool); } else gizmo.detach();
   } else { selBox.visible = false; gizmo.detach(); }
   renderReadout();

@@ -1492,6 +1492,7 @@ function createUi() {
     // highlight current part / wire
     highlight = { part: st.place && !showAll ? partObjs.get(st.place) : null, wire: st.link && !showAll ? wireObjs[A.links.indexOf(st.link)] : null };
     // hole marks + labels
+    marks.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
     marks.clear();
     if (!showAll && st.holes) {
       const bottom = st.view === 'bottom';

@@ -62,7 +62,7 @@
   function record(f) {
     if (f.t - rec.lastKept < 100) return;          // keep 10 per second
     rec.lastKept = f.t;
-    rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Math.round(f.heading),
+    rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), ((Math.round(f.heading) % 360) + 360) % 360,
       r1(f.airspeed), Math.round(f.altitude), Math.round(f.vs), r1(f.battery),
       f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
       f.phaseCode ?? null, f.eventCode ?? null]);

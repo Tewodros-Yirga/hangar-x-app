@@ -207,7 +207,7 @@ function railSymbol(g, name, x, y, dir, color, lead = 16) {
   } else {
     svg('line', { ...st, x1: ex - px * 6, y1: ey - py * 6, x2: ex + px * 6, y2: ey + py * 6 }, g);
     const tx = ex + ux * 5, ty = ey + uy * 5;
-    txt(g, tx + (dir === 'u' || dir === 'd' ? 0 : 0), ty + (dir === 'u' ? -2 : dir === 'd' ? 9 : 3.5), name,
+    txt(g, tx, ty + (dir === 'u' ? -2 : dir === 'd' ? 9 : 3.5), name,
         { class: 'rail-name', fill: color, 'text-anchor': dir === 'r' ? 'start' : dir === 'l' ? 'end' : 'middle' });
   }
 }
@@ -903,7 +903,7 @@ $('importFile').onchange = async e => {
     const clean = str => String(str ?? '').slice(0, 200);
     const copy = { id: newId('s'), name: clean(s.name).slice(0, 40), template: 'blank', created: Date.now(),
       parts: s.parts.map(p => ({ id: String(p.id), kind: p.kind, x: p.x, y: p.y, rot: [0, 90, 180, 270].includes(p.rot) ? p.rot : 0, props: Object.fromEntries(Object.entries(p.props).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : v])) })),
-      wires: s.wires.map(w => ({ id: String(w.id), a: { part: String(w.a.part), pin: String(w.a.pin) }, b: { part: String(w.b.part), pin: String(w.b.pin) }, type: w.type, current: w.current === 'high' ? 'high' : 'low' })),
+      wires: s.wires.map(w => ({ id: String(w.id), a: { part: String(w.a.part), pin: String(w.a.pin) }, b: { part: String(w.b.part), pin: String(w.b.pin) }, type: w.type, current: w.current === 'high' ? 'high' : 'low', ...(typeof w.net === 'string' && w.net ? { net: clean(w.net).slice(0, 20) } : {}) })),
       texts: (Array.isArray(s.texts) ? s.texts : []).filter(t => t && Number.isFinite(t.x) && Number.isFinite(t.y)).map(t => ({ id: String(t.id), x: t.x, y: t.y, text: clean(t.text), size: Number.isFinite(t.size) ? t.size : 14 })),
       shapes: (Array.isArray(s.shapes) ? s.shapes : []).filter(g => g && ['rect', 'line'].includes(g.type) && [g.x1, g.y1, g.x2, g.y2].every(Number.isFinite)).map(g => ({ id: String(g.id), type: g.type, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 })),
       meta: Object.fromEntries(Object.entries(s.meta || {}).map(([k, v]) => [k, clean(v)])), notes: (Array.isArray(s.notes) ? s.notes : []).map(clean).slice(0, 8) };

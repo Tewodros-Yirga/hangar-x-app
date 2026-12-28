@@ -259,9 +259,14 @@ export function balance(design, objects) {
   return out;
 }
 
+// Free temporary geometries created for measurement/balancing (materials are shared).
+function disposeRoot(root) { root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+
 // Move the battery so a plane's CG sits at about 29% MAC (inside its fuselage if possible)
 export function autoBalance(design) {
-  const b = balance(design, buildDesign(design).objects);
+  const tmp = buildDesign(design);
+  const b = balance(design, tmp.objects);
+  disposeRoot(tmp.root);
   if (!b.fix) return null;
   const bat = design.parts.find(p => p.id === b.fix.part);
   bat.pos[2] = +(bat.pos[2] + b.fix.dz).toFixed(1);
@@ -365,7 +370,7 @@ function propClearance(design, root) {
   }
   if (!props.length || !others.length) return null;
   let best = null;
-  const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4();
+  const v = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4();
   for (const pr of props) {
     const inv = pr.o.matrixWorld.clone().invert(), r = pr.r, at = pr.o.getWorldPosition(new THREE.Vector3());
     // The hub (or the spinner covering it) sits on the shaft: only the blades,
@@ -638,7 +643,9 @@ export const TEMPLATES = {
 export function newDesign(name, template) {
   const d = { id: `d${Date.now().toString(36)}`, name, template, created: Date.now(), parts: TEMPLATES[template].build() };
   if (d.parts.length) {
-    const box = new THREE.Box3().setFromObject(buildDesign(d).root);
+    const tmp = buildDesign(d).root;
+    const box = new THREE.Box3().setFromObject(tmp);
+    disposeRoot(tmp);
     for (const p of d.parts) p.pos[1] = +(p.pos[1] - box.min.y).toFixed(2);
   }
   for (const p of d.parts) { p.pos = p.pos.map(v => +(+v).toFixed(2)); p.rot = p.rot.map(v => +(+v).toFixed(1)); }

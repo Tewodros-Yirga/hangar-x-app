@@ -830,17 +830,19 @@
   $('insertImg').onclick = () => $('imgFile').click();
   $('imgFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let url;
     try {
-      const url = URL.createObjectURL(f), img = new Image();
+      url = URL.createObjectURL(f); const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('not an image')); img.src = url; });
       const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const href = c.toDataURL('image/jpeg', 0.82);
       const [pw, ph] = pageSize(), w = Math.min(pw - 20, ph - 20) * c.width / Math.max(c.width, c.height), h = w * c.height / c.width;
       remember(); add({ type: 'image', href, x: r1((pw - w) / 2), y: r1((ph - h) / 2), w: r1(w), h: r1(h), opacity: 0.6, stroke: 'ink', width: 0.5, dash: 'solid', fill: 'none' });
       UI.toast('Picture added · resize it, then Lock it to trace over', 4000);
     } catch (err) { UI.toast(`Couldn't add the picture: ${err.message}`, 4000); }
+    finally { if (url) URL.revokeObjectURL(url); }
   };
 
   // =====================================================================

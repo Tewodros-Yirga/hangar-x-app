@@ -474,14 +474,16 @@
     const f = el('input'); f.type = 'file'; f.accept = 'image/*';
     f.onchange = async () => {
       const file = f.files[0]; if (!file) return;
+      let url;
       try {
-        const url = URL.createObjectURL(file), img = new Image();
+        url = URL.createObjectURL(file); const img = new Image();
         await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('not an image')); img.src = url; });
         const k = Math.min(1, 480 / Math.max(img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         i.photo = c.toDataURL('image/jpeg', 0.8); save(); render(); UI.toast('Photo added');
       } catch (e) { UI.toast(`Couldn't use that picture: ${e.message}`, 4000); }
+      finally { if (url) URL.revokeObjectURL(url); }
     };
     f.click();
   }

@@ -94,7 +94,7 @@ export function createAirfield(THREE, L, ground) {
   // a four-seat high-wing trainer, 8.3 m long, 11 m span, nose along +x
   const light = (m, x, z, a, col, run) => { const c = Math.cos(a), q = Math.sin(a), P = (u, y, v) => [x + u * c - v * q, y, z + u * q + v * c], two = (A, B, C, D, k) => { m.quad(A, B, C, D, k); m.quad(D, C, B, A, k); }, GLS = [.035, .05, .065], DKK = hex(0x222428), LG = hex(0xd9dbdd);
     const st = [[2.55, .86, 1.42, .30], [2.4, .78, 1.52, .44], [1.35, .70, 1.62, .54], [.75, .66, 1.72, .56], [.05, .64, 2.28, .55], [-1.25, .66, 2.26, .53], [-2.2, .82, 1.80, .36], [-4.9, 1.22, 1.52, .09]], sec = ([u, y0, y1, w]) => { const b = y0 + (Math.min(y1, 1.66) - y0) * .9, t = y1; return [P(u, y0, -w * .75), P(u, y0 + .16, -w), P(u, b, -w), P(u, t, -w * (t > 1.7 ? .8 : .72)), P(u, t, w * (t > 1.7 ? .8 : .72)), P(u, b, w), P(u, y0 + .16, w), P(u, y0, w * .75)]; };
-    for (let i = 0; i < st.length - 1; i++) { const A = sec(st[i]), B = sec(st[i + 1]); for (let k = 0; k < 8; k++) { const j = (k + 1) % 8, cab = i >= 3 && i <= 5, gl = cab && (k === 2 || k === 4) || i === 3 && k === 3 || i === 5 && k === 3; two(A[k], A[j], B[j], B[k], gl ? GLS : k === 1 || k === 5 ? (i > 0 ? WHT : WHT) : WHT); } }
+    for (let i = 0; i < st.length - 1; i++) { const A = sec(st[i]), B = sec(st[i + 1]); for (let k = 0; k < 8; k++) { const j = (k + 1) % 8, cab = i >= 3 && i <= 5, gl = cab && (k === 2 || k === 4) || i === 3 && k === 3 || i === 5 && k === 3; two(A[k], A[j], B[j], B[k], gl ? GLS : WHT); } }
     { const F = sec(st[0]); for (let k = 1; k < 7; k++) { m.tri(F[0], F[k], F[k + 1], WHT); m.tri(F[0], F[k + 1], F[k], WHT); } }
     for (const s of [-1, 1]) { for (const [u0, v0, a0, u1, v1, a1] of [[2.4, .455, 1.12, 1.35, .555, 1.14], [1.35, .555, 1.14, -1.25, .565, 1.2], [-1.25, .565, 1.2, -4.6, .15, 1.34]]) two(P(u0, a0, s * v0), P(u1, a1, s * v1), P(u1, a1 + .13, s * v1), P(u0, a0 + .13, s * v0), col);                         // the stripe
       const w = (u0, u1, y, v0, v1, u2, u3, th, k) => { const A = [P(u0, y, s * v0), P(u1, y, s * v0), P(u3, y + .06 * (v1 - v0) * .3, s * v1), P(u2, y + .06 * (v1 - v0) * .3, s * v1)], B = A.map(p => [p[0], p[1] + th, p[2]]); two(A[0], A[1], A[2], A[3], LG); two(B[0], B[1], B[2], B[3], k); two(A[0], B[0], B[3], A[3], k); two(A[1], B[1], B[2], A[2], k); two(A[3], B[3], B[2], A[2], col); }; w(.55, -1.08, 2.26, 0, 5.5, .45, -.72, .16, WHT); w(-3.95, -4.85, 1.42, .05, 1.7, -4.1, -4.8, .07, WHT);
@@ -113,7 +113,8 @@ export function createAirfield(THREE, L, ground) {
       const gx = X - 58, gz = 205; for (let k = 0; k < 8; k++) box(gx, gz, .5, .5, k * 1.6, k * 1.6 + 1.6, k % 2 ? WH : OR); for (const y of [4.2, 8.2, 12]) box(gx, gz - .5, 2.6, .35, y, y + .7, WH); box(gx - 4, gz + 3, 3.4, 2.4, 0, 2.4, WH, 0, OR); solids.push([gx, gz, 1.6, 12.9, 'the glide slope mast', 1.4, .8]); }
     // frangible steel crossbar rails & twin masts holding the RWY1 & RWY2 approach lighting bars
     for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) { const az = e < 0 ? R.z0 - d : R.z1 + d; box(0, az, 6.8, .18, .84, .98, WH); for (const sx of [-2.8, 2.8]) box(sx, az, .18, .18, -.3, .92, OR); }
-    for (let d = 60; d <= 300; d += 60) { const az = R.z0 - d; box(R2.x, az, 4.8, .18, .84, .98, WH); for (const sx of [-1.9, 1.9]) box(R2.x + sx, az, .18, .18, -.3, .92, OR); } }
+    for (let d = 60; d <= 300; d += 60) { const az = R.z0 - d; box(R2.x, az, 4.8, .18, .84, .98, WH); for (const sx of [-1.9, 1.9]) box(R2.x + sx, az, .18, .18, -.3, .92, OR); }
+    for (let d = 60; d <= 240; d += 60) { const az = R.z1 + d; box(R2.x, az, 4.8, .18, .84, .98, WH); for (const sx of [-1.9, 1.9]) box(R2.x + sx, az, .18, .18, -.3, .92, OR); } }
   // Jet-A / Avgas fuel farm (x 355..435, z 1372..1448): containment berm, 4 white horizontal tanks, hazard bands, loading rack
   { const FR = hex(0xc82822), FY = hex(0xf1ab15), FM = hex(0xc8cdd2), FC = hex(0x888b8e);
     for (const [x, z, w, d] of [[395, 1376, 74, .9], [395, 1444, 74, .9], [358, 1410, .9, 68], [432, 1410, .9, 68]]) box(x, z, w, d, 0, 1.15, FC);
@@ -157,7 +158,8 @@ export function createAirfield(THREE, L, ground) {
   [652, 768, 884, 1000].forEach((z, i) => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#090b0f'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#334155'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122); g.fillStyle = '#22c55e'; g.font = '700 28px monospace'; g.textAlign = 'center'; g.fillText('G' + (i + 1) + ' OK', 64, 34); g.fillStyle = '#facc15'; g.fillRect(58, 48, 12, 52); g.beginPath(); g.moveTo(42, 62); g.lineTo(64, 42); g.lineTo(86, 62); g.strokeStyle = '#22c55e'; g.lineWidth = 8; g.stroke(); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), L.patch(new THREE.MeshLambertMaterial({ map: x }), 'vdgs' + i, { fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*(.45+uNight*1.1);' })); m.position.set(444.2, 9.2, z + 14); m.rotation.y = -Math.PI / 2; group.add(m); box(444.2, z + 14, .4, .4, 7.6, 8.2, DK); });
   // ground vehicles, fence posts line, windsock mast, PAPI housings
   for (const [x, z, c] of [[410, 690, 0xf1ab15], [415, 806, 0xe9e9e9], [405, 930, 0xf1ab15], [360, 1130, 0xc04a2c], [452, 730, 0xe9e9e9], [350, 610, 0xf1ab15]]) { box(x, z, 5, 2.2, .5, 1.6, hex(c)); box(x + 1.2, z, 2, 2, 1.6, 2.5, GL, S.PLAIN, hex(c)); box(x + 1.2, z, .45, .45, 2.5, 2.75, [1, .68, .12], 11); for (const wx of [-1.55, 1.55]) for (const wz of [-.95, .95]) box(x + wx, z + wz, .78, .36, 0, .66, DK); }
-  for (const [z, s] of [[R.z0 + 310, 1], [R.z1 - 310, -1]]) for (let i = 0; i < 4; i++) { const px = s * (24 + i * 6); box(px, z, 1.15, .9, 0, .14, hex(0x8b8d90)); box(px, z, .9, .62, .14, .76, hex(0x1f2226)); box(px, z, .78, .08, .5, .74, hex(0xf1ab15)); }
+  const papiCfg = [[0, R.half, R.z0 + 310, 1], [0, R.half, R.z1 - 310, -1], [R2.x, R2.half, R.z0 + 310, 1], [R2.x, R2.half, R.z1 - 310, -1]];
+  for (const [rx, rh, z, s] of papiCfg) for (let i = 0; i < 4; i++) { const px = rx + s * (rh + 10 + i * 6); box(px, z, 1.15, .9, 0, .14, hex(0x8b8d90)); box(px, z, .9, .62, .14, .76, hex(0x1f2226)); box(px, z, .78, .08, .5, .74, hex(0xf1ab15)); }
   for (const [a, b, c, d] of [[-400, -380, 540, -380], [540, -380, 540, 330], [540, 1340, 540, 2060], [-400, 2060, 540, 2060], [-400, -380, -400, 2060]]) { const l = Math.hypot(c - a, d - b), n = Math.round(l / 8); for (let i = 0; i <= n; i++) { const x = a + (c - a) * i / n, z = b + (d - b) * i / n; box(x, z, .12, .12, -.5, 2.2, DK); } for (const y of [.7, 1.4, 2.1]) { const A = [a, y, b], B = [c, y, d], A2 = [a, y + .05, b], B2 = [c, y + .05, d]; M.quad(A, B, B2, A2, DK); M.quad(A2, B2, B, A, DK); } }
   M.skin([0, 1].map(k => Array.from({ length: 48 }, (_, i) => { const t = i / 48 * 6.28319; return { p: [H.x + Math.cos(t) * (H.r + 1.1 + k * .16), .05, H.z + Math.sin(t) * (H.r + 1.1 + k * .16)], n: [0, 1, 0] }; })), LED, 11, 0, 1, 1);
   for (let z = 380; z < 1300; z += 90) { box(470, z, .55, .55, 0, 15.2, DK); box(468.5, z, 3.4, 1.8, 14.8, 15.4, DK); }
@@ -166,32 +168,33 @@ export function createAirfield(THREE, L, ground) {
   const radar = new THREE.Mesh(new THREE.BoxGeometry(6.2, .75, .45), L.patch(new THREE.MeshLambertMaterial({ color: 0xe6e8ea }), 'radar')); radar.position.set(512, 62.6, 500); group.add(radar);
   { const o = M.out(), g = new THREE.BufferGeometry(); for (const [k, a, n, q] of [['position', o.p, 3], ['normal', o.n, 4, 1], ['color', o.c, 4, 1], ['fac', o.f, 4]]) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!q)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); const m = new THREE.Mesh(g, L.bld); m.userData.cast = 1; group.add(m); }
   // lights
-  const p = [], c = [], lt = (x, y, z, q) => { p.push(x, y, z); c.push(...q); }; for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(s * 15, .4, z, [1, .93, .75]); for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(R2.x + s * (R2.half + 1), .4, z, [1, .93, .75]); for (let x = -R2.half + 1; x <= R2.half - 1; x += 3) { lt(R2.x + x, .4, R.z0 - 2, [.1, 1, .3]); lt(R2.x + x, .4, R.z1 + 2, [1, .1, .06]); } for (let d = 60; d <= 300; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z0 - d, [1, .95, .85]);
+  const p = [], c = [], lt = (x, y, z, q) => { p.push(x, y, z); c.push(...q); }; for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(s * 15, .4, z, [1, .93, .75]); for (let z = R.z0; z <= R.z1; z += 60) for (const s of [-1, 1]) lt(R2.x + s * (R2.half + 1), .4, z, [1, .93, .75]); for (let x = -R2.half + 1; x <= R2.half - 1; x += 3) { lt(R2.x + x, .4, R.z0 - 2, [.1, 1, .3]); lt(R2.x + x, .4, R.z1 + 2, [1, .1, .06]); } for (let d = 60; d <= 300; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z0 - d, [1, .95, .85]); for (let d = 60; d <= 240; d += 60) for (const x of [-2, 0, 2]) lt(R2.x + x, 1, R.z1 + d, [1, .95, .85]);
   for (let x = -13; x <= 13; x += 2) { lt(x, .4, R.z0 - 2, [.1, 1, .3]); lt(x, .4, R.z1 + 2, [1, .1, .06]); } for (let z = R.z0; z <= R.z1; z += 45) for (const x of [169 - TW, 171 + TW]) if (![R.z0 + 10, 450, 600, 830, 1180, 1210, R.z1 - 10].some(q => Math.abs(z - q) < TW + 6)) lt(x, .4, z, [.1, .25, 1]); for (const e of [-1, 1]) for (let d = 60; d <= 420; d += 60) for (const x of [-3, -1, 1, 3]) lt(x, 1, e < 0 ? R.z0 - d : R.z1 + d, [1, .95, .85]); for (let z = 380; z < 1300; z += 90) lt(470, 15, z, [1, .8, .55]); for (let i = 0; i < 16; i++) { const t = i / 16 * 6.28319; lt(H.x + Math.cos(t) * (H.r + .6), .15, H.z + Math.sin(t) * (H.r + .6), i % 2 ? [1, .7, .1] : [.2, 1, .45]); } lt(365, 11.2, 1384, [1, .88, .66]); lt(365, 11.2, 1436, [1, .88, .66]); lt(406, 22.9, 250, [1, .12, .08]); lt(362.2, 4.1, 202, [1, .1, .06]); lt(-55, 6.25, 120, [1, .2, .1]); group.add(glowPoints(THREE, L, p, c, 2.4));
-  const pp = [], pc = []; for (const [z, s] of [[R.z0 + 310, 1], [R.z1 - 310, -1]]) for (let i = 0; i < 4; i++) { pp.push(-s * (24 + i * 6) * -1, .8, z); pc.push(1, 1, 1); } const papi = glowPoints(THREE, L, pp, pc, 2.6, true); group.add(papi);
+  const pp = [], pc = [], papiMeta = []; for (const [rx, rh, z, s] of papiCfg) for (let i = 0; i < 4; i++) { pp.push(rx + s * (rh + 10 + i * 6), .8, z); pc.push(1, 1, 1); papiMeta.push({ s, deg: [3.5, 3.17, 2.83, 2.5][i] }); } const papi = glowPoints(THREE, L, pp, pc, 2.6, true); group.add(papi);
   const beacon = glowPoints(THREE, L, [512, 83.2, 500, 512, 83.2, 500], [1, 1, 1, .2, 1, .35], 3.2, true); group.add(beacon);
   // Runway End Identifier Lights (REIL): synchronized flashing white strobes flanking both thresholds of RWY1 & RWY2
   const reilPos = [-19, R.z0 - 3, 19, R.z0 - 3, -19, R.z1 + 3, 19, R.z1 + 3, R2.x - R2.half - 4, R.z0 - 3, R2.x + R2.half + 4, R.z0 - 3, R2.x - R2.half - 4, R.z1 + 3, R2.x + R2.half + 4, R.z1 + 3];
   const reilPts = []; for (let i = 0; i < reilPos.length; i += 2) reilPts.push(reilPos[i], .9, reilPos[i + 1]);
   const reil = glowPoints(THREE, L, reilPts, new Array(reilPts.length).fill(1), 3.4, true); group.add(reil);
-  // Sequenced "rabbit" approach flashers running inward toward RWY1 (both ends) and RWY2 (36R)
+  // Sequenced "rabbit" approach flashers running inward toward RWY1 & RWY2 (both ends)
   const rabPts = [], rabMeta = [];
   [420, 360, 300, 240, 180, 120, 60].forEach((d, idx) => { rabPts.push(0, 1.35, R.z0 - d); rabMeta.push(idx / 7); rabPts.push(0, 1.35, R.z1 + d); rabMeta.push(idx / 7); });
   [300, 240, 180, 120, 60].forEach((d, idx) => { rabPts.push(R2.x, 1.35, R.z0 - d); rabMeta.push(idx / 5); });
+  [240, 180, 120, 60].forEach((d, idx) => { rabPts.push(R2.x, 1.35, R.z1 + d); rabMeta.push(idx / 4); });
   const rabbit = glowPoints(THREE, L, rabPts, new Array(rabPts.length).fill(0), 4.6, true); group.add(rabbit);
   const makeLight = k => { const m = new Mesh(); light(m, 0, 0, 0, T[k % 5], true); return m.out(); };
   const makePlane = (s, k) => { TM = new Mesh(); plane(0, 0, 0, s, T[k % 5], null); const o = TM.out(); TM = M; return o; };
   return { group, makePlane, makeLight, night() { }, hit(x, z, y) { if (Math.abs(x - 60) > 620 || z < -500 || z > 2200) return null; for (const s of solids) if (y < s[3] && Math.abs(x - s[0]) < s[5] && Math.abs(z - s[1]) < s[6]) return { name: s[4] }; return null; },
     update(t, cam) {
       const w = L.U.uWind.value, ws = Math.hypot(w.x, w.y), calm = 1 - Math.min(1, ws / 6);
-      sock.rotation.y = Math.atan2(w.x, -w.y) + Math.sin(t * (1.2 + ws * .2)) * (.06 + .08 * Math.min(1, ws / 4));
+      sock.rotation.y = Math.atan2(-w.y, w.x) + Math.sin(t * (1.2 + ws * .2)) * (.06 + .08 * Math.min(1, ws / 4));
       sock.rotation.z = -(.08 + calm * 1.1) + Math.sin(t * (2.2 + ws * .35)) * (.02 + .05 * (1 - calm));
       sock.updateMatrix();
       const C = papi.geometry.attributes.color, A = papi.geometry.attributes.position;
-      for (let i = 0; i < 8; i++) {
-        const dz = i < 4 ? A.getZ(i) - cam.z : cam.z - A.getZ(i);
+      for (let i = 0; i < papiMeta.length; i++) {
+        const dz = papiMeta[i].s > 0 ? A.getZ(i) - cam.z : cam.z - A.getZ(i);
         if (dz <= 0) { C.setXYZ(i, .03, .03, .03); continue; }
-        const el = Math.atan2(cam.y - .8, dz) * 57.3, wh = el > [3.5, 3.17, 2.83, 2.5][i % 4];
+        const el = Math.atan2(cam.y - .8, dz) * 57.3, wh = el > papiMeta[i].deg;
         C.setXYZ(i, 1, wh ? 1 : .06, wh ? .95 : .03);
       }
       C.needsUpdate = true;
