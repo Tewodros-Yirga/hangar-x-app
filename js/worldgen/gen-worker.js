@@ -9,7 +9,7 @@ import { building, setBlocked } from './architecture.js';
 const { N, CELL, HALF } = G, M = N / 2, NZ = makeNoise(G.SEED + 3);
 let H, calm, flow, map, ground, forest, SH;
 const hash = new Map(), HC = 100, key = (x, z) => Math.floor(x / HC) * 1e5 + Math.floor(z / HC), into = (x, z, o) => { const k = key(x, z); hash.has(k) ? hash.get(k).push(o) : hash.set(k, [o]); };
-const gun = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status} ${u}`); return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
+const gun = async (u) => { const r = await fetch(u); if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${u}`); return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 const post = (id, o, t = []) => self.postMessage({ id, ...o }, t);
 
 async function init(base) {
@@ -133,7 +133,7 @@ function roads() {
   // front doors: the side of each town building that faces a street, and where along that street it is
   const doors = [], sg = new Map(); map.roads.forEach((r, n) => { if (r.c !== 1 && r.c !== 2 && r.c !== 4) return; for (let i = 0; i + 7 < r.p.length; i += 4) { if (r.p[i + 3]) continue; const k = Math.floor(r.p[i] / 40) * 1e5 + Math.floor(r.p[i + 2] / 40); sg.has(k) ? sg.get(k).push([n, i]) : sg.set(k, [[n, i]]); } });
   for (const [bx, bz, a, w, d, , kind] of map.buildings) { if (kind < 2 || (kind > 5 && kind < 10)) continue; let best = null; const c = Math.cos(a), s = Math.sin(a);
-    for (const [u, v] of [[w / 2, 0], [-w / 2, 0], [0, d / 2], [0, -d / 2]]) { const x = bx + u * c - v * s, z = bz + u * s + v * c, nx = (x - bx) / Math.hypot(u, v), nz = (z - bz) / Math.hypot(u, v), kx = Math.floor(x / 40), kz = Math.floor(z / 40);
+    for (const [u, v] of [[w / 2, 0], [-w / 2, 0], [0, d / 2], [0, -d / 2]]) { const x = bx + u * c - v * s, z = bz + u * s + v * c, uvL = Math.hypot(u, v) || 1, nx = (x - bx) / uvL, nz = (z - bz) / uvL, kx = Math.floor(x / 40), kz = Math.floor(z / 40);
       for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) for (const [n, i] of sg.get((kx + e) * 1e5 + kz + f) || []) { const p = map.roads[n].p, dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz) || 1, t = clamp(((x - p[i]) * dx + (z - p[i + 2]) * dz) / l / l, 0, 1), X = p[i] + dx * t - x, Z = p[i + 2] + dz * t - z, q = Math.hypot(X, Z); if (q > 27 || (X * nx + Z * nz) / (q || 1) < .8 || (best && best[0] <= q)) continue; best = [q, n, arc(map.roads[n], i / 4) + l * t, -X * -dz - Z * dx > 0 ? 1 : -1, x - nx * .3, z - nz * .3]; } }
     if (best) doors.push(...best.slice(1), 0); }
   const JX = jx();

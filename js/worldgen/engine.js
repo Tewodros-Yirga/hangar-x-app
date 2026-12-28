@@ -59,7 +59,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
       throw e;
     });
   }
-  const unzip = async u => new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const unzip = async u => { const r = await fetch(u); if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} ${u}`); return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
   const geo = (o) => { const g = new THREE.BufferGeometry(); for (const [k, a, n, norm] of o) g.setAttribute(k, new THREE.BufferAttribute(a, n, !!norm)); return g; };
   // once a shape is on the graphics chip, the page doesn't need its own copy
   const drop = function () { this.array = new this.array.constructor(0); }, leanAttrs = g => { for (const k in g.attributes) g.attributes[k].onUpload(drop); return g; }, lean = g => { leanAttrs(g); g.index?.onUpload(drop); return g; };
