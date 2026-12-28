@@ -49,7 +49,7 @@ function handBack() { if (gamepadActive) { gamepadActive = false; gpRest = null;
 // ---------------- Real hardware radio over Web Serial (ESP32 TX or Nano RX) ----------------
 const usbRadio = {
   connected: false, role: null, port: null, writer: null, reader: null,
-  timer: 0, tlmTimer: 0, q: 0, fs: 0, packets: 0, buf: '', lastLineAt: 0,
+  timer: 0, startTimer: 0, tlmTimer: 0, tlmBusy: false, q: 0, fs: 0, packets: 0, buf: '', lastLineAt: 0,
   // CRC-16/CCITT-FALSE matching rc_link.h::rc_crc16
   crc16(bytes) {
     let crc = 0xFFFF;
@@ -161,15 +161,18 @@ const usbRadio = {
         if (usbRadio.connected) usbRadio.disconnect();
       })();
       // Send start command once USB-serial auto-reset completes, retry briefly until packets flow
-      setTimeout(() => usbRadio.startStream(), role === 'rx' ? 1800 : 900);
+      clearTimeout(usbRadio.startTimer);
+      usbRadio.startTimer = setTimeout(() => { usbRadio.startTimer = 0; if (usbRadio.connected) usbRadio.startStream(); }, role === 'rx' ? 1800 : 900);
       // Retry the start command until lines flow, and again if they stop (board reset, cable hiccup)
       usbRadio.timer = setInterval(() => { if (!usbRadio.packets || usbRadio.stale()) usbRadio.startStream(); usbRadio.syncUi(); }, 1000);
       if (role === 'rx') {
         usbRadio.tlmTimer = setInterval(async () => {
-          if (usbRadio.connected && usbRadio.writer) {
+          if (usbRadio.connected && usbRadio.writer && !usbRadio.tlmBusy) {
             const payload = usbRadio.tlmOverrideState(st);
             if (payload) {
+              usbRadio.tlmBusy = true;
               try { await usbRadio.writer.write(usbRadio.buildTlmFrame(payload)); } catch { /* ignore */ }
+              finally { usbRadio.tlmBusy = false; }
             }
           }
         }, 100);
@@ -222,8 +225,10 @@ const usbRadio = {
   async disconnect() {
     const was = usbRadio.connected;
     usbRadio.connected = false;
+    clearTimeout(usbRadio.startTimer); usbRadio.startTimer = 0;
     clearInterval(usbRadio.timer); usbRadio.timer = 0;
     clearInterval(usbRadio.tlmTimer); usbRadio.tlmTimer = 0;
+    usbRadio.tlmBusy = false;
     try {
       if (usbRadio.writer) {
         if (usbRadio.role === 'tx') await usbRadio.writer.write(new TextEncoder().encode('x\n'));
@@ -636,7 +641,7 @@ function record() {
   rec.last = st.t;
   const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   const gs = Math.hypot(st.vN, st.vE), cell = Number.isFinite(st.fcVolts) ? st.fcVolts / 3 : null;
-  rec.frames.push([Math.round((st.t - rec.t0) * 1000), r1(st.fcPitch), r1(st.fcRoll), Math.round(st.fcHeading),
+  rec.frames.push([Math.round((st.t - rec.t0) * 1000), r1(st.fcPitch), r1(st.fcRoll), Math.round(r1(st.fcHeading) ?? 0),
     r1(gs * 1.94384), Math.round((Number.isFinite(st.baroH) ? st.baroH : 0) * 3.28084), Math.round((Number.isFinite(st.baroVs) ? st.baroVs : 0) * 196.85),
     cell == null ? null : r1(Math.max(0, Math.min(100, (cell - 3.3) / 0.9 * 100))), st.sats, null,
     r1(st.lat, 6) ?? 0, r1(st.lon, 6) ?? 0, null, st.phase, st.event]);
@@ -784,7 +789,11 @@ function isNoData(img) {
   for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; sq += v * v; }
   const m = sum / 256; return Math.sqrt(sq / 256 - m * m) < 4;
 }
-async function satLayer(lat0, lon0, z, n, yLift, holes = false) {
+let satGen = 0;
+function clearSatLayers() {
+  for (const g of satLayers.splice(0)) { disposeTree(g); scene.remove(g); }
+}
+async function satLayer(lat0, lon0, z, n, yLift, holes = false, gen = satGen) {
   const cx = Math.floor(lon2x(lon0, z)), cy = Math.floor(lat2y(lat0, z)), h = Math.floor(n / 2);
   const cv = document.createElement('canvas'); cv.width = cv.height = 256 * n;
   const ctx = cv.getContext('2d');
@@ -793,11 +802,11 @@ async function satLayer(lat0, lon0, z, n, yLift, holes = false) {
   await Promise.all([...Array(n * n)].map((_, i) => new Promise(res => {
     const tx_ = i % n, ty = Math.floor(i / n), img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => { if (!(holes && isNoData(img))) { ctx.drawImage(img, tx_ * 256, ty * 256); ok++; } res(); };
+    img.onload = () => { if (gen === satGen && !(holes && isNoData(img))) { ctx.drawImage(img, tx_ * 256, ty * 256); ok++; } res(); };
     img.onerror = () => res();
     img.src = SAT_URL(z, cy - h + ty, cx - h + tx_);
   })));
-  if (!ok) return false;
+  if (!ok || gen !== satGen) return false;
   const k = 111320, c = Math.cos(lat0 * Math.PI / 180);
   const eW = (x2lon(cx - h, z) - lon0) * k * c, eE = (x2lon(cx + h + 1, z) - lon0) * k * c;
   const nN = (y2lat(cy - h, z) - lat0) * k, nS = (y2lat(cy + h + 1, z) - lat0) * k;
@@ -811,15 +820,19 @@ async function satLayer(lat0, lon0, z, n, yLift, holes = false) {
   scene.add(g); satLayers.push(g);
   return true;
 }
-async function loadSatellite(lat, lon) {
-  for (const g of satLayers.splice(0)) scene.remove(g);
+async function loadSatellite(lat, lon, gen = ++satGen) {
+  clearSatLayers();
   const on = $('hwSat').checked;
   trees.visible = true; grid.visible = true; $('satCredit').hidden = true;
   if (!on) return;
   // zoom 15 (~5 km), 18 (~1 km), and 19 (~0.7 km, ~0.3 m per pixel) around the pad
   // where there are photos that sharp (elsewhere 18 shows through)
-  const far = await satLayer(lat, lon, 15, 5, -0.04), near = await satLayer(lat, lon, 18, 7, -0.02);
-  const sharp = await satLayer(lat, lon, 19, 9, 0.0, true);
+  const far = await satLayer(lat, lon, 15, 5, -0.04, false, gen);
+  if (gen !== satGen) return;
+  const near = await satLayer(lat, lon, 18, 7, -0.02, false, gen);
+  if (gen !== satGen) return;
+  const sharp = await satLayer(lat, lon, 19, 9, 0.0, true, gen);
+  if (gen !== satGen) return;
   if (far || near || sharp) { trees.visible = false; grid.visible = false; $('satCredit').hidden = false; }
   else UI.toast('Satellite ground needs an internet connection the first time: showing the plain field.', 4000);
 }
@@ -850,15 +863,17 @@ function applyWorldLook(on) {
   if (on) $('satCredit').hidden = false;
 }
 async function loadGround(lat, lon) {
+  const gen = ++satGen;
   if ($('hwWorld').checked) {
-    for (const g of satLayers.splice(0)) scene.remove(g);
+    clearSatLayers();
     $('satCredit').textContent = inValley() ? 'Building the valley…' : 'Loading the real world…'; $('satCredit').hidden = false;
     const ok = await world.enable(lat, lon, { flatten: !onRealRunway }).catch(e => { console.error(e); return false; });
+    if (gen !== satGen) return;
     if (ok) { applyWorldLook(true); return; }
     UI.toast('The 3D world needs an internet connection the first time: showing the practice field.', 4500);
   } else world.disable();
   applyWorldLook(false);
-  loadSatellite(lat, lon);
+  loadSatellite(lat, lon, gen);
 }
 
 // Posts every 10 m near home and a ring of trees further out: something to judge height and distance by
@@ -1271,19 +1286,21 @@ function updateLife(dtS, x, y, z, hdg) {
   const wN = st ? st.windN || 0 : 0, wE = st ? st.windE || 0 : 0;
   cloudDrift.x += (-wE * 0.6 - 1.2) * dtS; cloudDrift.z += (wN * 0.6 + 0.5) * dtS;
   // in the real world the clouds are real-sized: ~1-1.6 km above the field, hundreds of metres across
-  const CS = world.on ? 7 : 1;
-  const cx = camera.position.x, cz = camera.position.z, W = 1500 * CS, wrap = v => ((v % W) + W * 1.5) % W - W / 2;
-  const sx = -SUN_DIR.x / SUN_DIR.y, sz = -SUN_DIR.z / SUN_DIR.y;
-  let ci = 0;
-  for (const cl of CLOUDS) {
-    const ox = wrap(cl.x * CS + cloudDrift.x - cx) - (cl.x * CS + cloudDrift.x - cx), oz = wrap(cl.z * CS + cloudDrift.z - cz) - (cl.z * CS + cloudDrift.z - cz);
-    for (const p of cl.puffs) {
-      p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1);
-      const k = p.sp.visible ? 1 : 0; _cm.makeScale(p.sp.scale.x * k, p.sp.scale.y * k, 1).setPosition(p.sp.position); cloudMesh.setMatrixAt(ci++, _cm);
+  if (cloudMesh.visible || cloudShadows.visible) {
+    const CS = world.on ? 7 : 1;
+    const cx = camera.position.x, cz = camera.position.z, W = 1500 * CS, wrap = v => ((v % W) + W * 1.5) % W - W / 2;
+    const sx = -SUN_DIR.x / SUN_DIR.y, sz = -SUN_DIR.z / SUN_DIR.y;
+    let ci = 0;
+    for (const cl of CLOUDS) {
+      const ox = wrap(cl.x * CS + cloudDrift.x - cx) - (cl.x * CS + cloudDrift.x - cx), oz = wrap(cl.z * CS + cloudDrift.z - cz) - (cl.z * CS + cloudDrift.z - cz);
+      if (cloudMesh.visible) for (const p of cl.puffs) {
+        p.sp.position.set(p.x * CS + cloudDrift.x + ox, p.y * CS, p.z * CS + cloudDrift.z + oz); p.sp.scale.set(p.w * CS, p.w * 0.45 * CS, 1);
+        const k = p.sp.visible ? 1 : 0; _cm.makeScale(p.sp.scale.x * k, p.sp.scale.y * k, 1).setPosition(p.sp.position); cloudMesh.setMatrixAt(ci++, _cm);
+      }
+      if (cl.shadow && cloudShadows.visible) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
     }
-    if (cl.shadow && cloudShadows.visible) cl.shadow.position.set(cl.x + cloudDrift.x + ox + sx * cl.y, 0.03, cl.z + cloudDrift.z + oz + sz * cl.y);
+    if (cloudMesh.visible) cloudMesh.instanceMatrix.needsUpdate = true;
   }
-  cloudMesh.instanceMatrix.needsUpdate = true;
   // birds
   if (birds.visible) for (const b of birds.children) {
     const u = b.userData, a = t * 0.18 + u.ph;
@@ -1691,11 +1708,13 @@ const propState = [0, 1, 2, 3, 4].map(i => ({ a: i === 4 ? Math.PI / 2 : 0, d: 0
 let bladeSets = [];
 
 function disposeTree(obj) {
-  const seenTex = new Set();
+  const seenGeo = new Set(), seenMat = new Set(), seenTex = new Set();
   obj.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
+    if (o.geometry && !seenGeo.has(o.geometry)) { seenGeo.add(o.geometry); o.geometry.dispose(); }
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of mats) {
+      if (!m || seenMat.has(m)) continue;
+      seenMat.add(m);
       for (const k of ['map', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k];
         if (t && t !== propBlurTex && !t.userData?.shared && !seenTex.has(t)) { seenTex.add(t); t.dispose(); }
@@ -1703,6 +1722,9 @@ function disposeTree(obj) {
       m.dispose();
     }
   });
+}
+function markAircraftLayer1() {
+  quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });
 }
 
 function loadAircraftModel(kind) {
@@ -1750,6 +1772,7 @@ function loadAircraftModel(kind) {
   for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
   setupLife(kind);
   mergeAircraft(m.root);
+  markAircraftLayer1();
 }
 // Draw calls: the RC models are built from ~100 small parts, each its own mesh — on a phone CPU that cost
 // more per frame than the whole city. Static parts are merged per material into a few meshes; moving parts
@@ -1994,6 +2017,7 @@ function setFov(f) { f = Math.max(2, Math.min(90, f)); if (Math.abs(camera.fov -
 // Pre-allocated scratch vectors & cached map metrics (avoids per-frame GC & layout reflow)
 const _vQuad = new THREE.Vector3(), _vTarget = new THREE.Vector3(), _vWant = new THREE.Vector3();
 const _vProj = new THREE.Vector3(), _vEye = new THREE.Vector3(), _vLook = new THREE.Vector3(), _vUp = new THREE.Vector3();
+const _bq = new THREE.Quaternion();
 const mapEl = $('map'), mapCtx = mapEl.getContext('2d');
 let mapW = 280, mapH = 280, lastMapAt = 0, lastConsoleAt = 0, lastUiAt = 0;
 new ResizeObserver(() => {
@@ -2015,7 +2039,6 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
 const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
 function renderFrame() {
-  quad.traverse(o => { if (o.isLight) o.layers.enableAll(); else o.layers.set(1); });   // the aircraft subtree (a few hundred nodes; models get rebuilt)
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
   if (cam === 'cockpit' && !window.__camOverride && !wreck.on) {
     setNear(Math.max(0.15, Math.min(hag * 0.35, 3)));
@@ -2180,7 +2203,8 @@ function draw3d(dtS) {
     camBlend.t = Math.min(1, camBlend.t + dtS / 0.7);
     const e = camBlend.t < 0.5 ? 4 * camBlend.t ** 3 : 1 - (-2 * camBlend.t + 2) ** 3 / 2;
     camera.position.lerpVectors(camBlend.pos, camera.position, e);
-    camera.quaternion.slerpQuaternions(camBlend.quat, camera.quaternion.clone(), e);
+    _bq.copy(camera.quaternion);
+    camera.quaternion.slerpQuaternions(camBlend.quat, _bq, e);
     const f = camBlend.fov + (camera.fov - camBlend.fov) * e;
     if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
@@ -2454,7 +2478,7 @@ function updateUi(nowMs = performance.now()) {
     setT('mapHint', st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
   }
   if (slow) usbRadio.updateBenchUi();
-  txUi.update(nowMs);
+  txUi.update(nowMs, slow);
   if (cam === 'cockpit') cockpitUi(nowMs);
 
   // console: skip for fixed-wing & throttle to 4 Hz (avoids decoding WASM buffer every frame)
@@ -2575,31 +2599,32 @@ const txUi = {
     }
     ctx.putImageData(out, 0, 0);
   },
-  update(nowMs) {
+  update(nowMs, slow = true) {
     const t = sim?.tx;
     if (!t) return;
     const s = t.state(this.s || (this.s = {}));
+    sound.set(s.buzzer > 0, st?.buzzer > 0);
+    if (!slow) return;
     const n = t.oledCount();
     if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage(), t.oledRects ? t.oledRects() : []); }
     const r = s.red > 0, g = s.green > 0;
-    $('txLed').className = `fly-led ${r && g ? 'yellow' : r ? 'red' : g ? 'green' : ''}`;
+    setC('txLed', `fly-led ${r && g ? 'yellow' : r ? 'red' : g ? 'green' : ''}`);
     $('txArmLed').classList.toggle('on', s.led > 0);
     $('txBuzz').classList.toggle('on', s.buzzer > 0);
-    $('txLinkV').textContent = s.ever ? `${Math.round(s.link)}%` : '--';
-    $('txRxV').textContent = s.ever ? `${Math.round(s.rxLink)}%` : '--';
-    $('txChV').textContent = `${2400 + s.channel}`;
-    $('txBattV').textContent = s.battState === 3 ? '--' : (s.battMv / 1000).toFixed(2);
-    $('txBattV').className = s.battState === 2 ? 'crit' : s.battState === 1 ? 'warn' : '';
-    $('txLinkV').className = s.linkState === 2 ? 'crit' : s.linkState === 1 ? 'warn' : '';
-    $('txModelV').textContent = `M${s.model | 0}`;
+    setT('txLinkV', s.ever ? `${Math.round(s.link)}%` : '--');
+    setT('txRxV', s.ever ? `${Math.round(s.rxLink)}%` : '--');
+    setT('txChV', `${2400 + s.channel}`);
+    setT('txBattV', s.battState === 3 ? '--' : (s.battMv / 1000).toFixed(2));
+    setC('txBattV', s.battState === 2 ? 'crit' : s.battState === 1 ? 'warn' : '');
+    setC('txLinkV', s.linkState === 2 ? 'crit' : s.linkState === 1 ? 'warn' : '');
+    setT('txModelV', `M${s.model | 0}`);
     const rb = sim.rxBindInfo ? sim.rxBindInfo() : null;
     const bindTxt = s.binding > 0 ? 'binding…' : rb?.bindMode ? 'receiver in bind mode' : rb && rb.boundId && rb.boundId !== (s.linkId | 0) ? `receiver bound to M${rb.boundId & 7}: ignores this model` : rb?.boundId ? 'receiver bound ✓' : '';
-    $('txBindSt').textContent = bindTxt;
-    $('txBindSt').className = `tx-bind-st${/ignores|bind mode/.test(bindTxt) ? ' warn' : /✓/.test(bindTxt) ? ' ok' : ''}`;
+    setT('txBindSt', bindTxt);
+    setC('txBindSt', `tx-bind-st${/ignores|bind mode/.test(bindTxt) ? ' warn' : /✓/.test(bindTxt) ? ' ok' : ''}`);
     $('txFace').classList.toggle('armed', s.armed > 0);
     $('txFace').classList.toggle('alarm', s.linkState === 2 || s.stickFault > 0 || s.battState === 2);
     Anim.set($('txRadio'), s.linkState === 2 || (!s.ever && s.calStep) ? 'radio-lost' : 'radio-link');
-    sound.set(s.buzzer > 0, st?.buzzer > 0);
     if (s.calStep !== this.lastStep) {
       const STEPS = ['', 'Calibration 1/3 · sticks centred, throttle at the bottom, then press BOOT',
         'Calibration 2/3 · move every stick to all its corners, then press BOOT',
@@ -2758,7 +2783,7 @@ async function startReplay(session) {
   for (const r of rows) {
     if (r.event && r.event !== last) {
       const m = document.createElement('i');
-      m.style.left = `${(r.t / replay.dur * 100).toFixed(2)}%`;
+      m.style.left = `${(r.t / Math.max(0.001, replay.dur) * 100).toFixed(2)}%`;
       m.title = `${fmtClock(r.t)} · ${QuadSource.EVENTS[r.event] || 'event ' + r.event}`;
       m.classList.toggle('warn', QuadSource.WARN_EVENTS.has(r.event) || r.event <= 9);
       marks.appendChild(m);
