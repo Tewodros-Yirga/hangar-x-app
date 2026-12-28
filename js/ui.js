@@ -206,7 +206,7 @@ const UI = (() => {
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f);
     const d = f.contentDocument; d.open(); d.write(html); d.close();
-    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+    setTimeout(() => { if (f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } setTimeout(() => f.remove(), 60000); }, 300);
     void title;
   }
 

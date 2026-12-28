@@ -151,7 +151,7 @@
       c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
       const X = tt => (tt / T) * w;
       // Altitude as a faint area (own scale)
-      const maxAlt = Math.max(50, ...rows.map(r => r.altitude));
+      const maxAlt = Math.max(50, ...rows.map(r => Number.isFinite(r.altitude) ? r.altitude : 0));
       c.fillStyle = '#1e1e1e'; c.beginPath(); c.moveTo(0, h);
       rows.forEach(r => c.lineTo(X(r.t), h - (r.altitude / maxAlt) * h * 0.9));
       c.lineTo(w, h); c.closePath(); c.fill();
@@ -232,7 +232,7 @@
   if (hasHealth) {
     const vib = rows.map(r => r.vib).filter(v => v != null), avg = vib.length ? vib.reduce((a, b) => a + b, 0) / vib.length : 0;
     const p95 = vib.slice().sort((a, b) => a - b)[Math.floor(vib.length * 0.95)] || 0;
-    const peak = Math.max(...rows.map(r => r.accPeak || 0));
+    const peak = Math.max(0, ...rows.map(r => r.accPeak || 0));
     // Rule of thumb for a small quad's IMU (not an official limit): under 0.15 g RMS is clean, over 0.3 g
     // starts to upset the attitude estimate (balance the props, soften the IMU mount).
     const verdict = p95 < 0.15 ? 'low: fine' : p95 < 0.3 ? 'moderate: worth balancing the props' : 'HIGH: balance the props and soft-mount the IMU before tuning';

@@ -87,9 +87,13 @@
     vb = { w: r.width * scale, h: r.height * scale }; vb.x = pw / 2 - vb.w / 2; vb.y = ph / 2 - vb.h / 2; applyVB();
   }
   function zoomAt(f, cx, cy) { const nw = Math.min(5000, Math.max(8, vb.w * f)), k = nw / vb.w; vb.x = cx - (cx - vb.x) * k; vb.y = cy - (cy - vb.y) * k; vb.w = nw; vb.h *= k; applyVB(); }
-  const toPage = e => { const p = root.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(root.getScreenCTM().inverse()); };
+  const toPage = e => { const p = root.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const ctm = root.getScreenCTM(); return ctm ? p.matrixTransform(ctm.inverse()) : p; };
   let fitted = false;
-  new ResizeObserver(() => { if (!fitted) { fit(); fitted = true; } else { const r = root.getBoundingClientRect(); vb.h = vb.w * r.height / Math.max(1, r.width); applyVB(); } }).observe(root);
+  new ResizeObserver(() => {
+    const r = root.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    if (!fitted) { fit(); fitted = true; } else { vb.h = vb.w * r.height / r.width; applyVB(); }
+  }).observe(root);
 
   function drawPage() {
     L.page.textContent = ''; defs.textContent = '';
@@ -122,6 +126,7 @@
   }
   const fmtLen = mm => sk.units === 'cm' ? `${(mm / 10).toFixed(mm < 100 ? 2 : 1)} cm` : `${mm < 100 ? mm.toFixed(1) : Math.round(mm)} mm`;
   function smoothPath(pts) {
+    if (!pts.length) return '';
     if (pts.length < 3) return `M${pts.map(p => p.join(' ')).join(' L')}`;
     let d = `M${pts[0][0]} ${pts[0][1]}`;
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; d += ` Q${pts[i][0]} ${pts[i][1]} ${mx} ${my}`; }
@@ -188,7 +193,7 @@
   const byId = id => sk.objs.find(o => o.id === id);
   function bbox(o) {
     switch (o.type) {
-      case 'path': case 'poly': { const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
+      case 'path': case 'poly': { if (!o.pts.length) return { x: 0, y: 0, w: 0, h: 0 }; const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
       case 'line': case 'arrow': case 'dim': return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.abs(o.x2 - o.x1), h: Math.abs(o.y2 - o.y1) };
       case 'text': { const g = L.objs.querySelector(`[data-id="${o.id}"]`); let b; try { b = g ? g.getBBox() : null; } catch { b = null; } b = b || { x: o.x, y: o.y - (o.size || 6), width: 10, height: o.size || 6 }; return { x: b.x, y: b.y, w: b.width, h: b.height }; }
       default: return { x: Math.min(o.x, o.x + o.w), y: Math.min(o.y, o.y + o.h), w: Math.abs(o.w), h: Math.abs(o.h) };
@@ -1014,7 +1019,7 @@
 
   // Import: accept only known shapes with numeric geometry; pictures must be data: images
   const num = v => Number.isFinite(v);
-  const okPts = p => Array.isArray(p) && p.length <= 20000 && p.every(q => Array.isArray(q) && q.length === 2 && q.every(num));
+  const okPts = p => Array.isArray(p) && p.length >= 2 && p.length <= 20000 && p.every(q => Array.isArray(q) && q.length === 2 && q.every(num));
   const colour = c => c === 'ink' || c === 'none' || /^#[0-9a-f]{6}$/i.test(c);
   function cleanObj(o) {
     if (!o || typeof o !== 'object') return null;

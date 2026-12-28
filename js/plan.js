@@ -150,10 +150,10 @@
   let filter = 'all';
 
   // ---------- Numbers ----------
-  const cost = i => (+i.qty || 0) * (+i.price || 0);
+  const cost = i => Math.max(0, +i.qty || 0) * Math.max(0, +i.price || 0);
   function totals() {
     const t = { buy: 0, bought: 0, own: 0, maybe: 0, unknown: 0, n: plan.items.length };
-    for (const i of plan.items) { t[i.status] += cost(i); if (i.status === 'buy' && !(+i.price > 0)) t.unknown++; }
+    for (const i of plan.items) { const st = i.status in STATUS ? i.status : 'buy'; t[st] += cost(i); if (st === 'buy' && !(+i.price > 0)) t.unknown++; }
     return t;
   }
   // Buy in priority order (then cheapest first). With a monthly budget M, an item can be

@@ -8,7 +8,7 @@
   const STALE_MS = 1500;       // no frame for this long = signal lost
 
   // ---------- Data in ----------
-  let source = null, kind = 'sim';
+  let source = null, kind = 'sim', srcGen = 0;
   let frame = null, lastAt = 0;
   const onFrame = f => {
     frame = f; lastAt = performance.now();
@@ -58,7 +58,7 @@
 
   // Sessions are saved in the browser via Sessions (js/sessions.js)
   const rec = { on: false, start: 0, frames: [], lastKept: 0 };
-  const r1 = (x, d = 1) => x == null ? null : +x.toFixed(d);
+  const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   function record(f) {
     if (f.t - rec.lastKept < 100) return;          // keep 10 per second
     rec.lastKept = f.t;
@@ -87,6 +87,7 @@
   // ---------- Choosing the data source ----------
   const note = (msg, err = false) => { $('srcNote').textContent = msg; $('srcNote').classList.toggle('err', err); };
   async function useSource(next) {
+    const gen = ++srcGen;
     if (rec.on) stopRec();
     if (source) source.stop();
     source = null; frame = null; resetGps();
@@ -94,9 +95,11 @@
       const ph = new PhoneSource({ hz: 20 });
       try {
         await ph.start(onFrame);
+        if (gen !== srcGen) { ph.stop(); return; }
         source = ph; kind = 'phone';
         note('Hold the phone upright in landscape, like the instrument. Tap "Set as level" once. GPS needs a clear view of the sky.');
       } catch (e) {
+        if (gen !== srcGen) return;
         await useSource('sim');
         note(`Phone sensors unavailable: ${e.message}`, true);   // after the fallback, so it stays visible
         return;
@@ -105,9 +108,11 @@
       const q = new QuadSource({ cells: SET.cells });
       try {
         await q.start(onFrame);                    // shows the browser's Bluetooth chooser
+        if (gen !== srcGen) { q.stop(); return; }
         source = q; kind = 'quad';
         note('Connected to the transmitter (HangarX-TX). Quad data shows while the radio link is up. Battery % is a rough estimate from the voltage.');
       } catch (e) {
+        if (gen !== srcGen) return;
         await useSource('sim');
         note(e && e.name === 'NotFoundError' ? 'No transmitter chosen. Switch the transmitter on, then try again.'
                                              : `Bluetooth: ${e.message}`, true);
@@ -132,14 +137,14 @@
   if (typeof QuadSource !== 'undefined' && !QuadSource.supported()) $('srcQuad').title = 'Needs Web Bluetooth: Chrome on Android, Windows, Mac or Linux';
 
   // Simulator buttons
-  $('simBatt').onclick = () => source.setBattery && source.setBattery(22);
+  $('simBatt').onclick = () => source?.setBattery && source.setBattery(22);
   $('simLoss').onclick = e => {
-    if (!source.setSignalLost) return;
+    if (!source?.setSignalLost) return;
     const on = !source.signalLost; source.setSignalLost(on); e.target.classList.toggle('on', on);
   };
-  $('simReset').onclick = () => { if (source.reset) source.reset(); resetGps(); };
+  $('simReset').onclick = () => { if (source?.reset) source.reset(); resetGps(); };
   // Phone buttons
-  $('phoneLevel').onclick = () => { if (source.setLevel) { source.setLevel(); flash('Level set'); } };
+  $('phoneLevel').onclick = () => { if (source?.setLevel) { source.setLevel(); flash('Level set'); } };
 
   // ---------- Real map (falls back to the drawn map when offline) ----------
   let realMap = false;
@@ -218,7 +223,7 @@
 
     if (frame) {
       // Battery
-      const cellV = f.voltage != null ? f.voltage / SET.cells : null;
+      const cellV = f.voltage != null ? f.voltage / Math.max(1, SET.cells || 3) : null;
       const hasBatt = f.battery != null;             // the quad may have no battery sensing fitted
       const low = hasBatt && (f.battery <= LOW_BATTERY || (cellV != null && cellV < SET.lowCellV));
       $('batt').textContent = hasBatt ? Math.round(f.battery) : '--';

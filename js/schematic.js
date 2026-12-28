@@ -127,9 +127,14 @@ function zoomAt(f, cx, cy) {
 }
 function toSheet(e) {          // client -> sheet px
   const p = root.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-  return p.matrixTransform(root.getScreenCTM().inverse());
+  const ctm = root.getScreenCTM();
+  return ctm ? p.matrixTransform(ctm.inverse()) : p;
 }
-new ResizeObserver(() => { if (!fitted) { fit(); fitted = true; } else { const r = root.getBoundingClientRect(); vb.h = vb.w * r.height / Math.max(1, r.width); applyVB(); } }).observe(root);
+new ResizeObserver(() => {
+  const r = root.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  if (!fitted) { fit(); fitted = true; } else { vb.h = vb.w * r.height / r.width; applyVB(); }
+}).observe(root);
 let fitted = false;
 
 // =====================================================================
@@ -518,7 +523,10 @@ function drawTexts() {
   for (const t of sch.texts) {
     const node = txt(L.texts, t.x * G, t.y * G, t.text, { class: 'user-text ink', 'font-size': t.size || 14, 'data-text': t.id });
     node.style.cursor = 'move';
-    if (sel && sel.kind === 'text' && sel.id === t.id) { const bb = node.getBBox(); svg('rect', { class: 'sel-outline', x: bb.x - 4, y: bb.y - 3, width: bb.width + 8, height: bb.height + 6 }, L.texts); }
+    if (sel && sel.kind === 'text' && sel.id === t.id) {
+      let bb; try { bb = node.getBBox(); } catch { bb = { x: t.x * G, y: t.y * G - (t.size || 14), width: String(t.text).length * (t.size || 14) * 0.6, height: (t.size || 14) * 1.2 }; }
+      svg('rect', { class: 'sel-outline', x: bb.x - 4, y: bb.y - 3, width: bb.width + 8, height: bb.height + 6 }, L.texts);
+    }
   }
   for (const s of sch.shapes) {
     const a = { 'data-shape': s.id };
@@ -653,7 +661,8 @@ let hot = null;
 function highlightPin(target) {
   const pin = target.closest && target.closest('[data-pin]');
   if (hot && hot !== pin) hot.classList.remove('pin-hot');
-  if (pin) { pin.classList.add('pin-hot'); hot = pin; const p = partById(pin.dataset.part); const w = p && pinWorld(p, pin.dataset.pin);
+  hot = pin || null;
+  if (pin) { pin.classList.add('pin-hot'); const p = partById(pin.dataset.part); const w = p && pinWorld(p, pin.dataset.pin);
     $('readout').textContent = w ? `${p.props.label || LIBRARY[p.kind].label} · pin ${w.name}` : ''; }
 }
 
@@ -906,7 +915,7 @@ $('importFile').onchange = async e => {
       wires: s.wires.map(w => ({ id: String(w.id), a: { part: String(w.a.part), pin: String(w.a.pin) }, b: { part: String(w.b.part), pin: String(w.b.pin) }, type: w.type, current: w.current === 'high' ? 'high' : 'low', ...(typeof w.net === 'string' && w.net ? { net: clean(w.net).slice(0, 20) } : {}) })),
       texts: (Array.isArray(s.texts) ? s.texts : []).filter(t => t && Number.isFinite(t.x) && Number.isFinite(t.y)).map(t => ({ id: String(t.id), x: t.x, y: t.y, text: clean(t.text), size: Number.isFinite(t.size) ? t.size : 14 })),
       shapes: (Array.isArray(s.shapes) ? s.shapes : []).filter(g => g && ['rect', 'line'].includes(g.type) && [g.x1, g.y1, g.x2, g.y2].every(Number.isFinite)).map(g => ({ id: String(g.id), type: g.type, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 })),
-      meta: Object.fromEntries(Object.entries(s.meta || {}).map(([k, v]) => [k, clean(v)])), notes: (Array.isArray(s.notes) ? s.notes : []).map(clean).slice(0, 8) };
+      meta: Object.fromEntries(Object.entries(s.meta && typeof s.meta === 'object' && !Array.isArray(s.meta) ? s.meta : {}).map(([k, v]) => [k, clean(v)])), notes: (Array.isArray(s.notes) ? s.notes : []).map(clean).slice(0, 8) };
     state.list.unshift(copy); switchTo(copy); UI.toast(`Imported “${copy.name}”`);
   } catch (err) { UI.toast(`Import failed: ${err.message}`, 4000); }
 };

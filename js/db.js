@@ -16,8 +16,8 @@ const DB = (() => {
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('start', 'start');
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      }).then(migrate);
+        req.onerror = () => { ready = null; reject(req.error); };
+      }).then(migrate, err => { ready = null; throw err; });
       // Ask the browser not to clear this data when space is low (it may say no)
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }

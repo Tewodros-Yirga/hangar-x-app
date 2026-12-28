@@ -43,7 +43,7 @@ const Stability = (() => {
 
     const result = { axes: {}, deviations: [], airborneS: airborne.filter(Boolean).length * dtS };
     for (const axis of ['pitch', 'roll']) {
-      const v = rows.map(r => r[axis]);
+      const v = rows.map(r => Number.isFinite(r[axis]) ? r[axis] : 0);
       const trend = movingAverage(v, half);
       const wobble = v.map((x, i) => x - trend[i]);
       const L0 = LIMITS[axis];

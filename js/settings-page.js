@@ -249,7 +249,7 @@
 
     c = card('Speeds');
     row(c, 'V-speeds', `${Math.round(u.speed(s.vs))} / ${Math.round(u.speed(s.vcruise))} / ${Math.round(u.speed(s.vne))} ${u.speedShort}`, edit.speeds);
-    const top = s.vne * 1.2, pct = v => `${Math.max(0, Math.min(100, v / top * 100))}%`;
+    const top = (s.vne * 1.2) || 1, pct = v => `${Math.max(0, Math.min(100, v / top * 100))}%`;
     const bar = el('div', 'bandpreview');
     const add = (cls, style) => { const i = el('i', cls); Object.assign(i.style, style); bar.appendChild(i); };
     add('c', { width: pct(s.vs) });

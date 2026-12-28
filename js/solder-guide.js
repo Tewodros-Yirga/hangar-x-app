@@ -1336,6 +1336,7 @@ function createUi() {
   let world = null, boardGroup = null, partObjs = new Map(), wireObjs = [], offObjs = new Map(), harness = [], modules = [], marks = null, flip = 0, flipTo = 0;
 
   function build() {
+    highlight = {};
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); }); }
     bbMode = mode === 'bb' && (boardKey === 'tx' || boardKey === 'rx');
     if (bbMode) { board = boardKey === 'tx' ? bbTxBoard(espGap) : bbRxBoard(); A = bbAnalyse(board); G = bbGeom(); }
@@ -1563,6 +1564,7 @@ function createUi() {
   }
   function frameStep(st, showAll) {
     const pts = worldPointsFor(st, showAll);
+    if (!pts.length) pts.push(new THREE.Vector3(-G.W / 2, 0, -G.D / 2), new THREE.Vector3(G.W / 2, 0, G.D / 2));
     const box3 = new THREE.Box3().setFromPoints(pts);
     const c = box3.getCenter(new THREE.Vector3()), size = Math.max(48, box3.getSize(new THREE.Vector3()).length());
     const dist = size * 0.47 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 50;

@@ -95,7 +95,7 @@ gizmo.setTranslationSnap(0.5); gizmo.setRotationSnap(THREE.MathUtils.degToRad(5)
 scene.add(gizmo.getHelper());
 const selBox = new THREE.BoxHelper(undefined, 0xf1ab15); selBox.visible = false; scene.add(selBox);
 
-let model = null, objects = new Map(), selectedId = null, tool = 'select', wire = false, spinProps = true, showCG = true, bal = null, xray = false, explodeF = 0;
+let model = null, objects = new Map(), selectedId = null, tool = 'select', wire = false, spinProps = true, showCG = true, bal = null, xray = false, explodeF = 0, xrayMats = [], frameRaf = 0;
 
 // CG marker (the classic black/yellow quartered ball) and the recommended CG band on the wing
 const cgGroup = new THREE.Group(); scene.add(cgGroup);
@@ -135,10 +135,12 @@ new ResizeObserver(resize).observe(view);
 function rebuild() {
   if (model) {
     scene.remove(model);
-    // Free the old shapes on the graphics card (every edit rebuilds the model; the
-    // materials are shared and cached, so only geometries are disposed).
+    // Free the old shapes on the graphics card (every edit rebuilds the model; shared
+    // base materials are cached, cloned X-ray materials are tracked in xrayMats).
     model.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
+  for (const m of xrayMats) m.dispose();
+  xrayMats = [];
   const built = buildDesign(design, { wire });
   model = built.root; objects = built.objects; scene.add(model);
   bal = built.balance; drawCG();
@@ -160,11 +162,14 @@ function afterChange({ list = true, props = true } = {}) {
   save();
 }
 
+function setSelBox(objs) {
+  if (objs.length > 1) { const h = groupBounds(objs); selBox.setFromObject(h); h.geometry.dispose(); h.material.dispose(); }
+  else selBox.setFromObject(objs[0]);
+}
 function attachSelection() {
   const objs = selectedId && objects.get(selectedId);
   if (objs && objs.length) {
-    if (objs.length > 1) { const h = groupBounds(objs); selBox.setFromObject(h); h.geometry.dispose(); h.material.dispose(); }
-    else selBox.setFromObject(objs[0]);
+    setSelBox(objs);
     selBox.visible = true;
     if (tool !== 'select' && !explodeF) { gizmo.attach(objs[0]); gizmo.setMode(tool); } else gizmo.detach();
   } else { selBox.visible = false; gizmo.detach(); }
@@ -209,7 +214,7 @@ gizmo.addEventListener('objectChange', () => {
   const objs = objects.get(selectedId); if (!objs) return;
   const [main, mirror] = objs;
   if (mirror) { mirror.position.set(-main.position.x, main.position.y, main.position.z); mirror.rotation.set(main.rotation.x, -main.rotation.y, -main.rotation.z); }
-  selBox.setFromObject(objs.length > 1 ? groupBounds(objs) : main);
+  setSelBox(objs);
   renderReadout(main);
 });
 function commitGizmo() {
@@ -232,6 +237,7 @@ function setTool(t) {
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 
 function frame(dir) {
+  cancelAnimationFrame(frameRaf); frameRaf = 0;
   const box = new THREE.Box3().setFromObject(model);
   const ctr = box.isEmpty() ? new THREE.Vector3(0, 10, 0) : box.getCenter(new THREE.Vector3());
   const radius = box.isEmpty() ? 60 : box.getSize(new THREE.Vector3()).length() / 2;
@@ -242,9 +248,9 @@ function frame(dir) {
   const step = now => {
     const k = Math.min(1, (now - t0) / 450), e = 1 - Math.pow(1 - k, 3);
     camera.position.lerpVectors(from, to, e); orbit.target.lerpVectors(fromT, ctr, e);
-    if (k < 1) requestAnimationFrame(step);
+    frameRaf = k < 1 ? requestAnimationFrame(step) : 0;
   };
-  requestAnimationFrame(step);
+  frameRaf = requestAnimationFrame(step);
 }
 const VIEWS = { iso: new THREE.Vector3(1, 0.62, 1.05), top: new THREE.Vector3(0, 1, 0.001), side: new THREE.Vector3(1, 0.02, 0), front: new THREE.Vector3(0, 0.02, 1) };
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => frame(VIEWS[b.dataset.view]));
@@ -270,7 +276,7 @@ function applyXray() {
     o.traverse(m => {
       if (!m.isMesh || !m.material || m.userData.noPick) return;
       let c = copies.get(m.material);
-      if (!c) { c = m.material.clone(); c.transparent = true; c.opacity = 0.14; c.depthWrite = false; copies.set(m.material, c); }
+      if (!c) { c = m.material.clone(); c.transparent = true; c.opacity = 0.14; c.depthWrite = false; copies.set(m.material, c); xrayMats.push(c); }
       m.material = c; m.castShadow = false;
     });
   }
@@ -301,7 +307,7 @@ $('explode').oninput = e => {
   const was = explodeF; explodeF = +e.target.value;
   applyExplode();
   if (!!was !== !!explodeF) { attachSelection(); if (explodeF && tool !== 'select') UI.toast('Moving parts is paused while the view is exploded'); }
-  else { const objs = selectedId && objects.get(selectedId); if (objs && objs.length) selBox.setFromObject(objs.length > 1 ? groupBounds(objs) : objs[0]); }
+  else { const objs = selectedId && objects.get(selectedId); if (objs && objs.length) setSelBox(objs); }
 };
 
 // =====================================================================
@@ -569,6 +575,7 @@ function exportable(scaleToMm = false, onlyPart = null) {
   g.updateMatrixWorld(true);
   return g;
 }
+function disposeExport(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
 $('download').onclick = async () => {
   const v = await UI.prompt({ title: 'Download', message: `“${design.name}”`, fields: [
     { key: 'f', label: 'Format', type: 'segmented', value: 'png', options: [
@@ -584,16 +591,25 @@ $('download').onclick = async () => {
       renderer.domElement.toBlob(b => { saveBlob(b, `${safeName()}.png`); UI.toast('Picture downloaded'); });
       [gizmo.getHelper().visible, selBox.visible] = was;
     } else if (v.f === 'stl') {
-      const data = new STLExporter().parse(exportable(true), { binary: true });
-      saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}.stl`);
+      const exp = exportable(true);
+      try {
+        const data = new STLExporter().parse(exp, { binary: true });
+        saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}.stl`);
+      } finally { disposeExport(exp); }
       UI.toast('STL of the whole model (millimetres). To 3D-print one piece, select it first and choose "Only …".', 5000);
     } else if (v.f === 'stlpart') {
-      const p = part(selectedId), data = new STLExporter().parse(exportable(true, selectedId), { binary: true });
-      saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}-${(p.name || 'part').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-')}.stl`);
+      const p = part(selectedId), exp = exportable(true, selectedId);
+      try {
+        const data = new STLExporter().parse(exp, { binary: true });
+        saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}-${(p.name || 'part').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-')}.stl`);
+      } finally { disposeExport(exp); }
       UI.toast(`STL of “${p.name}” (millimetres, true size)`, 3500);
     } else if (v.f === 'glb') {
-      const buf = await new GLTFExporter().parseAsync(exportable(false), { binary: true });
-      saveBlob(new Blob([buf], { type: 'model/gltf-binary' }), `${safeName()}.glb`);
+      const exp = exportable(false);
+      try {
+        const buf = await new GLTFExporter().parseAsync(exp, { binary: true });
+        saveBlob(new Blob([buf], { type: 'model/gltf-binary' }), `${safeName()}.glb`);
+      } finally { disposeExport(exp); }
       UI.toast('GLB downloaded (units: centimetres)', 3500);
     } else {
       const data = { app: 'hangar-x', kind: 'design', version: 1, exported: new Date().toISOString(), design };
@@ -622,6 +638,7 @@ addEventListener('keydown', e => {
 function frameObject(o) {
   const box = new THREE.Box3().setFromObject(o), ctr = box.getCenter(new THREE.Vector3());
   const dir = camera.position.clone().sub(orbit.target);
+  if (dir.lengthSq() < 1e-6) dir.set(1, 0.62, 1.05);
   const dist = Math.max(20, box.getSize(new THREE.Vector3()).length() * 1.6);
   orbit.target.copy(ctr); camera.position.copy(ctr.clone().add(dir.normalize().multiplyScalar(dist)));
 }

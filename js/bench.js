@@ -66,7 +66,7 @@
     if (capture) { clearTimeout(capture.timer); const c = capture; capture = null; c.reject(new Error('disconnected')); }
     try { await writer.close(); } catch { }
     try { await port.close(); } catch { }
-    port = null; writer = null;
+    port = null; writer = null; lineBuf = '';
     $('bState').textContent = 'Not connected';
     $('bConnect').textContent = 'Connect a board…';
   }
@@ -84,7 +84,9 @@
     return new Promise(async (resolve, reject) => {
       if (capture) { reject(new Error('busy')); return; }
       capture = { text: '', until, resolve, reject, timer: setTimeout(() => { const c = capture; capture = null; c ? resolve(c.text) : reject(new Error('timeout')); }, ms) };
-      if (!(await send(line))) { clearTimeout(capture.timer); capture = null; reject(new Error('not connected')); }
+      try {
+        if (!(await send(line))) { clearTimeout(capture.timer); capture = null; reject(new Error('not connected')); }
+      } catch (e) { clearTimeout(capture.timer); capture = null; reject(e); }
     });
   }
 

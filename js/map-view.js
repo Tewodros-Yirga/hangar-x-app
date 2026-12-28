@@ -53,8 +53,9 @@ const MapView = (() => {
 
   // Called every frame; throttles map work so it stays smooth on phones
   function update({ homeLL, posLL, heading, trackLL, maxDistM }) {
-    if (!map || !posLL) return;
-    if (homeLL && !home) {
+    if (!map || !posLL || !Number.isFinite(posLL[0]) || !Number.isFinite(posLL[1])) return;
+    const homeOk = homeLL && Number.isFinite(homeLL[0]) && Number.isFinite(homeLL[1]);
+    if (homeOk && !home) {
       home = L.marker(homeLL, {
         icon: L.divIcon({ className: 'home-icon', html: '<div class="home-glow"><i></i><i></i><div class="home">H</div></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
         interactive: false, keyboard: false,
@@ -63,11 +64,11 @@ const MapView = (() => {
       if (maxDistM) ring = L.circle(homeLL, { radius: maxDistM, color: '#f1ab15', weight: 1.5, opacity: 0.6, fill: false, dashArray: '6 6', interactive: false }).addTo(map);
       map.setView(homeLL, 17);
     }
-    homeLine.setLatLngs(homeLL ? [posLL, homeLL] : []);   // straight line back home
+    homeLine.setLatLngs(homeOk ? [posLL, homeLL] : []);   // straight line back home
     if (!map.hasLayer(plane)) plane.addTo(map);
     plane.setLatLng(posLL);
     const el = plane.getElement();
-    if (el) el.firstChild.style.transform = `rotate(${heading}deg)`;
+    if (el) el.firstChild.style.transform = `rotate(${Number.isFinite(heading) ? heading : 0}deg)`;
 
     const now = performance.now();
     if (now - lastPath > 250) {

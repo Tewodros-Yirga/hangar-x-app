@@ -90,7 +90,7 @@ class QuadSource {
     if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
     if (this.device) {
       this.device.removeEventListener('gattserverdisconnected', this.onGone);
-      if (this.device.gatt.connected) this.device.gatt.disconnect();
+      if (this.device.gatt?.connected) this.device.gatt.disconnect();
     }
   }
 
@@ -113,7 +113,8 @@ class QuadSource {
     const fresh = !!(ackFlags & 2);                           // RC_ACK_TLM
     const battV = dv.getUint16(16, true) / 100, txV = dv.getUint16(18, true) / 100;
     const g = st.p1 || {};
-    const perCell = battV > 0 ? battV / cells : null;
+    const cellCount = Math.max(1, cells || 3);
+    const perCell = battV > 0 ? battV / cellCount : null;
     let phaseText = !fresh ? 'No telemetry' : (QuadSource.SHORT[phase] || `Phase ${phase}`);
     if (fresh && phase === 0) phaseText = (fc & F.ARMED) ? 'Flying' : 'Disarmed';
     return {

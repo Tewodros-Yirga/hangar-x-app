@@ -37,6 +37,7 @@ class SimSource {
   }
 
   start(onFrame) {
+    this.stop();
     this.onFrame = onFrame;
     const dt = 1 / this.hz;
     this.timer = setInterval(() => {

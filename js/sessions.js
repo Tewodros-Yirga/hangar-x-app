@@ -29,8 +29,11 @@ const Sessions = (() => {
                    ['bootIdf', 'boot_reason'], ['reset', 'reset'], ['inAir', 'in_air'], ['windN', 'wind_n'], ['windE', 'wind_e']]
       .filter(([, c]) => k(c) >= 0);
     let hdg = 0, lastT = null;
-    const frames = lines.map(r => r.split(',').map(Number)).filter(v => v.length === col.length).map(v => {
-      const volts = v[k('batt_v')], pct = volts > 0 ? Math.max(0, Math.min(100, (volts / cells - 3.3) / 0.9 * 100)) : null;
+    const cellCount = Math.max(1, cells || 3);
+    const frames = lines.map(r => r.split(',').map(Number))
+      .filter(v => v.length === col.length && Number.isFinite(v[k('t_s')]) && Number.isFinite(v[k('roll')]) && Number.isFinite(v[k('pitch')]))
+      .map(v => {
+      const volts = v[k('batt_v')], pct = volts > 0 ? Math.max(0, Math.min(100, (volts / cellCount - 3.3) / 0.9 * 100)) : null;
       const lat = plane && v[k('lat')] ? v[k('lat')] : 0, lon = plane && v[k('lon')] ? v[k('lon')] : 0;
       const t = v[k('t_s')];
       if (!plane && k('rate_yaw') >= 0 && lastT != null && t > lastT && t - lastT < 1) hdg = (hdg + v[k('rate_yaw')] * (t - lastT) + 360) % 360;
@@ -59,8 +62,8 @@ const Sessions = (() => {
     let maxAlt = 0, maxSpd = 0, maxDist = 0;
     const home = r.find(hasFix);
     for (const x of r) {
-      maxAlt = Math.max(maxAlt, x.altitude);
-      maxSpd = Math.max(maxSpd, x.airspeed);
+      if (Number.isFinite(x.altitude)) maxAlt = Math.max(maxAlt, x.altitude);
+      if (Number.isFinite(x.airspeed)) maxSpd = Math.max(maxSpd, x.airspeed);
       if (home && hasFix(x)) {
         const e = (x.lon - home.lon) * 111320 * Math.cos(home.lat * Math.PI / 180);
         const n = (x.lat - home.lat) * 111320;

@@ -80,7 +80,7 @@ class PhoneSource {
     const A = this.att, R2D = 180 / Math.PI;
     A.events++;
     const now = e.timeStamp || performance.now();
-    const dt = A.last ? Math.min(0.1, (now - A.last) / 1000) : 0;
+    const dt = A.last ? Math.max(0, Math.min(0.1, (now - A.last) / 1000)) : 0;
     A.last = now;
 
     const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
@@ -90,10 +90,10 @@ class PhoneSource {
     const accRoll = Math.atan2(-sx, sy) * R2D;
     const accPitch = Math.asin(Math.max(-1, Math.min(1, -sz / g))) * R2D;
 
-    if (!(r && r.alpha != null) || dt === 0 || !A.init) {
-      A.roll = accRoll; A.pitch = accPitch; A.init = !!(r && r.alpha != null);
+    if (!(r && Number.isFinite(r.alpha)) || dt === 0 || !A.init) {
+      A.roll = accRoll; A.pitch = accPitch; A.init = !!(r && Number.isFinite(r.alpha));
     } else {
-      let rollRate = -r.alpha, pitchRate = r.beta * c - r.gamma * s;
+      let rollRate = -r.alpha, pitchRate = (Number.isFinite(r.beta) ? r.beta : 0) * c - (Number.isFinite(r.gamma) ? r.gamma : 0) * s;
       // If gyro and accelerometer disagree on direction, this phone's gyro sign is flipped
       const dR = (accRoll - A.prevR) / dt, dP = (accPitch - A.prevP) / dt;
       if (Math.abs(dR) < 300) A.agreeR += rollRate * dR * dt;
@@ -139,7 +139,7 @@ class PhoneSource {
 
   frame() {
     const g = this.gps, moving = g && g.speed != null && g.speed > 1.5;
-    const heading = moving && g.track != null && !isNaN(g.track) ? g.track : (this.compass ?? 0);
+    const heading = moving && g.track != null && Number.isFinite(g.track) ? g.track : (this.compass ?? 0);
     return {
       t: Date.now(),
       pitch: this.att.pitch - this.zero.pitch,

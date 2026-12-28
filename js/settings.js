@@ -108,7 +108,7 @@ const Settings = (() => {
       altTape: metric ? { step: 5, labelEvery: 20, range: 60 } : { step: 20, labelEvery: 100, range: 200 },
       vs: fpm => metric ? fpm * 0.00508 : fpm,
       vsUnit: metric ? 'VS m/s' : 'VS ft/min',
-      vsText: fpm => metric ? (fpm > 0 ? '+' : '') + (fpm * 0.00508).toFixed(1) : (fpm > 0 ? '+' : '') + Math.round(fpm / 10) * 10,
+      vsText: fpm => { const v = Number.isFinite(fpm) ? fpm : 0; return metric ? (v > 0 ? '+' : '') + (v * 0.00508).toFixed(1) : (v > 0 ? '+' : '') + Math.round(v / 10) * 10; },
     };
   }
 

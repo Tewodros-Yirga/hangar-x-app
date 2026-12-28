@@ -18,13 +18,13 @@ const Anim = (() => {
     const s = document.createElement('script');
     s.src = 'vendor/lottie/lottie_light.min.js';
     s.onload = () => res(window.lottie);
-    s.onerror = () => rej(new Error('animation player missing'));
+    s.onerror = () => { lib = null; rej(new Error('animation player missing')); };
     document.head.appendChild(s);
   }));
   const getData = name => data[name] || (data[name] = fetch(`anim/${name}.json`).then(r => {
     if (!r.ok) throw new Error(`anim/${name}.json ${r.status}`);
     return r.json();
-  }));
+  }).catch(err => { delete data[name]; throw err; }));
 
   const seen = new IntersectionObserver(entries => {
     for (const e of entries) {

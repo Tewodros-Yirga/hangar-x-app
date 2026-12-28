@@ -48,7 +48,7 @@ const Callouts = (() => {
     else if (st.link === 'lost') say('Link restored');
     st.link = link;
 
-    const v = s.volts ? `, ${s.volts.toFixed(1)} volts` : '';
+    const v = Number.isFinite(s.volts) && s.volts > 0 ? `, ${s.volts.toFixed(1)} volts` : '';
     const batt = s.battCrit ? 'crit' : s.battLow ? 'low' : 'ok';
     if (batt === 'crit') say(`Battery critical${v}. Land now`, { urgent: st.batt !== 'crit', every: 15000 });
     else if (batt === 'low') say(`Battery low${v}`, { every: 30000 });
