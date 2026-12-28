@@ -478,7 +478,7 @@
       try {
         url = URL.createObjectURL(file); const img = new Image();
         await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('not an image')); img.src = url; });
-        const k = Math.min(1, 480 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        const k = Math.min(1, 480 / Math.max(1, img.width, img.height)), c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         i.photo = c.toDataURL('image/jpeg', 0.8); save(); render(); UI.toast('Photo added');
@@ -533,7 +533,7 @@
   $('exportCsv').onclick = () => {
     const q = x => `"${String(x ?? '').replace(/"/g, '""')}"`;
     const lines = [['Item', 'Category', 'Qty', 'Price each (Br)', 'Total (Br)', 'Status', 'Priority', 'Weight (g)', 'Note'].map(q).join(','),
-      ...plan.items.map(i => [i.name, i.cat, i.qty, +i.price || '', cost(i) || '', STATUS[i.status], i.prio, i.mass || '', i.note].map(q).join(','))];
+      ...plan.items.map(i => [i.name, i.cat, i.qty, +i.price || '', cost(i) || '', STATUS[i.status] || 'To buy', i.prio, i.mass || '', i.note].map(q).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     a.download = `${plan.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'plan'}-shopping-list.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000); UI.toast('Shopping list downloaded');
@@ -551,7 +551,7 @@
   };
   $('openPlan').onclick = async () => {
     const v = await UI.prompt({ title: 'Open plan', fields: [{ key: 'id', label: `Your plans (${state.list.length})`, type: 'segmented', value: plan.id, options: state.list.map(p => ({ value: p.id, label: p.name })) }], submitText: 'Open' });
-    if (v) switchTo(state.list.find(p => p.id === v.id));
+    if (v) { const p = state.list.find(p => p.id === v.id); if (p) switchTo(p); }
   };
   $('dupPlan').onclick = () => { const c = JSON.parse(JSON.stringify(plan)); c.id = uid('b'); c.name = `${plan.name} copy`; state.list.unshift(c); switchTo(c); UI.toast('Duplicated'); };
   $('delPlan').onclick = async () => {

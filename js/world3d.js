@@ -967,6 +967,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       const cls = dv.getUint8(o), np = dv.getUint16(o + 2, true); o += 4;
       const raw = [];
       for (let k = 0; k < np; k++, o += 4) raw.push(toXZ(nwLat + dv.getInt16(o + 2, true) / 1e6, nwLon + dv.getInt16(o, true) / 1e6));
+      if (!raw.length) continue;
       // points every ≤ 12 m so the road follows the ground
       const pts = [raw[0]];
       for (let k = 1; k < raw.length; k++) {
@@ -1135,8 +1136,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       W.region = REGIONS.find(r => lat >= r.bbox[0] && lat <= r.bbox[2] && lon >= r.bbox[1] && lon <= r.bbox[3]) || null;
       if (W.region) {
         try {
-          const ix = await fetch(`world/${W.region.name}/index.json`).then(r => r.json());
-          if (still() && ix.format === 2) {
+          const r = await fetch(`world/${W.region.name}/index.json`);
+          const ix = r.ok ? await r.json() : null;
+          if (still() && ix && ix.format === 2) {
             W.bIndex = ix;
             W.rwXZ = (ix.runways || []).map(r => { const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az); return { ax, az, ux: L ? (bx - ax) / L : 0, uz: L ? (bz - az) / L : 0, L, half: r.width / 2 }; }).filter(r => r.L > 1);
           }
@@ -1168,7 +1170,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (rwDeck) { W.group.remove(rwDeck); rwDeck.traverse(o => { o.geometry?.dispose(); if (o.material?.map && o.material !== runwayMat) { o.material.map.dispose(); o.material.dispose(); } }); rwDeck = null; }
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
-      W.on = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0;
+      W.on = false; W.loading = false; W.ready = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0; lastScan = 0; farUni.uCover.value = 0;
     },
     elevationField: () => W.e0,
     // metres above sea level anywhere (loads the terrain tile; null offline)

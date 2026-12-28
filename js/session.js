@@ -117,8 +117,9 @@
   // ---------- Compare with another flight (before/after a PID change) ----------
   let cmp = null;
   (async () => {
-    const all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && Array.isArray(x.frames) && x.frames.length >= 2)
-      .sort((a, b) => b.start - a.start);
+    let all = [];
+    try { all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && Array.isArray(x.frames) && x.frames.length >= 2).sort((a, b) => b.start - a.start); }
+    catch { return; }
     const sel = $('cmp');
     for (const x of all) { const o = document.createElement('option'); o.value = x.id; o.textContent = `${new Date(x.start).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${x.aircraft || ''}`; sel.appendChild(o); }
     sel.closest('.compare').hidden = !all.length;
@@ -151,9 +152,10 @@
       c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
       const X = tt => (tt / T) * w;
       // Altitude as a faint area (own scale)
-      const maxAlt = Math.max(50, ...rows.map(r => Number.isFinite(r.altitude) ? r.altitude : 0));
+      let maxAlt = 50;
+      for (let i = 0; i < rows.length; i++) if (Number.isFinite(rows[i].altitude) && rows[i].altitude > maxAlt) maxAlt = rows[i].altitude;
       c.fillStyle = '#1e1e1e'; c.beginPath(); c.moveTo(0, h);
-      rows.forEach(r => c.lineTo(X(r.t), h - (r.altitude / maxAlt) * h * 0.9));
+      rows.forEach(r => c.lineTo(X(r.t), h - ((Number.isFinite(r.altitude) ? r.altitude : 0) / maxAlt) * h * 0.9));
       c.lineTo(w, h); c.closePath(); c.fill();
       // Deviation bands
       c.fillStyle = 'rgba(241,171,21,0.22)';
@@ -212,9 +214,10 @@
         c.stroke();
       }
       // Battery on its own scale (9-13 V), purple
-      const vs = rows.map(r => r.volts).filter(v => v > 0);
-      if (vs.length) {
-        const lo = Math.min(...vs) - 0.2, hi = Math.max(...vs) + 0.2, YV = v => h - (v - lo) / (hi - lo) * (h - 8) - 4;
+      let vMin = Infinity, vMax = -Infinity;
+      for (let i = 0; i < rows.length; i++) { const v = rows[i].volts; if (v > 0) { if (v < vMin) vMin = v; if (v > vMax) vMax = v; } }
+      if (vMax >= vMin) {
+        const lo = vMin - 0.2, hi = vMax + 0.2, YV = v => h - (v - lo) / (hi - lo) * (h - 8) - 4;
         c.strokeStyle = '#c792ea'; c.lineWidth = 1.5; c.beginPath(); let first = true;
         rows.forEach(r => { if (!(r.volts > 0)) return; const y = YV(r.volts); first ? c.moveTo(X(r.t), y) : c.lineTo(X(r.t), y); first = false; });
         c.stroke();
@@ -232,11 +235,14 @@
   if (hasHealth) {
     const vib = rows.map(r => r.vib).filter(v => v != null), avg = vib.length ? vib.reduce((a, b) => a + b, 0) / vib.length : 0;
     const p95 = vib.slice().sort((a, b) => a - b)[Math.floor(vib.length * 0.95)] || 0;
-    const peak = Math.max(0, ...rows.map(r => r.accPeak || 0));
+    let peak = 0;
+    for (let i = 0; i < rows.length; i++) if ((rows[i].accPeak || 0) > peak) peak = rows[i].accPeak;
     // Rule of thumb for a small quad's IMU (not an official limit): under 0.15 g RMS is clean, over 0.3 g
     // starts to upset the attitude estimate (balance the props, soften the IMU mount).
     const verdict = p95 < 0.15 ? 'low: fine' : p95 < 0.3 ? 'moderate: worth balancing the props' : 'HIGH: balance the props and soft-mount the IMU before tuning';
     const temps = rows.map(r => r.imuTemp).filter(v => v != null && v > -40);
+    let tMin = Infinity, tMax = -Infinity;
+    for (let i = 0; i < temps.length; i++) { if (temps[i] < tMin) tMin = temps[i]; if (temps[i] > tMax) tMax = temps[i]; }
     const overruns = rows.length ? Math.max(0, (rows[rows.length - 1].overruns || 0) - (rows[0].overruns || 0)) : 0;
     const IDF = { 3: 'software restart', 4: 'crash (panic)', 5: 'watchdog (interrupt)', 6: 'watchdog (task)', 7: 'watchdog', 9: 'power dip (brownout)' };
     const PLANE = { 1: 'power dip (brownout)', 2: 'watchdog (task)', 3: 'watchdog (interrupt)', 4: 'crash (panic)', 5: 'software restart' };
@@ -246,7 +252,7 @@
     const wl = winds.length ? winds[winds.length - 1] : null;
     const notes = [
       hasVib && `<b>Vibration</b> average ${avg.toFixed(2)} g, 95 % under ${p95.toFixed(2)} g: ${verdict} (rule of thumb, not an official limit). Biggest jolt ${peak.toFixed(2)} g.`,
-      temps.length ? `<b>IMU temperature</b> ${Math.min(...temps)}–${Math.max(...temps)} °C${Math.max(...temps) - Math.min(...temps) > 15 ? ' (a big change: gyro drift follows it, recalibrate warm if level drifts)' : ''}.` : '',
+      temps.length ? `<b>IMU temperature</b> ${tMin}–${tMax} °C${tMax - tMin > 15 ? ' (a big change: gyro drift follows it, recalibrate warm if level drifts)' : ''}.` : '',
       hasVib && `<b>Loop overruns</b> ${overruns}${overruns > 50 ? ': the 250 Hz loop ran late often (I²C trouble?)' : ''}.`,
       restart ? `<b>Restarted in flight:</b> ${restart}. Check the power wiring / BEC before flying again.` : '',
       wl ? `<b>Wind</b> (estimated from circling) ${Math.hypot(wl.windN, wl.windE).toFixed(1)} m/s from ${String(Math.round((Math.atan2(-wl.windE, -wl.windN) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}°.` : '',

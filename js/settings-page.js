@@ -216,8 +216,10 @@
   }
   const hint = (c, text) => c.appendChild(el('p', 'hint', text));
 
+  let unsubPwa = null;
   // ---------- Render ----------
   async function render() {
+    if (unsubPwa) { unsubPwa(); unsubPwa = null; }
     const s = S(), u = U();
     const root = $('sections'); root.textContent = '';
 
@@ -324,7 +326,7 @@
     const ab = el('div', 'btn-row'); const ib = el('button', 'btn primary', 'Install on this device'); ib.type = 'button';
     ib.onclick = async () => { if (await PWA.install()) UI.toast('Installing…'); };
     ab.appendChild(ib); c.appendChild(ab);
-    PWA.onChange(st => {
+    unsubPwa = PWA.onChange(st => {
       appInfo.textContent = !st.supported ? 'Offline mode and installing need a secure page (open it through the server with the Chrome flag, or HTTPS).'
         : st.installed ? 'Installed. Opens full screen from your home screen.'
         : st.canInstall ? 'Add Hangar-X to your home screen so it opens full screen, like an app.'

@@ -55,13 +55,13 @@ const Anim = (() => {
       const cycle = (el.dataset.animCycle || '').split(',').filter(Boolean);
       if (cycle.length > 1 && !calm()) a.addEventListener('loopComplete', () => {
         set(el, cycle[(cycle.indexOf(name) + 1) % cycle.length]);
-        setTimeout(() => { const b = live.get(el); if (b && el.__visible && !document.hidden) b.play(); }, 0);
       });
       if (calm()) {
-        const f = el.dataset.still != null ? +el.dataset.still : loop ? 0.5 : 1;
-        a.goToAndStop(Math.round((a.totalFrames - 1) * f), true);
-      } else if (!loop) {
-        a.play();                                          // one-shot: play now (toasts, confirmations)
+        const rawF = el.dataset.still != null ? +el.dataset.still : loop ? 0.5 : 1;
+        const f = Number.isFinite(rawF) ? Math.max(0, Math.min(1, rawF)) : 0.5;
+        a.goToAndStop(Math.max(0, Math.round(((a.totalFrames || 1) - 1) * f)), true);
+      } else if (!loop || (el.__visible && !document.hidden)) {
+        a.play();                                          // one-shot or cycling while already visible
       }
       seen.observe(el);
     } catch { el.classList.add('anim-off'); }               // no animation: the element just stays empty

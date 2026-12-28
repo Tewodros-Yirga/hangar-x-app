@@ -169,12 +169,12 @@
     root.classList.remove('open');
     setTimeout(() => root.remove(), 220);
     window.removeEventListener('keydown', onKey, true);
-    if (back && back.focus) back.focus();
+    if (back?.focus) back.focus();
   }
   function onKey(e) {
     if (!ui) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
-    else if (e.key === 'ArrowRight' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); go(ui.i + 1); }
+    else if (e.key === 'ArrowRight' || (e.key === 'Enter' && e.target?.tagName !== 'BUTTON')) { e.preventDefault(); go(ui.i + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(ui.i - 1); }
   }
 
@@ -213,8 +213,13 @@
       const m = ui.map.wires.get(s.wire.id), pts = [...(m?.pts || [])];
       for (const e of [s.a, s.b]) { const b = ui.map.boxes.get(e.part.id); if (b && m?.rail) pts.push([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]); }
       if (!pts.length) return null;
-      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [px, py] of pts) {
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        if (px < x0) x0 = px; if (px > x1) x1 = px;
+        if (py < y0) y0 = py; if (py > y1) y1 = py;
+      }
+      return x0 <= x1 && y0 <= y1 ? [x0, y0, x1, y1] : null;
     }
     return null;
   }

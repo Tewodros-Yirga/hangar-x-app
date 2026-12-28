@@ -370,7 +370,13 @@ const CockpitPanel = (() => {
     }
     const tr = d.track || [], pS = d.pScale || 1;
     ctx.strokeStyle = Y; ctx.lineWidth = 1.5; ctx.beginPath();
-    tr.forEach(([e, n], i) => { const px = mx + (e - d.east) * pS * scale, py = my - (n - d.north) * pS * scale; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    let started = false;
+    for (let i = 0; i < tr.length; i++) {
+      const [e, n] = tr[i];
+      if (!Number.isFinite(e) || !Number.isFinite(n)) continue;
+      const px = mx + (e - d.east) * pS * scale, py = my - (n - d.north) * pS * scale;
+      if (started) ctx.lineTo(px, py); else { ctx.moveTo(px, py); started = true; }
+    }
     ctx.stroke();
     // cyan heading trend line ahead of aircraft nose
     ctx.save(); ctx.translate(mx, my); ctx.rotate(rad(d.hdg));
@@ -397,7 +403,9 @@ const CockpitPanel = (() => {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     flat = !!size;
-    if (kind === 2) da40(ctx, cw, ch, d); else c172(ctx, cw, ch, d);
+    const fin = v => Number.isFinite(v) ? v : 0;
+    const safe = { ...d, tas: fin(d.tas), alt: fin(d.alt), vs: fin(d.vs), pitch: fin(d.pitch), roll: fin(d.roll), hdg: fin(d.hdg), rpm: fin(d.rpm), volts: fin(d.volts), amps: fin(d.amps), thr: fin(d.thr), aoa: fin(d.aoa), turn: fin(d.turn), slip: fin(d.slip), east: fin(d.east), north: fin(d.north) };
+    if (kind === 2) da40(ctx, cw, ch, safe); else c172(ctx, cw, ch, safe);
   }
   return { draw };
 })();

@@ -57,20 +57,20 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
   // sky gradient, recoloured when the sun or the weather changes (a horizon glow towards the sun at twilight)
   const skyCol = skyMesh.geometry.attributes.color, skyPos = skyMesh.geometry.attributes.position;
   function paintSky(top, hor, glow, glowK) {
-    const R = skyMesh.geometry.parameters.radius, c = new THREE.Color(), t = new THREE.Color(top), h = new THREE.Color(hor), gl = new THREE.Color(glow);
+    const R = skyMesh.geometry.parameters.radius, c = new THREE.Color(), t = new THREE.Color(top), h = new THREE.Color(hor), gl = new THREE.Color(glow), antiC = new THREE.Color(0xc988a8);
     const sx = sunDir.x, sz = sunDir.z, sl = Math.hypot(sx, sz) || 1;
     for (let i = 0; i < skyPos.count; i++) {
       const y = skyPos.getY(i) / R, k = Math.max(0, y), x = skyPos.getX(i) / R, z = skyPos.getZ(i) / R, hl = Math.hypot(x, z) || 1;
       const toward = Math.max(0, (x * sx + z * sz) / (hl * sl));   // 1 = under the sun
       const anti = Math.pow(Math.max(0, 1 - toward), 2) * Math.exp(-Math.abs(k - 0.08) * 14);
-      c.copy(h).lerp(gl, glowK * toward ** 3 * (1 - k) ** 2).lerp(new THREE.Color(0xc988a8), glowK * 0.25 * anti).lerp(t, Math.pow(k, 0.5));
+      c.copy(h).lerp(gl, glowK * toward ** 3 * (1 - k) ** 2).lerp(antiC, glowK * 0.25 * anti).lerp(t, Math.pow(k, 0.5));
       skyCol.setXYZ(i, c.r, c.g, c.b);
     }
     skyCol.needsUpdate = true;
   }
   // reflections (paint, glass, metal) from the same sky, rebuilt only when it changes
   function rebuildEnv(top, hor, gnd, sunC, sunI) {
-    if (!renderer) return;
+    if (!renderer || renderer.getContext?.()?.isContextLost?.()) return;
     const env = new THREE.Scene(), sg = new THREE.SphereGeometry(10, 32, 16), col = [];
     const T = new THREE.Color(top), H = new THREE.Color(hor), G = new THREE.Color(gnd);
     for (let i = 0, p = sg.attributes.position; i < p.count; i++) {
@@ -80,18 +80,24 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const sMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
     env.add(new THREE.Mesh(sg, sMat));
-    let sunG = null, sunM = null;
-    if (sunI > 0.01) { sunG = new THREE.SphereGeometry(0.5, 16, 8); sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color(sunC).multiplyScalar(40 * sunI) }); const b = new THREE.Mesh(sunG, sunM); b.position.copy(sunDir).multiplyScalar(9); env.add(b); }
-    const pm = new THREE.PMREMGenerator(renderer), old = scene.environment;
-    scene.environment = pm.fromScene(env, 0.03).texture; pm.dispose(); old?.dispose?.();
-    sg.dispose(); sMat.dispose(); sunG?.dispose(); sunM?.dispose();
+    let sunG = null, sunM = null, pm = null;
+    try {
+      if (sunI > 0.01) { sunG = new THREE.SphereGeometry(0.5, 16, 8); sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color(sunC).multiplyScalar(40 * sunI) }); const b = new THREE.Mesh(sunG, sunM); b.position.copy(sunDir).multiplyScalar(9); env.add(b); }
+      pm = new THREE.PMREMGenerator(renderer);
+      const old = scene.environment;
+      scene.environment = pm.fromScene(env, 0.03).texture;
+      old?.dispose?.();
+    } finally {
+      pm?.dispose(); sg.dispose(); sMat.dispose(); sunG?.dispose(); sunM?.dispose();
+    }
   }
 
   function apply() {
     // where the sun is
     let date = new Date();
-    if (A.time !== 'now') {
-      const h = TIMES[A.time], utcH = h - A.lon / 15;   // local solar time -> UTC
+    const hPreset = A.time !== 'now' ? TIMES[A.time] : null;
+    if (hPreset != null) {
+      const utcH = hPreset - A.lon / 15;   // local solar time -> UTC
       date = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + utcH * 3600000);
     }
     const p = sunPosition(date, A.lat, A.lon); A.el = p.el; A.az = p.az;
@@ -148,10 +154,10 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
       if (A.night > 0.05 && A.overcast < 0.9) stars.material.opacity = A.night * (1 - A.overcast) * (0.9 + 0.1 * Math.sin(performance.now() * 0.0018));
       if (rain.visible) {
         const day = 1 - api.night; rainMat.color.setRGB(0.28 + 0.46 * day, 0.32 + 0.46 * day, 0.40 + 0.42 * day); rainMat.opacity = 0.28 + 0.24 * day;
-        const fall = 11, vx = -windE, vz = windN, hw = RAIN_W / 2;          // world x = west
+        const fall = 11, vx = -windE, vz = windN, hw = RAIN_W / 2, dt = Math.min(0.25, Math.max(0, dtS || 0));          // world x = west
         for (let i = 0; i < RAIN_N; i++) {
           const d = drops[i];
-          d[1] -= fall * dtS; d[0] += vx * dtS; d[2] += vz * dtS;
+          d[1] -= fall * dt; d[0] += vx * dt; d[2] += vz * dt;
           if (d[0] < -hw) d[0] += RAIN_W; else if (d[0] > hw) d[0] -= RAIN_W;
           if (d[2] < -hw) d[2] += RAIN_W; else if (d[2] > hw) d[2] -= RAIN_W;
           if (d[1] < -16) { d[1] += RAIN_H; d[0] = Math.random() * RAIN_W - hw; d[2] = Math.random() * RAIN_W - hw; }

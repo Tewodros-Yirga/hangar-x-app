@@ -71,7 +71,7 @@ const Sessions = (() => {
       }
     }
     return {
-      duration: session.end - session.start,
+      duration: Math.max(0, Number.isFinite(session.end) && Number.isFinite(session.start) ? session.end - session.start : 0),
       maxAlt, maxSpd, maxDist,
       batteryUsed: Math.max(0, (first.battery ?? 0) - (last.battery ?? 0)),
       points: r.length,

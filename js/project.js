@@ -676,7 +676,7 @@
         let activeEl = null;
         svg.style.cursor = 'crosshair';
         svg.addEventListener('click', ev => {
-          const hit = ev.target.closest('g[id], rect, path, line, polyline, polygon, circle, ellipse, text');
+          const hit = ev.target?.closest?.('g[id], rect, path, line, polyline, polygon, circle, ellipse, text');
           if (!hit || hit === svg) return;
           if (activeEl) activeEl.classList.remove('sv-hit');
           activeEl = hit;
@@ -729,7 +729,7 @@
       openGen++;
       viewer.hidden = true; document.body.classList.remove('no-scroll'); page.innerHTML = '';
       const tip = viewer.querySelector('.sv-tip'); if (tip) tip.hidden = true;
-      if (lastFocus) lastFocus.focus();
+      if (lastFocus?.focus) lastFocus.focus();
     }
     document.querySelectorAll('[data-sheet]').forEach(b => {
       const card = b.closest('.proj-sheet-card');

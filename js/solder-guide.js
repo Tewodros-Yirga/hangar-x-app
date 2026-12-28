@@ -1553,9 +1553,11 @@ function createUi() {
       A.offWires.filter(wr => wr.from.item.id === st.off).forEach(wr => { if (wr.hole) add(G.pos(wr.hole)); if (wr.free) add(new THREE.Vector3(wr.free.x, 0, wr.free.z)); });
       if (pts.length < 2) { add(new THREE.Vector3(-G.W / 2, 0, -G.D / 2)); add(new THREE.Vector3(G.W / 2, 0, G.D / 2)); }
     } else if (!showAll && st.frame === 'off' && st.off) {
-      const o = offObjs.get(st.off); const b = new THREE.Box3().setFromObject(o);
-      const hdrPts = board.off.find(x => x.id === st.off).wires.map(wr => board.parts.find(p => p.ref === wr[1][0])?.pins.find(p => p.n === wr[1][1])).filter(Boolean);
-      add(b.min.clone()); add(b.max.clone()); hdrPts.forEach(p => add(w(G.pos(p.hole))));
+      const o = offObjs.get(st.off);
+      if (o) { const b = new THREE.Box3().setFromObject(o); if (!b.isEmpty()) { add(b.min.clone()); add(b.max.clone()); } }
+      const offDef = board.off.find(x => x.id === st.off);
+      const hdrPts = offDef ? offDef.wires.map(wr => board.parts.find(p => p.ref === wr[1][0])?.pins.find(p => p.n === wr[1][1])).filter(Boolean) : [];
+      hdrPts.forEach(p => add(w(G.pos(p.hole))));
     } else {
       add(new THREE.Vector3(-G.W / 2, 0, -G.D / 2)); add(new THREE.Vector3(G.W / 2, 0, G.D / 2));
       if (showAll || st.phase === 'Finish') for (const o of offObjs.values()) { const b = new THREE.Box3().setFromObject(o); add(b.min); add(b.max); }
@@ -1592,6 +1594,7 @@ function createUi() {
     for (const [, o] of partObjs) if (o !== highlight.part) o.traverse(m => { if (m.userData.hlMat) { m.material.dispose(); m.material = m.userData.hlMat; delete m.userData.hlMat; } });
     wireObjs.forEach(w => { const mt = w.material || w.userData.mat; if (mt?.emissive) { const on = w === highlight.wire; mt.emissive.setHex(on ? 0xf1ab15 : 0x000000); mt.emissiveIntensity = on ? 0.25 + pulse * 0.6 : 0; } });
     marks.children.forEach(m => { if (m.geometry?.type === 'RingGeometry') { const s = 1 + pulse * 0.35; m.scale.set(s, s, s); } });
+    if (renderer.getContext?.()?.isContextLost?.()) return;
     controls.update();
     renderer.render(scene, camera);
   }

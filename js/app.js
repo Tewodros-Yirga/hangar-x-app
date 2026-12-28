@@ -33,7 +33,7 @@
     if (!gps.home) gps.home = { lat: f.lat, lon: f.lon };
     gps.pos = toMetres(f);
     gps.posLL = [f.lat, f.lon];
-    if (f.t - gps.lastAt >= 500) {                 // add a point twice a second
+    if (f.t < gps.lastAt || f.t - gps.lastAt >= 500) {                 // add a point twice a second
       gps.lastAt = f.t;
       gps.track.push(gps.pos); gps.trackLL.push(gps.posLL);
       if (gps.track.length > 300) { gps.track.shift(); gps.trackLL.shift(); } // keep the last ~2.5 minutes
@@ -60,10 +60,10 @@
   const rec = { on: false, start: 0, frames: [], lastKept: 0 };
   const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   function record(f) {
-    if (f.t - rec.lastKept < 100) return;          // keep 10 per second
+    if (f.t >= rec.lastKept && f.t - rec.lastKept < 100) return;          // keep 10 per second
     rec.lastKept = f.t;
-    rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), ((Math.round(f.heading) % 360) + 360) % 360,
-      r1(f.airspeed), Math.round(f.altitude), Math.round(f.vs), r1(f.battery),
+    rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Number.isFinite(f.heading) ? ((Math.round(f.heading) % 360) + 360) % 360 : null,
+      r1(f.airspeed), Number.isFinite(f.altitude) ? Math.round(f.altitude) : null, Number.isFinite(f.vs) ? Math.round(f.vs) : null, r1(f.battery),
       f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
       f.phaseCode ?? null, f.eventCode ?? null]);
   }
@@ -223,16 +223,17 @@
 
     if (frame) {
       // Battery
-      const cellV = f.voltage != null ? f.voltage / Math.max(1, SET.cells || 3) : null;
-      const hasBatt = f.battery != null;             // the quad may have no battery sensing fitted
+      const hasV = f.voltage != null && Number.isFinite(f.voltage);
+      const cellV = hasV ? f.voltage / Math.max(1, SET.cells || 3) : null;
+      const hasBatt = f.battery != null && Number.isFinite(f.battery);             // the quad may have no battery sensing fitted
       const low = hasBatt && (f.battery <= LOW_BATTERY || (cellV != null && cellV < SET.lowCellV));
       $('batt').textContent = hasBatt ? Math.round(f.battery) : '--';
       $('battUnit').textContent = f.fuel != null ? '% fuel' : '%';   // the FC's fuel gauge: sag-compensated, steadier than raw volts
-      $('volt').textContent = f.voltage != null ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
+      $('volt').textContent = hasV ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
         : isQuad ? 'Not measured on the quad' : 'Phone battery';
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
       // Quad over the radio: the transmitter's own 1S battery too (both matter at the field)
-      const txV = isQuad ? f.txVolts : null, txLow = txV != null && txV < 4.6;   // 4 x AA pack: same level as the transmitter's LOW beep (1.15 V per cell)
+      const txV = isQuad && Number.isFinite(f.txVolts) ? f.txVolts : null, txLow = txV != null && txV < 4.6;   // 4 x AA pack: same level as the transmitter's LOW beep (1.15 V per cell)
       $('txBatt').hidden = txV == null;
       if (txV != null) $('txBatt').textContent = `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, replace or charge the AAs' : ''}`;
       $('battState').textContent = low ? 'LOW' : txLow ? 'TX LOW' : '';
@@ -254,7 +255,7 @@
       $('pos').textContent = fixOk ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`
         : (isPhone && source && source.gpsError) ? `GPS: ${source.gpsError}` : 'Waiting for fix…';
       $('cGps').classList.toggle('warn', !fixOk);
-      if (isQuad && f.homeM != null) {               // the quad knows its real home (set at arming)
+      if (isQuad && f.homeM != null && Number.isFinite(f.homeM)) {               // the quad knows its real home (set at arming)
         $('homeDist').textContent = f.homeM >= 1000 ? `${(f.homeM / 1000).toFixed(2)} km` : `${Math.round(f.homeM)} m`;
         $('homeBrg').textContent = '--';
       } else if (gps.pos) {

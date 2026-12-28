@@ -86,14 +86,15 @@ export function createSimAudio(ctx) {
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
       const near = s.cockpit ? 1 : 1 / (1 + Math.pow(Math.max(0, s.dist || 0) / 7, 1.25));
       const rolling = s.onGround && (s.tas || 0) > 1;
-      T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || rolling || s.outs.some(o => o > 0.01) ? 1 : 0), 0.08);
+      const outs = s.outs || [];
+      T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || rolling || outs.some(o => o > 0.01) ? 1 : 0), 0.08);
       T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, Math.max(0, s.dist || 0) * 22), 0.1);
       T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX || 0)), 0.05);
       const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(60, s.radialV || 0)));
       const plane = s.kind > 0, n = plane ? 1 : 4, revMax = plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
       let total = 0;
       voices.forEach((v, i) => {
-        const f = i < n ? Math.max(0, s.outs[i] || 0) : 0; total += f;
+        const f = i < n ? Math.max(0, outs[i] || 0) : 0; total += f;
         const rev = revMax * vk * Math.pow(f, 0.75) * (1 + (i - 1.5) * 0.004);   // slightly different motors beat
         T(v.bp.frequency, Math.max(10, rev * 2 * dop), 0.05);                     // two blades
         T(v.wh.frequency, Math.max(40, rev * 7 * dop), 0.05);                     // 7 pole pairs

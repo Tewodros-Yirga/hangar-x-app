@@ -193,7 +193,12 @@
   const byId = id => sk.objs.find(o => o.id === id);
   function bbox(o) {
     switch (o.type) {
-      case 'path': case 'poly': { if (!o.pts.length) return { x: 0, y: 0, w: 0, h: 0 }; const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
+      case 'path': case 'poly': {
+        if (!o.pts.length) return { x: 0, y: 0, w: 0, h: 0 };
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const [px, py] of o.pts) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+        return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      }
       case 'line': case 'arrow': case 'dim': return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.abs(o.x2 - o.x1), h: Math.abs(o.y2 - o.y1) };
       case 'text': { const g = L.objs.querySelector(`[data-id="${o.id}"]`); let b; try { b = g ? g.getBBox() : null; } catch { b = null; } b = b || { x: o.x, y: o.y - (o.size || 6), width: 10, height: o.size || 6 }; return { x: b.x, y: b.y, w: b.width, h: b.height }; }
       default: return { x: Math.min(o.x, o.x + o.w), y: Math.min(o.y, o.y + o.h), w: Math.abs(o.w), h: Math.abs(o.h) };
@@ -361,6 +366,10 @@
     if (drag.kind === 'erase' && drag.done) changed();
     clearPreview();
     if (pointers.size === 0) drag = null;
+  });
+  root.addEventListener('pointercancel', e => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) { clearPreview(); drag = null; }
   });
   root.addEventListener('dblclick', e => {
     if (tool === 'poly' && poly) { finishPoly(); return; }
@@ -961,14 +970,14 @@
 
   let spaceDown = false;
   addEventListener('keydown', e => {
-    if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target?.tagName || '')) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (k === ' ') { spaceDown = true; root.style.cursor = 'grab'; e.preventDefault(); return; }
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); redo(); return; }
     if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
     if (mod && k === 'c') { const objs = [...sel].map(byId).filter(Boolean); if (objs.length) { clipboard = JSON.stringify(objs); UI.toast(`Copied ${objs.length}`); } return; }
-    if (mod && k === 'v') { if (!clipboard) return; remember(); sel.clear(); for (const o of JSON.parse(clipboard)) { o.id = uid('o'); moveObj(o, 10, 10); sk.objs.push(o); sel.add(o.id); } clipboard = JSON.stringify([...sel].map(byId)); changed(); return; }
+    if (mod && k === 'v') { if (!clipboard) return; remember(); sel.clear(); for (const o of JSON.parse(clipboard)) { o.id = uid('o'); moveObj(o, 10, 10); sk.objs.push(o); sel.add(o.id); } clipboard = JSON.stringify([...sel].map(byId).filter(Boolean)); changed(); return; }
     if (mod && k === 'a') { e.preventDefault(); sk.objs.forEach(o => { if (!o.locked) sel.add(o.id); }); drawSelection(); return; }
     if (k === 'delete' || k === 'backspace') { if (sel.size) { e.preventDefault(); deleteSel(); } return; }
     if (k === 'escape') { if (poly) finishPoly(); else { sel.clear(); drawSelection(); } return; }
@@ -1066,7 +1075,7 @@
     return new Promise((res, rej) => {
       const [pw, ph] = pageSize(), px = v => Math.round(v / 25.4 * dpi), img = new Image();
       const url = URL.createObjectURL(new Blob([pageSVG(grid)], { type: 'image/svg+xml' }));
-      img.onload = () => { const c = document.createElement('canvas'); c.width = px(pw); c.height = px(ph); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(res, 'image/png'); };
+      img.onload = () => { const c = document.createElement('canvas'); c.width = px(pw); c.height = px(ph); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error('could not create PNG')), 'image/png'); };
       img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('could not draw the page')); };
       img.src = url;
     });

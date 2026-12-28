@@ -259,7 +259,9 @@
         { transform: `translate(${x1}px, ${y1}px) rotate(${deg + (t.copter ? 0 : rnd(-6, 6))}deg)` },
       ], { duration: dur, easing: 'linear' });
       if (progress) a.currentTime = dur * progress;
-      a.onfinish = () => { el.remove(); top ? liveF-- : live--; };
+      let ended = false;
+      const finish = () => { if (ended) return; ended = true; el.remove(); top ? liveF-- : live--; };
+      a.onfinish = a.oncancel = finish;
     };
     if (!reduce) {
       for (let i = 0; i < (lite ? 6 : busy ? 12 : 34); i++) launch(rnd(0.05, 0.95));
@@ -313,7 +315,10 @@
     };
     const dirOf = back => back.classList.contains('modal-dir-left') || back.classList.contains('dir-left') ? 'left'
       : back.classList.contains('modal-dir-right') || back.classList.contains('dir-right') ? 'right' : 'center';
+    const watchedDrawers = new WeakSet();
     const watchDrawer = back => {
+      if (watchedDrawers.has(back)) return;
+      watchedDrawers.add(back);
       new MutationObserver(() => {
         if (back.classList.contains('open')) deliver(back, back.querySelector('.proj-drawer'), dirOf(back));
         else delete back.dataset.fxDelivered;
@@ -351,9 +356,10 @@
         <div class="fx-boot-bar"><i></i></div>
       </div>`;
     body.appendChild(boot);
-    const done = () => { boot.classList.add('out'); setTimeout(() => boot.remove(), 380); };
+    let bootTimer = 0;
+    const done = () => { clearTimeout(bootTimer); boot.classList.add('out'); setTimeout(() => boot.remove(), 380); };
     boot.addEventListener('pointerdown', done, { once: true });
-    setTimeout(done, 1050);
+    bootTimer = setTimeout(done, 1050);
   }
 
   if (reduce) return;

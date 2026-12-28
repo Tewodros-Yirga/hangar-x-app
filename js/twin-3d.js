@@ -64,7 +64,7 @@ function start(host) {
   let drawn = false;
   const loop = () => {
     requestAnimationFrame(loop);
-    if (!visible || !host.clientWidth || !host.clientHeight || host.closest('[hidden]')) return;
+    if (!visible || !host.clientWidth || !host.clientHeight || host.closest('[hidden]') || renderer.getContext?.()?.isContextLost?.()) return;
     if (drawn && !dragging && performance.now() - lastData > 1500) return;   // nothing new: save the battery
     controls.update(); renderer.render(scene, camera); drawn = true;
   };

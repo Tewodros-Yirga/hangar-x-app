@@ -154,7 +154,7 @@ function partObject(part, wire) {
       s.bezierCurveTo(cw * 0.46, r * 0.72, cw * 0.52, r * 0.30, cw * 0.2, 0.4); s.closePath();
       const bladeGeo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 14 });
       bladeGeo.translate(0, 0, -0.08);
-      const n = Math.round(p.blades);
+      const n = Math.max(2, Math.round(p.blades || 2));
       for (let i = 0; i < n; i++) {
         const b = new THREE.Mesh(bladeGeo, mat);
         b.castShadow = true; b.rotation.y = 0.28;
@@ -228,7 +228,7 @@ export function balance(design, objects) {
   for (const part of design.parts) {
     const m = Math.max(0, +part.mass || 0), objs = objects.get(part.id) || [];
     for (const o of objs) {
-      if (m) { box.setFromObject(o); box.getCenter(tmp); c.addScaledVector(tmp, m); M += m; }
+      if (m) { box.setFromObject(o); if (!box.isEmpty()) { box.getCenter(tmp); c.addScaledVector(tmp, m); M += m; } }
       if (part.type === 'motor' && +part.thrust) thrust += +part.thrust;
     }
   }

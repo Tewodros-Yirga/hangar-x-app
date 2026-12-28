@@ -664,7 +664,7 @@ export function wiringNets(sch) {
 export function checkWiring(sch) {
   const partBy = new Map(sch.parts.map(p => [p.id, p]));
   const name = e => (e.pin || '').replace(/_\d+$/, '').toUpperCase();
-  const label = e => { const p = partBy.get(e.part); return `${p ? (p.props.label || p.kind) : '?'} ${e.pin}`; };
+  const label = e => { const p = partBy.get(e.part); return `${p ? (p.props?.label || p.kind) : '?'} ${e.pin}`; };
   const kind = e => (partBy.get(e.part) || {}).kind;
   // A buzzer's - is switched by a transistor (low-side driver), not a ground.
   const isGnd = e => { const n = name(e); return n === 'GND' || (/-$/.test(n) && kind(e) !== 'buzzer'); };

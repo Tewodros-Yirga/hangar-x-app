@@ -44,5 +44,5 @@ const PWA = (() => {
     listeners.add(sync); sync(status());
   });
 
-  return { status, install, onChange: fn => { listeners.add(fn); fn(status()); } };
+  return { status, install, onChange: fn => { listeners.add(fn); fn(status()); return () => listeners.delete(fn); } };
 })();

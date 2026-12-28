@@ -597,10 +597,14 @@ root.addEventListener('pointerdown', e => {
   if (tool === 'line' || tool === 'rect') { drag = { kind: 'draw', x1: snapG(pt.x), y1: snapG(pt.y), x2: snapG(pt.x), y2: snapG(pt.y) }; return; }
   // Select tool
   if (partEl) {
-    const p = partById(partEl.dataset.part); sel = { kind: 'part', id: p.id };
+    const p = partById(partEl.dataset.part); if (!p) return;
+    sel = { kind: 'part', id: p.id };
     drag = { kind: 'part', p, ox: pt.x - p.x * G, oy: pt.y - p.y * G, moved: false };
   } else if (wireEl) { sel = { kind: 'wire', id: wireEl.dataset.wire }; drag = null; }
-  else if (textEl) { const tt = sch.texts.find(q => q.id === textEl.dataset.text); sel = { kind: 'text', id: tt.id }; drag = { kind: 'text', t: tt, ox: pt.x - tt.x * G, oy: pt.y - tt.y * G, moved: false }; }
+  else if (textEl) {
+    const tt = sch.texts.find(q => q.id === textEl.dataset.text); if (!tt) return;
+    sel = { kind: 'text', id: tt.id }; drag = { kind: 'text', t: tt, ox: pt.x - tt.x * G, oy: pt.y - tt.y * G, moved: false };
+  }
   else if (shapeEl) { sel = { kind: 'shape', id: shapeEl.dataset.shape }; drag = null; }
   else { sel = null; drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: vb.x, vy: vb.y }; }
   render(); renderProps();
@@ -647,6 +651,10 @@ root.addEventListener('pointerup', e => {
     }
   } else if (drag?.moved) { fastRoutes = false; changed(); }
   if (pointers.size === 0) drag = null;
+});
+root.addEventListener('pointercancel', e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) { fastRoutes = false; drag = null; L.overlay.textContent = ''; }
 });
 root.addEventListener('dblclick', e => { const partEl = e.target.closest('[data-part]'); if (partEl && tool === 'select') editPart(partById(partEl.dataset.part)); });
 root.addEventListener('wheel', e => { e.preventDefault(); const c = toSheet(e); zoomAt(Math.exp(e.deltaY * 0.0012), c.x, c.y); }, { passive: false });
@@ -884,7 +892,7 @@ $('openSch').onclick = async () => {
   const v = await UI.prompt({ title: 'Open schematic', fields: [
     { key: 'id', label: `Your schematics (${state.list.length})`, type: 'segmented', value: sch.id, options: state.list.map(s => ({ value: s.id, label: s.name })) } ],
     submitText: 'Open', actions: [{ label: 'Import a schematic file…', onClick: () => $('importFile').click() }] });
-  if (v) switchTo(state.list.find(s => s.id === v.id));
+  if (v) { const s = state.list.find(s => s.id === v.id); if (s) switchTo(s); }
 };
 $('dupSch').onclick = () => { const c = JSON.parse(JSON.stringify(sch)); c.id = newId('s'); c.name = `${sch.name} copy`; c.created = Date.now(); state.list.unshift(c); switchTo(c); UI.toast('Duplicated'); };
 $('delSch').onclick = async () => {
@@ -943,7 +951,7 @@ function toPNG(scale = 2, paper = true) {
     img.onload = () => {
       const c = document.createElement('canvas'); c.width = SHEET.w * G * scale; c.height = SHEET.h * G * scale;
       const ctx = c.getContext('2d'); ctx.fillStyle = paper ? '#fbf8ef' : '#0e1015'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); c.toBlob(resolve, 'image/png');
+      URL.revokeObjectURL(url); c.toBlob(b => b ? resolve(b) : reject(new Error('could not create PNG')), 'image/png');
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not draw the sheet')); };
     img.src = url;
@@ -978,7 +986,7 @@ $('download').onclick = async () => {
 // Keyboard
 // =====================================================================
 addEventListener('keydown', e => {
-  if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target?.tagName || '')) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && k === 'y') { e.preventDefault(); redo(); }

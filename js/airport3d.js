@@ -311,6 +311,7 @@ export function createAirport(THREE, { toXZ, elevation, group, maxAniso = 4, dot
       const onRunway = (x, z) => { const u = U(x, z), n = N(x, z); return F.rw.some(r => { const du = r.b[0] - r.a[0], dn = r.b[1] - r.a[1], L2 = du * du + dn * dn || 1, t = ((u - r.a[0]) * du + (n - r.a[1]) * dn) / L2; return t > -0.02 && t < 1.02 && Math.abs((u - r.a[0]) * (-dn) + (n - r.a[1]) * du) / Math.sqrt(L2) < r.half - 0.6; }); };   // (pavement tucks just under the runway edge)
       const runs = [];
       for (const raw of lines) {
+        if (!raw || raw.length < 2) continue;
         let run = [];
         const dense = [raw[0]];
         for (let k = 1; k < raw.length; k++) { const [x0, z0] = raw[k - 1], [x1, z1] = raw[k], L = Math.hypot(x1 - x0, z1 - z0), st = Math.max(1, Math.ceil(L / 6)); for (let q = 1; q <= st; q++) dense.push([x0 + (x1 - x0) * q / st, z0 + (z1 - z0) * q / st]); }

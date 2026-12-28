@@ -166,6 +166,7 @@ function focusPart(on) {
   if (on && !camHome) {
     camHome = { t: controls.target.clone(), d: camera.position.distanceTo(controls.target) };
     const box = new THREE.Box3().setFromObject(selectedPart);
+    if (box.isEmpty()) return;
     const size = box.getSize(new THREE.Vector3()).length();
     glideCamera(box.getCenter(new THREE.Vector3()), Math.max(18, size * 3 + 10));   // room for the pieces spreading out
   } else if (!on && camHome) {
@@ -219,7 +220,8 @@ function frameModel(dir, w = 640, h = 480) {
   camera.updateProjectionMatrix();
   const box = new THREE.Box3();
   model.root.traverse(o => { if (o.isMesh && !o.userData.helper && !(o.parent && o.parent.userData.helper)) box.expandByObject(o); });
-  const ctr = box.getCenter(new THREE.Vector3()), radius = box.getSize(new THREE.Vector3()).length() / 2;
+  const ctr = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+  const radius = box.isEmpty() ? 30 : box.getSize(new THREE.Vector3()).length() / 2;
   const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
   const dist = radius / Math.sin(Math.min(vfov, hfov) / 2) * 0.92;
   camera.position.copy(ctr.clone().add(dir.clone().normalize().multiplyScalar(dist)));
@@ -279,9 +281,10 @@ function loadIntoScene(k, opts = { radio, xray }) {
   model.root.traverse(o => { if (o.userData.helper) o.visible = helpers; });
   scene.add(model.root);
   // Capture part groups for smooth Explode / Disintegrate slider
-  const ctr = new THREE.Box3().setFromObject(model.root).getCenter(new THREE.Vector3());
+  const rbox = new THREE.Box3().setFromObject(model.root);
+  const ctr = rbox.isEmpty() ? new THREE.Vector3() : rbox.getCenter(new THREE.Vector3());
   globalAmt = 0; subAmt = 0;
-  spread = Math.max(8, new THREE.Box3().setFromObject(model.root).getSize(new THREE.Vector3()).length() * 0.42);
+  spread = Math.max(8, (rbox.isEmpty() ? 60 : rbox.getSize(new THREE.Vector3()).length()) * 0.42);
   baseParts = model.root.children.filter(c => c.userData.partName).map(obj => {
     const box = new THREE.Box3().setFromObject(obj);
     const pc = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 1;
@@ -407,7 +410,7 @@ if (renderer) {
 function isIn(o, part) { while (o) { if (o === part) return true; o = o.parent; } return false; }
 
 let rafId = 0;
-const tick = () => { rafId = requestAnimationFrame(tick); if (!modal.hidden && controls && renderer) { controls.update(); renderer.render(scene, camera); } };
+const tick = () => { rafId = requestAnimationFrame(tick); if (!modal.hidden && controls && renderer && !renderer.getContext?.()?.isContextLost?.()) { controls.update(); renderer.render(scene, camera); } };
 const startLoop = () => { if (!rafId) rafId = requestAnimationFrame(tick); };
 const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } };
 
@@ -452,7 +455,7 @@ modal.querySelectorAll('[data-mview]').forEach(b => b.onclick = () => {
   frameModel(new THREE.Vector3(...VIEWS[b.dataset.mview]), Math.max(300, st.clientWidth), Math.max(240, st.clientHeight));
 });
 document.addEventListener('keydown', e => {
-  if (modal.hidden) return;
+  if (modal.hidden || /INPUT|TEXTAREA/.test(e.target?.tagName || '')) return;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') closeInspector();
   else if (k === 's') toggleSpin();
@@ -464,6 +467,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => {
   if (!modal.hidden && renderer) {
     const st = $('p3dStage');
+    if (!st.clientWidth || !st.clientHeight) return;
     renderer.setSize(st.clientWidth, st.clientHeight, false);
     camera.aspect = st.clientWidth / Math.max(1, st.clientHeight);
     camera.updateProjectionMatrix();

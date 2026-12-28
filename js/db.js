@@ -15,7 +15,7 @@ const DB = (() => {
           const db = req.result;
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('start', 'start');
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => { const db = req.result; db.onversionchange = () => { db.close(); ready = null; }; resolve(db); };
         req.onerror = () => { ready = null; reject(req.error); };
       }).then(migrate, err => { ready = null; throw err; });
       // Ask the browser not to clear this data when space is low (it may say no)
@@ -46,7 +46,7 @@ const DB = (() => {
         old.forEach(x => { if (x && x.id != null) s.put(x); });
         t.oncomplete = resolve; t.onerror = () => reject(t.error);
       });
-      localStorage.removeItem(LEGACY_KEY);       // only after the move succeeded
+      try { localStorage.removeItem(LEGACY_KEY); } catch { /* ignore */ }       // only after the move succeeded
     }
     return db;
   }
@@ -54,7 +54,7 @@ const DB = (() => {
   // Ids are numbers (start time) but arrive as strings from URLs and buttons
   const variants = id => {
     const out = [id];
-    if (typeof id === 'string' && id !== '' && !isNaN(id)) out.push(Number(id));
+    if (typeof id === 'string' && id.trim() !== '' && Number.isFinite(Number(id))) out.push(Number(id));
     if (typeof id === 'number') out.push(String(id));
     return out;
   };

@@ -127,7 +127,7 @@ class PhoneSource {
     const c = p.coords;
     this.gpsError = null;
     this.gps = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, speed: c.speed, track: c.heading, alt: c.altitude, t: p.timestamp };
-    if (c.altitude != null) {
+    if (c.altitude != null && Number.isFinite(c.altitude)) {
       if (this.alt0 == null) this.alt0 = c.altitude;
       if (this.lastAlt != null && p.timestamp > this.lastAltT) {
         const rate = (c.altitude - this.lastAlt) / ((p.timestamp - this.lastAltT) / 60000) * 3.281; // ft/min

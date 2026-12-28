@@ -103,7 +103,8 @@ function drawCG() {
   cgGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
   cgGroup.clear(); cgGroup.visible = showCG;
   if (!bal || !bal.cg) return;
-  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length(), r = Math.max(1, size * 0.018);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.isEmpty() ? 100 : box.getSize(new THREE.Vector3()).length(), r = Math.max(1, size * 0.018);
   const ball = new THREE.Group();
   for (let i = 0; i < 4; i++) {
     const q = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12, i * Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x111111 : 0xf1ab15, depthTest: false }));
@@ -507,7 +508,7 @@ $('openDesign').onclick = async () => {
   const v = await UI.prompt({ title: 'Open design', fields: [
     { key: 'id', label: `Your designs (${state.designs.length})`, type: 'segmented', value: design.id, options: state.designs.map(d => ({ value: d.id, label: d.name })) },
   ], submitText: 'Open', actions: [{ label: 'Import a design file…', onClick: () => $('importFile').click() }] });
-  if (v) switchTo(state.designs.find(d => d.id === v.id));
+  if (v) { const d = state.designs.find(d => d.id === v.id); if (d) switchTo(d); }
 };
 $('dupDesign').onclick = () => {
   const c = JSON.parse(JSON.stringify(design)); c.id = `d${Date.now().toString(36)}`; c.name = `${design.name} copy`; c.created = Date.now();
@@ -588,7 +589,7 @@ $('download').onclick = async () => {
     if (v.f === 'png') {
       const was = [gizmo.getHelper().visible, selBox.visible]; gizmo.getHelper().visible = false; selBox.visible = false;
       renderer.render(scene, camera);
-      renderer.domElement.toBlob(b => { saveBlob(b, `${safeName()}.png`); UI.toast('Picture downloaded'); });
+      renderer.domElement.toBlob(b => { if (!b) return UI.toast('Could not create PNG', 4000); saveBlob(b, `${safeName()}.png`); UI.toast('Picture downloaded'); });
       [gizmo.getHelper().visible, selBox.visible] = was;
     } else if (v.f === 'stl') {
       const exp = exportable(true);
@@ -623,7 +624,7 @@ $('download').onclick = async () => {
 // Keyboard shortcuts
 // =====================================================================
 addEventListener('keydown', e => {
-  if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return;
+  if (document.body.classList.contains('modal-open') || /INPUT|TEXTAREA/.test(e.target?.tagName || '') && e.target?.type !== 'range') return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && k === 'y') { e.preventDefault(); redo(); }
@@ -651,6 +652,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (spinProps && model) model.traverse(o => { if (o.userData.spin) o.userData.spin.rotation.z += (o.userData.dir || -1) * dt * 40; });
+  if (renderer.getContext?.()?.isContextLost?.()) return;
   orbit.update();
   renderer.render(scene, camera);
 }

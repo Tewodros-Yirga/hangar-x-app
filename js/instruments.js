@@ -79,7 +79,7 @@ const Instruments = (() => {
   // opts: { step, labelEvery, range, min, side: 'left'|'right', unit, digits }
   function tape(ctx, w, h, value, opts) {
     const { step, labelEvery, range, min = -Infinity, side, unit } = opts;
-    if (!(range > 0) || !(step > 0)) return;
+    if (!(w > 0) || !(h > 0) || !(range > 0) || !(step > 0)) return;
     value = Number.isFinite(value) ? value : 0;
     const ppu = h / (range * 2);       // pixels per unit
     const mid = h / 2;
@@ -138,6 +138,7 @@ const Instruments = (() => {
 
   // Horizontal heading tape: readout box on top, ticks along the bottom
   function heading(ctx, w, h, hdg) {
+    if (!(w > 0) || !(h > 0)) return;
     hdg = Number.isFinite(hdg) ? hdg : 0;
     const range = 60, ppd = w / (range * 2), mid = w / 2;
     ctx.clearRect(0, 0, w, h);

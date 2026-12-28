@@ -13,7 +13,7 @@
 const STORE_L = 'hx.landings', STORE_D = 'hx.drills';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
-const r1 = v => (Math.round(v * 10) / 10).toFixed(1);
+const r1 = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0).toFixed(1);
 
 export const DRILLS = [
   { id: 'smooth', craft: 'any', name: 'A smooth landing', goal: 'Land with a score of 80 or more.',
@@ -50,11 +50,13 @@ export function createCoach(ctx) {
     }
     s -= r.bounces * 15;
     if (r.crashed) s = 0;
-    return Math.max(0, Math.min(100, Math.round(s)));
+    return Number.isFinite(s) ? Math.max(0, Math.min(100, Math.round(s))) : 0;
   }
   function showReport(r) {
     const el = $('landReport'); if (!el) return;
-    const plane = r.plane, best = Math.max(r.score, ...S.landings.filter(x => x.plane === plane).map(x => x.score));
+    const plane = r.plane;
+    let best = r.score;
+    for (const x of S.landings) if (x && x.plane === plane && Number.isFinite(x.score) && x.score > best) best = x.score;
     const row = (k, v, bad) => `<div${bad ? ' class="bad"' : ''}><span>${k}</span><b>${v}</b></div>`;
     el.innerHTML = `<div class="lr-head"><b class="lr-grade g-${r.grade}">${r.grade}</b><div><strong>${r.crashed ? 'Crashed' : 'Landing report'}</strong><span>Score ${r.score} / 100 · best ${best}</span></div><button type="button" class="lr-x" aria-label="Close">×</button></div>
       <div class="lr-rows">
@@ -98,6 +100,7 @@ export function createCoach(ctx) {
     const stop = $('drillStop'); if (stop) stop.hidden = !S.drill;
   }
   async function start(d) {
+    if (S.drill?.id === 'rth' && d.id !== 'rth') ctx.cutLink(false);
     S.drill = d; S.d = { armedHigh: false, powerAfter: false, cut: false, maxDist: 0 }; S.hoverT = 0;
     await ctx.power();
     d.setup(ctx);
@@ -120,16 +123,17 @@ export function createCoach(ctx) {
     update(st, ex) {
       if (!st) return;
       const plane = ctx.aircraft() > 0, air = !st.onGround && st.height > 0.15;
+      const px = Number.isFinite(ex?.x) ? ex.x : 0, pz = Number.isFinite(ex?.z) ? ex.z : 0;
       // drills that watch the flight
       if (S.drill) {
         const d = S.drill, k = `${d.id}.${ctx.aircraft()}`;
         if (d.id === 'deadstick') { if (st.height > 40) S.d.armedHigh = true; if (S.d.armedHigh && st.height < 40 && ex.thr > 0.08) S.d.powerAfter = true; }
         if (d.id === 'rth') {
-          const dist = Math.hypot(ex.x, ex.z); S.d.maxDist = Math.max(S.d.maxDist, dist);
+          const dist = Math.hypot(px, pz); S.d.maxDist = Math.max(S.d.maxDist, dist);
           if (!S.d.cut && dist > 40 && st.armed && air) { S.d.cut = true; ctx.cutLink(true); ctx.toast('Radio link cut: hands off', 3000); }
         }
         if (d.id === 'hover') {
-          const inBox = Math.hypot(ex.x, ex.z) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;
+          const inBox = Math.hypot(px, pz) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;
           const dt = Math.max(0, ex.dt || 0);
           S.hoverT = inBox ? S.hoverT + dt : Math.max(0, S.hoverT - dt * 2);
           const el = $('drillNow'); if (el) el.textContent = `Hover box: ${S.hoverT.toFixed(1)} / 20 s in the box`;
@@ -146,7 +150,7 @@ export function createCoach(ctx) {
         const still = plane ? (st.tas ?? 0) < 1.5 : true;
         if ((still && performance.now() - S.td.t > 1500) || performance.now() - S.td.t > 6000 || st.crashed) {
           const r = S.td.r; r.bounces = S.td.bounces; r.crashed = !!st.crashed;
-          if (S.drill?.id === 'rth') r.homeDist = Math.hypot(ex.x, ex.z);
+          if (S.drill?.id === 'rth') r.homeDist = Math.hypot(px, pz);
           r.score = score(r, plane); r.grade = grade(r.score); r.tip = tipFor(r);
           if (S.drill && S.drill.id !== 'hover') {
             const k = `${S.drill.id}.${ctx.aircraft()}`, ok = S.drill.pass(r, S.d);
@@ -163,9 +167,9 @@ export function createCoach(ctx) {
         const a = S.last.st, hd = (ex.heading0 || 0) * Math.PI / 180;
         const vN = a.vN || 0, vE = a.vE || 0, track = Math.atan2(vE, vN) * 180 / Math.PI, gs = Math.hypot(vN, vE);
         // runway frame: along the start heading through the start point (x = west, z = north)
-        const fx = -Math.sin(hd), fz = Math.cos(hd), along = ex.x * fx + ex.z * fz, off = -ex.x * fz + ex.z * fx;
+        const fx = -Math.sin(hd), fz = Math.cos(hd), along = px * fx + pz * fz, off = -px * fz + pz * fx;
         const r = { plane, sink: Math.max(0, -(a.vUp || 0)), speed: plane ? (a.tas ?? gs) : gs, bank: a.roll || 0,
-          crab: gs > 2 ? (((((a.yaw || 0) - track) % 360) + 540) % 360 - 180) : 0, offLine: off, along: along + (ex.thrOff ?? 15), padDist: Math.hypot(ex.x, ex.z),
+          crab: gs > 2 ? (((((a.yaw || 0) - track) % 360) + 540) % 360 - 180) : 0, offLine: off, along: along + (ex.thrOff ?? 15), padDist: Math.hypot(px, pz),
           halfWidth: ex.halfWidth || 3, vRef: ex.vRef || 9 };
         S.td = { t: performance.now(), r, bounces: 0, bounce: false };
       }

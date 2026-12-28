@@ -38,7 +38,10 @@
         const lines = lineBuf.split('\n'); lineBuf = lines.pop();
         for (const l of lines) {
           const m = l.match(/roll\s+(-?[\d.]+)\s+pitch\s+(-?[\d.]+)/);
-          if (m) dispatchEvent(new CustomEvent('bench-attitude', { detail: { roll: +m[1], pitch: +m[2], heading: 0 } }));
+          if (m) {
+            const roll = +m[1], pitch = +m[2];
+            if (Number.isFinite(roll) && Number.isFinite(pitch)) dispatchEvent(new CustomEvent('bench-attitude', { detail: { roll, pitch, heading: 0 } }));
+          }
         }
         if (capture) {
           capture.text += value;
@@ -46,7 +49,7 @@
         }
       }
     } catch (e) { print(`\n[read stopped: ${e.message}]\n`); }
-    finally { reader.releaseLock(); }
+    finally { reader.releaseLock(); if (reading && port) disconnect(); }
   }
 
   async function connect() {
@@ -65,8 +68,8 @@
   async function disconnect() {
     reading = false;
     if (capture) { clearTimeout(capture.timer); const c = capture; capture = null; c.reject(new Error('disconnected')); }
-    try { await writer.close(); } catch { }
-    try { await port.close(); } catch { }
+    try { await writer?.close(); } catch { }
+    try { await port?.close(); } catch { }
     port = null; writer = null; lineBuf = '';
     $('bState').textContent = 'Not connected';
     $('bConnect').textContent = 'Connect a board…';
@@ -77,8 +80,8 @@
   async function send(line) {
     if (!writer) { UI.toast('Connect a board first'); return false; }
     print(`> ${line}\n`);
-    await writer.write(line + '\n');
-    return true;
+    try { await writer.write(line + '\n'); return true; }
+    catch (e) { UI.toast(`Write failed: ${e.message}`, 3500); return false; }
   }
   // Sends a command and waits for its answer (until the pattern shows up).
   function ask(line, until, ms = 8000) {
@@ -104,7 +107,7 @@
   button('bFc', 'ESC cal (e)', async () => { if (await UI.confirm({ title: 'ESC calibration (PROPS OFF)', message: 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.', confirmText: 'Start' })) send('e'); });
   button('bFc', 'Battery cal (v)', () => send('v'));
   button('bFc', 'RX order (p)', () => send('p'));
-  button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { await send('vibration'); setTimeout(() => send('y'), 400); } });
+  button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (writer) send('y'); }, 400); } });
   button('bFc', 'Settings', readParams, 'primary');
   button('bFc', 'Help', () => send('h'));
   button('bTx', 'Band scan', () => send('s'), 'primary');

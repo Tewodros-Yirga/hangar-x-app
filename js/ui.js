@@ -6,6 +6,7 @@
 // DOM methods (textContent), never innerHTML, so typed text can't inject markup.
 const UI = (() => {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let modalSeq = 0;
 
   // Determine slide direction ('left' | 'right' | 'center') from a trigger element's screen X.
   function sideFor(origin) {
@@ -27,7 +28,7 @@ const UI = (() => {
       const backdrop = el('div', `modal-backdrop modal-dir-${dir}`);
       const box = el('div', `modal modal-${dir}`);
       box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      const h = el('h2', 'modal-title', title); h.id = 'modal-title-' + Date.now();
+      const h = el('h2', 'modal-title', title); h.id = 'modal-title-' + (++modalSeq);
       box.setAttribute('aria-labelledby', h.id);
       box.appendChild(h);
       if (message) box.appendChild(el('p', 'modal-msg', message));
@@ -66,7 +67,7 @@ const UI = (() => {
       }
       function onKey(e) {
         if (e.key === 'Escape') { e.preventDefault(); close(null); }
-        else if (e.key === 'Enter' && onEnter && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') { e.preventDefault(); onEnter(api); }
+        else if (e.key === 'Enter' && onEnter && e.target?.tagName !== 'TEXTAREA' && e.target?.tagName !== 'BUTTON') { e.preventDefault(); onEnter(api); }
         else if (e.key === 'Tab') {                    // keep focus inside the modal
           const f = [...box.querySelectorAll('button, input, textarea, select')].filter(x => !x.disabled && x.offsetParent);
           if (!f.length) return;
@@ -205,7 +206,8 @@ const UI = (() => {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f);
-    const d = f.contentDocument; d.open(); d.write(html); d.close();
+    const d = f.contentDocument; if (!d) { f.remove(); return; }
+    d.open(); d.write(html); d.close();
     setTimeout(() => { if (f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); } setTimeout(() => f.remove(), 60000); }, 300);
     void title;
   }
@@ -232,7 +234,7 @@ const UI = (() => {
   }
 
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-info-body]');
+    const b = e.target?.closest?.('[data-info-body]');
     if (!b) return;
     e.preventDefault();
     info({

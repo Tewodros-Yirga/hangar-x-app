@@ -1996,7 +1996,7 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
   };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up);
 }
-let hostW = 1, hostH = 1;                                 // (cached view size: reading it every frame forced layouts)
+let hostW = 1, hostH = 1, glLost = false;                                 // (cached view size: reading it every frame forced layouts)
 const resize = () => {
   if (!renderer) return;
   const w = host.clientWidth, h = host.clientHeight;
@@ -2009,6 +2009,8 @@ if (renderer) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(localStorage.getItem('hx.simBright') || 1.2);   // the Brightness control
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = matchMedia('(pointer: coarse)').matches ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // (only the aircraft casts; phones: the cheaper filter)
+  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; window.UI?.toast?.('Graphics paused — recovering WebGL context…'); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { glLost = false; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } world.resetRenderTargets?.(); resize(); window.UI?.toast?.('Graphics restored.'); });
   host.appendChild(renderer.domElement);
   new ResizeObserver(resize).observe(host); resize();
 }
@@ -2039,6 +2041,7 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
 const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
 function renderFrame() {
+  if (glLost) return;
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
   if (cam === 'cockpit' && !window.__camOverride && !wreck.on) {
     setNear(Math.max(0.15, Math.min(hag * 0.35, 3)));

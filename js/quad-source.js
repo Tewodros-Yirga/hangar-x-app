@@ -77,19 +77,25 @@ class QuadSource {
   // Out of range or transmitter switched off: no frames arrive (the dashboard shows
   // "Signal lost"); keep trying to reconnect every 2 s until stopped.
   async reconnect() {
-    if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
-    while (!this.stopped) {
-      await new Promise(r => setTimeout(r, 2000));
-      if (this.stopped) return;
-      try { await this.connect(); return; } catch { /* try again */ }
-    }
+    if (this.reconnecting || this.stopped) return;
+    this.reconnecting = true;
+    try {
+      if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
+      while (!this.stopped) {
+        await new Promise(r => setTimeout(r, 2000));
+        if (this.stopped) return;
+        try { await this.connect(); return; } catch { /* try again */ }
+      }
+    } finally { this.reconnecting = false; }
   }
 
   stop() {
     this.stopped = true;
     if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
+    this.onValue = null;
     if (this.device) {
-      this.device.removeEventListener('gattserverdisconnected', this.onGone);
+      if (this.onGone) this.device.removeEventListener('gattserverdisconnected', this.onGone);
+      this.onGone = null;
       if (this.device.gatt?.connected) this.device.gatt.disconnect();
     }
   }
