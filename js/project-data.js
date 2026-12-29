@@ -30,7 +30,7 @@ const HX_PROJECTS = (() => {
     { phase: '1 · Transmitter', steps: [
       ['s1-1', 'Power path', ['4 × AA + (4.8–6.0 V) → power switch → ESP32 VIN AND nRF24 adapter VIN; pack − → GND.', 'Switch power OFF before plugging USB into the DevKit.'], 'Multimeter reads 4.8–6.0 V at VIN and 3.3 V at the ESP32 3V3 pin and nRF24 adapter VOUT.'],
       ['s1-2', 'Radio (nRF24 PA+LNA)', ['CE → GPIO 4, CSN → GPIO 5, SCK → GPIO 18, MOSI → GPIO 23, MISO → GPIO 19.', 'VCC/GND through the nRF24 adapter board (VCC from the switch, GND → GND; on it MO = MOSI, MI = MISO, IRQ stays empty), plus 100 µF across the radio\'s VCC/GND.'], ''],
-      ['s1-3', 'Sticks', ['Middle (wiper) pins: roll → GPIO 36, pitch → GPIO 39, throttle → GPIO 33, yaw → GPIO 32.', 'Outer pins, each through its own resistor: 470 Ω to GND, 1 kΩ to the ESP32 3V3 (never 5 V). Don\'t join the outer pins of two pots.', 'A 100 kΩ resistor from each middle pin to GND (R6–R9). Together they turn any broken stick wire into a stick fault.'], ''],
+      ['s1-3', 'Sticks', ['Middle (wiper) pins: roll → GPIO 36, pitch → GPIO 39, throttle → GPIO 33, yaw → GPIO 32.', 'Outer pins, each through its own resistor: 470 Ω (or two 1 kΩ side by side) to GND, 1 kΩ to the ESP32 3V3 (never 5 V). Don\'t join the outer pins of two pots.', 'A 100 kΩ resistor from each middle pin to GND (R6–R9). Together they turn any broken stick wire into a stick fault.'], ''],
       ['s1-4', 'Switches, buzzer, screen, LED, battery sense', ['Arm switch: GPIO 25 ↔ GND.', '3-position switches have 6 pins: use one row of three.', 'MODE switch (3-pos): middle pin → GND, ends → GPIO 26 (up) and GPIO 13 (down).', 'AUX switch (3-pos): middle pin → GND, ends → GPIO 16 (up) and GPIO 17 (down).', 'Buzzer + → 3.3 V, buzzer − switched by GPIO 27 through an NPN transistor (S8050 / 2N2222): pin → 1 kΩ → base, emitter → GND, collector → buzzer −.', 'Status light (RGB LED): red → 330 Ω → GPIO 21, green → 330 Ω → GPIO 22, longest leg → GND (common anode: 3.3 V, and STATUS_LED_COMMON_ANODE 1).', 'OLED screen (optional, 0.96" SSD1306 or 1.3" SH1106): SDA → GPIO 14, SCL → GPIO 15, VCC → 3.3 V, GND → GND (set OLED_SH1106 in src/tx/oled.h for 1.3").', 'Switched 4×AA + → 220 kΩ → GPIO 35 → 100 kΩ → GND, plus 100 nF from GPIO 35 to GND (or 10 kΩ to GND if no divider).'], ''],
       ['s1-5', 'Upload the transmitter', ['rc-link-new, build target tx, over USB. Serial monitor 115200.'], '"Hangar-X transmitter ready", and a status line every second.'],
       ['s1-6', 'Calibrate the sticks', ['Hold BOOT 2 s (disarmed). 1: sticks resting, throttle at the bottom, press BOOT.', '2: move every stick to all its corners, press BOOT.', '3: throttle/yaw stick top-right, the other stick bottom-right (towards you), press BOOT. Stick directions are found by themselves.'], 'Status line: sticks 1000–2000, center 1500, no "[NOT CALIBRATED]". If rejected, the message names the stick and why.'],
@@ -197,7 +197,7 @@ const HX_PROJECTS = (() => {
   };
 
   // =========================================================================
-  // Project-C: Cessna 172 (foam board, 2814 motor, 30A ESC BEC, Nano PWM rx)
+  // Project-C: Cessna 172 (foam board, 2814 motor, 30A ESC, ESP32 flight controller)
   // Shares the exact same DIY transmitter (target tx) & radio link as Project-Q.
   // =========================================================================
   const C_PARTS = HX_BOM.PROJECT.c.map(groupOf);
@@ -225,7 +225,7 @@ const HX_PROJECTS = (() => {
     ] },
     { phase: '4b · Flight controller setup (PROPS OFF)', steps: [
       ['c4b-1', 'Flash and wire the flight controller', ['Mac: pio run -d plane-new -e fc -t upload (ESP32).', 'Wiring table: servos and ESC on GPIO 25/26/27/23, receiver PPM into GPIO 34 through 1 kΩ (+ 2 kΩ to GND), telemetry GPIO 4 → Nano RX0.'], 'Serial monitor (115200) says "Hangar-X plane FC ready".'],
-      ['c4b-2', 'Mounting, level and surface directions (PROPS OFF)', ['Type o: three poses (level, nose up, LEFT wing up) save how the IMU is mounted.', 'Hold BOOT 2-5 s with the plane level: level calibration.', 'Type t: each surface moves once; answer y if it went the asked way, n to reverse it.'], 'MODE Manual: sticks move the surfaces the right way. MODE Level: tilt the plane RIGHT, the right aileron goes DOWN (it fights back).'],
+      ['c4b-2', 'Mounting, level and surface directions (PROPS OFF)', ['Type o: three poses (level, nose up, LEFT wing up) save how the IMU is mounted.', 'Hold BOOT 2-5 s with the plane level: level calibration.', 'Type t: each surface moves once; answer y if it went the asked way, n to reverse it.', 'Type e: ESC calibration (PROPELLER OFF). It teaches the ESC where stop and full power are.'], 'MODE Manual: sticks move the surfaces the right way. MODE Level: tilt the plane RIGHT, the right aileron goes DOWN (it fights back).'],
       ['c4b-3', 'Fly it in the Sim first', ['Sim page → Cessna 172 or DA-40, Power-up: Plane flight controller ticked.', 'Take off in Level, try Cruise, AUX Return home and Circle, then Radio link lost: it should fly home, circle, then glide down.'], 'You know what each switch does before the field.'],
     ] },
     { phase: '5 · Bench checks & failsafe (PROPS OFF)', steps: [
@@ -261,7 +261,7 @@ const HX_PROJECTS = (() => {
     ] },
     WIRING[1],
     WIRING[2],
-    { device: 'Alternative without a flight controller: receiver (target rx) straight to the servos', alt: true, rows: [
+    { device: 'Alternative without a flight controller: receiver (target rx_pwm) straight to the servos', alt: true, rows: [
       ['ESC 30A signal (throttle)', 'Nano D4', 'CH3 throttle (starts at 1000 us / off at boot & disarm)'],
       ['ESC red +5 V BEC wire', 'Nano 5V + servo + rail', 'KEEP CONNECTED: powers Nano and all 4 servos (unlike the quad!)'],
       ['ESC 3-phase wires (A/B/C)', 'Motor 2814', 'Swap any 2 wires if prop spins the wrong way'],
@@ -292,7 +292,7 @@ const HX_PROJECTS = (() => {
     ['In Level the plane rolls the WRONG way (or fights you)', 'Servo reversed or IMU mounting not measured', 'Setup menu t (surface directions) and o (IMU mounting). Tilt right in Level: right aileron must go DOWN.'],
     ['Plane FC won\'t arm', 'IMU mounting not measured, AUX not off, or throttle up', 'Type s in the FC serial monitor: it says why. Mounting: setup o.'],
     ['Transmitter long-beeps, screen says STICK FAULT', 'A stick wire broke', 'It asks the plane to Return home (needs GPS; without it you keep flying with the sticks that still work). Motor off: arm switch OFF. Land, then fix the wire.'],
-    ['Aileron, elevator, or rudder moves the wrong way', 'Servo geometry or channel sense', 'Flip the servo horn 180°, swap aileron side slots, or check TX stick calibration (step 1-6).'],
+    ['Aileron, elevator, or rudder moves the wrong way', 'Servo reversed', 'FC setup menu t: it reverses that surface without re-flashing. Then check MODE Level again: tilt right, right aileron DOWN. Only the version without a flight controller: turn the servo or its horn around.'],
     ['Motor won\'t spin when raising throttle', 'Arm switch OFF, throttle wasn\'t at bottom, or ESC needs endpoint calibration', 'Turn ARM ON with throttle at 0 and AUX off; check the ESC plug on FC GPIO 27. FC serial says why it won\'t arm.'],
     ['Prop blows air forwards instead of backwards', 'Two of the three motor wires swapped', 'Unplug battery, swap any two wires between the 30A ESC and the 2814 motor.'],
     ['Plane pitches violently up then stalls on launch', 'Tail-heavy CG (battery too far back)', 'NEVER fly tail-heavy: slide the 3S battery forward until the plane sits level/slightly nose-down at ~29% chord.'],

@@ -1231,7 +1231,7 @@ html.daylight body { font-weight: 500; }
 .buy-items li.done .buy-name, .buy-items li.done .buy-price { text-decoration: line-through; color: #6b6d75; }
 .buy-items li.done .buy-note { color: #55575e; }
 .buy-items li.done .buy-links a { color: #6b6d75; border-bottom-color: transparent; }
-@media print { .buy-name, .buy-price, .buy-sum b, .buy-head h4 { color: #000 !important; } #buyHide, #buyClear { display: none !important; } }
+@media print { .buy-name, .buy-price, .buy-sum b, .buy-head h4 { color: #000 !important; } #buyAll, #buyClear, .pd-filter { display: none !important; } }
 
 /* ---------- Build manual: alternatives, shown but not counted ---------- */
 .need-alt { color: #7dd3fc; border-color: #2f6f8f; border-style: dashed; }
@@ -1511,6 +1511,16 @@ body.cam-cockpit:not(.is-plane) .fly-cockpit-hud .ck-quad { display: block; }
 .pd-title-wrap { display: inline-flex; align-items: center; gap: 10px; }
 .pd-led { width: 8px; height: 8px; border-radius: 50%; background: var(--y); animation: hxPulse 2.2s ease-in-out infinite; }
 .pd-head b { font: 700 22px/1 var(--display); letter-spacing: 1.2px; text-transform: uppercase; color: var(--y); }
+.pd-filter { display: flex; gap: 6px; margin: 0 auto; }
+.pd-filter[hidden] { display: none; }
+.pd-filter .seg-btn { flex: 0 0 auto; border: 1px solid rgba(241,171,21,.4); padding: 8px 14px; }
+.pd-filter .seg-btn i { font-style: normal; opacity: .75; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.buy-empty { color: #a3a5ad; text-align: center; padding: 32px 12px; }
+@media (max-width: 620px) {
+  .pd-head { flex-wrap: wrap; }
+  .pd-filter:not([hidden]) { order: 3; width: 100%; }
+  .pd-filter .seg-btn { flex: 1; }
+}
 .pd-body { flex: 1; overflow-y: auto; padding: 16px 20px 32px; }
 .pd-body > .proj-card { border: 0; background: none; padding: 0; box-shadow: none; }
 

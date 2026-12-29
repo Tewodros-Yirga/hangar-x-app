@@ -60,7 +60,7 @@
         ['done', 'High cambered wing (2.5° dihedral) + struts for self-stabilizing trainer flight'],
         ['done', 'Tricycle landing gear with steerable nose wheel linked to the rudder servo'],
         ['done', 'ESC 30A red +5 V BEC powers the flight controller, the receiver and all 4 micro servos'],
-        ['done', 'Flies without a flight controller too (receiver straight to the servos, target rx)'],
+        ['done', 'Flies without a flight controller too (receiver straight to the servos, target rx_pwm)'],
         ['done', '3S 2200 mAh battery slide-bay sets CG cleanly at ~28–30% wing chord'],
         ['hw',   'Cut airframe, balance CG & first maiden glide/flight'],
       ] },
@@ -111,7 +111,7 @@
   ];
 
   const ROAD = isC ? [
-    ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, 8 PWM outputs (target rx)'],
+    ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, 8 PWM outputs (target rx_pwm)'],
     ['done', '16 Dec', 'Frequency hopping', '16-channel hop: a new channel every packet'],
     ['done', '21 Dec', 'Project-C Cessna manual, schematics & 3D', 'Foam-board Cessna 172 & DA-40 3D, ESC-BEC + servo schematics, checklist'],
     ['sim',  '22 Dec', 'Plane flight controller', 'Manual / Level / Cruise, Return home, Circle, link-loss glide: 15 simulated flights (plane-new, target fc)'],
@@ -450,7 +450,7 @@
       el(svg, 'line', { x1: n.cx, y1: n.y, x2: fc.x + 25 + i * 31, y2: fc.y + fc.h, class: `dg-edge thin${req === 'optional' ? ' dashed' : ''}` });
     });
     el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Without the flight controller, the receiver');
-    el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'can drive the servos (target rx): alternative.');
+    el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'can drive the servos (target rx_pwm): alternative.');
   } else {
     const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Aircraft (Bluetooth)' });
     const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
@@ -825,6 +825,10 @@
       <aside class="proj-drawer" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
         <div class="pd-head">
           <div class="pd-title-wrap"><span class="pd-led" aria-hidden="true"></span><b id="pdTitle"></b></div>
+          <div class="pd-filter" id="buyFilter" role="group" aria-label="Show only" hidden>
+            <button type="button" class="seg-btn" data-buy-filter="bought" aria-pressed="false">Bought <i></i></button>
+            <button type="button" class="seg-btn" data-buy-filter="pending" aria-pressed="false">Pending <i></i></button>
+          </div>
           <button type="button" class="btn sm" id="pdClose">Close ✕</button>
         </div>
         <div class="pd-body" id="pdBody"></div>
@@ -863,6 +867,8 @@
       back.classList.remove('dir-left', 'dir-right', 'dir-center', 'open');
       back.classList.add(`dir-${dir}`);
       titleEl.textContent = meta.title;
+      $('buyFilter').hidden = id !== 'buy';
+      window.__buyRender?.();
       body.appendChild(sec);
       body.scrollTop = 0;
       back.hidden = false;

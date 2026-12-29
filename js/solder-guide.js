@@ -95,7 +95,7 @@ function withLed(board, led) {
   return board;
 }
 const ledPlus = board => (board.key === 'rx' ? '5 V' : '3.3 V');
-const LED_TEST = 'Not sure which type you have? Multimeter in diode mode (or a 3 V coin cell with a 330 Ω resistor): <b>red</b> probe on the longest leg and the other legs light up = <b>common anode</b>; <b>black</b> probe on the longest leg = <b>common cathode</b>. A 3-leg LED, or one on a small board, is a different part: don\'t use it here.';
+const LED_TEST = 'Not sure which type you have? Multimeter in diode mode (or a 3 V coin cell with a 330 Ω resistor): <b>red</b> probe on the longest leg and the other legs light up = <b>common anode</b>; <b>black</b> probe on the longest leg = <b>common cathode</b>. <br><br><b>LED on a small board with 4 pins</b> (one marked −, three tiny resistors): that is common cathode and works too. Don\'t push it into these holes, its pins are in another order: run wires from − to the longest-leg hole, R to the red hole and G to the green hole, and leave B free. The 330 Ω resistors can stay. A board with only 3 pins is a different part: don\'t use it.';
 const ledFirmware = board => (board.led === 'ca' ? ' Before you upload, set <b>STATUS_LED_COMMON_ANODE</b> to <b>1</b> in rc-link-new/include/status_led.h, or the colors come out inverted.' : '');
 
 // Sensor module (GY-521 IMU, GY-BMP280) in a single-row female header; the module lies over the board toward +rows
@@ -376,7 +376,7 @@ const netLabel = (A, net, link) => A.N.netName.get(net)
 function potResistorWords(ref) {
   const n = +(/^R(1[0-7])$/.exec(ref) || [])[1]; if (!n) return '';
   const pot = ['yaw', 'throttle', 'roll', 'pitch'][(n - 10) >> 1];
-  return ` It sits between the <b>${pot}</b> pot\'s ${n % 2 ? '3.3 V' : 'GND'} end and ${n % 2 ? '3V3' : 'GND'}. With it the stick never reaches ${n % 2 ? '3.3 V' : '0 V'} in normal use, so a reading there means a broken wire (without the 470 Ω ones the calibration is refused).`;
+  return ` It sits between the <b>${pot}</b> pot\'s ${n % 2 ? '3.3 V' : 'GND'} end and ${n % 2 ? '3V3' : 'GND'}. With it the stick never reaches ${n % 2 ? '3.3 V' : '0 V'} in normal use, so a reading there means a broken wire (without the 470 Ω ones the calibration is refused).${n % 2 ? '' : ' No 470 Ω? Use <b>two 1 kΩ side by side</b>: solder the second one across the legs of the first (500 Ω, works the same).'}`;
 }
 function makeSteps(board, A, gap) {
   const steps = [];
@@ -392,7 +392,7 @@ function makeSteps(board, A, gap) {
     text: board.key === 'fc' || board.key === 'pfc'
       ? `Compare the labels on your modules: <b>MPU-6050 (GY-521)</b> VCC, GND, SCL, SDA, XDA, XCL, AD0, INT · <b>BMP280</b> VCC, GND, SCL, SDA, CSB, SDO · <b>GPS</b> ${board.key === 'fc' ? 'VCC, GND, TX, RX, SDA, SCL' : 'VCC, RX, TX, GND'}. If yours differ, follow your board's labels for those wires.`
       : board.key === 'tx'
-      ? 'Look at the labels printed on your boards and compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>OLED</b> GND, VCC, SCL, SDA (some are VCC, GND: swapped wires kill it). If yours differ, follow your board\'s labels for those wires, not the positions here.'
+      ? 'Look at the labels printed on your boards and compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>OLED</b> GND, VCC, SCL, SDA (many are GND, VCC, <b>SDA, SCL</b>: with those two swapped the screen stays dark; some are VCC, GND: swapping those kills it). If yours differ, follow your board\'s labels for those wires, not the positions here.'
       : 'Look at the labels printed on your boards and compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>Nano</b> D12, D11 … D2, GND, RST, RX0, TX1 down one side. If yours differ, follow your board\'s labels.',
     done: 'Labels match, or you have noted the differences.' });
 
@@ -788,7 +788,7 @@ function makeBbSteps(board, A) {
     text: `Count the holes between the ESP32's two pin rows. <b>9 holes</b> (most 30-pin DevKit V1): it straddles the channel and leaves one free hole (a and j) beside every pin. <b>10 holes</b>: it can't leave free holes on both sides, so it lies beside the breadboard and every pin gets a female-to-male wire. Pick yours: the layout changes to match.`,
     done: espOn ? 'The highlighted rows match your ESP32 pins.' : 'ESP32 next to the breadboard, USB toward you.' });
   steps.push({ phase: 'Prepare', title: 'Check the modules\' labels', view: 'top', frame: 'all',
-    text: tx ? 'Compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>OLED</b> GND, VCC, SCL, SDA. If yours differ, follow your board\'s labels for those wires.'
+    text: tx ? 'Compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>OLED</b> GND, VCC, SCL, SDA (many are GND, VCC, <b>SDA, SCL</b>). If yours differ, follow your board\'s labels for those wires.'
       : 'Compare: <b>radio adapter</b> 2 pins VCC, GND and 6 pins CE, CSN, SCK, MO (MOSI), MI (MISO), IRQ · <b>Nano</b> D12 … D2, GND, RST, RX0, TX1 down one side. If yours differ, follow your board\'s labels.',
     done: 'Labels match, or you noted the differences.' });
   // Modules and parts

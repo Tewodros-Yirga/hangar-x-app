@@ -17,7 +17,7 @@
     <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
     <div class="dz-title">
       <span class="dz-name">Hangar-X Cessna build manual (Project-C)</span>
-      <span class="dz-sub">Cessna 172 · ESC BEC · 4 servos · Nano rx · transmitter: everything in one place</span>
+      <span class="dz-sub">Cessna 172 &amp; DA-40 · flight controller · 4 servos · receiver · transmitter: everything in one place</span>
     </div>
     <div class="spacer"></div>
     <nav class="tabs" aria-label="Main">
@@ -85,7 +85,7 @@
     <!-- Buying -->
     <section class="dz-card proj-card" id="buy">
       <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. Radio link first, then airframe, servos, motor & ESC. Every part links to its Vector 4 page." aria-label="Buying info">i</button></div>
-      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyHide" aria-pressed="false">Hide what I have</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <p class="proj-total" id="buyChecked"></p>
       <div id="buyList"></div>
     </section>
@@ -98,11 +98,11 @@
 
     <!-- Wiring -->
     <section class="dz-card proj-card" id="wiring">
-      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="All grounds connected together. Unlike the quadcopter, keep the 30 A ESC's red +5 V BEC wire connected: it powers the Arduino Nano and all four 9 g servos." aria-label="Wiring info">i</button></div>
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="All grounds connected together. Unlike on the quad, the 30 A ESC's red +5 V wire can stay connected: it powers the flight controller, the receiver and the servos, but gives only 2 A. For flying, a separate 5 V / 3 A supply is safer: connect it instead and take the ESC's red wire out of its plug. Never join two supplies." aria-label="Wiring info">i</button></div>
       <div class="proj-two">
         <div class="proj-figure">
           <h4 class="proj-h4">Power &amp; BEC on the Cessna</h4>
-          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: LiPo 3S, XT60, 30A ESC with 5 V BEC feeding the Arduino Nano and four 9 g servos, plus 3-phase motor wires</title></svg></div>
+          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: LiPo 3S, XT60, 30A ESC with 5 V BEC feeding the flight controller, the receiver and four 9 g servos, plus 3-phase motor wires</title></svg></div>
         </div>
         <div class="proj-figure">
           <h4 class="proj-h4">Control channels &amp; CG (~29% chord)</h4>
@@ -130,7 +130,7 @@
           <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-c/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-receiver">PDF</button></div>
         </div>
       </div>
-      <h4 class="proj-alt-head">Alternative: without a flight controller <small>receiver flashed with target rx drives the servos directly · no self-levelling or return home</small></h4>
+      <h4 class="proj-alt-head">Alternative: without a flight controller <small>receiver flashed with target rx_pwm drives the servos directly · no self-levelling or return home</small></h4>
       <div class="proj-sheets">
         <div class="proj-sheet-card">
           <button class="proj-sheet" type="button" data-sheet="project-c/schematic-no-fc-servos.svg" data-title="1b · Receiver straight to the servos"><img src="project-c/schematic-no-fc-servos.svg" alt="Plane without a flight controller"><span>1b · Receiver straight to the servos</span></button>
@@ -164,7 +164,7 @@
 
     <!-- Settings -->
     <section class="dz-card proj-card proj-settings-card" id="settings">
-      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Values in the firmware that depend on your airframe and radio. Change, rebuild, upload both transmitter (tx) and receiver (rx) from plane-new/ or rc-link-new/." aria-label="Settings info">i</button></div>
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Values in the firmware that depend on your airframe and radio. Radio settings: change, rebuild, and upload the transmitter (tx), receiver (rx_ppm) and flight controller (fc) together. Flight controller settings marked set NAME VALUE need no upload: type them in its serial menu." aria-label="Settings info">i</button></div>
       <div class="proj-parts-bar" id="settingsBar"></div>
       <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
     </section>
