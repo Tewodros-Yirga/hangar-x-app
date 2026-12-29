@@ -1877,9 +1877,12 @@ function resetCamView() {
   Object.assign(camOff, { az: 0, el: 0, panX: 0, panY: 0, panZ: 0 });
   syncCamButtons();
 }
+// in the cockpit the camera buttons fold into one 'View' button, so they never cover the gauges
+function camMenuOpen(open) { const b = $('camMenu'); if (!b) return; b.parentElement.classList.toggle('open', open); b.setAttribute('aria-expanded', open); b.textContent = open ? 'Close' : 'View'; }
+$('camMenu').onclick = () => camMenuOpen($('camMenu').getAttribute('aria-expanded') !== 'true');
 function syncCockpitOverlay() {
   const on = cam === 'cockpit';
-  document.body.classList.toggle('cam-cockpit', on);
+  document.body.classList.toggle('cam-cockpit', on); camMenuOpen(false);
   if ($('cockpitHud')) $('cockpitHud').hidden = !on;
   if (camera) {
     // (the near plane is set every frame in renderFrame)

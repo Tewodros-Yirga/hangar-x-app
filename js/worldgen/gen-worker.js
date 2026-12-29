@@ -15,7 +15,7 @@ const post = (id, o, t = []) => self.postMessage({ id, ...o }, t);
 async function init(base) {
   const [a, c, f, m] = await Promise.all([gun(base + 'height.bin'), gun(base + 'calm.bin'), gun(base + 'flow.bin'), fetch(base + 'map.json').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status} ${base}map.json`); return r.json(); })]);
   H = new Float32Array(N * N); for (let j = 0; j < N; j++) { let p = 0; for (let i = 0; i < N; i++) { const k = j * N + i, z = a[k] | a[N * N + k] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 0xffff; H[k] = p / 10 - 500; } }
-  calm = c; flow = f; map = m; ground = G.makeGround(H, calm);
+  calm = c; flow = f; map = m; ground = G.makeGround(H, calm); map.parks = ground.level(map);
   map.buildings.forEach(b => into(b[0], b[1], { b, r: Math.hypot(b[3], b[4]) / 2 }));
   for (const r of map.roads) for (let i = 0; i < r.p.length; i += 4) into(r.p[i], r.p[i + 2], { x: r.p[i], z: r.p[i + 2], r: Math.hypot(r.w / 2, 10) + 1.5 });
   // no trees through the metro: a clear strip along it, wider where it dives into the tunnel
@@ -78,7 +78,7 @@ function trees(cx, cz) {
     const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * M + i, f = mix(mix(forest[k], forest[k + 1], u), mix(forest[k + M], forest[k + M + 1], u), v) / 255, h = SH[k];
     const cityish = mix(0, .5, smooth(4100, 3100, Math.hypot(x - G.CITY.x, z - G.CITY.z))) * smooth(90, 20, farmA[k]), clump = smooth(.0, .35, f + NZ.n2(x / 60, z / 60) * .28) * f;
     if (q > Math.max(clump * .95 + f * .1, cityish, .004, hedge(x, z, k))) continue;
-    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250 || x > 500 && x < G.LANDSIDE[1] && z > G.LANDSIDE[2] - 100 && z < G.LANDSIDE[3] + 60) continue; if (G.lakeIn(x, z) > (z < -6900 ? -100 : -9) || (x > 3140 && x < 3500 && z < -7265 && z > -7720) || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6) || map.parks.some(p => Math.hypot(p[0] - x, p[1] - z) < 15)) continue;
+    if (Math.abs(x - 60) < 520 && z > -700 && z < 2250 || x > 500 && x < G.LANDSIDE[1] && z > G.LANDSIDE[2] - 100 && z < G.LANDSIDE[3] + 60) continue; if (G.lakeIn(x, z) > (z < -6900 ? -100 : -9) || (x > 3140 && x < 3500 && z < -7265 && z > -7720) || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z) + 6)) continue; if (blocked(x, z, 2.6) || ground.parkAt(x, z, 1.8)) continue;
     const coni = smooth(10, 330, h + NZ.n2(x / 420, z / 420) * 210) * .88 + .07; add(x, z, q2 < coni && cityish < .02 ? 0 : 1, (cityish > .02 ? .55 : .75) + q3 * .6);
   }
   // trees along the smaller streets, in the wide pavement
@@ -191,17 +191,29 @@ function furnish(D, k) {
     const FL = [[.76, .14, .18], [.88, .62, .08], [.58, .18, .64], [.92, .42, .12], [.88, .82, .22]];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const fx = x + sx * 19, fz = z + sz * 19, fy = ground.heightAt(fx, fz);
-      D.prism(rect(fx, fz, 0, 14, 14), fy - 1.5, fy + .22, ST, 0, .2, LF, 0);
-      for (let k = 0; k < 24; k++) { const ox = (Math.sin(k * 7.3 + sx * 3) * .5) * 11, oz = (Math.cos(k * 5.9 + sz * 4) * .5) * 11, c = FL[(k + (sx > 0 ? 1 : 0) + (sz > 0 ? 2 : 0)) % 5]; D.prism(rect(fx + ox, fz + oz, k * .4, 1.3, 1.3), fy + .18, fy + .55 + (k % 3) * .16, LF, 0, .2, c, 0); }
+      D.prism(rect(fx, fz, 0, 14, 14), fy - 1.5, fy + .22, ST, 0, .2, [.105, .070, .042], 0); bed(D, fx, fz, fy + .22, FL, sx + sz * 2);
       const lx = x + sx * 13.5, lz = z + sz * 13.5, ly = ground.heightAt(lx, lz);
       D.prism(rect(lx, lz, 0, .22, .22), ly - .5, ly + 4.8, DK, 0, .2); D.prism(rect(lx, lz, 0, .65, .65), ly + 4.8, ly + 5.2, [1, .86, .58], 11, .2);
     }
     for (let i = 0; i < 12; i++) { const t = i / 12 * 6.2832 + .18, X = x + Math.cos(t) * 12.6, Z = z + Math.sin(t) * 12.6, a = t + Math.PI / 2, b = (w, d, y0, y1, c, v = 0) => D.prism(rect(X, Z, a, w, d, 0, v), y + y0, y + y1, c, 0, .3, c, 0); b(2.1, .52, .55, .62, WD); b(2.1, .07, .75, 1.12, WD, -.28); b(1.75, .3, 0, .55, DK); }
     // perimeter stone bollards around the central plaza + ornamental white planter urns flanking the 4 walkways
     for (let i = 0; i < 12; i++) { const t = i / 12 * 6.2832 + .08, bx = x + Math.cos(t) * 15.1, bz = z + Math.sin(t) * 15.1; D.prism(rect(bx, bz, t, .34, .34), y - .2, y + .92, ST, 0, .2, WH, 0); D.prism(rect(bx, bz, t, .38, .38), y + .92, y + 1.02, hex(0xffd28e), 11, .2); }
-    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const s of [-1, 1]) { const ux = x + Math.cos(a) * 34 - Math.sin(a) * s * 3.1, uz = z + Math.sin(a) * 34 + Math.cos(a) * s * 3.1, uy = ground.heightAt(ux, uz); D.prism(rect(ux, uz, a, .95, .95), uy - .2, uy + .72, ST, 0, .2, WH, 0); D.prism(rect(ux, uz, a, 1.18, 1.18), uy + .72, uy + 1.12, WH, 0, .2, LF, 0); D.prism(rect(ux, uz, a, .85, .85), uy + 1.1, uy + 1.48, LF, 0, .2, FL[s > 0 ? 0 : 1], 0); }
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const s of [-1, 1]) { const ux = x + Math.cos(a) * 34 - Math.sin(a) * s * 3.1, uz = z + Math.sin(a) * 34 + Math.cos(a) * s * 3.1, uy = ground.heightAt(ux, uz); D.prism(rect(ux, uz, a, .95, .95), uy - .2, uy + .72, ST, 0, .2, WH, 0); D.prism(rect(ux, uz, a, 1.18, 1.18), uy + .72, uy + 1.12, WH, 0, .2, LF, 0); D.prism(rect(ux, uz, a, .85, .85), uy + 1.1, uy + 1.3, LF, 0, .2, LF, 0); for (let k = 0; k < 9; k++) tuft(D, ux + (k % 3 - 1) * .29, uz + ((k / 3 | 0) - 1) * .29, uy + 1.26, .2, .26 + (k * 7 % 5) * .04, FL[s > 0 ? 0 : 1], k); }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = x + sx * 9.8, pz = z + sz * 9.8; D.prism(rect(px, pz, 0, 1.1, 1.1), y, y + 1.15, WH, 0, .2, ST, 0); D.prism(rect(px, pz, 0, .62, .62), y + 1.15, y + 1.95, hex(0x88b4c4), 0, .2); }
   }
+}
+// a little pointed clump (4 sides), and a plant made of one green clump with two blossoms
+function tuft(D, x, z, y, r, h, c, t = 0) { const P = i => [x + Math.cos(t + i * 1.5708) * r, y, z + Math.sin(t + i * 1.5708) * r], a = [x, y + h, z]; for (let i = 0; i < 4; i++) D.tri(P(i), a, P(i + 1), c, 0, .2); }
+// a formal flower bed: clipped hedge around it, rings of flowers in different colours, a round bush in the middle
+function bed(D, x, z, y, FL, seed) {
+  const HG = [.040, .095, .024], GR = [.060, .135, .030], R = i => { const v = Math.sin((i * 3.7 + seed * 91 + x * .13) * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  for (const s of [-1, 1]) { D.prism(rect(x, z, 0, 13.4, .6, 0, s * 6.4), y - .02, y + .55, HG, 0, .2, GR, 0); D.prism(rect(x, z, 0, .6, 12.2, s * 6.4, 0), y - .02, y + .55, HG, 0, .2, GR, 0); }
+  let n = 0; for (let k = 0; k < 6; k++) { const q = 1.9 + k * .72, c = FL[(k + seed + 9) % 5], N = 24, soft = c.map((v, e) => v * .30 + GR[e] * .7), at = (r, i) => [x + Math.cos(i / N * 6.28318) * r, y + .05, z + Math.sin(i / N * 6.28318) * r];
+    for (let i = 0; i < N; i++) D.quad(at(q + .33, i), at(q - .33, i), at(q - .33, i + 1), at(q + .33, i + 1), soft, 0, .2);
+    const m = Math.round(q * 6.28318 / .66); for (let i = 0; i < m; i++) { const a = (i + R(++n) * .5) / m * 6.28318, r = q + (R(n + .3) - .5) * .28, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = .26 + R(n + .6) * .16, b = .85 + R(n + .8) * .35;
+      tuft(D, X, Z, y, .30, h, GR, a); for (let e = 0; e < 2; e++) tuft(D, X + Math.cos(a * 5 + e * 3) * .15, Z + Math.sin(a * 5 + e * 3) * .15, y + h * .72, .15, .13, c.map(v => Math.min(1, v * b)), a + e); } }
+  for (let k = 0; k < 3; k++) { const r = [.95, 1.05, .7][k], rr = [1.05, .7, .1][k], y0 = y + [0, .75, 1.35][k], g = q => Array.from({ length: 10 }, (_, i) => [x + Math.cos(i * .62832) * q, z + Math.sin(i * .62832) * q]); D.prism(g(r), y0, y0 + [.75, .6, .3][k], k ? GR : HG, 0, .2, k === 2 ? GR : null, 0, g(rr)); }
+  for (const u of [-1, 1]) for (const v of [-1, 1]) for (let k = 0; k < 7; k++) { const X = x + u * (5.3 - (k % 3) * .55), Z = z + v * (5.3 - (k / 3 | 0) * .55); tuft(D, X, Z, y, .32, .34 + R(k + 50) * .12, GR, k); tuft(D, X, Z, y + .3, .17, .15, [.86, .84, .78], k); }
 }
 let HP; const nearHighway = (x, z) => { HP ||= map.roads.filter(r => r.c === 0).map(r => r.p); for (const p of HP) for (let i = 0; i < p.length; i += 4) if (Math.hypot(p[i] - x, p[i + 2] - z) < 17) return true; return false; };
 function water() {

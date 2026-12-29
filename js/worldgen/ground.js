@@ -24,6 +24,7 @@ export const pavedAt = (x, z, m = 0) => { if (x < -395 - m || x > 716 + m || z <
 // the town side of the airport: plaza, drop-off road, car park (drawn by landside.js; no trees, grass or houses there)
 export const LANDSIDE = [530, 735, 596, 1050];
 export const CITY = { x: 1150, z: 4450, r: 3850, ang: 0.13 };
+export const PARK_FLAT = 38.5;                             // the level middle of a city park (radius, metres)
 export const STREETS = { r: 2200, n: 1536 };               // the inner city's street map: half its width in metres, and its picture size
 export const LAKE = { z0: -9800, z1: -3000, level: -16 };
 // waterfalls: where a mountain stream crosses a steep face, the slope is gathered into one cliff
@@ -100,7 +101,24 @@ export function makeGround(H, calm) {                              // H: Float32
     }
     const ax = Math.max(-420 - x, x - 745), az = Math.max(-420 - z, z - 2100), a = Math.max(ax, az);   // the graded airfield
     if (a < 260) h = mix(0, h, smooth(0, 260, a));
+    if (plan) { const p = parkNear(x, z); if (p) { const d = Math.hypot(x - p[0], z - p[1]); if (d < p[4]) h = mix(p[3], h, smooth(PARK_FLAT, p[4], d)); } }
     return h;
   }
-  return { heightAt, grid };
+  // city parks: a level middle for the square, the paths and the flower beds. Parks with a road or a house in
+  // the way, or on a steep slope, are left as plain green land. Gives back the parks that stay: [x, z, size, height, end of the slope]
+  let plan = null; const parkNear = (x, z) => plan.get(Math.round(x / 60) * 4096 + Math.round(z / 60));
+  function level(map) {
+    plan = null; const keep = [];
+    for (const [x, z, s] of map.parks) {
+      let free = 1e9; for (const [bx, bz, a, w, d] of map.buildings) { if (Math.abs(bx - x) > 260 || Math.abs(bz - z) > 260) continue; const c = Math.cos(a), q = Math.sin(a), X = x - bx, Z = z - bz; free = Math.min(free, Math.hypot(Math.max(0, Math.abs(X * c + Z * q) - w / 2), Math.max(0, Math.abs(-X * q + Z * c) - d / 2))); }
+      for (const r of map.roads) for (let i = 0, p = r.p; i < p.length - 4; i += 4) { if (Math.abs(p[i] - x) > 200 || Math.abs(p[i + 2] - z) > 200) continue; const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], t = clamp(((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1), 0, 1); free = Math.min(free, Math.hypot(p[i] + dx * t - x, p[i + 2] + dz * t - z) - r.w / 2); }
+      let lo = 1e9, hi = -1e9, sum = 0; for (let t = 0; t < 16; t++) { const h = heightAt(x + Math.cos(t * .3927) * 37, z + Math.sin(t * .3927) * 37); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h / 16; }
+      if (free > 40 && hi - lo < 9) keep.push([x, z, s, sum, Math.min(56, free)]);
+    }
+    plan = new Map(); for (const p of keep) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = (Math.round(p[0] / 60) + i) * 4096 + Math.round(p[1] / 60) + j; const o = plan.get(k), X = (Math.round(p[0] / 60) + i) * 60, Z = (Math.round(p[1] / 60) + j) * 60; if (!o || Math.hypot(o[0] - X, o[1] - Z) > Math.hypot(p[0] - X, p[1] - Z)) plan.set(k, p); }
+    return keep;
+  }
+  // is this spot on a park's square, path or flower bed (or within m of one)?
+  function parkAt(x, z, m = 0) { const p = plan && parkNear(x, z); if (!p) return false; const u = Math.abs(x - p[0]), v = Math.abs(z - p[1]); return Math.hypot(u, v) < 16 + m || (Math.min(u, v) < 2.3 + m && Math.max(u, v) < 38 + m) || (Math.abs(u - 19) < 7 + m && Math.abs(v - 19) < 7 + m); }
+  return { heightAt, grid, level, parkAt };
 }
