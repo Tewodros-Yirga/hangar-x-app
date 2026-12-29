@@ -526,6 +526,27 @@ async function startPlace() {
   return f;
 }
 let groundLoad = null, powerGen = 0, supersede = null;                                // a newer power-up wins if two overlap (fast aircraft switching)
+// "On final approach": the same power-up on the runway (gyro, GPS, home saved, armed), then the aircraft is put in the
+// air in front of the runway, at the height, speed and power of a normal approach. Stays on for "Land again".
+let onFinal = false;
+const finalPossible = () => aircraft > 0 && !usbRadio.connected;
+function putOnFinal() {
+  const h = startHeading * Math.PI / 180, val = inValley(), P = viewScale().P, go = ms => { const e = st.t + ms / 1000; for (let i = 0; i < ms && st.t < e; i++) { sim.sticks(tx); if (sim.tx) sim.tx.input(tx); sim.run(4); st = sim.state(); } };
+  if (world.on) { const O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P); sim.ground(g.ground / P); }
+  Object.assign(tx, { roll: 1500, pitch: 1500, yaw: 1500, thr: 1000, aux: 1000 }); trimE = 0;
+  go(planeFc && st.gpsFitted ? 5600 : 600); setArm(true);
+  for (let i = 0; i < 70 && !(st.armed && (st.hasHome || !planeFc || !st.gpsFitted)); i++) go(200);   // (home is saved after ~5 s of a good, still fix)
+  if (!st.armed) { setArm(false); UI.toast('It would not arm, so you start on the runway instead', 4000); return false; }
+  const sigma = Math.pow(1 - 2.25577e-5 * ($('simAir').checked ? fieldElev : 0), 4.2559);
+  pads.thrY = (aircraft === 2 ? -0.68 : -0.6) + 0.55 * (1 - sigma); tx.thr = us(pads.thrY); go(700);   // (thin air: more power for the same glide path)
+  const v = (aircraft === 2 ? 14 : 12) / Math.sqrt(sigma), slope = 4.5 * Math.PI / 180;
+  const d = 300, along = -(onRealRunway ? (val ? 110 : 60) / P : 15) - d + 45, w = +$('wind').value || 0, wd = (+$('windDir').value || 0) * Math.PI / 180;
+  const head = Math.max(-6, Math.min(6, w * Math.cos(wd - h))), gs = v - head;   // (speed through the air stays right in a headwind)
+  sim.place({ north: along * Math.cos(h), east: along * Math.sin(h), up: d * Math.tan(slope), vN: gs * Math.cos(h), vE: gs * Math.sin(h), vUp: -gs * Math.tan(slope), yaw: startHeading, pitch: 0 });
+  go(2500);                                          // the flight controller sees that it is flying before you do
+  flown = true; prevSt = null; clockT = null; clearTrail(); track.length = 0; coach.fresh(); world.atc?.final?.();
+  return true;
+}
 async function powerUp() {
   const gen = ++powerGen;
   booting = true;
@@ -574,17 +595,22 @@ async function powerUp() {
   wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false; flown = false; syncRestart();
   { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
   if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
+  if (onFinal && !finalPossible()) onFinal = false;
+  if (onFinal) { if (putOnFinal()) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); else onFinal = false; }
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
 // The same flight again, or (planes in the valley) from the other place: hangar or runway
 function restartFrom(where) {
-  if (where) { $('hwFrom').value = where; localStorage.setItem('hx.simFrom', where); pilotLock = null; }
+  onFinal = where === 'final' || !where && onFinal;
+  if (where === 'final') { unpowered = false; ckSwitch.bat = true; pilotLock = null; if (cam === 'walk') document.querySelector('[data-cam="chase"]')?.click(); }
+  else if (where) { $('hwFrom').value = where; localStorage.setItem('hx.simFrom', where); pilotLock = null; }
   stopReplay(); if (rec.on) stopRec(); return powerUp();
 }
 function syncRestart() {
+  for (const b of document.querySelectorAll('.restart-final')) { b.hidden = aircraft === 0; b.onclick = () => { if (!finalPossible()) { UI.toast('Unplug the USB radio first: its throttle and ARM switch are the real ones', 4000); return; } coach.stopDrill(); restartFrom('final'); }; }
   const f = $('hwFrom'), v = f.value; f.value = 'hangar'; const can = fromHangar(); f.value = v;
-  for (const b of document.querySelectorAll('.restart-other')) { b.hidden = !can; b.textContent = v === 'hangar' ? 'From the runway' : 'From the hangar'; b.onclick = () => restartFrom(v === 'hangar' ? 'runway' : 'hangar'); }
+  for (const b of document.querySelectorAll('.restart-other:not(.restart-final)')) { b.hidden = !can; b.textContent = v === 'hangar' ? 'From the runway' : 'From the hangar'; b.onclick = () => restartFrom(v === 'hangar' ? 'runway' : 'hangar'); }
 }
 $('restart').onclick = () => restartFrom();
 $('bootSkip').onclick = () => { $('hwWorld').checked = false; powerUp(); };
@@ -1851,7 +1877,7 @@ function mergeAircraft(root) {
 function selectAircraft(kind) {
   stopReplay();
   if (rec.on) stopRec();                           // (before the switch: the flight belongs to the aircraft that flew it)
-  aircraft = kind; trimE = 0;
+  aircraft = kind; trimE = 0; onFinal = false;
   coach.stopDrill();                                 // also shows the drills of the new aircraft
   loadAircraftModel(kind);
   resetCamView();
@@ -1872,7 +1898,7 @@ const NO_ORG = { x: 0, z: 0 };
 const org = () => aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
 // planes start parked in their hangar (Power-up: Start from), unless you ask for the runway or fly the RC-size model
 let hangarOrg = null;
-function fromHangar() { return aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
+function fromHangar() { return !onFinal && aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
 // where the pilot stands in the Pilot view: behind the aircraft, or beside the hangar door (model metres)
 function pilotSpot() { if (hangarOrg) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
 // after a crash: pieces, splash, sinking (js/wreck.js); the sim stands still, this shows what happens next
@@ -2362,6 +2388,7 @@ function doingText() {
     if (!st.armed && !(planeFc && st.event === 15)) return 'Left pad <b>down</b>, tap <b>ARM</b>, then left pad <b>up</b> · lift off near 18 kt';
     if (!planeFc && !st.linkLost) return st.onGround ? `<b>Takeoff roll</b> · right pad gently <b>down</b> near 18 kt` : `<b>Airborne</b> · left pad throttle and rudder, right pad climb and turn`;
   }
+  if (touchDev && onFinal && planeFc && st.armed && !st.onGround && !st.crashed && (st.phase === 11 || st.phase === 12)) return st.height > 5 ? '<b>On final</b> · right pad: small moves, runway in the middle' : '<b>Over the runway</b> · left pad down, right pad gently down';
   if (unpowered) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
@@ -2372,6 +2399,7 @@ function doingText() {
     if (st.phase === 15) return `<b>Circling</b> · ${st.linkLost ? 'over home, waiting for the link (then a motor-off glide down)' : 'holding height · AUX Off gives it back'}`;
     if (st.phase === 16) return '<b>Link lost · gliding down</b> · motor off, gentle circles, wings level near the ground';
     if (st.imuFailed) return '<b>IMU failed</b> · flying MANUAL: the sticks move the surfaces directly';
+    if (onFinal && !st.onGround && (st.phase === 11 || st.phase === 12)) return st.height > 5 ? '<b>On final</b> · keep the runway in the middle with small <b>←→</b> · <b>W/S</b> = sink slower or faster' : '<b>Over the runway</b> · throttle down (<b>S</b>), then hold <b>↓</b> gently until the wheels touch';
     if (st.mode === 0) return '<b>Manual</b> · no help: the sticks move the surfaces directly, like flying without a flight controller';
     if (st.mode === 1) return '<b>Level</b> · let go and the wings level themselves · roll stick = bank angle, pitch stick = climb angle';
     return `<b>Cruise</b> · holds height and heading with the sticks centered · pitch stick moves the height${st.modeWanted === 2 && !st.baroFitted ? ' (no barometer: works like Level)' : ''}`;
@@ -2979,7 +3007,7 @@ async function setStart(mode) {
   if (mode === 'full') { unpowered = true; ckSwitch.bat = false; setArm(false); pads.thrY = -1; }
   else { if (unpowered && !again) plugBattery(); unpowered = false; ckSwitch.bat = true; }
   const o = ck?.switches?.find(x => x.userData.sw === 'bat'); if (o) o.rotation.x = ckSwitch.bat ? -0.35 : 0.35;
-  if (again) { coach.stopDrill(); await restartFrom(); await nextFrames(); walker.placed = false; }   // from the start, not from wherever you were
+  if (again) { coach.stopDrill(); onFinal = false; await restartFrom(); await nextFrames(); walker.placed = false; }   // from the start, not from wherever you were
   const want = mode === 'quick' ? 'chase' : 'walk';
   if (cam !== want) document.querySelector(`[data-cam="${want}"]`)?.click(); else if (again && want === 'walk') placeWalker();
   localStorage.setItem('hx.simStart', mode);
@@ -3020,7 +3048,7 @@ function updatePreflight() {
 // ------------------------------------------- landing report + practice ---
 const coach = createCoach({
   $, toast: (m, ms) => UI.toast(m, ms), aircraft: () => aircraft, heading0: () => hangarOrg ? 0 : startHeading,
-  power: () => powerUp(),
+  power: final => { onFinal = !!final && finalPossible(); if (onFinal) { unpowered = false; ckSwitch.bat = true; if (cam === 'walk') document.querySelector('[data-cam="chase"]')?.click(); } return powerUp(); }, onFinal: () => onFinal, final: () => restartFrom('final'),
   setWind(v, fromDeg, gust) {
     $('wind').value = v; $('windDir').value = String((Math.round(((fromDeg % 360) + 360) % 360 / 45) * 45) % 360); $('gust').value = gust; applyWind();
   },
@@ -3068,6 +3096,7 @@ function taxiStep(dt, walking) {
   const s = Math.min(l + 6, along + 13), tx2 = b[0] + ux * s, tz2 = b[1] + uz * s, want = Math.atan2(-(tx2 - p.x), tz2 - p.z), e0 = want - st.yaw * Math.PI / 180, e = Math.atan2(Math.sin(e0), Math.cos(e0));
   pads.yawX = Math.max(-1, Math.min(1, e * 2.2));
   let v = Math.min(15, 4.5 + Math.max(0, left - 16) * .2) * (Math.abs(e) > .35 ? .6 : 1);
+  if (a.home && a.i === 1 && Math.abs(p.x) < 28 && left > 40 && Math.abs(e) < .35) v = Math.max(v, Math.min(27, Math.sqrt(20 + 1.3 * (left - 40))));   // the long way down the runway to the exit: no need to crawl
   if (a.i === hold && !A.cleared) v = Math.min(v, Math.max(0, left - 8) * .12); if (a.i === R.length - 1) v = Math.min(v, .6 + left * .1);
   const er = v - p.v; a.thr = Math.max(-.2, Math.min(.35, a.thr + er * dt * .03)); pads.thrY = p.v > v + 2.5 || v < .3 ? -1 : Math.max(-1, Math.min(-.1, -.72 + a.thr + er * .05));
 }
@@ -3115,7 +3144,7 @@ function frame(now) {
 }
 
 { const p = localStorage.getItem('hx.simPlace'); if (p && [...$('hwPlace').options].some(o => o.value === p)) $('hwPlace').value = p; }
-{ const z = $('hwFrom'); z.value = localStorage.getItem('hx.simFrom') || 'hangar'; z.onchange = () => { localStorage.setItem('hx.simFrom', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
+{ const z = $('hwFrom'); z.value = localStorage.getItem('hx.simFrom') || 'hangar'; z.onchange = () => { onFinal = false; localStorage.setItem('hx.simFrom', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
 { const z = $('hwSize'); z.value = localStorage.getItem('hx.simSize') || 'full'; z.onchange = () => { localStorage.setItem('hx.simSize', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
 powerUp().then(async () => {
   if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }

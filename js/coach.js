@@ -16,9 +16,9 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const r1 = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0).toFixed(1);
 
 export const DRILLS = [
-  { id: 'smooth', craft: 'any', name: 'A smooth landing', goal: 'Land with a score of 80 or more.',
+  { id: 'smooth', craft: 'any', name: 'A smooth landing', final: true, goal: 'Land with a score of 80 or more.',
     setup: c => { c.setWind(0, 270, 0); }, pass: rep => rep.score >= 80 },
-  { id: 'xwind', craft: 'plane', name: 'Crosswind landing', goal: '4 m/s straight across the runway, light gusts. Crab on the approach, straighten up just before touchdown. Score 70+.',
+  { id: 'xwind', craft: 'plane', name: 'Crosswind landing', final: true, goal: '4 m/s straight across the runway, light gusts. Crab on the approach, straighten up just before touchdown. Score 70+.',
     setup: c => { c.setWind(4, (c.heading0() + 90) % 360, 1); }, pass: rep => rep.score >= 70 },
   { id: 'deadstick', craft: 'plane', name: 'Engine-out landing', goal: 'Climb to 40 m, close the throttle and keep it closed: glide back and land on the runway. Score 60+, no power below 40 m.',
     setup: c => { c.setWind(1.5, c.heading0(), 0); }, pass: (rep, d) => rep.score >= 60 && d.armedHigh && !d.powerAfter },
@@ -71,9 +71,10 @@ export function createCoach(ctx) {
         ${plane ? row('Off the centre line', `${r1(Math.abs(r.offLine))} m`, Math.abs(r.offLine) > r.halfWidth * 0.5) : row('From the pad centre', `${r1(r.padDist)} m`, r.padDist > 1)}
         ${plane ? row('Past the threshold', `${r1(r.along)} m`, r.along < 0) : ''}
         ${row('Bounces', `${r.bounces}`, r.bounces > 0)}
-      </div>${r.tip ? `<p class="lr-tip">${r.tip}</p>` : ''}${r.drillMsg ? `<p class="lr-drill">${r.drillMsg}</p>` : ''}`;
+      </div>${r.tip ? `<p class="lr-tip">${r.tip}</p>` : ''}${r.drillMsg ? `<p class="lr-drill">${r.drillMsg}</p>` : ''}${ctx.onFinal?.() ? '<button type="button" class="lr-again">Land again</button>' : ''}`;
     el.hidden = false; el.classList.remove('lr-in'); void el.offsetWidth; el.classList.add('lr-in');
     el.querySelector('.lr-x').onclick = () => { el.hidden = true; };
+    const again = el.querySelector('.lr-again'); if (again) again.onclick = () => { el.hidden = true; ctx.final(); };
     clearTimeout(S.reportTimer); S.reportTimer = setTimeout(() => { el.hidden = true; }, 16000);
   }
   function tipFor(r) {
@@ -106,7 +107,7 @@ export function createCoach(ctx) {
   async function start(d) {
     if (S.drill?.id === 'rth' && d.id !== 'rth') ctx.cutLink(false);
     S.drill = d; S.d = newRun(); S.hoverT = 0;
-    await ctx.power();
+    await ctx.power(!!d.final && ctx.aircraft() > 0);
     d.setup(ctx);
     ctx.toast(`${d.name}: ${d.goal}`, 6000);
     renderDrills();
