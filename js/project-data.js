@@ -26,6 +26,7 @@ const HX_PROJECTS = (() => {
     { phase: '0 · Before you start', steps: [
       ['s0-1', 'Software', ['VS Code + PlatformIO on the Mac (installed) and on the Windows PC.', 'Open hangar-x.code-workspace so each firmware is its own folder.'], 'Both machines build the projects.'],
       ['s0-2', 'Safety rules', ['PROPS OFF for everything until "First flights".', 'Charge LiPos on a balance charger, supervised, in the LiPo bag.', 'Unplug the flight battery before touching wiring.'], ''],
+      ['s0-3', 'Test every part before soldering', ['Upload parts-tester to the ESP32 (VS Code → parts-tester → Upload).', 'App: Settings → Bench (USB) → Test parts → Connect. Wire one part as shown, press Test.', 'Start with the parts you bought used or never tried. Unplug USB while changing wires.'], 'Every part you have says Good. Two radios pass "Two radios together".'],
     ] },
     { phase: '1 · Transmitter', steps: [
       ['s1-1', 'Power path', ['4 × AA + (4.8–6.0 V) → power switch → ESP32 VIN AND nRF24 adapter VIN; pack − → GND.', 'Switch power OFF before plugging USB into the DevKit.'], 'Multimeter reads 4.8–6.0 V at VIN and 3.3 V at the ESP32 3V3 pin and nRF24 adapter VOUT.'],
@@ -210,6 +211,7 @@ const HX_PROJECTS = (() => {
     { phase: '0 · Before you start', steps: [
       ['c0-1', 'Software', ['VS Code + PlatformIO on the Mac and Windows PC.', 'Open hangar-x.code-workspace: rc-link-new = the transmitter (tx) and the receiver (rx_ppm), the same for every aircraft; plane-new = the plane flight controller (fc).'], 'All three build cleanly.'],
       ['c0-2', 'Propeller safety', ['Keep the propeller OFF the motor until Phase 7 (First flight).', 'A 2814 motor on 3S starts fast and can cut fingers or pull the plane off the bench.'], ''],
+      ['c0-3', 'Test every part before soldering', ['Upload parts-tester to the ESP32 (VS Code → parts-tester → Upload).', 'App: Settings → Bench (USB) → Test parts → Connect. Wire one part as shown, press Test.', 'Start with the parts you bought used or never tried. Unplug USB while changing wires.'], 'Every part you have says Good. Two radios pass "Two radios together".'],
     ] },
     STEPS[1],
     { phase: '2 · Receiver (the same as Project-Q)', steps: [

@@ -351,10 +351,12 @@
   // ---------- Setup | Flight log switcher (#log in the address opens the log) ----------
   const views = { setup: $('view-setup'), log: $('view-log'), bench: $('view-bench') };
   function show(name) {
+    const parts = name === 'parts'; if (parts) name = 'bench';          // #parts = the bench with the parts tester open
     if (!views[name]) name = 'setup';
     for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
     document.querySelectorAll('.subnav [data-view]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === name)));
     if (name === 'log') FlightLog.render(); else if (name === 'setup') render();
+    if (parts) { const go = () => PartsTester.open(); if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true }); }
   }
   document.querySelectorAll('.subnav [data-view]').forEach(b => b.onclick = () => {
     history.replaceState(null, '', b.dataset.view === 'setup' ? location.pathname : '#' + b.dataset.view);

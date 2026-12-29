@@ -2409,3 +2409,24 @@ body.cam-cockpit .fly-doing { top: 12px !important; bottom: auto !important; fon
 .txs-slide { display: grid; grid-template-columns: 100px 1fr 44px; align-items: center; gap: 10px; font-size: 14px; margin: 6px 0; }
 .txs-slide input { accent-color: var(--y); width: 100%; } .txs-slide b { text-align: right; font-family: var(--mono); }
 .txs-armed { margin: 0; padding: 8px 12px; border-radius: 8px; background: rgba(241,171,21,.16); border: 1px solid var(--y); font-size: 14px; }
+
+/* ---------- Parts tester (Settings > Bench > Test parts) ---------- */
+.modal:has(.pt-grid) { width: min(860px, 96vw); max-width: none; }
+.pt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pt-top .seg { flex: 1 1 260px; }
+.pt-now { min-height: 58px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-left: 3px solid var(--y); border-radius: 8px; background: #0b0c0f; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.pt-now.do { background: rgba(241,171,21,.14); font-weight: 600; }
+.pt-now .btn { margin: 8px 8px 0 0; }
+.pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.pt-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #14161b; min-width: 0; }
+.pt-card.busy { border-color: var(--y); }
+.pt-card h3 { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pt-mark { font: 700 12px var(--mono); padding: 2px 7px; border-radius: 5px; border: 1px solid #555; color: #aaa; white-space: nowrap; }
+.pt-mark.pass { color: #7ee787; border-color: #2e7d43; } .pt-mark.warn { color: var(--y); border-color: var(--y); } .pt-mark.fail { color: #ff8a80; border-color: #b3413a; }
+.pt-wires { margin: 0; padding: 0; list-style: none; font: 12.5px/1.6 var(--mono); color: #c9ccd2; }
+.pt-wires b { color: var(--y); font-weight: 600; }
+.pt-why { margin: 0; font-size: 13px; line-height: 1.4; color: #c9ccd2; overflow-wrap: anywhere; }
+.pt-card .btn { margin-top: auto; align-self: flex-start; }
+.modal:has(.pt-grid) .modal-body { overflow: visible; max-height: none; }
+.pt-head { position: sticky; top: -20px; z-index: 2; margin: -12px 0 0; padding: 14px 0 1px; background: #10141c; }
+@media (max-width: 560px) { .pt-top { flex-wrap: nowrap; gap: 6px; } .pt-top .seg { flex: 1 1 0; } .pt-top .seg-btn { padding: 8px 6px; font-size: 13px; white-space: normal; } .pt-now { font-size: 14px; } }

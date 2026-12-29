@@ -34,6 +34,7 @@
         lineBuf += value;
         const lines = lineBuf.split('\n'); lineBuf = lines.pop();
         for (const s of lines) {
+          dispatchEvent(new CustomEvent('bench-line', { detail: s.replace(/\r$/, '') }));      // (the parts tester listens)
           const m = s.match(/roll\s+(-?[\d.]+)\s+pitch\s+(-?[\d.]+)/);
           if (m) {
             const roll = +m[1], pitch = +m[2];
@@ -55,6 +56,7 @@
     $('bState').textContent = link ? 'Connected' : 'Not connected';
     $('bConnect').textContent = link ? 'Disconnect' : 'Connect a board…';
     $('bConnect').disabled = busy;
+    dispatchEvent(new Event('bench-state'));
   };
   async function connect() {
     if (busy || link) return;
@@ -195,6 +197,7 @@
   // The flight controller's CSV -> a flight-log recording (Sessions.fromBlackbox).
   const blackboxToSession = (csv, cells) => Sessions.fromBlackbox(csv, cells);
   window.__benchTest = { blackboxToSession };
+  window.Bench = { ask, send, connect, disconnect, linked: () => !!link, supported: 'serial' in navigator };
   async function fetchBlackbox() {
     const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable|older firmware/, 30000);
     const i = text.indexOf('t_s,roll,');
