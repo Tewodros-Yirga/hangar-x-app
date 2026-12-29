@@ -12,113 +12,60 @@
   const CATS = ['Radio', 'Power', 'Motors & ESC', 'Electronics', 'Airframe', 'Tools & charging', 'Other'];
 
   // ---------- Templates ----------
-  // Prices: as seen at Vector 4 Engineering (Addis Ababa) earlier in this project. Blank = unknown.
-  const SEEN = 'Seen at Vector 4 Engineering · check current price';
-  const I = (name, cat, qty, price, prio, extra = {}) => ({ id: uid('i'), name, cat, qty, price, status: 'buy', prio, note: price ? SEEN : 'Price unknown: check the shop', ...extra });
+  // Names, prices, stock and links come from the master parts list and the live-shop file
+  // (js/parts-master.js, js/shop-prices.js). Items Vector 4 doesn't sell stay without a price.
+  const SHOP = globalThis.HX_SHOP, BOM = globalThis.HX_BOM;
+  const stockNote = ls => { const l = ls.find(x => !x.alt); return l ? `Vector 4 on ${SHOP.checked}${l.stock ? '' : ': out of stock'} · check at the counter` : ''; };
+  const I = (name, cat, qty, slug, prio, extra = {}) => {
+    const p = slug ? BOM.unit(slug) : 0;
+    return { id: uid('i'), name, cat, qty, price: p, status: 'buy', prio, url: slug ? BOM.url(slug) : '',
+      note: slug ? `Vector 4 on ${SHOP.checked}${BOM.inStock(slug) ? '' : ': out of stock'} · check at the counter` : 'Not sold at Vector 4: local shop', ...extra };
+  };
+  const CAT = { tx: 'Radio', rx: 'Radio', shared: 'Electronics', quad: 'Power', fc: 'Electronics', plane: 'Airframe', pfc: 'Electronics', tools: 'Tools & charging' };
+  const catOf = (key, it) => /otor|ESC|ropeller/.test(it.name) ? 'Motors & ESC' : /F450|Foam board|Landing gear|firewall|pushrods/.test(it.name) ? 'Airframe'
+    : /charger|safety bag/.test(it.name) ? 'Tools & charging' : /LiPo|XT60|Power module|5 V supply/.test(it.name) ? 'Power' : /servo/i.test(it.name) ? 'Electronics' : CAT[key];
+  const fromBom = project => BOM.PROJECT[project].flatMap(key => BOM.DEVICES[key].items.map(it => {
+    const ls = BOM.links(it), first = ls[0];
+    return { id: uid('i'), name: it.name.slice(0, 80), cat: catOf(key, it), qty: it.n, price: BOM.price(it) / it.n, status: it.have === 'yes' ? 'own' : 'buy',
+      prio: it.need === 'req' ? 1 : it.need === 'tool' ? 2 : 3, mass: it.mass || 0, url: first ? first.url : '',
+      note: [it.have && it.have !== 'yes' ? it.have : '', first ? stockNote(ls) : it.local ? `Where: ${it.local}` : ''].filter(Boolean).join(' · ') };
+  }));
   const TEMPLATES = {
     plane: { label: 'Single-motor plane (Cessna-style, foam board)', items: () => [
-      I('FlySky FS-i6 transmitter + FS-iA6B receiver', 'Radio', 1, 35000, 1, { note: `${SEEN} (was out of stock)` }),
-      I('LiPo 3S 11.1 V (2200–3300 mAh)', 'Power', 1, 15500, 1, { note: 'Seen: 3300 mAh at Br 15,500 (out of stock) · check current price' }),
-      I('Balance charger (IMAX B3 or B6)', 'Tools & charging', 1, 2000, 1, { note: 'Seen: B3 Br 2,000, B6 V2 Br 11,500 (both out of stock) · check current price' }),
-      I('Brushless motor 2814 1400KV', 'Motors & ESC', 1, 3000, 1),
-      I('ESC 30A', 'Motors & ESC', 1, 2000, 1),
-      I('Propeller', 'Motors & ESC', 2, 2000, 2, { note: `${SEEN} · price per listing; size depends on the motor` }),
-      I('Micro servo 9 g', 'Electronics', 4, 0, 1),
-      I('Foam board sheets', 'Airframe', 4, 0, 1),
-      I('Hot glue, tape, control horns, pushrods', 'Airframe', 1, 0, 2),
-      I('Power module (battery monitor)', 'Electronics', 1, 2500, 3, { note: `${SEEN} · optional, for telemetry` }),
-      I('Old toy transmitter (Striker HY-A-S005T)', 'Radio', 1, 0, 3, { status: 'own', note: 'Toy-grade: cannot fly the plane. Parts only (stick, buttons, buzzer).' }),
+      I('FlySky FS-i6 transmitter + FS-iA6B receiver', 'Radio', 1, 'flysky-fs-i6-2-4g-6ch-transmitter-and-fs-ia6b-receiver', 1),
+      I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 'lipo-battery-11-1v-3300mah', 1),
+      I('Balance charger (IMAX B3)', 'Tools & charging', 1, 'imax-b3-lipo-battery-charger', 1),
+      I('Brushless motor 2814 1400KV', 'Motors & ESC', 1, 'brushless-motor-2814-1400kv', 1),
+      I('ESC 30A', 'Motors & ESC', 1, 'esc-30a', 1),
+      I('Propeller 10×4.5 (per pack)', 'Motors & ESC', 1, 'propeller', 2),
+      I('Micro servo 9 g (SG90)', 'Electronics', 4, 'servo-motor-sg90', 1),
+      I('Foam board sheets', 'Airframe', 4, '', 1),
+      I('Hot glue, tape, control horns, pushrods', 'Airframe', 1, '', 2),
+      I('Power module (separate 5 V supply)', 'Electronics', 1, 'power-module', 3),
+      I('Old toy transmitter (Striker HY-A-S005T)', 'Radio', 1, '', 3, { status: 'own', note: 'Toy-grade: cannot fly the plane. Its sticks and case go into the DIY transmitter.' }),
     ] },
     quad: { label: 'Quadcopter (F450 frame)', items: () => [
-      I('FlySky FS-i6 transmitter + FS-iA6B receiver', 'Radio', 1, 35000, 1, { note: `${SEEN} (was out of stock)` }),
-      I('F450 quad frame', 'Airframe', 1, 4500, 1),
-      I('Brushless motor 1000KV', 'Motors & ESC', 4, 2250, 1),
-      I('ESC 30A', 'Motors & ESC', 4, 2000, 1),
-      I('Propellers (CW + CCW)', 'Motors & ESC', 4, 2000, 1, { note: `${SEEN} · price per listing` }),
-      I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 15500, 1, { note: `${SEEN} (was out of stock)` }),
-      I('Balance charger (IMAX B3)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (was out of stock)` }),
-      I('Flight controller (KK2.0, or the Hangar-X ESP32 FC: see the Hangar-X plan)', 'Electronics', 1, 7500, 2, { note: 'KK2.0 seen at Br 7,500 (out of stock). The Hangar-X ESP32 flight controller replaces it: start the "Hangar-X quad + DIY radio" plan instead.' }),
-      I('Power distribution / wiring / XT60', 'Power', 1, 0, 2),
+      I('FlySky FS-i6 transmitter + FS-iA6B receiver', 'Radio', 1, 'flysky-fs-i6-2-4g-6ch-transmitter-and-fs-ia6b-receiver', 1),
+      I('F450 quad frame', 'Airframe', 1, 'f450', 1),
+      I('Brushless motor A2212 1000KV', 'Motors & ESC', 4, 'brushless-dc-motor', 1),
+      I('ESC 30A', 'Motors & ESC', 4, 'esc-30a', 1),
+      I('Propellers 10×4.5 (per pack, CW + CCW)', 'Motors & ESC', 2, 'propeller', 1),
+      I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 'lipo-battery-11-1v-3300mah', 1),
+      I('Balance charger (IMAX B3)', 'Tools & charging', 1, 'imax-b3-lipo-battery-charger', 1),
+      I('Flight controller: see the "Hangar-X quad" plan', 'Electronics', 1, '', 2, { note: 'The Hangar-X ESP32 flight controller: start that plan for its parts' }),
+      I('XT60 connector', 'Power', 1, 'xt-60-connector', 2),
     ] },
     handheld: { label: 'ESP32 handheld attitude indicator', items: () => [
-      I('ESP32 DevKit', 'Electronics', 1, 0, 1),
-      I('MPU-6050 (GY-521)', 'Electronics', 1, 0, 1),
-      I('OLED 0.96" I²C display', 'Electronics', 1, 0, 1),
-      I('LiPo 3.7 V 1200 mAh', 'Power', 1, 1200, 1, { note: `${SEEN} · fine for the handheld, not for a motor` }),
-      I('TP4056 charger module (with protection)', 'Power', 1, 0, 1),
-      I('3.3 V low-dropout regulator', 'Power', 1, 0, 2),
-      I('Switch, wires, breadboard', 'Other', 1, 0, 2),
+      I('ESP32 DevKit', 'Electronics', 1, 'esp32-wroom-wifi-board', 1),
+      I('MPU-6050 (GY-521)', 'Electronics', 1, 'mpu6050', 1),
+      I('OLED 0.96" I²C display', 'Electronics', 1, '0-96-inch-oled-module', 1),
+      I('LiPo 3.7 V 1200 mAh', 'Power', 1, 'lipo-battery-3-7v-1200mah', 1),
+      I('TP4056 charger module (with protection)', 'Power', 1, '', 1, { note: 'Not checked at the shop yet: add the price' }),
+      I('3.3 V low-dropout regulator', 'Power', 1, '', 2, { note: 'Not checked at the shop yet: add the price' }),
+      I('Breadboard', 'Other', 1, 'breadboard', 2),
     ] },
-    hxquad: { label: 'Hangar-X quad + DIY radio (ESP32)', items: () => [
-      // Quad (quadcopter-new/PARTS.md)
-      I('F450 quad frame', 'Airframe', 1, 4500, 1, { mass: 280 }),
-      I('Brushless motor ~1000 KV', 'Motors & ESC', 4, 2250, 1, { mass: 55 }),
-      I('ESC 30A (3.3 V signal, 250 Hz OK)', 'Motors & ESC', 4, 2000, 1, { mass: 25 }),
-      I('Propellers 10x4.5 (CW + CCW)', 'Motors & ESC', 2, 2000, 1, { note: `${SEEN} · price per listing; buy spares`, mass: 10 }),
-      I('LiPo 3S 11.1 V 3300 mAh', 'Power', 1, 15500, 1, { note: `${SEEN} (was out of stock)`, mass: 270 }),
-      I('Balance charger (IMAX B3)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (was out of stock)` }),
-      I('Power module (5 V + battery sense)', 'Power', 1, 2500, 1, { mass: 15 }),
-      I('ESP32 DevKit (flight controller)', 'Electronics', 1, 0, 1, { mass: 10 }),
-      I('MPU-6050 (GY-521)', 'Electronics', 1, 0, 1, { mass: 3 }),
-      I('PDB, XT60, wires, 1k/2k + 33k/10k + 220k/100k resistors', 'Power', 1, 0, 1),
-      I('Capacitor 100 nF (GPIO 35 filter)', 'Electronics', 2, 0, 2, { note: 'One on flight controller GPIO 35, one on transmitter GPIO 35 · price unknown' }),
-      I('Resistors 10 kΩ (ESC signal & ADC pull-downs)', 'Electronics', 5, 0, 3, { note: 'Optional: 4 on ESC signals + 1 on unused GPIO 35 · price unknown' }),
-      I('BMP280 barometer + open-cell foam (optional)', 'Electronics', 1, 0, 2, { note: 'Optional: controlled descent when landing · price unknown', mass: 2 }),
-      I('GPS NEO-M8N with compass (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: home point + return-to-home · price unknown', mass: 22 }),
-      I('Buzzer (optional)', 'Electronics', 1, 0, 3, { note: 'Optional: lost-model alarm · price unknown', mass: 2 }),
-      I('RGB LED common cathode + 330 Ω resistors (optional)', 'Electronics', 3, 0, 3, { note: 'Status light on transmitter, receiver and flight controller · price unknown', mass: 1 }),
-      I('OLED 0.96" SSD1306 I²C screen (optional)', 'Electronics', 2, 0, 3, { note: 'Status screens on the transmitter and the quad · price unknown', mass: 3 }),
-      I('LiPo safety bag (optional)', 'Tools & charging', 1, 0, 2, { note: 'Charging and storage · price unknown' }),
-      // DIY radio (rc-link-new/PARTS.md)
-      I('ESP32 DevKit (transmitter)', 'Radio', 1, 0, 1),
-      I('nRF24L01 PA+LNA (transmitter)', 'Radio', 1, 0, 1),
-      I('nRF24L01 (receiver)', 'Radio', 1, 0, 1, { mass: 6 }),
-      I('nRF24 adapter board (3.3 V regulator) + 100 µF cap', 'Radio', 2, 0, 1, { note: 'One on the transmitter and one on the receiver · price unknown' }),
-      I('Receiver protection: 470 µF capacitor + BAT43 / 1N5819 diode', 'Radio', 1, 0, 1, { note: 'C2 across the Nano 5 V, D1 in the telemetry wire from the flight controller · price unknown' }),
-      I('Resistors 100 kΩ (stick pull-downs, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis: a broken stick wire then shows as a fault · price unknown' }),
-      I('Resistors 470 Ω (stick pot GND ends, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis; the calibration needs them · price unknown' }),
-      I('Resistors 1 kΩ (stick pot 3.3 V ends, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis · price unknown' }),
-      I('Arduino Nano (receiver)', 'Radio', 1, 0, 1, { mass: 7 }),
-      I('2 × thumbsticks RJ1313T-55JB (5 kΩ)', 'Radio', 2, 0, 2, { status: 'own', note: 'You have them: left throttle axis stays put (no centering spring)' }),
-      I('4 × AA battery holder + 4 × AA batteries (transmitter)', 'Radio', 1, 0, 1, { note: 'Alkaline or NiMH (4.8–6.0 V); old toy case may already have the holder · price unknown' }),
-      I('Power switch, slide or toggle (transmitter)', 'Radio', 1, 0, 1, { note: 'Between 4×AA + and ESP32 VIN / nRF24 adapter · price unknown' }),
-      I('Toggle switch, 2-position (Arm)', 'Radio', 1, 0, 1, { note: 'Or reuse from old toy transmitter · price unknown' }),
-      I('Toggle switches, 3-position ON-OFF-ON', 'Radio', 2, 0, 1, { note: 'MODE and AUX switches (flight modes, Return home / Land now) · price unknown' }),
-      I('Old toy transmitter (case, switches, buzzer)', 'Radio', 1, 0, 3, { status: 'own', note: 'Parts bin for the DIY transmitter' }),
-    ] },
-    hxcessna: { label: 'Hangar-X Cessna 172 / DA-40 + flight controller + DIY radio', items: () => [
-      I('Foam board sheets (5 mm poster / XPS)', 'Airframe', 4, 0, 1, { mass: 180, note: 'Price local: stationery / craft shop' }),
-      I('Hot glue, bamboo skewers, packing tape, control horns, pushrods', 'Airframe', 1, 0, 1, { mass: 45 }),
-      I('Piano wire + wheels for tricycle landing gear (2.5 mm main + steerable nose)', 'Airframe', 1, 0, 2, { mass: 36 }),
-      I('Brushless motor 2814 (~1400 KV) + prop adapter', 'Motors & ESC', 1, 3000, 1, { mass: 70 }),
-      I('ESC 30A (with 5 V BEC ≥ 3 A -> powers FC, receiver, servos)', 'Motors & ESC', 1, 2000, 1, { mass: 28 }),
-      I('Propellers 9×6 or 10×4.5 + spinner', 'Motors & ESC', 2, 2000, 1, { note: `${SEEN} · price per listing; buy spares`, mass: 16 }),
-      I('Micro servos 9 g (SG90: 2× aileron, elevator, rudder)', 'Electronics', 4, 750, 1, { mass: 36 }),
-      I('Servo Y-harness (both ailerons on FC GPIO 25)', 'Electronics', 1, 0, 1, { mass: 5 }),
-      // Plane flight controller (plane-new, target fc): the quad's FC board
-      I('ESP32 DevKit (plane flight controller)', 'Electronics', 1, 2500, 1, { mass: 10, note: 'Same price as the transmitter\'s ESP32 seen at Vector 4' }),
-      I('MPU-6500 / MPU-6050 (GY-521)', 'Electronics', 1, 0, 1, { mass: 3, note: 'Required for Level / Cruise · price unknown' }),
-      I('Resistors 1k + 2k (PPM), 33k + 10k + 100 nF (battery), perfboard + servo headers', 'Electronics', 1, 0, 1, { note: 'price unknown' }),
-      I('BMP280 barometer (optional)', 'Electronics', 1, 0, 2, { mass: 2, note: 'Cruise height hold + Return home · price unknown' }),
-      I('GPS NEO-6M (optional)', 'Electronics', 1, 0, 3, { mass: 12, note: 'Return home + circling over home · price unknown' }),
-      I('LiPo 3S 11.1 V 2200–3300 mAh, XT60', 'Power', 1, 15500, 1, { note: 'Seen: 3300 mAh at Br 15,500 (out of stock); 2200 mAh is lighter if stocked', mass: 185 }),
-      I('Balance charger (IMAX B3 or B6)', 'Tools & charging', 1, 2000, 1, { note: `${SEEN} (out of stock)` }),
-      I('LiPo safety bag (optional)', 'Tools & charging', 1, 0, 2, { note: 'Charging and storage · price unknown' }),
-      I('ESP32 DevKit (transmitter)', 'Radio', 1, 2500, 1),
-      I('nRF24L01 PA+LNA (transmitter)', 'Radio', 1, 1250, 1, { note: `${SEEN} (out of stock)` }),
-      I('nRF24L01 (receiver)', 'Radio', 1, 1250, 1),
-      I('nRF24 adapter board (3.3 V regulator) + 100 µF cap', 'Radio', 2, 515, 1, { note: 'One TX + one RX (Br 500 adapter + Br 15 cap)' }),
-      I('Receiver protection: 470 µF capacitor + BAT43 / 1N5819 diode', 'Radio', 1, 0, 1, { note: 'C2 across the Nano 5 V, D1 in the telemetry wire from the flight controller · price unknown' }),
-      I('Resistors 100 kΩ (stick pull-downs, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis: a broken stick wire then shows as a fault · price unknown' }),
-      I('Resistors 470 Ω (stick pot GND ends, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis; the calibration needs them · price unknown' }),
-      I('Resistors 1 kΩ (stick pot 3.3 V ends, transmitter)', 'Radio', 4, 0, 1, { note: 'One per stick axis · price unknown' }),
-      I('Arduino Nano (receiver, rx_ppm: the same as the quad\'s)', 'Radio', 1, 1750, 1, { mass: 7 }),
-      I('2 × thumbsticks RJ1313T-55JB (5 kΩ)', 'Radio', 2, 750, 2, { status: 'own', note: 'You have them: left throttle axis stays put (no centering spring)' }),
-      I('4 × AA battery holder + 4 × AA batteries (transmitter)', 'Radio', 1, 250, 1, { note: 'Holder Br 250 at Vector 4; AA batteries local' }),
-      I('Switches (arm, 2× 3-pos mode/aux, power) + 220k/100k/100nF divider', 'Radio', 1, 780, 1),
-      I('Buzzer + RGB LED + 2× 330 Ω (alarm + status on TX / RX / FC, optional)', 'Radio', 3, 210, 3),
-      I('OLED 0.96" SSD1306 I²C screen on transmitter (optional)', 'Radio', 1, 950, 3),
-    ] },
+    hxquad: { label: 'Hangar-X quad + DIY radio (ESP32)', items: () => fromBom('q') },
+    hxcessna: { label: 'Hangar-X Cessna 172 / DA-40 + flight controller + DIY radio', items: () => fromBom('c') },
     blank: { label: 'Blank list', items: () => [] },
   };
 
@@ -126,7 +73,7 @@
   const KEY = 'hangarx.plans';
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
-  const EXAMPLE_VER = 5;   // 2: Project-C plane flight controller, one receiver for every aircraft; 3: your thumbsticks (owned); 4: stick pull-downs, receiver diode + 470 uF; 5: stick end resistors
+  const EXAMPLE_VER = 6;   // 6: made from the master parts list (live prices, links, buzzer drivers, what you bought); 2: Project-C plane flight controller, one receiver for every aircraft; 3: your thumbsticks (owned); 4: stick pull-downs, receiver diode + 470 uF; 5: stick end resistors
   const make = (name, t) => ({ id: uid('b'), name, template: t, created: Date.now(), monthly: 0, items: TEMPLATES[t].items(), templateVer: EXAMPLE_VER });
   let staleExample = null;
   if (!state || !Array.isArray(state.list) || !state.list.length) { const p = make('RC plane', 'plane'); state = { list: [p], currentId: p.id }; }
@@ -333,6 +280,13 @@
     }
   }
 
+  // Link to the shop page an item came from (only real shop pages, never anything imported)
+  function shopLink(i) {
+    if (!i.url || !SHOP || !String(i.url).startsWith(SHOP.base)) return null;
+    const a = el('a', 'shop-link', 'Shop ↗'); a.href = i.url; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', `${i.name}: Vector 4 page`);
+    return a;
+  }
+
   // Card view: picture, badges, cost, one-tap "bought"
   function itemCard(i) {
     const c = el('article', `pcard st-${i.status} pr-${i.prio}`); c.setAttribute('role', 'listitem');
@@ -352,7 +306,7 @@
     const unit = el('div', 'punit', +i.price ? `${i.qty} × ${br(i.price)}` : `${i.qty} × price unknown`);
     const total = el('div', 'ptotal', i.status === 'own' ? 'Owned' : +i.price ? br(cost(i)) : '—');
     body.append(el('span', 'pcat', i.cat), name, unit, total);
-    const foot = el('div', 'pcard-foot');
+    const foot = el('div', 'pcard-foot'); { const l = shopLink(i); if (l) body.append(l); }
     if (i.status === 'own') foot.append(el('span', 'pnote', 'Already in your parts bin'));
     else if (!(+i.price > 0) && i.status === 'buy') {
       const b = el('button', 'add-price wide'); b.type = 'button'; b.append(icon(ICON.plus), 'Add price'); b.onclick = () => editPrice(i); foot.append(b);
@@ -394,7 +348,7 @@
     if (!(+i.price > 0) && i.status === 'buy') {
       right = el('button', 'add-price'); right.type = 'button'; right.append(icon(ICON.plus), 'Price'); right.onclick = () => editPrice(i);
     } else right = el('span', 'bitem-total', i.status === 'own' ? '—' : br(cost(i)));
-    r.append(tick, body, right);
+    const shop = shopLink(i); r.append(...[tick, body, shop, right].filter(Boolean));
     return r;
   }
 
@@ -536,8 +490,8 @@
 
   $('exportCsv').onclick = () => {
     const q = x => `"${String(x ?? '').replace(/"/g, '""')}"`;
-    const lines = [['Item', 'Category', 'Qty', 'Price each (Br)', 'Total (Br)', 'Status', 'Priority', 'Weight (g)', 'Note'].map(q).join(','),
-      ...plan.items.map(i => [i.name, i.cat, i.qty, +i.price || '', cost(i) || '', STATUS[i.status] || 'To buy', i.prio, i.mass || '', i.note].map(q).join(','))];
+    const lines = [['Item', 'Category', 'Qty', 'Price each (Br)', 'Total (Br)', 'Status', 'Priority', 'Weight (g)', 'Note', 'Shop page'].map(q).join(','),
+      ...plan.items.map(i => [i.name, i.cat, i.qty, +i.price || '', cost(i) || '', STATUS[i.status] || 'To buy', i.prio, i.mass || '', i.note, i.url || ''].map(q).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     a.download = `${plan.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'plan'}-shopping-list.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000); UI.toast('Shopping list downloaded');
@@ -574,7 +528,7 @@
     const p = staleExample;
     const ok = await UI.confirm({
       title: 'Newer Hangar-X parts list available',
-      message: 'This saved example list is from an earlier version (now: the plane flight controller, one receiver for every aircraft, your thumbsticks marked as owned, the stick resistors). Update it? Your ticks, statuses and prices on it would be replaced.',
+      message: 'This saved example list is from an earlier version. The new one has current Vector 4 prices and links, the missing parts (buzzer drivers, stick resistors, female headers) and marks what you already bought. Update it? Your ticks, statuses and prices on it would be replaced.',
       confirmText: 'Update list',
     });
     p.templateVer = EXAMPLE_VER;

@@ -64,6 +64,11 @@ const HX_PART_ART = (() => {
     ${axialResReal(50, 26, '#f97316', '#f97316', '#92400e', '2× 330 Ω')}`;
   }
 
+  const elcoReal = v => `<line x1="48" y1="54" x2="48" y2="76" stroke="#cbd5e1" stroke-width="2.2"/><line x1="72" y1="54" x2="72" y2="76" stroke="#cbd5e1" stroke-width="2.2"/>
+      <rect x="38" y="14" width="44" height="42" rx="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.3"/>
+      <rect x="66" y="14" width="10" height="42" fill="#cbd5e1"/><text x="71" y="40" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="700">−</text>
+      <text x="52" y="38" text-anchor="middle" fill="#e2e8f0" font-size="8.5" font-weight="700">${v}</text>`;
+
   const REAL = {
     frame: () => `<path d="M28 18 L92 66" stroke="#f1ab15" stroke-width="5.5" stroke-linecap="round"/>
       <path d="M92 18 L28 66" stroke="#f1ab15" stroke-width="5.5" stroke-linecap="round"/>
@@ -137,7 +142,7 @@ const HX_PART_ART = (() => {
       <text x="84" y="33" text-anchor="middle" fill="#fff" font-size="6" font-weight="700">X</text><text x="95" y="58" fill="#fff" font-size="6" font-weight="700">Y</text>
       <text x="60" y="61" text-anchor="middle" fill="#dbeafe" font-size="6.5" font-weight="700">GY-521 MPU-6050</text>`,
 
-    'r-ppm': () => `${axialResReal(15, 8, '#78350f', '#111', '#dc2626', 'R1: 1 kΩ')}${axialResReal(15, 43, '#dc2626', '#111', '#dc2626', 'R2: 2 kΩ')}`,
+    'r-ppm': () => `${axialResReal(15, 8, '#78350f', '#111', '#dc2626', 'R1: 1 kΩ')}${axialResReal(15, 43, '#dc2626', '#111', '#dc2626', 'R2: 2 kΩ = 2 × 1k')}`,
 
     perf: () => `<rect x="14" y="16" width="54" height="52" rx="2" fill="#1f5132" stroke="#6ee7b7" stroke-width="1.2"/>
       ${hdr(20, 22, 7, 7, 0, 1)}${hdr(20, 30, 7, 7, 0, 1)}${hdr(20, 38, 7, 7, 0, 1)}${hdr(20, 46, 7, 7, 0, 1)}${hdr(20, 54, 7, 7, 0, 1)}
@@ -170,7 +175,7 @@ const HX_PART_ART = (() => {
       <text x="60" y="68" text-anchor="middle" fill="#fde68a" font-size="7.5" font-family="ui-monospace,monospace">100 nF</text>`,
 
     'tx-cap-batt': () => REAL['r-batt-cap'](),
-    'r-esc-pd': () => `${axialResReal(15, 16, '#78350f', '#111', '#f97316', '10 kΩ ×5 (pull-downs)')}`,
+    'r-esc-pd': () => `${axialResReal(15, 16, '#78350f', '#111', '#f97316', '10 kΩ ×4 (pull-downs)')}`,
     'fc-buzz': () => buzzReal('+'),
     'rx-alarm': () => buzzReal('+'),
     'tx-buzz': () => buzzReal('+'),
@@ -196,18 +201,16 @@ const HX_PART_ART = (() => {
       <rect x="68" y="38" width="11" height="10" fill="#eab308" stroke="#713f12" stroke-width="0.8"/>
       <rect x="79" y="14" width="8" height="40" rx="3" fill="#18181b" stroke="#94a3b8" stroke-width="1"/>`,
 
-    'rx-adp': () => `<rect x="24" y="18" width="72" height="48" rx="3" fill="#181a20" stroke="#94a3b8" stroke-width="1.3"/>
-      <rect x="30" y="26" width="18" height="32" rx="1.5" fill="#090a0d" stroke="#e2b94e" stroke-width="0.8"/>
-      <rect x="56" y="26" width="16" height="14" rx="1" fill="#111" stroke="#64748b"/><text x="64" y="49" text-anchor="middle" fill="#cbd5e1" font-size="6">AMS1117</text>
-      ${hdr(84, 34, 2, 0, 12, 1.8)}`,
+    'rx-adp': () => `<rect x="14" y="14" width="92" height="56" rx="3" fill="#181a20" stroke="#94a3b8" stroke-width="1.3"/>
+      <rect x="80" y="24" width="20" height="36" rx="1.5" fill="#090a0d" stroke="#64748b"/>${hdr(85.5, 29, 4, 0, 8.6, 1.8)}${hdr(94.5, 29, 4, 0, 8.6, 1.8)}
+      ${hdr(70, 21, 6, 0, 7.6, 1.8)}<g fill="#cbd5e1" font-size="5" text-anchor="end">${['CE', 'CSN', 'SCK', 'MO', 'MI', 'IRQ'].map((t, i) => `<text x="66" y="${23 + i * 7.6}">${t}</text>`).join('')}</g>
+      <rect x="20" y="28" width="26" height="14" fill="#111" stroke="#64748b"/><text x="33" y="37" text-anchor="middle" fill="#cbd5e1" font-size="5">3.3 V REG</text>
+      ${hdr(24, 61, 2, 12, 0, 2)}<text x="30" y="53" text-anchor="middle" fill="#ffd27a" font-size="5">VCC  GND</text>`,
 
     'tx-adp': () => `${REAL['rx-adp']()}`,
     'tx-cap': () => `${REAL['rx-cap']()}`,
 
-    'rx-cap': () => `<line x1="48" y1="54" x2="48" y2="76" stroke="#cbd5e1" stroke-width="2.2"/><line x1="72" y1="54" x2="72" y2="76" stroke="#cbd5e1" stroke-width="2.2"/>
-      <rect x="38" y="14" width="44" height="42" rx="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.3"/>
-      <rect x="66" y="14" width="10" height="42" fill="#cbd5e1"/><text x="71" y="40" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="700">−</text>
-      <text x="52" y="38" text-anchor="middle" fill="#e2e8f0" font-size="8.5" font-weight="700">100µF</text>`,
+    'rx-cap': () => elcoReal('100µF'),
 
     shifter: () => `<rect x="30" y="18" width="60" height="48" rx="3" fill="#1e4fa3" stroke="#60a5fa" stroke-width="1.2"/>
       ${hdr(38, 23, 6, 8.8, 0, 1.3)}${hdr(38, 61, 6, 8.8, 0, 1.3)}
@@ -219,19 +222,13 @@ const HX_PART_ART = (() => {
       <rect x="19" y="34" width="9" height="22" rx="1.5" fill="#2563eb"/><rect x="44" y="15" width="22" height="9" rx="1.5" fill="#2563eb"/>
       ${hdr(89, 28, 5, 0, 8.5, 1.6)}`,
 
-    switches: () => `<rect x="44" y="38" width="32" height="24" rx="2" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.2"/>
-      <rect x="52" y="26" width="16" height="12" fill="#94a3b8" stroke="#475569"/>
-      <line x1="60" y1="26" x2="74" y2="8" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round"/>
-      <line x1="51" y1="62" x2="51" y2="75" stroke="#e2b94e" stroke-width="2.5"/><line x1="69" y1="62" x2="69" y2="75" stroke="#e2b94e" stroke-width="2.5"/>`,
+    switches: () => `<rect x="38" y="8" width="44" height="50" rx="4" fill="#18181b" stroke="#94a3b8" stroke-width="1.3"/><rect x="44" y="13" width="32" height="40" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width=".8"/><path d="M44 33 H76" stroke="#7f1d1d"/><circle cx="60" cy="23" r="4" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M60 39 V48" stroke="#fff" stroke-width="1.8"/><path d="M50 58 V74 M70 58 V74" stroke="#cbd5e1" stroke-width="3"/><text x="60" y="82" text-anchor="middle" fill="#ffd27a" font-size="6.5">KCD11 · 2 pins</text>`,
 
-    switches3: () => `<rect x="42" y="38" width="36" height="24" rx="2" fill="#155e75" stroke="#38bdf8" stroke-width="1.2"/>
-      <rect x="52" y="26" width="16" height="12" fill="#94a3b8" stroke="#475569"/>
-      <line x1="60" y1="26" x2="60" y2="8" stroke="#fde047" stroke-width="4" stroke-linecap="round"/>
-      <line x1="48" y1="62" x2="48" y2="75" stroke="#e2b94e" stroke-width="2.2"/><line x1="60" y1="62" x2="60" y2="75" stroke="#e2b94e" stroke-width="2.2"/><line x1="72" y1="62" x2="72" y2="75" stroke="#e2b94e" stroke-width="2.2"/>`,
+    switches3: () => `<rect x="36" y="32" width="48" height="24" rx="2" fill="#155e75" stroke="#38bdf8" stroke-width="1.2"/>
+      <rect x="51" y="20" width="18" height="12" fill="#94a3b8" stroke="#475569"/><path d="M60 20 V4" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round"/>
+      ${hdr(44, 62, 3, 16, 0, 2.6)}<g opacity=".35">${hdr(44, 70, 3, 16, 0, 2.6)}</g><text x="60" y="82" text-anchor="middle" fill="#ffd27a" font-size="6.5">use one row of 3</text>`,
 
-    'pwr-sw': () => `<rect x="28" y="30" width="64" height="24" rx="3" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/>
-      <rect x="38" y="21" width="16" height="10" rx="1.5" fill="#f1ab15" stroke="#fef08a"/>
-      <line x1="42" y1="54" x2="42" y2="69" stroke="#e2b94e" stroke-width="2.5"/><line x1="60" y1="54" x2="60" y2="69" stroke="#e2b94e" stroke-width="2.5"/><line x1="78" y1="54" x2="78" y2="69" stroke="#e2b94e" stroke-width="2.5"/>`,
+    'pwr-sw': () => REAL.switches(),
 
     'tx-aa': () => `<rect x="20" y="16" width="76" height="54" rx="4" fill="#181c26" stroke="#94a3b8" stroke-width="1.3"/>
       ${[25, 42, 59, 76].map(x => `<rect x="${x}" y="22" width="13" height="42" rx="2" fill="#d97706" stroke="#fde047" stroke-width="0.9"/><rect x="${x}" y="22" width="13" height="11" rx="1.5" fill="#1e293b"/><rect x="${x + 4}" y="19" width="5" height="3" fill="#e2e8f0"/>`).join('')}
@@ -321,15 +318,32 @@ const HX_PART_ART = (() => {
       <text x="49" y="45" text-anchor="middle" fill="#fde047" font-size="8.5" font-weight="700">3S 2200</text>
       <path d="M82 28 H102" stroke="#ef4444" stroke-width="3"/><path d="M82 52 H102" stroke="#1e293b" stroke-width="3"/>
       <rect x="100" y="23" width="9" height="34" rx="2" fill="#f59e0b"/>`,
-    'rx-c2': () => `${REAL['rx-cap']()}`,
+    'rx-c2': () => elcoReal('470µF'),
     'rx-d1': () => `<line x1="16" y1="42" x2="40" y2="42" stroke="#cbd5e1" stroke-width="2.4"/><rect x="40" y="31" width="40" height="22" rx="3" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/><rect x="43" y="32" width="7" height="20" fill="#cbd5e1"/><line x1="80" y1="42" x2="104" y2="42" stroke="#cbd5e1" stroke-width="2.4"/><text x="60" y="72" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">SCHOTTKY D1</text>`,
     'tx-pd': () => `${axialResReal(15, 16, '#78350f', '#111', '#eab308', '100 kΩ ×4 (pull-downs)')}`,
-    'tx-npn': () => `<rect x="42" y="20" width="36" height="26" rx="5" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/><line x1="48" y1="46" x2="48" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><line x1="60" y1="46" x2="60" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><line x1="72" y1="46" x2="72" y2="70" stroke="#cbd5e1" stroke-width="2.2"/><text x="60" y="36" text-anchor="middle" fill="#fde047" font-size="8" font-weight="700">NPN</text>`,
+    'tx-npn': () => `<g transform="translate(-28 0)"><path d="M42 44 V24 a18 14 0 0 1 36 0 V44 Z" fill="#181b22" stroke="#94a3b8" stroke-width="1.2"/><path d="M50 44 V68 M60 44 V68 M70 44 V68" stroke="#cbd5e1" stroke-width="2.2"/><text x="60" y="36" text-anchor="middle" fill="#fde047" font-size="7.5" font-weight="700">S8050</text><text x="50" y="78" text-anchor="middle" fill="#ffd27a" font-size="8">E</text><text x="60" y="78" text-anchor="middle" fill="#ffd27a" font-size="8">B</text><text x="70" y="78" text-anchor="middle" fill="#ffd27a" font-size="8">C</text></g><g transform="translate(50 22) scale(.74)">${axialResReal(0, 0, '#78350f', '#111', '#dc2626', '1 kΩ')}</g>`,
     'pfc-esp': () => REAL['fc-esp'](),
     'pfc-imu': () => REAL.mpu(),
     'pfc-res': () => REAL['r-ppm'](),
     'pfc-baro': () => REAL.baro(),
     'pfc-gps': () => REAL.gps(),
+    // small parts that used to be missing
+    'tx-ends': () => axialResReal(15, 22, '#eab308', '#8b3fc6', '#78350f', '470 Ω ×4 (GND ends)'),
+    'tx-ends1k': () => axialResReal(15, 22, '#78350f', '#111', '#dc2626', '1 kΩ ×4 (3.3 V ends)'),
+    'tx-cells': () => REAL['tx-aa'](),
+    'rx-npn': () => REAL['tx-npn'](), 'fc-npn': () => REAL['tx-npn'](), 'pfc-npn': () => REAL['tx-npn'](),
+    'pfc-led': rgbLedReal, 'pfc-batt': () => REAL['r-batt'](), 'pfc-battcap': () => REAL['r-batt-cap'](),
+    'c-bec': () => REAL.pm(), 'c-servocap': () => elcoReal('470µF'),
+    'hdr-male': () => `<rect x="10" y="36" width="100" height="10" rx="1" fill="#18181b" stroke="#64748b"/>${Array.from({ length: 12 }, (_, i) => `<path d="M${15 + i * 8.2} 16 V36 M${15 + i * 8.2} 46 V60" stroke="#e2b94e" stroke-width="2"/>`).join('')}<text x="60" y="76" text-anchor="middle" fill="#ffd27a" font-size="8">MALE · 2.54 mm</text>`,
+    'hdr-female': () => `<rect x="10" y="20" width="100" height="28" rx="1.5" fill="#18181b" stroke="#64748b"/>${Array.from({ length: 12 }, (_, i) => `<rect x="${12.4 + i * 8.2}" y="24" width="5" height="5" fill="#050506" stroke="#e2b94e" stroke-width=".7"/><path d="M${15 + i * 8.2} 48 V60" stroke="#cbd5e1" stroke-width="1.8"/>`).join('')}<text x="60" y="76" text-anchor="middle" fill="#ffd27a" font-size="8">FEMALE · 2 × 15 pins</text>`,
+    jumpers: () => `${['#ef4444', '#f1ab15', '#22c55e', '#e2e8f0'].map((c, i) => `<path d="M22 ${20 + i * 14} C50 ${10 + i * 14} 70 ${34 + i * 12} 98 ${20 + i * 14}" fill="none" stroke="${c}" stroke-width="2.6"/><rect x="8" y="${17 + i * 14}" width="15" height="6" rx="1" fill="#18181b" stroke="#64748b"/><rect x="97" y="${17 + i * 14}" width="15" height="6" rx="1" fill="#18181b" stroke="#64748b"/>`).join('')}`,
+    breadboard: () => `<rect x="8" y="16" width="104" height="52" rx="3" fill="#e5e7eb" stroke="#94a3b8"/><path d="M12 21 H108" stroke="#ef4444"/><path d="M12 63 H108" stroke="#2563eb"/><rect x="10" y="40" width="100" height="4" fill="#cbd5e1"/>${[26, 31, 36, 48, 53, 58].map(y => Array.from({ length: 20 }, (_, i) => `<rect x="${13 + i * 4.9}" y="${y - 1}" width="1.8" height="1.8" fill="#374151"/>`).join('')).join('')}`,
+    'rx-bind': () => `<rect x="42" y="18" width="36" height="30" rx="3" fill="#18181b" stroke="#94a3b8"/><path d="M53 48 V70 M67 48 V70" stroke="#e2b94e" stroke-width="3"/><text x="60" y="36" text-anchor="middle" fill="#ffd27a" font-size="8" font-weight="700">BIND</text>`,
+    compass: () => `<rect x="30" y="16" width="60" height="52" rx="3" fill="#1e4fa3" stroke="#93c5fd" stroke-width="1.3"/>${hdr(38, 23, 5, 11, 0, 1.6)}<rect x="52" y="36" width="16" height="16" fill="#111318"/><text x="60" y="62" text-anchor="middle" fill="#dbeafe" font-size="6.5" font-weight="700">HMC5883L</text>`,
+    exp: () => `<rect x="12" y="10" width="96" height="64" rx="3" fill="#17191f" stroke="#94a3b8"/><rect x="34" y="22" width="52" height="40" rx="2" fill="#0b0c0f" stroke="#64748b"/>${hdr(18, 16, 15, 6, 0, 1.3)}${hdr(18, 68, 15, 6, 0, 1.3)}<text x="60" y="45" text-anchor="middle" fill="#ffd27a" font-size="7.5" font-weight="700">30-PIN SOCKET</text>`,
+    solder: () => `<circle cx="60" cy="42" r="28" fill="#94a3b8" stroke="#e2e8f0"/><circle cx="60" cy="42" r="20" fill="none" stroke="#cbd5e1" stroke-width="6" stroke-dasharray="2 1.4"/><circle cx="60" cy="42" r="8" fill="#18181b"/>`,
+    flux: () => `<rect x="34" y="26" width="52" height="36" rx="6" fill="#c2410c" stroke="#fdba74"/><rect x="31" y="20" width="58" height="11" rx="4" fill="#94a3b8"/><text x="60" y="51" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">FLUX</text>`,
+    glue: () => `<path d="M22 24 H78 L98 32 L78 40 H54 L46 70 H30 L36 40 H22 Z" fill="#f1ab15" stroke="#fde68a"/><rect x="98" y="29" width="10" height="6" fill="#94a3b8"/><rect x="6" y="28" width="18" height="8" fill="#e2e8f0"/>`,
     'pfc-buzz': () => REAL['fc-buzz'](),
   };
 
@@ -353,6 +367,9 @@ const HX_PART_ART = (() => {
       ${lp}${rp}${foot ? `<text x="60" y="${h}" text-anchor="middle" fill="${stroke}" font-size="6.8">${foot}</text>` : ''}
     </g>`;
   }
+
+  // Buzzer driver: pin -> 1k -> base, emitter to GND, collector to the buzzer's minus leg
+  const npnSch = pin => schBox('#231e14', '#fbbf24', '#fde68a', 'NPN DRIVER', [`${pin}→1k→B`, 'E → GND'], ['C → BUZ −'], 'S8050 / 2N2222');
 
   function schRes(label, sub) {
     return `<line x1="14" y1="36" x2="34" y2="36" stroke="#fbbf24" stroke-width="1.8"/>
@@ -404,17 +421,17 @@ const HX_PART_ART = (() => {
     'r-batt': () => schRes('33k + 10k', 'BAT+ → 33k → 35 ← 10k → GND'),
     'r-batt-cap': () => schCap('100 nF', false, 'GPIO 35 ↔ GND'),
     'tx-cap-batt': () => schCap('100 nF', false, 'TX GPIO 35 ↔ GND'),
-    'r-esc-pd': () => schRes('10 kΩ ×5', 'ESC SIG / 35 → GND'),
-    'fc-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ GPIO13'], ['− GND']),
-    'rx-alarm': () => schBox('#231e14', '#fbbf24', '#fde68a', 'ALARM BUZ', ['+ A2'], ['− GND']),
-    'tx-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ GPIO27'], ['− GND']),
+    'r-esc-pd': () => schRes('10 kΩ ×4', 'ESC SIG → GND'),
+    'fc-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ 5 V'], ['− Q1 C'], 'GPIO13 VIA NPN'),
+    'rx-alarm': () => schBox('#231e14', '#fbbf24', '#fde68a', 'ALARM BUZ', ['+ 5 V'], ['− Q1 C'], 'A2 VIA NPN'),
+    'tx-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ 3.3 V'], ['− Q1 C'], 'GPIO27 VIA NPN'),
     'fc-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→32', 'G 330Ω→33'], ['GND'], 'COMMON CATHODE'),
     'rx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→A4', 'G 330Ω→A3'], ['GND'], 'COMMON CATHODE'),
     'tx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→21', 'G 330Ω→22'], ['GND'], 'COMMON CATHODE'),
     'fc-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 18', 'SCL 19'], 'DISARMED ONLY'),
     'tx-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 14', 'SCL 15'], 'SSD1306 / SH1106'),
     nano: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'NANO RX', ['D2 PPM', 'RX0 TLM', 'A2..A4'], ['D7 CE', 'D8 CSN', 'D11..13']),
-    'rx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'nRF24L01', ['3.3V ADP', 'GND'], ['CE D7', 'CSN D8', 'SPI D11-13']),
+    'rx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'nRF24L01+', ['3.3V ADP', 'GND'], ['CE D7', 'CSN D8', 'SPI D11-13']),
     'tx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'PA+LNA', ['3.3V + CAP', 'GND'], ['CE 4', 'CSN 5', 'SPI 18/19/23']),
     'rx-adp': () => schBox('#2b1714', '#f87171', '#fca5a5', 'nRF ADAPTER', ['VIN 5V', 'GND'], ['VOUT 3.3V'], 'ONBOARD AMS1117'),
     'tx-adp': () => schBox('#2b1714', '#f87171', '#fca5a5', 'nRF ADP 3.3V', ['VIN 4.8-6V', 'GND'], ['VOUT 3.3V', 'nRF VCC']),
@@ -466,12 +483,29 @@ const HX_PART_ART = (() => {
     'rx-c2': () => schCap('470 µF', true, 'NANO 5V / GND'),
     'rx-d1': () => schBox('#162432', '#38bdf8', '#7dd3fc', 'SCHOTTKY D1', ['A → D0 RX0'], ['K → FC 4'], 'BAT43 / 1N5819'),
     'tx-pd': () => schRes('100 kΩ ×4', '36/39/33/32 → GND'),
-    'tx-npn': () => schBox('#231e14', '#fbbf24', '#fde68a', 'NPN DRIVER', ['B ← 1kΩ', 'C → BUZ −'], ['E → GND'], 'S8050 / 2N2222'),
+    'tx-npn': () => npnSch('GPIO27'),
     'pfc-esp': () => SCH['fc-esp'](),
     'pfc-imu': () => SCH.mpu(),
     'pfc-res': () => SCH['r-ppm'](),
     'pfc-baro': () => SCH.baro(),
     'pfc-gps': () => SCH.gps(),
+    'tx-ends': () => schRes('470 Ω ×4', 'POT PIN 1 → GND'),
+    'tx-ends1k': () => schRes('1 kΩ ×4', 'POT PIN 3 → 3V3'),
+    'tx-cells': () => SCH['tx-aa'](),
+    'rx-npn': () => npnSch('A2'), 'fc-npn': () => npnSch('GPIO13'), 'pfc-npn': () => npnSch('GPIO13'),
+    'pfc-led': () => SCH['fc-led'](), 'pfc-batt': () => SCH['r-batt'](), 'pfc-battcap': () => SCH['r-batt-cap'](),
+    'c-bec': () => schBox('#2b1714', '#f87171', '#fca5a5', '5 V / 3 A', ['3S +', '3S −'], ['SERVO +', 'GND'], 'ESC RED WIRE OUT'),
+    'c-servocap': () => schCap('470 µF', true, 'SERVO 5V / GND'),
+    'hdr-male': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'MALE HEADER', ['J1..J8'], ['CABLES'], 'ON THE BOARD'),
+    'hdr-female': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'FEMALE HEADER', ['ESP32 2×15'], ['NANO 2×15'], 'SENSORS 8 + 6'),
+    jumpers: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'JUMPERS', ['F–F CABLE'], ['F–M TEST'], 'M–M: BREADBOARD'),
+    breadboard: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'BREADBOARD', ['TX TEST'], ['RX TEST'], 'NO SOLDERING'),
+    'rx-bind': () => schBox('#162432', '#38bdf8', '#7dd3fc', 'BIND', ['A5'], ['GND'], 'ONCE, THEN OUT'),
+    compass: () => schBox('#1d1736', '#a78bfa', '#c7b8ff', 'HMC5883L', ['VCC 3V3', 'GND'], ['SDA 18', 'SCL 19'], 'ON THE MAST'),
+    exp: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 CARRIER', ['30 PINS'], ['S / V / G'], 'BENCH'),
+    solder: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'SOLDER', ['TIN'], ['JOINT'], ''),
+    flux: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'FLUX', ['PAD'], ['WIRE'], 'BEFORE SOLDER'),
+    glue: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'HOT GLUE', ['STICK WIRES'], ['RADIO'], 'STRAIN RELIEF'),
     'pfc-buzz': () => SCH['fc-buzz'](),
   };
 

@@ -1222,6 +1222,11 @@ html.daylight body { font-weight: 500; }
 .buy-links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 3px; font-size: 13px; }
 .buy-links a { color: var(--y); text-decoration: none; border-bottom: 1px solid rgba(241,171,21,.35); }
 .buy-links a:hover { border-bottom-color: var(--y); }
+.buy-links a small, .part-links small { margin-left: 5px; font-size: 11px; color: #a7a9b2; }
+.buy-links a.out small, .part-links a.out small { color: #ff9d8a; }
+.part-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 2px 0 8px; }
+.part-links a, .shop-link { color: var(--y); text-decoration: none; border-bottom: 1px solid rgba(241,171,21,.35); }
+.shop-link { align-self: center; font-size: 13px; white-space: nowrap; width: max-content; }
 .buy-price { white-space: nowrap; color: var(--y); font-weight: 600; font-variant-numeric: tabular-nums; }
 .buy-items li.done .buy-name, .buy-items li.done .buy-price { text-decoration: line-through; color: #6b6d75; }
 .buy-items li.done .buy-note { color: #55575e; }

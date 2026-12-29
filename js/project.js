@@ -34,7 +34,7 @@
       ] },
     { name: 'Receiver (same as Project-Q)', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm · one receiver for every aircraft', links: [['Schematic', 'schematic.html?example=hxrx'], ['Without an FC: PWM receiver', 'schematic.html?example=hxrxplane']],
       features: [
-        ['done', 'Accepts only valid packets (link ID, protocol 5 CRC, range)'],
+        ['done', 'Accepts only valid packets (link ID, protocol 7 CRC, range)'],
         ['sim',  'Two-stage failsafe: holds 250 ms, then tells the flight controller "link lost" (it flies home / glides)'],
         ['sim',  'PPM on D2 to the plane flight controller (one wire), exactly like the quad'],
         ['sim',  'Relays the flight controller\'s telemetry (RX0) to the transmitter in every reply'],
@@ -82,7 +82,7 @@
       ] },
     { name: 'Receiver', sub: 'Arduino Nano + nRF24L01 · rc-link-new, target rx_ppm (quad) / rx (plane)', links: [['Schematic', 'schematic.html?example=hxrx']],
       features: [
-        ['done', 'Accepts only valid packets (link ID, protocol 4 CRC, range)'],
+        ['done', 'Accepts only valid packets (link ID, protocol 7 CRC, range)'],
         ['sim',  'Two-stage failsafe: hold 250 ms, then failsafe'],
         ['sim',  'Quad: hands over to the flight controller ("link lost") · plane: cuts the motor'],
         ['done', 'Throttle forced low while disarmed'],
@@ -139,10 +139,17 @@
     ticks = done && typeof done === 'object' && !Array.isArray(done) ? done : {};
   } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
+  const OWNED_VER = '2026-12-29', OWNED_KEY = KEY + '.owned';   // parts already bought: ticked once, then yours to change
   const D = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]) || HX_PROJECT;
   // Alternatives are shown but never counted in progress or totals.
   const allParts = D.PARTS.flatMap(g => g.items), allSteps = D.STEPS.flatMap(p => p.steps);
   const mainParts = allParts.filter(p => p[4] !== 'alt'), mainSteps = D.STEPS.filter(p => !p.alt).flatMap(p => p.steps);
+  try {
+    if (localStorage.getItem(OWNED_KEY) !== OWNED_VER) {
+      for (const p of allParts) if (p[4] === 'own') ticks['p:' + p[0]] = true;
+      saveTicks(); localStorage.setItem(OWNED_KEY, OWNED_VER);
+    }
+  } catch { /* storage blocked: nothing to remember */ }
   const NEED = { req: ['Required', 'need-req'], opt: ['Optional', 'need-opt'], own: ['Have it', 'need-own'], tool: ['Tool', 'need-tool'], alt: ['Alternative', 'need-alt'] };
   const fmtBr = n => `Br ${Math.round(n).toLocaleString('en-US')}`;
 
@@ -226,12 +233,13 @@
       return `
       <details class="proj-phase parts-group${g.alt ? ' is-alt' : ''}" data-gidx="${gi}"${isOpen ? ' open' : ''}>
         <summary><span class="ph-num">${gi + 1}</span><span class="ph-name">${esc(g.group)}</span>${sub ? `<span class="file-chip">${fmtBr(sub)}</span>` : ''}<span class="pill" id="pgroup-${gi}"></span></summary>
-        <div class="parts-grid">${items.map(([id, name, qty, price, need, note]) => `
+        <div class="parts-grid">${items.map(([id, name, qty, price, need, note, links]) => `
           <div class="part-card">
             <div class="part-card-head">
               <label class="part-tick"><input type="checkbox" data-tick="p:${id}"${ticks['p:' + id] ? ' checked' : ''}><span class="pl-name">${qty > 1 ? `<b>${qty} ×</b> ` : ''}${esc(name)}</span></label>
               <span class="pl-side"><span class="need ${NEED[need][1]}">${NEED[need][0]}</span><span class="pl-price">${price ? fmtBr(price * qty) : '–'}</span>${note ? `<button type="button" class="info-btn" data-info-title="${esc(name)}" data-info-body="${esc(note)}" aria-label="Details for ${esc(name)}">i</button>` : ''}</span>
             </div>
+            ${links && links.length ? `<div class="part-links">${links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener"${l.stock ? '' : ' class="out"'}>${esc(l.label)} ↗<small>${fmtBr(l.price)}${l.stock ? '' : ' · out of stock'}</small></a>`).join('')}</div>` : ''}
             <div class="part-visuals">
               <div class="part-vis"><span class="part-vis-lbl">Real look</span>${artReal(id)}</div>
               <div class="part-vis part-vis-sch"><span class="part-vis-lbl">Schematic</span>${artSch(id)}</div>
@@ -244,8 +252,8 @@
   }
   renderPartsBar();
   renderParts();
-  const reqBr = known(p => p[4] === 'req'), allBr = known(p => p[4] === 'req' || p[4] === 'opt');
-  $('partsTotal').innerHTML = `Known prices, required parts: <b>${fmtBr(reqBr)}</b>${allBr > reqBr ? ` · with optional: <b>${fmtBr(allBr)}</b>` : ''}. Parts without a price aren't counted: check the shop.`;
+  const reqBr = known(p => p[4] === 'req'), optBr = known(p => p[4] === 'opt');
+  $('partsTotal').innerHTML = `Still to buy, required: <b>${fmtBr(reqBr)}</b>${optBr ? ` · optional: <b>${fmtBr(optBr)}</b>` : ''}. Parts marked "Have it" and tools aren't counted. Vector 4 prices and stock read on ${esc(HX_SHOP.checked)}: check at the counter.`;
 
   // ---------- Steps ----------
   if ($('stepsBar')) {
@@ -528,7 +536,7 @@
       tag(386, 188, '5 V BEC', 'v5');
       box(50, 240, 210, 72, 'Plane FC + receiver', ['ESP32 VIN · Nano 5 V (rx_ppm)', 'GPIO 25/26/27/23 signals out'], 'fc');
       box(430, 240, 260, 72, '4 × Micro servos (9g)', ['Ail (25) · Ele (26) · Rud (23)', '+5 V & GND from BEC'], 'sens');
-      tag(50, 355, 'Keep ESC red +5 V wire connected (BEC 3 A+)! All grounds joined together.', 'note');
+      tag(50, 355, 'One 5 V supply only: the ESC red wire (2 A), or better a separate 3 A supply. All grounds joined.', 'note');
       return;
     }
     const res = (x, y, label) => {                          // vertical resistor zig-zag from y to y+34

@@ -1,0 +1,158 @@
+// parts-master.js — the ONE parts list of the Hangar-X builds.
+// The app's Parts guide, the buying checklist, the Budget examples, every PARTS.md, the
+// three root shopping guides and BUYING-CHECKLIST.html are all made from it:
+//   node tools/update-shop.mjs        live Vector 4 prices + stock -> js/shop-prices.js
+//   node tools/make-parts-docs.mjs    rewrites the documents
+//   node tools/check-parts.mjs        compares this list with the schematics, links, docs
+// Never type a price here: prices only come from js/shop-prices.js (0 = not sold there).
+//
+// Item: id = buying-checklist tick, pid = Parts-guide tick + picture, n = how many,
+//   shop = [[slug, count, what to ask for]], alt = [[label, slug]], need = req | opt | tool,
+//   have = Teddy already has it ('yes', or a text when something still needs checking),
+//   sch = what it covers on the schematic, ask = check this at the counter.
+const HX_BOM = (() => {
+  'use strict';
+  const LED_ASK = 'Vector 4 lists this LED as COMMON ANODE. Either type works, but the wiring and one firmware setting differ, so test one with a multimeter first (diode mode, red probe on the longest leg: if the others light, it is common anode).';
+  const LED = (id, pid, who, have) => ({ id, pid, name: `RGB LED 5 mm, 4 legs + 2 × 330 Ω (${who} status light)`, n: 1, need: 'opt', shop: [['rgb-led-diode', 1], ['resistor', 2, '330 Ω']], have, mass: 1,
+    sch: ['rgbled*1', 'resistor:330*2'], note: 'Green = good, yellow = waiting or warning, red = problem. Common cathode: longest leg to GND. Common anode: longest leg to the plus side and STATUS_LED_COMMON_ANODE = 1 in the firmware (see WIRING.md).', ask: LED_ASK });
+  const BUZ = (id, pid, who, plus, have) => ({ id, pid, name: `Buzzer 12095, active, 2 pins (${who})`, n: 1, need: 'opt', shop: [['buzzer', 1]], have, mass: 2, sch: ['buzzer*1'],
+    note: `+ leg to ${plus}, − leg to the transistor's collector. It needs the transistor driver (next item): an ESP32 or Nano pin should not feed it directly.`, ask: 'Must be ACTIVE: it beeps by itself on 3–5 V. One that only clicks is passive (then set BUZZER_IS_PASSIVE true).' });
+  const NPN = (id, pid, who, pin) => ({ id, pid, name: `Buzzer driver: NPN transistor S8050 or 2N2222 + 1 kΩ (${who})`, n: 1, need: 'opt', shop: [['s8050-npn-transistor', 1], ['resistor', 1, '1 kΩ']], alt: [['2N2222', '2n2222-npn-transistor']],
+    sch: ['npn*1', 'resistor:1k*1'], note: `${pin} → 1 kΩ → base, emitter → GND, collector → buzzer −. Needed whenever you fit the bare 2-pin buzzer; a 3-pin "active buzzer module" has it built in. Legs, writing facing you: E, B, C.` });
+  const OLED = (id, pid, who, have) => ({ id, pid, name: `OLED screen 0.96" SSD1306, I²C, 4 pins (${who})`, n: 1, need: 'opt', shop: [['0-96-inch-oled-module', 1]], alt: [['1.3" SH1106', '1-3-inch-oled']], have, mass: 3, sch: ['oled*1'],
+    note: 'Pins GND, VCC, SCL, SDA (check the order printed on yours). 1.3" boards need OLED_SH1106 = true. The screen out of the old toy transmitter is not an I²C OLED unless it has these four pins.' });
+
+  // ------------------------------------------------------------ Transmitter
+  const TX = { key: 'tx', title: 'Transmitter (in your hands)', items: [
+    { id: 'tx-esp32', pid: 'tx-esp', name: 'ESP32 DevKit V1, 30-pin (ESP32-WROOM-32)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], have: 'yes', sch: ['esp32*1'], ask: '30 pins (15 + 15), not 38, and a WROOM module, not WROVER.' },
+    { id: 'tx-nrf', pid: 'tx-nrf', name: 'nRF24L01+ radio module (PA+LNA with antenna for range)', n: 1, need: 'req', shop: [['nrf24l01-pa-lna', 1]], alt: [['plain nRF24L01+ (short range, fine for the bench)', 'nrf']], sch: ['nrf24*1'], note: 'Must be the plus version: the old chip has no 250 kbps mode and the firmware refuses it. Never power the PA+LNA one without its antenna.', ask: 'Read the chip: it must say nRF24L01+ (with the plus).' },
+    { id: 'tx-adapter', pid: 'tx-adp', name: 'nRF24 adapter board (3.3 V regulator, YL-105)', n: 1, need: 'req', shop: [['nrf-adapter', 1]], have: 'yes', sch: ['ams1117*1'], note: 'Its pins: a 2-pin header (VCC, GND) and a 6-pin header (CE, CSN, SCK, MO, MI, IRQ). They point up, so it joins the board with a cable. Needs about 4.8 V in.' },
+    { id: 'tx-cap100u', pid: 'tx-cap', name: 'Capacitor 100 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '100 µF']], have: 'yes', sch: ['capacitor:100uF*1'], note: 'Across the radio supply. The long leg is +.' },
+    { id: 'tx-sticks', pid: 'sticks', name: '2-axis stick assemblies from the old transmitter (RJ1313T, 5 kΩ)', n: 2, need: 'req', shop: [], alt: [['new joystick module (10 kΩ, both axes spring back)', 'joystick-module']], have: 'yes', sch: ['thumbstick*2'], note: 'Six pins each, three per pot: the middle one is the wiper. Left stick = throttle / yaw; its throttle axis stays where you leave it. Before soldering, measure end to end on each pot: about 5 kΩ.' },
+    { id: 'tx-ends470', pid: 'tx-ends', name: 'Resistors 470 Ω (stick pot GND ends)', n: 4, need: 'req', shop: [['resistor', 4, '470 Ω']], have: 'Check you have 4 of 470 Ω: this value was missing from the old checklist.', sch: ['resistor:470*4'], note: 'One per stick axis. Calibration is refused without them.' },
+    { id: 'tx-ends1k', pid: 'tx-ends1k', name: 'Resistors 1 kΩ (stick pot 3.3 V ends)', n: 4, need: 'req', shop: [['resistor', 4, '1 kΩ']], have: 'Check you have 4 spare 1 kΩ: these were missing from the old checklist.', sch: ['resistor:1k*4'], note: 'One per stick axis, between the pot and 3.3 V.' },
+    { id: 'tx-pd', pid: 'tx-pd', name: 'Resistors 100 kΩ (stick wiper pull-downs)', n: 4, need: 'req', shop: [['resistor', 4, '100 kΩ']], have: 'yes', sch: ['resistor:100k*4'], note: 'A broken stick wire then reads 0 V and is reported as a stick fault.' },
+    { id: 'tx-arm', pid: 'switches', name: 'ARM switch: 2-position rocker KCD11 (ON-OFF, 2 pins)', n: 1, need: 'req', shop: [['kcd11', 1]], have: 'yes', sch: ['switch*1'], note: 'Either pin to GPIO 25, the other to GND. Mount it so ON is a deliberate push.' },
+    { id: 'tx-sw3', pid: 'switches3', name: 'MODE and AUX switches: 3-position toggle ON-OFF-ON (MTS-203)', n: 2, need: 'req', shop: [['toggle-switch', 2]], alt: [['3-position slide switch', 'slide-switch-2']], have: 'yes', sch: ['switch3*2'], note: 'Six pins = two switches in one. Use one row of three only: middle pin to GND, outer pins to the GPIOs. Check with a multimeter: in the middle position the middle pin must connect to nothing.', ask: 'Three positions with the middle OFF.' },
+    { id: 'tx-power', pid: 'pwr-sw', name: 'Power switch: 2-position rocker KCD11', n: 1, need: 'req', shop: [['kcd11', 1]], have: 'yes', sch: ['switch*1'], note: 'Between the 4×AA + wire and everything else.' },
+    { id: 'tx-holder', pid: 'tx-aa', name: '4 × AA battery holder', n: 1, need: 'req', shop: [['battery-holder', 1]], sch: ['aapack*1'], have: 'Look in the old case first: it may already have a 4×AA holder.', note: 'Series holder: 6 V alkaline or 4.8 V NiMH.' },
+    { id: 'tx-aa', pid: 'tx-cells', name: '4 × AA batteries (alkaline or NiMH)', n: 1, need: 'req', shop: [], local: 'any supermarket' },
+    { id: 'tx-div', pid: 'r-tx', name: 'Resistors 220 kΩ + 100 kΩ (transmitter battery monitor)', n: 1, need: 'req', shop: [['resistor', 2, '220 kΩ and 100 kΩ']], have: 'yes', sch: ['resistor:220k*1', 'resistor:100k*1'] },
+    { id: 'tx-cap100n', pid: 'tx-cap-batt', name: 'Ceramic capacitor 100 nF (code 104), GPIO 35 to GND', n: 1, need: 'req', shop: [['ceramic-capacitor', 1, '100 nF']], have: 'yes', sch: ['capacitor:100nF*1'], note: 'The 68 nF ones you bought (code 683) work here: it only smooths the reading.' },
+    { id: 'tx-case', pid: 'case', name: 'Case of the old toy transmitter', n: 1, need: 'req', shop: [], have: 'yes', local: 'reused' },
+    BUZ('tx-buzzer', 'tx-buzz', 'transmitter', '3.3 V', 'yes'), NPN('tx-npn', 'tx-npn', 'transmitter', 'GPIO 27'),
+    LED('tx-led', 'tx-led', 'transmitter', 'yes'), OLED('tx-oled', 'tx-oled', 'transmitter', 'yes'),
+  ] };
+
+  // --------------------------------------------------------------- Receiver
+  const RX = { key: 'rx', title: 'Receiver (in the aircraft: the same one for quad and planes)', items: [
+    { id: 'rx-nano', pid: 'nano', name: 'Arduino Nano (ATmega328P, 5 V, 16 MHz)', n: 1, need: 'req', shop: [['arduino-nano', 1]], have: 'yes', mass: 7, sch: ['arduino_nano*1'], note: 'Uploaded from the Windows PC.' },
+    { id: 'rx-nrf', pid: 'rx-nrf', name: 'nRF24L01+ radio module', n: 1, need: 'req', shop: [['nrf', 1]], alt: [['PA+LNA version', 'nrf24l01-pa-lna']], have: 'You have one, untested: read the chip (it must say nRF24L01+) and try it on the breadboard.', mass: 6, sch: ['nrf24*1'], ask: 'Read the chip: nRF24L01+ (with the plus).' },
+    { id: 'rx-adapter', pid: 'rx-adp', name: 'nRF24 adapter board (3.3 V regulator, YL-105)', n: 1, need: 'req', shop: [['nrf-adapter', 1]], have: 'yes', sch: ['ams1117*1'], note: "The Nano's own 3.3 V pin is too weak for the radio. Hot-glue the module into its socket: vibration can work it loose." },
+    { id: 'rx-cap100u', pid: 'rx-cap', name: 'Capacitor 100 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '100 µF']], have: 'yes', sch: ['capacitor:100uF*1'], note: 'Across the radio supply. The long leg is +.' },
+    { id: 'rx-c2', pid: 'rx-c2', name: 'Capacitor 470 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '470 µF 25 V']], have: 'Check you have one of 470 µF: the old checklist had no price or link for it.', sch: ['capacitor:470uF*1'], note: 'Across the Nano 5 V / GND: it rides through power dips so the receiver never resets in the air.' },
+    { id: 'rx-d1', pid: 'rx-d1', name: 'Schottky diode 1N5819 (telemetry wire)', n: 1, need: 'req', shop: [['1n5819-schottky-diode', 1]], sch: ['diode*1'], note: "Between Nano D0 and flight controller GPIO 4, stripe toward the flight controller: it keeps the Nano's 5 V off the ESP32. BAT43 works too (not sold at Vector 4). A normal 1N4007 is not a good swap.", ask: 'Schottky: 1N5819.' },
+    BUZ('rx-buzzer', 'rx-alarm', 'receiver, lost-model alarm', '5 V', 'yes'), NPN('rx-npn', 'rx-npn', 'receiver', 'A2'),
+    LED('rx-led', 'rx-led', 'receiver', 'yes'),
+    { id: 'rx-bind', pid: 'rx-bind', name: 'Jumper cap or a short wire (bind: A5 to GND, once)', n: 1, need: 'opt', shop: [['jumper-cap', 1]], note: 'Only for binding. Take it out afterwards.' },
+    { id: 'rx-shifter', pid: 'shifter', name: 'Logic level shifter 3.3 V → 5 V (only if telemetry never appears)', n: 1, need: 'opt', shop: [['757-i2c', 1]], note: "Don't buy it up front: the Schottky diode normally does the job." },
+  ] };
+
+  // ------------------------------------------------- Boards, headers, wires
+  const SHARED = { key: 'shared', title: 'Boards, headers and wires (for all the electronics)', items: [
+    { id: 'sh-pcb', pid: 'perf', name: 'Perfboard with a SEPARATE copper ring round every hole (7×9 cm; receiver 5×7 cm)', n: 1, need: 'req', shop: [['pcb-board-1015cm', 1]], have: 'You have 4. Turn them over: separate rings = right. Long copper lines = strip board, which joins every hole in a line; don\'t use it with the soldering guide.', note: 'One board per device: transmitter and flight controller 24 × 30 holes, receiver 18 × 24 holes.', ask: 'The 10×15 cm board in their photo has copper STRIPS; their 5×7 cm one has separate rings. Ask for separate rings, 7×9 cm or bigger.' },
+    { id: 'sh-headers', pid: 'hdr-male', name: 'Male pin header strip, 40 pins', n: 1, need: 'req', shop: [['pin-header', 1]], have: 'yes', note: 'For the plugs J1–J8 and the radio cable.' },
+    { id: 'sh-female', pid: 'hdr-female', name: 'Female pin header strips, 40 pins (cut to 15 for the ESP32 and the Nano)', n: 2, need: 'req', shop: [['pin-header', 2, 'female']], note: 'Two 15-pin rows per ESP32 or Nano, 8 + 6 pins for the sensors. A cut wastes one pin, so a strip gives two 15-pin pieces: two strips cover the transmitter and the receiver, one more per flight controller.', ask: 'FEMALE strips, 2.54 mm. Is the listed price per strip?' },
+    { id: 'sh-jumpers', pid: 'jumpers', name: 'Jumper wires', n: 1, need: 'req', shop: [['40-pieces-jumper-wires', 1]], have: 'Check the ends: the plugs in the guide need FEMALE ends; male-male ones only fit the breadboard.', note: 'Female-female for screens, sensors and the radio cable; female-male for the breadboard test. No female ones? Cut a wire and solder its end straight on.', ask: "Vector 4 lists only male-male. Ask for female-female and female-male." },
+    { id: 'sh-breadboard', pid: 'breadboard', name: 'Breadboard, 830 holes (test everything before soldering)', n: 1, need: 'opt', shop: [['breadboard', 1]] },
+  ] };
+
+  // ------------------------------------------- Flight controller electronics
+  const fcItems = (p, q) => {   // p = id prefix, q = picture prefix: quad 'fc' / plane 'c'
+    const quad = p === 'fc';
+    return [
+      { id: `${p}-esp32`, pid: quad ? 'fc-esp' : 'pfc-esp', name: 'ESP32 DevKit V1, 30-pin (flight controller)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], mass: 10, sch: ['esp32*1'], note: quad ? 'A second one: the first is in the transmitter.' : 'Same board as the quad\'s: flash plane-new, target fc.', ask: '30 pins, WROOM module.' },
+      { id: `${p}-imu`, pid: quad ? 'mpu' : 'pfc-imu', name: 'IMU: MPU-6050 (GY-521) or MPU-6500', n: 1, need: 'req', shop: [['mpu6050', 1]], alt: [['MPU-6500 (less noise)', 'mpu6500']], have: 'You have one MPU-6050, untested: setup command s says "IMU ok" when it works. A second aircraft needs its own.', mass: 3, sch: ['mpu6050*1'], note: 'Powered from 3.3 V. AD0 to GND. An MPU-6500 board has more pins: NCS to 3.3 V.' },
+      { id: `${p}-ppmdiv`, pid: quad ? 'r-ppm' : 'pfc-res', name: 'PPM divider: 1 kΩ + 2 kΩ', n: 1, need: 'req', shop: [['resistor', 3, '3 × 1 kΩ (two in a row make the 2 kΩ)']], have: 'yes', sch: ['resistor:1k*1', 'resistor:2k*1'], note: '2 kΩ is not sold: put two 1 kΩ in series, or use 1.8 kΩ (3.2 V, also fine). Not 2.2 kΩ: that gives 3.4 V, too much for the pin.' },
+      { id: `${p}-batt`, pid: quad ? 'r-batt' : 'pfc-batt', name: 'Battery monitor: 33 kΩ + 10 kΩ', n: 1, need: 'opt', shop: [['resistor', 2, '33 kΩ and 10 kΩ']], have: 'yes', sch: ['resistor:33k*1', 'resistor:10k*1'], note: 'For a 3S pack only (4S needs 47 kΩ + 10 kΩ and a setting). Without it: one 10 kΩ from GPIO 35 to GND.' },
+      { id: `${p}-battcap`, pid: quad ? 'r-batt-cap' : 'pfc-battcap', name: 'Ceramic capacitor 100 nF (code 104), GPIO 35 to GND', n: 1, need: 'opt', shop: [['ceramic-capacitor', 1, '100 nF']], have: 'yes', sch: ['capacitor:100nF*1'], note: 'Your 68 nF ones (code 683) work here too.' },
+      { id: `${p}-baro`, pid: quad ? 'baro' : 'pfc-baro', name: 'Barometer BMP280 / BME280', n: 1, need: 'opt', shop: [['gy-bme280', 1]], mass: 2, sch: ['bmp280*1'], note: quad ? 'Altitude hold and a soft automatic landing. Cover it with open-cell foam.' : 'Cruise height hold, Return home and the landing flare. Inside the fuselage, under open-cell foam.', ask: 'BMP280 or BME280 (not MS5611 or BMP180).' },
+      ...(quad ? [
+        { id: 'fc-m8n', pid: 'gps', name: 'GPS NEO-M8N with built-in compass', n: 1, need: 'opt', shop: [['gps-module-neo-m8n', 1]], mass: 22, sch: ['gpsm8n*1'], note: 'Position hold and Return home. Cheaper: the NEO-6M you have + the separate compass (next item).', ask: 'Does it have a compass inside (4 GPS wires + SDA and SCL)?' },
+        { id: 'fc-hmc', pid: 'compass', name: 'Compass HMC5883L (GY-273), to go with your NEO-6M', n: 1, need: 'opt', shop: [['hmc5883l', 1]], alt: [['NEO-6M GPS', 'gps-module-neo-6m']], note: 'Instead of the M8N. SDA → GPIO 18, SCL → GPIO 19, on the mast.' },
+        { id: 'fc-pulldown', pid: 'r-esc-pd', name: 'Resistors 10 kΩ (ESC signal pull-downs)', n: 4, need: 'opt', shop: [['resistor', 4, '10 kΩ']], have: 'yes', note: 'Keep the ESC signals quiet while the ESP32 starts.' },
+      ] : [
+        { id: 'c-gps', pid: 'pfc-gps', name: 'GPS NEO-6M', n: 1, need: 'opt', shop: [['gps-module-neo-6m', 1]], alt: [['NEO-M8N', 'gps-module-neo-m8n']], have: 'yes', mass: 12, sch: ['gps*1'], note: 'Return home and circling over home. Without it, a lost link glides down at once.' },
+      ]),
+      BUZ(`${p}-buzzer`, quad ? 'fc-buzz' : 'pfc-buzz', 'flight controller', '5 V'), NPN(`${p}-npn`, quad ? 'fc-npn' : 'pfc-npn', 'flight controller', 'GPIO 13'),
+      LED(`${p}-led`, quad ? 'fc-led' : 'pfc-led', 'flight controller', 'yes'),
+      ...(quad ? [OLED('fc-oled', 'fc-oled', 'flight controller', 'yes'),
+        { id: 'fc-exp', pid: 'exp', name: 'ESP32 30-pin expansion board (instead of soldering)', n: 1, need: 'opt', shop: [['esp32-expansion-board-30pin', 1]], note: 'Good for the bench. The dividers and the buzzer driver still need a small perfboard.' }] : []),
+    ];
+  };
+  const LIPO = (id, pid) => ({ id, pid, name: 'LiPo 3S 11.1 V, 2200–3300 mAh, 25C or more', n: 1, need: 'req', shop: [['lipo-battery-11-1v-3300mah', 1]], alt: [['4000 mAh', 'lipo-battery-11-1v-4000mah'], ['5200 mAh (heavy)', 'lipo-battery-11-1v-5200mah']], mass: 270, sch: ['lipo*1'], ask: 'Which plug is on it (XT60?) and what C rating? Every 3S pack was out of stock online.' });
+  const CHARGER = (id, pid) => ({ id, pid, name: 'LiPo balance charger (IMAX B3 or B6)', n: 1, need: 'req', shop: [['imax-b3-lipo-battery-charger', 1]], alt: [['IMAX B6 V2', 'imax-b6-v2-battery-charger']], ask: 'Both were out of stock online: ask when they come. The only charger in stock is a big 1080 W one: far too expensive for this.' });
+  const XT = (id, pid, name) => ({ id, pid, name, n: 1, need: 'req', shop: [['xt-60-connector', 1]], mass: 8, sch: ['xt60*1'] });
+  const BAG = (id, pid) => ({ id, pid, name: 'LiPo safety bag', n: 1, need: 'opt', shop: [], local: 'not sold at Vector 4; strongly recommended', note: 'Charge and store the pack in it, never unattended.' });
+
+  // ------------------------------------------------------------------- Quad
+  const QUAD = { key: 'quad', title: 'Quad: frame, motors, power', items: [
+    { id: 'fc-frame', pid: 'frame', name: 'F450 frame (its bottom plate is the power distribution board)', n: 1, need: 'req', shop: [['f450', 1]], mass: 280, sch: ['pdb*1'] },
+    { id: 'fc-motors', pid: 'motors', name: 'Brushless motors A2212 1000 KV', n: 4, need: 'req', shop: [['brushless-dc-motor', 4]], mass: 55, sch: ['motor*4'], ask: 'Two with left-hand and two with right-hand prop nuts, or all the same plus nylon lock nuts.' },
+    { id: 'fc-esc', pid: 'escs', name: 'ESC 30 A (HW30A, 2–4S)', n: 4, need: 'req', shop: [['esc-30a', 4]], mass: 25, sch: ['esc*4'], note: 'Must accept a 3.3 V signal at 250 Hz. Cut or tape over all four red +5 V signal-plug wires.' },
+    { id: 'fc-props', pid: 'props', name: 'Propellers 10×4.5 (CW + CCW pairs)', n: 2, need: 'req', shop: [['propeller', 2]], mass: 20, note: 'You need 2 CW + 2 CCW, plus spares.', ask: 'What is in one pack? If it is 2 CW + 2 CCW, one pack is enough.' },
+    LIPO('fc-lipo', 'lipo3s'), XT('fc-xt60', 'xt60', 'XT60 connectors'),
+    { id: 'fc-pm', pid: 'pm', name: 'Power module 5.3 V / 3 A', n: 1, need: 'req', shop: [['power-module', 1]], mass: 15, sch: ['powermod*1'], note: 'Feeds the ESP32 (VIN) and the receiver.', ask: 'Which connectors does it have (XT60)?' },
+    CHARGER('fc-charger', 'charger'),
+    { id: 'fc-misc', pid: 'foam', name: 'Soft double-sided foam tape, open-cell foam, 12–14 AWG wire, zip ties', n: 1, need: 'req', shop: [], local: 'hardware or electronics shop', note: 'Foam tape goes under the IMU, open-cell foam over the barometer.' },
+    BAG('fc-bag', 'lipobag'),
+  ] };
+  const QUADFC = { key: 'fc', title: 'Quad flight controller and sensors', items: fcItems('fc') };
+
+  // ------------------------------------------------------------------ Plane
+  const PLANE = { key: 'plane', title: 'Plane: airframe, motor, servos, power', items: [
+    { id: 'c-foam', pid: 'foamboard', name: 'Foam board sheets, 5 mm', n: 4, need: 'req', shop: [], local: 'stationery or craft shop', mass: 45 },
+    { id: 'c-link', pid: 'pushrods', name: 'Control horns, pushrods, hinges, spar, tape', n: 1, need: 'req', shop: [], local: 'hobby shop, or reuse wire and plastic', mass: 45 },
+    { id: 'c-gear', pid: 'gear-tri', name: 'Landing gear: 2.5 mm wire + 3 wheels', n: 1, need: 'req', shop: [], local: 'hobby or hardware shop', mass: 36 },
+    { id: 'c-firewall', pid: 'foam', name: 'Plywood firewall (3 mm) and hook-and-loop battery strap', n: 1, need: 'req', shop: [], local: 'hardware shop', mass: 15 },
+    { id: 'c-motor', pid: 'motor2814', name: 'Brushless motor 2814 1400 KV + prop adapter', n: 1, need: 'req', shop: [['brushless-motor-2814-1400kv', 1]], mass: 70, sch: ['motor*1'], ask: 'Is the prop adapter included, and which size?' },
+    { id: 'c-esc', pid: 'esc-bec', name: 'ESC 30 A with 5 V BEC (HW30A)', n: 1, need: 'req', shop: [['esc-30a', 1]], mass: 28, sch: ['esc*1'], note: 'Its built-in 5 V supply is a linear 2 A type. That is little for 4 servos + ESP32 + receiver: see the separate 5 V supply below.', ask: 'Check the motor\'s maximum current with your propeller stays under 30 A.' },
+    { id: 'c-bec', pid: 'c-bec', name: 'Separate 5 V supply, 3 A or more (the power module works)', n: 1, need: 'opt', shop: [['power-module', 1]], mass: 15, note: 'Strongly advised before flying: a stalled servo can pull the ESC\'s 2 A supply down and restart the flight controller. With it fitted, take the ESC\'s red +5 V wire out of its plug: two supplies must not be joined.' },
+    { id: 'c-servocap', pid: 'c-servocap', name: 'Capacitor 470 µF or more across the servo 5 V rail', n: 1, need: 'opt', shop: [['electrolytic-capacitor', 1, '470 µF 25 V']] },
+    { id: 'c-props', pid: 'prop-plane', name: 'Propeller 9×6 or 10×4.5 + spinner', n: 1, need: 'req', shop: [['propeller', 1]], mass: 16, note: 'Buy spares. The 10×4.5 at Vector 4 fits this motor size; the motor turns fast, so check its current.', ask: 'How many propellers are in one pack?' },
+    { id: 'c-servos', pid: 'servos', name: 'Micro servos 9 g (SG90): 2 ailerons, elevator, rudder', n: 4, need: 'req', shop: [['servo-motor-sg90', 4]], alt: [['MG90S (metal gears)', 'mg90s-servo-motor']], mass: 9, sch: ['servo*4'] },
+    { id: 'c-ylead', pid: 'aileron-y', name: 'Servo Y-lead (both ailerons on GPIO 25)', n: 1, need: 'opt', shop: [], local: 'not needed with the soldered board, which has a header for each aileron', mass: 5 },
+    LIPO('c-lipo', 'lipo2200'), XT('c-xt60', 'xt60', 'XT60 connectors'), CHARGER('c-charger', 'charger'), BAG('c-bag', 'lipobag'),
+  ] };
+  const PLANEFC = { key: 'pfc', title: 'Plane flight controller and sensors', items: fcItems('c') };
+
+  // ------------------------------------------------------------------ Tools
+  const TOOLS = { key: 'tools', title: 'Tools', items: [
+    { id: 't-iron', pid: 'iron', name: 'Soldering iron 60 W', n: 1, need: 'tool', shop: [['soldering-iron-60w', 1]], have: 'yes' },
+    { id: 't-solder', pid: 'solder', name: 'Solder (150 g)', n: 1, need: 'tool', shop: [['soldering-lead', 1]], alt: [['200 g', 'soldering-lead-200g']], have: 'yes' },
+    { id: 't-flux', pid: 'flux', name: 'Soldering flux', n: 1, need: 'tool', shop: [['soldering-flux', 1]], note: 'Not required, but it makes every joint easier.' },
+    { id: 't-meter', pid: 'meter', name: 'Multimeter', n: 1, need: 'tool', shop: [['ut33d', 1]], alt: [['MASTECH MY68', 'mastech-my68-autorange-digital-multimeter']], note: 'You really need one: checking for shorts before the first battery, telling the LED type, finding switch pins.' },
+    { id: 't-shrink', pid: 'shrink', name: 'Heat-shrink tube', n: 1, need: 'tool', shop: [['shrink-tube', 5]], alt: [['bigger sizes', 'shrink-tube-68mm']] },
+    { id: 't-glue', pid: 'glue', name: 'Glue gun + glue sticks', n: 1, need: 'tool', shop: [['glue-gun', 1], ['glue-stick', 2]], have: 'yes' },
+    { id: 't-usb', pid: 'usb', name: 'USB data cable for each board (not charge-only)', n: 1, need: 'tool', shop: [], local: 'any phone shop' },
+    { id: 't-pc', pid: 'pc', name: 'Windows PC with VS Code + PlatformIO (uploads the Nano)', n: 1, need: 'tool', shop: [], have: 'yes', local: '' },
+  ] };
+
+  const DEVICES = { tx: TX, rx: RX, shared: SHARED, quad: QUAD, fc: QUADFC, plane: PLANE, pfc: PLANEFC, tools: TOOLS };
+  const PROJECT = { q: ['tx', 'rx', 'shared', 'quad', 'fc', 'tools'], c: ['tx', 'rx', 'shared', 'plane', 'pfc', 'tools'] };
+  // schematic -> the lists that must cover it
+  const SCHEMATICS = { hxtx: ['tx'], hxrx: ['rx'], hxfc: ['quad', 'fc'], hxplanefc: ['plane', 'pfc'] };
+
+  const shop = () => (typeof HX_SHOP !== 'undefined' ? HX_SHOP : globalThis.HX_SHOP);
+  const url = slug => shop().base + slug + '/';
+  const unit = slug => shop().items[slug]?.[1] || 0;
+  const inStock = slug => !!shop().items[slug]?.[2];
+  const price = it => it.shop.reduce((t, [s, k]) => t + unit(s) * k, 0);   // for the whole line (all n)
+  const links = it => [...it.shop.map(([s, k, what]) => ({ slug: s, label: what || shop().items[s]?.[0] || s, n: k, url: url(s), price: unit(s), stock: inStock(s) })),
+    ...(it.alt || []).map(([label, s]) => ({ slug: s, label: 'or ' + label, alt: true, url: url(s), price: unit(s), stock: inStock(s) }))];
+  const slugs = () => { const all = new Set(); for (const d of Object.values(DEVICES)) for (const it of d.items) { it.shop.forEach(x => all.add(x[0])); (it.alt || []).forEach(x => all.add(x[1])); } return [...all]; };
+  // Other things the Budget examples and docs price: ready-made radio, handheld, Nano with radio
+  const EXTRA = ['flysky-fs-i6-2-4g-6ch-transmitter-and-fs-ia6b-receiver', 'flysky-fs-ia10b-10ch-2-4ghz-afhds-receiver', 'rf-nano', 'lipo-battery-3-7v-1200mah', 'skyrc-pc1080', 'mini-breadboard'];
+  return { DEVICES, PROJECT, SCHEMATICS, EXTRA, price, links, url, unit, inStock, slugs };
+})();
+globalThis.HX_BOM = HX_BOM;
