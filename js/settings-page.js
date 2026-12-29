@@ -245,6 +245,10 @@
     row(c, 'Notes', s.notes ? (s.notes.length > 28 ? s.notes.slice(0, 28) + '…' : s.notes) : 'None', edit.notes);
     root.appendChild(c);
 
+    c = card('Transmitter');
+    row(c, 'Model, stick feel, tags, lock', 'Connect', () => TxSettings.open(TxSettings.bluetooth()));
+    root.appendChild(c);
+
     c = card('Battery');
     row(c, 'Pack', `${s.cells}S · ${s.capacityMah} mAh`, edit.pack);
     row(c, 'Warn at', `${s.lowBattery}% or ${s.lowCellV.toFixed(2)} V/cell`, edit.warnings);

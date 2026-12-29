@@ -35,6 +35,7 @@ const HX_PROJECTS = (() => {
       ['s1-5', 'Upload the transmitter', ['rc-link-new, build target tx, over USB. Serial monitor 115200.'], '"Hangar-X transmitter ready", and a status line every second.'],
       ['s1-6', 'Calibrate the sticks', ['Hold BOOT 2 s (disarmed). 1: sticks resting, throttle at the bottom, press BOOT.', '2: move every stick to all its corners, press BOOT.', '3: throttle/yaw stick top-right, the other stick bottom-right (towards you), press BOOT. Stick directions are found by themselves.'], 'Status line: sticks 1000–2000, center 1500, no "[NOT CALIBRATED]". If rejected, the message names the stick and why.'],
       ['s1-7', 'Arm-switch check', ['Arm switch on with throttle UP: it must beep and show ARM BLOCKED.', 'Same with AUX not in the middle: ARM BLOCKED.', 'Switch off, throttle down, AUX middle, switch on: ARMED, LED on.'], ''],
+      ['s1-8', 'Fingerprint and tag reader (optional)', ['Fingerprint sensor on J7 (3.3 V, GND, TX → GPIO 34, RX → GPIO 2). Unplug it while uploading. Serial f, then touch, lift, touch: finger saved.', 'Tag reader RC522 on J8 (3.3 V only, SDA → GPIO 12). Serial t, then hold a tag to it: that tag now selects this model.', 'Or do both from the app: Settings → Transmitter → Connect.'], 'Another finger does NOT unlock it, the tag selects its model, and link % is the same as without the reader.'],
     ] },
     { phase: '2 · Receiver', steps: [
       ['s2-1', 'Radio', ['nRF24: CE → D7, CSN → D8, SCK → D13, MOSI → D11, MISO → D12.', 'Power through the adapter board from the Nano 5 V; 100 µF across the radio\'s VCC/GND.', '470 µF (C2) across the Nano 5 V / GND, + to 5 V.'], ''],
@@ -136,7 +137,9 @@ const HX_PROJECTS = (() => {
       ['Battery divider middle', 'GPIO 35', 'switched + → 220 kΩ → GPIO 35 → 100 kΩ → GND, plus 100 nF to GND'],
       ['Power', 'VIN + GND', '4×AA (4.8–6.0 V) → power switch → VIN & nRF24 adapter (switch OFF on USB)'],
       ['BOOT button / LED', 'GPIO 0 / GPIO 2', 'stick calibration / armed'],
-      ['Fingerprint sensor TX / RX (optional pilot lock)', 'GPIO 34 / GPIO 2', 'sensor TX → GPIO 34, sensor RX → GPIO 2, GND → GND, power as the label on the sensor says. 4 jumper wires, not on the schematic yet. Unplug it to upload'],
+      ['Fingerprint sensor TX / RX (optional pilot lock)', 'GPIO 34 / GPIO 2', 'the sensor\'s own names; power 3.3 V (J7). Label says 5 V only? See WIRING.md. Unplug it to upload'],
+      ['Tag reader RC522: SDA (optional aircraft tags)', 'GPIO 12', '3.3 V only; RST → 3.3 V, IRQ stays empty (J8)'],
+      ['Tag reader RC522: SCK / MOSI / MISO', 'GPIO 18 / GPIO 23 / GPIO 19', 'the same three wires as the nRF24; keep them short'],
       ['Status light red / green (optional)', 'GPIO 21 / GPIO 22', 'RGB LED, 330 Ω each; longest leg to GND (common cathode) or 3.3 V (common anode)'],
       ['OLED screen SDA / SCL (optional)', 'GPIO 14 / GPIO 15', 'VCC 3.3 V; OLED_SH1106 for the 1.3"'],
     ] },

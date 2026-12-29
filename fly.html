@@ -240,6 +240,7 @@
         <div class="btns tx-tools" id="txTools">
           <button type="button" id="txBoot" class="tx-boot" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>tap page · hold cal</small></button>
           <button type="button" id="txSerialBtn" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
+          <button type="button" id="txPhoneBtn" title="Change the transmitter's settings the way your phone does over Bluetooth">Phone settings</button>
         </div>
         <div class="tx-bind" id="txBindRow">
           <small>Model</small>
@@ -252,6 +253,13 @@
           <button type="button" id="txFinger1" title="Touch the transmitter's fingerprint sensor with the saved finger">Your finger</button>
           <button type="button" id="txFinger2" title="Somebody else touches the sensor">Someone else</button>
           <span class="tx-bind-st" id="txLockSt" role="status"></span>
+        </div>
+        <div class="tx-bind" id="txTagRow" hidden>
+          <small>Tags</small>
+          <button type="button" id="txTag1" title="Hold the quad's tag to the reader">Quad tag</button>
+          <button type="button" id="txTag2" title="Hold the plane's tag to the reader">Plane tag</button>
+          <button type="button" id="txTagLearn" title="Ties the next tag to the model number shown above (serial t)">Learn</button>
+          <span class="tx-bind-st" id="txTagSt" role="status"></span>
         </div>
         <div class="tx-serial" id="txSerial" hidden>
           <pre class="fly-console" id="txConsole"></pre>
@@ -343,6 +351,7 @@
           <label><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
           <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>
           <label class="wide"><input type="checkbox" id="hwTxLock"> Pilot lock (fingerprint sensor on the transmitter)</label>
+          <label class="wide"><input type="checkbox" id="hwTxTag" checked> Aircraft tags (RC522 reader on the transmitter)</label>
           <label class="wide"><input type="checkbox" id="hwWorld" checked> Real 3D world (terrain, buildings)</label>
           <label class="wide">Start at <select id="hwPlace"><option value="valley">Hangar-X Valley (mountains, lake, city)</option><option value="field">My field (Settings)</option><option value="haab">Bole airport (HAAB), runway</option></select></label>
           <label class="wide">Planes start <select id="hwFrom"><option value="hangar">In the hangar: taxi to the runway</option><option value="runway">On the runway, ready to go</option></select></label>
@@ -378,6 +387,7 @@
   <script src="js/quad-source.js"></script>
   <script src="js/callouts.js"></script>
   <script src="js/fc-sim.js"></script>
+  <script src="js/tx-settings.js"></script>
   <script type="module" src="js/fly.js"></script>
 </body>
 </html>

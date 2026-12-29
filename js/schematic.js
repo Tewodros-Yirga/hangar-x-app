@@ -27,7 +27,7 @@ if (state && Array.isArray(state.list)) {
   }
   if (!state.list.some(x => x.id === state.currentId)) state.currentId = state.list[0]?.id;
 }
-const EXAMPLE_VER = 11;   // 11: 470 ohm / 1k at every stick pot end (TX); 10: PPM divider only on the FC sheet (receiver sends 5 V PPM), bind note; 9: alternative-radio sheets removed; 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
+const EXAMPLE_VER = 12;   // 12: fingerprint sensor and tag reader (TX); 11: 470 ohm / 1k at every stick pot end (TX); 10: PPM divider only on the FC sheet (receiver sends 5 V PPM), bind note; 9: alternative-radio sheets removed; 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,

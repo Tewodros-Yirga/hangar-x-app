@@ -2385,3 +2385,27 @@ body.cam-cockpit .fly-doing { top: 12px !important; bottom: auto !important; fon
   body.cam-cockpit #camMenu { display: block; }
   body.cam-cockpit .fly-cam:not(.open) > :not(#camMenu) { display: none; }
 }
+
+/* Transmitter settings (js/tx-settings.js) */
+.txs { display: grid; gap: 14px; }
+.txs-msg { min-height: 1.3em; margin: 0 0 8px; font-size: 14px; color: var(--y); }
+.txs-msg.bad { color: #ff8a80; }
+.txs-info { margin: 0 0 8px; font-size: 13px; color: var(--mute); }
+.txs-sec { border-top: 1px solid rgba(241,171,21,.22); padding-top: 12px; }
+.txs-sec h3 { margin: 0 0 4px; }
+.txs-st { margin: 0 0 8px; font-size: 14px; }
+.txs-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.txs-row input, .txs-code input { flex: 1 1 130px; min-width: 0; background: #000; color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 9px 11px; font: 15px var(--mono); }
+.txs-code { display: grid; gap: 10px; }
+.txs-code input { font-size: 26px; letter-spacing: 4px; text-align: center; }
+.txs-row input:focus, .txs-code input:focus { outline: none; border-color: var(--y); }
+.txs-models { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.txs-model { display: grid; gap: 2px; padding: 8px 4px; background: #14161b; color: var(--fg); border: 1px solid #3a3d45; border-radius: 8px; cursor: pointer; min-width: 0; position: relative; }
+.txs-model small { font-size: 11px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txs-model.on { background: var(--y); border-color: var(--y); color: #000; } .txs-model.on small { color: #000; }
+.txs-model.has-tag::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.txs-model:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.txs :disabled { opacity: .45; cursor: default; } .txs-model.on:disabled { opacity: .8; }
+.txs-slide { display: grid; grid-template-columns: 100px 1fr 44px; align-items: center; gap: 10px; font-size: 14px; margin: 6px 0; }
+.txs-slide input { accent-color: var(--y); width: 100%; } .txs-slide b { text-align: right; font-family: var(--mono); }
+.txs-armed { margin: 0; padding: 8px 12px; border-radius: 8px; background: rgba(241,171,21,.16); border: 1px solid var(--y); font-size: 14px; }

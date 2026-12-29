@@ -108,7 +108,7 @@ function socket(ref, label, short, mod, first, names, unused = []) {
 const C1_MOVE = 'The schematic puts C1 on the radio\'s 3.3 V side, but the adapter board hides that side (it already has its own small capacitors there). On your board C1 goes across the adapter\'s VCC and GND input pins instead: it still catches the AA batteries\' dips when the radio transmits.';
 function txBoard(gap) {
   const ESP = 'ESP32 transmitter', NRF = 'nRF24L01 (PA+LNA)', ADP = 'nRF adapter 3.3V';
-  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)', BAT = '4×AA battery pack';
+  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)', BAT = '4×AA battery pack', FIN = 'Fingerprint (optional)', TAG = 'Tag reader (optional)';
   return {
     key: 'tx', title: 'Transmitter', template: 'hxtx', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'rc-link-new, target tx',
     parts: [
@@ -119,6 +119,8 @@ function txBoard(gap) {
       header('J1', 'Left stick', 'W17', [['YAW−', [L, 'X1_GND']], ['YAW', [L, 'X2_OUT']], ['YAW+', [L, 'X3_3V3']], ['THR−', [L, 'Y1_GND']], ['THR', [L, 'Y2_OUT']], ['THR+', [L, 'Y3_3V3']]]),
       header('J2', 'Right stick', 'W24', [['ROLL−', [R, 'X1_GND']], ['ROLL', [R, 'X2_OUT']], ['ROLL+', [R, 'X3_3V3']], ['PITCH−', [R, 'Y1_GND']], ['PITCH', [R, 'Y2_OUT']], ['PITCH+', [R, 'Y3_3V3']]]),
       header('J3', 'Switches', 'T18', [['GND', ['SW1', '2']], ['ARM', ['SW1', '1']], ['MODE↑', ['SW2 mode', 'A']], ['MODE↓', ['SW2 mode', 'B']], ['AUX↑', ['SW3 aux', 'A']], ['AUX↓', ['SW3 aux', 'B']]]),
+      header('J7', 'Fingerprint', 'T4', [['3V3', [FIN, '3V3']], ['GND', [FIN, 'GND']], ['TX', [FIN, 'TX']], ['RX', [FIN, 'RX']]]),
+      header('J8', 'Tag reader', 'T9', [['SDA', [TAG, 'SDA']], ['SCK', [TAG, 'SCK']], ['MOSI', [TAG, 'MOSI']], ['MISO', [TAG, 'MISO']], ['IRQ', null], ['GND', [TAG, 'GND']], ['RST', [TAG, 'RST']], ['3.3V', [TAG, '3.3V']]]),
       esp32(ESP, 'B16', gap), radioHeader('J6', ADP, NRF, 'Q2'),
       buzzer('Buzzer', 'N9', 'Q9'), elco('C1', 'Q4', 'R4'),
       // stick resistors: 100k wiper to GND (R6-R9), then per pot 470 ohm at the GND end + 1k at the 3V3 end
@@ -136,6 +138,11 @@ function txBoard(gap) {
         wires: [['2', ['J5', '+6V'], 'red']] },
       { id: 'oled', label: OLED, model: 'oled', at: [70, -10], name: 'OLED screen 0.96″ (I²C)',
         wires: [['GND', ['J4', 'GND'], 'black'], ['VCC', ['J4', 'VCC'], 'red'], ['SCL', ['J4', 'SCL'], 'white'], ['SDA', ['J4', 'SDA'], 'green']] },
+      { id: 'fin', label: FIN, model: 'finger', at: [122, 14], name: 'Fingerprint sensor (optional)',
+        wires: [['3V3', ['J7', '3V3'], 'red'], ['GND', ['J7', 'GND'], 'black'], ['TX', ['J7', 'TX'], 'yellow'], ['RX', ['J7', 'RX'], 'white']] },
+      { id: 'tag', label: TAG, model: 'rc522', at: [122, 58], name: 'Tag reader RC522 (optional)',
+        wires: [['SDA', ['J8', 'SDA'], 'white'], ['SCK', ['J8', 'SCK'], 'green'], ['MOSI', ['J8', 'MOSI'], 'blue'], ['MISO', ['J8', 'MISO'], 'purple'],
+                ['GND', ['J8', 'GND'], 'black'], ['RST', ['J8', 'RST'], 'orange'], ['3.3V', ['J8', '3.3V'], 'red']] },
       { id: 'ls', label: L, model: 'stick', at: [74, 16], name: 'Left stick (yaw / throttle)',
         wires: [['X1_GND', ['J1', 'YAW−'], 'black'], ['X2_OUT', ['J1', 'YAW'], 'yellow'], ['X3_3V3', ['J1', 'YAW+'], 'red'],
                 ['Y1_GND', ['J1', 'THR−'], 'black'], ['Y2_OUT', ['J1', 'THR'], 'yellow'], ['Y3_3V3', ['J1', 'THR+'], 'red']] },
@@ -484,6 +491,8 @@ function makeSteps(board, A, gap) {
     const extra = o.model === 'stick' ? 'Each stick has two 3-pin pots: 6 wires, one per pin, to its 6-pin header. <b>Don\'t join the pots\' ends together:</b> each end has its own resistor on the board. The middle pin of each pot is the output (yellow). Which end of a pot is − doesn\'t matter: the BOOT calibration finds each direction.'
       : o.model === 'radio' ? `Seven <b>female-to-female</b> jumper wires, as short as you can (10 cm or less), from ${o.wires[0][1][0]} to the adapter's pins. Read the labels on the adapter: MO = MOSI, MI = MISO. IRQ stays empty. No female wires? Solder thin wires straight onto the adapter's pins. Check VCC and GND twice.`
       : o.model === 'oled' ? 'Use a 4-wire female-to-female jumper cable and match the names, pin by pin: some screens have VCC and GND the other way round.'
+      : o.model === 'finger' ? 'No sensor? Leave J7 empty. The names here are the <b>sensor\'s own</b>: its TX goes to GPIO 34, its RX to GPIO 2 (the board already crosses them). <b>Follow the label, not the wire colors:</b> they differ between makers. A bigger sensor may have 6 wires: leave the two touch wires (WAKEUP / TOUCH and its 3.3 V) unconnected and insulated. If its label says 5 V only, it won\'t answer on this 3.3 V pin: nothing breaks, ask before moving its supply.'
+      : o.model === 'rc522' ? 'No reader? Leave J8 empty. J8 has the <b>same order as the reader\'s own 8 pins</b>, so an 8-wire female-to-female cable goes straight across; IRQ stays empty. <b>3.3 V only: 5 V kills this board.</b> Keep the cable short (10 cm or less): it shares the radio\'s data wires. If the transmitter ever won\'t start with the reader plugged in, unplug J8: its SDA wire must not be pulled up to 3.3 V on GPIO 12.'
       : o.model === 'aa' ? 'Red lead (+) goes to the power switch, black (−) straight to J5 GND. Leave the batteries OUT for now.'
       : o.model === 'servo' && o.noRed ? '<b>Pull the red (+5 V) wire out of the ESC\'s plug</b> (lift the little tab with a pin) and tape it back: four ESCs feeding 5 V together would fight each other. The board gets its 5 V from the power module.'
       : o.model === 'servo' && o.label === 'ESC 30A' ? 'The ESC\'s plug brings the <b>5 V from its BEC</b>: it powers the ESP32, receiver and all servos. The 30 A ESC sold at Vector 4 gives only <b>2 A</b>: fine on the bench, little for 4 servos in flight. Safer: a separate 5 V / 3 A supply on J6 + and −, and then <b>take the ESC\'s red wire out of its plug</b> (never join two supplies). Brown/black wire = − every time.'
@@ -509,10 +518,10 @@ function makeSteps(board, A, gap) {
       done: 'Serial lists every sensor; the status light goes green.' });
   } else if (board.key === 'tx') {
     steps.push({ phase: 'Finish', title: 'Plug in the ESP32 and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins[0].hole], focus: [P('U1').pins[0].hole],
-      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module into the adapter's socket, antenna screwed on (never power the PA+LNA radio without its antenna), its cable on J6. Plug the OLED, sticks, switches and power leads onto J1–J5: black wire = GND pin every time (on the sticks: the − pins).`,
+      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module into the adapter's socket, antenna screwed on (never power the PA+LNA radio without its antenna), its cable on J6. Plug the OLED, sticks, switches and power leads onto J1–J5, and the fingerprint sensor (J7) and tag reader (J8) if you fit them: black wire = GND pin every time (on the sticks: the − pins).`,
       done: 'Everything seated, nothing bent.' });
     steps.push({ phase: 'Finish', title: 'First power: USB only', view: 'top', plug: true, frame: 'all',
-      text: `Power switch <b>OFF</b>, no batteries. Plug in USB and upload <b>${board.firmware}</b> from the Mac${board.led === 'ca' ? ' (with STATUS_LED_COMMON_ANODE set to 1)' : ''}. Open the serial monitor at 115200: it reports the radio and the screen it found. The OLED shows the start screen, the status light lights up. Then calibrate the sticks: hold BOOT 2 s.`,
+      text: `Power switch <b>OFF</b>, no batteries. Plug in USB and upload <b>${board.firmware}</b> from the Mac${board.led === 'ca' ? ' (with STATUS_LED_COMMON_ANODE set to 1)' : ''}. Open the serial monitor at 115200: it reports the radio and the screen it found. The OLED shows the start screen, the status light lights up. Then calibrate the sticks: hold BOOT 2 s. With the extras fitted (<b>J7 unplugged while uploading</b>: the fingerprint sensor sits on GPIO 2) it also says <b>Fingerprint sensor found</b> and <b>Tag reader found</b>: type <b>f</b> to add your finger, <b>t</b> to tie a tag to the model on the screen.`,
       done: 'Serial says the radio was found; the OLED works; sticks move the numbers.' });
   } else {
     steps.push({ phase: 'Finish', title: 'Plug in the Nano and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins.find(p => p.n === 'D13').hole], focus: [P('U1').pins.find(p => p.n === 'D13').hole],
@@ -584,7 +593,7 @@ function bbCovers(part) {
 
 function bbTxBoard(gap) {
   const ESP = 'ESP32 transmitter', NRF = 'nRF24L01 (PA+LNA)', ADP = 'nRF adapter 3.3V';
-  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)';
+  const L = 'Left stick: yaw (X) / throttle (Y)', R = 'Right stick: roll (X) / pitch (Y)', OLED = 'OLED (optional)', FIN = 'Fingerprint (optional)';
   const onBoard = gap === 9;
   const parts = [
     ...(onBoard ? [bbEsp(ESP, gap)] : []),
@@ -608,6 +617,7 @@ function bbTxBoard(gap) {
     { id: 'ls', label: L, model: 'stick', at: [-70, 16], name: 'Left stick (yaw / throttle)', pins: stickPins(L) },
     { id: 'rs', label: R, model: 'stick', at: [-70, 56], name: 'Right stick (roll / pitch)', pins: stickPins(R) },
     { id: 'oled', label: OLED, model: 'oled', at: [78, 62], name: 'OLED screen 0.96″ (I²C)', pins: [['GND', [OLED, 'GND'], 'black'], ['VCC', [OLED, 'VCC'], 'orange'], ['SCL', [OLED, 'SCL'], 'white'], ['SDA', [OLED, 'SDA'], 'green']] },
+    { id: 'fin', label: FIN, model: 'finger', at: [84, 24], name: 'Fingerprint sensor (optional)', pins: [['3V3', [FIN, '3V3'], 'orange'], ['GND', [FIN, 'GND'], 'black'], ['TX', [FIN, 'TX'], 'yellow'], ['RX', [FIN, 'RX'], 'white']] },
     { id: 'arm', label: 'SW1', loose: true, at: [-40, -50], name: 'ARM switch wire', side: -1, pins: [['1', ['SW1', '1'], 'white']], how: 'free end into the − rail = ARM <b>on</b>; out = off' },
     { id: 'mode', label: 'SW2 mode', loose: true, at: [-40, -45], name: 'MODE switch wires', side: -1, pins: [['A', ['SW2 mode', 'A'], 'purple'], ['B', ['SW2 mode', 'B'], 'blue']], how: 'MODE↑ wire into the − rail = up · both out = middle · MODE↓ wire in = down' },
     { id: 'aux', label: 'SW3 aux', loose: true, at: [40, -45], name: 'AUX switch wires', side: 1, pins: [['A', ['SW3 aux', 'A'], 'purple'], ['B', ['SW3 aux', 'B'], 'blue']], how: 'AUX↑ into the − rail = up · both out = middle (off) · AUX↓ in = down' },
@@ -618,8 +628,8 @@ function bbTxBoard(gap) {
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC'], [NRF, 'GND']],
     bench: [['SW1', '2'], ['SW2 mode', 'COM'], ['SW3 aux', 'COM']],
-    omit: ['4×AA battery pack', 'SW4', 'R1', 'C2'],
-    omitWhy: 'The 4×AA pack, power switch SW4 and the battery divider\'s R1/C2 stay off the breadboard: USB powers everything on the bench. R2 alone holds GPIO 35 at 0 V, so the transmitter reports "batt --" instead of reading noise.',
+    omit: ['4×AA battery pack', 'SW4', 'R1', 'C2', 'Tag reader (optional)'],
+    omitWhy: 'The 4×AA pack, power switch SW4 and the battery divider\'s R1/C2 stay off the breadboard: USB powers everything on the bench. R2 alone holds GPIO 35 at 0 V, so the transmitter reports "batt --" instead of reading noise. The tag reader waits for the soldered board too: it shares three wires with the radio, and an ESP32 pin has only one free hole here.',
   };
 }
 function bbRxBoard() {
@@ -834,6 +844,7 @@ function makeBbSteps(board, A) {
       : o.model === 'stick' ? 'Female-to-male wires on the stick\'s 6 pins (or solder short wires to them later). The pot ends go to their resistors\' rows, not straight to the rails. Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
       : o.model === 'radio' ? 'Plug the radio into the adapter\'s socket and screw on the antenna first (never power the PA+LNA radio without it). Then female-to-male wires from the adapter\'s pins: MO = MOSI, MI = MISO, IRQ stays empty. Keep them short. Only male-male wires? Put a female header on the adapter\'s pins and plug them into that.'
       : o.model === 'oled' ? 'Female-to-male wires from the OLED\'s 4 pins. Match the names: some screens have VCC and GND the other way round.'
+      : o.model === 'finger' ? 'Optional: skip it if you don\'t want the pilot lock yet. Its TX goes to GPIO 34, its RX to GPIO 2. Follow the names on the sensor, not the wire colors. It pulls on GPIO 2: <b>unplug it to upload</b>.'
       : o.loose ? `These wires stand in for the switch: ${o.how}. Start with every free end <b>out</b> (switches off).` : '';
     steps.push({ phase: 'Off-board', title: o.name, view: 'top', off: o.id, frame: 'off', text: `${extra}<ul class="sg-list">${lines}</ul>`, done: o.loose ? 'Free ends out (off).' : 'Every wire firmly on its pin.' });
   }
@@ -848,6 +859,8 @@ function makeBbSteps(board, A) {
       text: 'Serial says <b>Radio: nRF24, 16-channel hopping, 100 packets/s</b>.<br><br>If it says <b>No radio found … Retrying</b>: unplug USB, check the 6 radio wires (CE, CSN, SCK, MOSI, MISO and the VCC row), C1\'s way round, and that the module sits straight on the adapter. Still nothing with the wiring right: the module (or adapter) is faulty. That\'s what this test is for.', done: 'Radio found.' });
     steps.push({ phase: 'Test', title: 'Test: screen', view: 'top', off: 'oled', frame: 'off',
       text: 'Serial says <b>Status screen found.</b> and the OLED shows the main page. If not: SDA and SCL swapped (SDA = GPIO 14, SCL = GPIO 15), or VCC not on the 3V3 rail.', done: 'Screen shows the transmitter page.' });
+    steps.push({ phase: 'Test', title: 'Test: fingerprint sensor (optional)', view: 'top', off: 'fin', frame: 'off',
+      text: 'Serial says <b>Fingerprint sensor found, 0 fingers saved</b>. Type <b>f</b>, touch, lift, touch again: your finger is saved and the transmitter now starts locked. <b>f0</b> takes the lock off again.<br><br><b>No fingerprint sensor answering</b>: swap its TX and RX wires, then check its label for the supply voltage.', done: 'Your finger opens it, another one doesn\'t.' });
     steps.push({ phase: 'Test', title: 'Test: light and buzzer', view: 'top', frame: 'all', holes: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole], focus: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole],
       text: 'With no receiver yet, the transmitter is in <b>link lost</b>: the light flashes <b>red fast</b> and the buzzer beeps fast. That is the right answer here.<br><br>No light, or it is off when it should be on: wrong LED type picked (go back to the LED step) or the LED is turned. No sound: check Q1\'s E-B-C order and the buzzer\'s + leg in the 3V3 row.', done: 'Red flashing and fast beeps.' });
     steps.push({ phase: 'Test', title: 'Test: sticks (calibration)', view: 'top', off: 'ls', frame: 'off',
@@ -1159,6 +1172,30 @@ function offModel(o) {
       });
       scr.position.set(0, 2.3, 2.5); g.add(scr);
       ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => pinAt(n, (i - 1.5) * PITCH, 6, -12));
+      break;
+    }
+    case 'finger': {   // R307 / AS608: a block with a glass window, 4 of its wires used
+      const body = box(44, 14, 20, std(0x1b1d22, 0.55)); body.position.y = 7; g.add(body);
+      const rim = box(20, 1, 18, MAT.shield); rim.position.set(9, 14.2, 0); g.add(rim);
+      const glass = printedBox(16, 0.8, 15, std(0x0c1a2b, 0.15), (c, w, d) => {
+        c.fillStyle = '#0c1a2b'; c.fillRect(0, 0, w, d); c.strokeStyle = '#5cc8ff'; c.lineWidth = 0.45;
+        for (let r = 1.2; r < 6; r += 1.2) { c.beginPath(); c.arc(w / 2, d / 2 + 1, r, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); }
+      });
+      glass.position.set(9, 15, 0); g.add(glass);
+      ['3V3', 'GND', 'TX', 'RX'].forEach((n, i) => pinAt(n, -24, 8, (i - 1.5) * PITCH));
+      break;
+    }
+    case 'rc522': {   // tag reader: antenna loop on the board, 8 pins along one edge
+      const names = ['SDA', 'SCK', 'MOSI', 'MISO', 'IRQ', 'GND', 'RST', '3.3V'];
+      const pcb = printedBox(40, 1.6, 60, MAT.pcbBlue, (c, w, d) => {
+        c.fillStyle = '#1c4fae'; c.fillRect(0, 0, w, d); c.strokeStyle = '#c9a85a'; c.lineWidth = 0.5;
+        for (let i = 0; i < 4; i++) c.strokeRect(2 + i, 24 + i, w - 4 - 2 * i, d - 27 - 2 * i);
+        c.fillStyle = '#fff'; c.font = '700 1.2px sans-serif'; c.textAlign = 'center'; names.forEach((n, i) => c.fillText(n, w / 2 + (i - 3.5) * PITCH, 5));
+        c.font = '700 2.4px sans-serif'; c.fillText('RFID-RC522', w / 2, 21);
+      });
+      pcb.position.y = 0.8; g.add(pcb);
+      const chip = box(5, 1, 5, MAT.chip); chip.position.set(0, 2.1, -17); g.add(chip);
+      names.forEach((n, i) => pinAt(n, (i - 3.5) * PITCH, 6, -27.5));
       break;
     }
     case 'radio': {   // YL-105 adapter lying flat, pins and 2×4 socket up; radio plugged in, standing over it

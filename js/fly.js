@@ -561,7 +561,7 @@ async function powerUp() {
   try {
     const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: f.heading || 0, soc: 1,
-                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked, txLock: $('hwTxLock').checked,
+                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked, txLock: $('hwTxLock').checked, txTags: $('hwTxTag').checked,
                                planeFc: $('hwPlaneFc').checked });
     if (gen !== powerGen) return;                // superseded while loading
     sim = made;
@@ -2634,6 +2634,8 @@ const txUi = {
     if (sim?.tx) { sim.tx.packV = this.packV; sim.tx.broken = 255; }
     document.body.classList.toggle('no-realtx', !sim?.tx);
     $('txLockRow').hidden = !sim?.tx?.lock;
+    $('txTagRow').hidden = !sim?.tx?.tags; $('txPhoneBtn').hidden = !sim?.tx;
+    setT('txTagSt', '');
     $('txFwTag').textContent = sim?.tx ? 'REAL FIRMWARE' : 'MODEL';
     $('txConsole').textContent = '';
     this.drawOled(sim?.tx ? [{ big: true, x: 0, y: 12, text: 'Booting…' }] : [{ big: true, x: 0, y: 12, text: 'Model TX' }, { big: false, x: 0, y: 30, text: 'Real firmware is off:' }, { big: false, x: 0, y: 42, text: 'tick it in Power-up' }]);
@@ -2800,6 +2802,42 @@ for (const [id, n] of [['txFinger1', 1], ['txFinger2', 2]]) $(id).onclick = () =
   const t = sim?.tx; if (!t) return;
   t.finger(n); $(id).classList.add('on');            // a touch lasts 1.2 s
   clearTimeout(t.fingerOff); t.fingerOff = setTimeout(() => { t.finger(0); for (const b of ['txFinger1', 'txFinger2']) $(b).classList.remove('on'); }, 1200);
+};
+// Aircraft tags: a touch lasts 0.8 s. The transmitter answers on its screen and serial; the row repeats it.
+const TAG_IDS = { txTag1: 0xA1B2C3D4, txTag2: 0x04FF0011 };
+for (const id in TAG_IDS) $(id).onclick = () => {
+  const t = sim?.tx; if (!t) return;
+  const from = t.console().length;
+  t.tag(TAG_IDS[id]); $(id).classList.add('on');
+  clearTimeout(t.tagOff); t.tagOff = setTimeout(() => {
+    t.tag(0); for (const b in TAG_IDS) $(b).classList.remove('on');
+    if (t !== sim?.tx) return;
+    const said = t.console().slice(Math.max(0, Math.min(from, t.console().length - 400))), s = t.state({});
+    setT('txTagSt', s.armed > 0 ? 'armed: tags are ignored' : /Unknown tag(?![\s\S]*(Tag:|tag -> ))/.test(said) ? 'unknown: press Learn, then this tag' : /tag -> model/.test(said) ? `tied to M${s.model | 0} ✓` : /Tag:/.test(said) ? `M${s.model | 0} selected ✓` : '');
+  }, 800);
+};
+$('txTagLearn').onclick = () => { if (!sim?.tx) return; sim.tx.key('t\n'); setT('txTagSt', `now touch the tag for M${sim.tx.state({}).model | 0}`); };
+// The app's Bluetooth settings screen, talking to the real firmware in the Sim
+$('txPhoneBtn').onclick = () => {
+  const t = sim?.tx; if (!t) return;
+  let timer = 0, n = t.phonePages().n;
+  TxSettings.open({
+    name: 'Sim',
+    async start(onPage, onLost) {
+      timer = setInterval(() => {
+        if (sim?.tx !== t) { clearInterval(timer); onLost('The Sim was restarted.'); return; }
+        const p = t.phonePages(); if (p.n === n) return;
+        n = p.n; onPage(p.p2); onPage(p.p3);
+      }, 80);
+    },
+    async send(bytes) { t.phone(bytes); },
+    stop() { clearInterval(timer); if (sim?.tx === t) t.phoneGone(); },
+    hint() {
+      const c = t.oledPage().map(l => /^\d{3} \d{3}$/.exec(l.text)).find(Boolean) || /Code: (\d{6})(?![\s\S]*Code: )/.exec(t.console());
+      return `The transmitter's screen now shows a 6-digit code${c ? ` (in the Sim: ${c[1] || c[0]})` : ''}. On the real one only somebody who sees the screen can connect. Type it here:`;
+    },
+    beforeBind() { sim.rxRebind(); },
+  });
 };
 $('txSerialBtn').onclick = () => {
   const box = $('txSerial'); box.hidden = !box.hidden;

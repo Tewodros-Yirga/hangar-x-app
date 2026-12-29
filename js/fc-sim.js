@@ -156,7 +156,7 @@ class TxSim {
   }
 
   constructor(opts) {
-    this.cal = opts.txCalibrated !== false; this.oled = opts.txOled !== false; this.lock = !!opts.txLock;
+    this.cal = opts.txCalibrated !== false; this.oled = opts.txOled !== false; this.lock = !!opts.txLock; this.tags = opts.txTags !== false;
     this.started = false; this.suspended = false; this.rewinding = false;
     this.boot = false; this.packV = 5.6; this.broken = 255;
   }
@@ -174,7 +174,7 @@ class TxSim {
   }
   run(now) {
     const x = this.x;
-    if (!this.started) { x.tx_finger_setup(this.lock ? 1 : 0, this.lock ? 1 : 0); x.tx_power_up(now, this.cal ? 1 : 0, this.oled ? 1 : 0); this.started = true; }
+    if (!this.started) { x.tx_finger_setup(this.lock ? 1 : 0, this.lock ? 1 : 0); x.tx_tag_setup(this.tags ? 1 : 0, Math.random() * 4294967295); x.tx_power_up(now, this.cal ? 1 : 0, this.oled ? 1 : 0); this.started = true; }
     x.tx_set_world(now);
     if (this.suspended) { x.asyncify_start_rewind(this.buf); this.rewinding = true; }
     x.tx_run();                                             // returns when it unwinds at its next wait
@@ -194,6 +194,10 @@ class TxSim {
     return FcSim.DEC.decode(b.subarray(p, e));
   }
   finger(n) { this.x.tx_finger(n); }                     // fingerprint sensor: 0 = nothing on it, 1 = the saved finger, 2+ = others
+  tag(uid) { this.x.tx_tag(uid); }                       // tag reader: the tag on it (0 = none)
+  phone(bytes) { new Uint8Array(this.x.memory.buffer, this.x.tx_phone_buf(), 20).set(bytes); this.x.tx_phone(1, bytes.length); }   // Bluetooth: settings from the app
+  phoneGone() { this.x.tx_phone_gone(1); }
+  phonePages() { const page = (n, len) => new DataView(this.x.memory.buffer.slice(this.x.tx_ble(n), this.x.tx_ble(n) + len)); return { n: this.x.tx_ble_set_pages(), p2: page(2, 16), p3: page(3, 12) }; }
   console() { return this.cstr(this.x.tx_console()); }
   clearConsole() { this.x.tx_console_clear(); }
   // The status screen: [{ big, x, y, text }] as the firmware drew it (baseline y, 128x64).

@@ -238,9 +238,10 @@ function buildTransmitter(opts = {}) {
   // Plan view outline: body with two grips towards you. k scales it (k < 1 = the inner wall line).
   const outline = (t, k = 1) => {
     const P = (x, z) => [x * k, z * k + (1 - k) * 1.0];
+    const nx = k < 1 ? 5.4 : 4.4, gx = k < 1 ? 6.2 : 5.6, gz = k < 1 ? 6.9 : 7.6;   // the inner line keeps clear of the notch (it crossed the outer one there)
     t.moveTo(...P(-8.5, -5.2)); t.lineTo(...P(8.5, -5.2)); t.quadraticCurveTo(...P(10.2, -5.2), ...P(10.2, -3.2));
-    t.lineTo(...P(10.2, 3.4)); t.quadraticCurveTo(...P(10.2, 6.6), ...P(7.6, 7.2)); t.quadraticCurveTo(...P(5.6, 7.6), ...P(4.4, 5.8));
-    t.lineTo(...P(-4.4, 5.8)); t.quadraticCurveTo(...P(-5.6, 7.6), ...P(-7.6, 7.2)); t.quadraticCurveTo(...P(-10.2, 6.6), ...P(-10.2, 3.4));
+    t.lineTo(...P(10.2, 3.4)); t.quadraticCurveTo(...P(10.2, 6.6), ...P(7.6, 7.2)); t.quadraticCurveTo(...P(gx, gz), ...P(nx, 5.8));
+    t.lineTo(...P(-nx, 5.8)); t.quadraticCurveTo(...P(-gx, gz), ...P(-7.6, 7.2)); t.quadraticCurveTo(...P(-10.2, 6.6), ...P(-10.2, 3.4));
     t.lineTo(...P(-10.2, -3.2)); t.quadraticCurveTo(...P(-10.2, -5.2), ...P(-8.5, -5.2));
     return t;
   };
@@ -304,6 +305,21 @@ function buildTransmitter(opts = {}) {
   add(txOled, new THREE.BoxGeometry(2.6, 0.10, 1.5), mat(0x162033, { r: 0.25 }), 0, yF + 0.18, 0.2);
   const tscr = decal('TX 99%  RX 99%', 2.4, 1.2, { fg: '#7ee6ff', bg: '#091420', font: 'bold 64px ui-monospace, monospace' });
   tscr.position.set(0, yF + 0.24, 0.2); txOled.add(tscr);
+
+  // Fingerprint sensor (pilot lock) and tag reader (aircraft tags): both optional, both on the lid
+  const fin = lift(M.part('Fingerprint sensor: pilot lock (GPIO 34 / 2, optional)', 20));
+  piece(add(fin, new THREE.BoxGeometry(4.4, 1.3, 2.0), mat(0x1b1d22, { r: 0.55 }), 0, H - 0.1, 4.7), 'Fingerprint sensor body (under the lid)');
+  piece(add(fin, new THREE.BoxGeometry(2.0, 0.12, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, H + 0.7, 4.7), 'Metal rim');
+  piece(add(fin, new THREE.BoxGeometry(1.6, 0.1, 1.45), mat(0x0c1a2b, { r: 0.12, extra: { emissive: 0x0b3a5c } }), 0, H + 0.76, 4.7), 'Glass: touch here to unlock');
+  const tagR = lift(M.part('Tag reader RC522: aircraft tags (GPIO 12, inside, under the logo)', 9));
+  tagR.userData.explode = { dir: [0, 1, 0], mul: 1.3 };
+  piece(add(tagR, new THREE.BoxGeometry(6.0, 0.16, 4.0), mat(COL.pcbBlue, { r: 0.45 }), 0, H - 0.25, -2.7), 'RC522 board');
+  const loops = [3.4, 3.16, 2.92].map(w => {                           // the antenna loop faces the lid
+    const sq = roundedRect(w, w, 0.2); sq.holes.push(new THREE.Path(roundedRect(w - 0.14, w - 0.14, 0.15).getPoints())); return sq;
+  });
+  piece(add(tagR, slab(loops, 0.04), mat(COL.gold, { m: 0.8, r: 0.3 }), -0.9, H - 0.17, -2.7), 'Antenna loop: hold the tag over it');
+  piece(add(tagR, new THREE.BoxGeometry(0.5, 0.12, 0.5), mat(COL.black, { r: 0.5 }), 1.7, H - 0.12, -2.7), 'MFRC522 chip');
+  piece(add(tagR, new THREE.BoxGeometry(0.25, 0.6, 2.0), mat(COL.gold, { m: 0.8, r: 0.3 }), 2.75, H - 0.55, -2.7), '8 pins (IRQ not used)');
 
   // Inside the tray: ESP32 DevKit, radio on its 3.3 V adapter, 4×AA holder, wiring.
   // Each piece is named, so a part taken apart (Explode with it selected) says what you're looking at.

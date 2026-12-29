@@ -86,6 +86,8 @@ export const LIBRARY = {
   gpsm8n: B('Sensors', 'GPS M8N with compass', { left: ['VCC','GND','TX','RX','SDA','SCL'] }, { label: 'GPS M8N' }),
 
   // ================= Displays & storage =================
+  rc522: B('Sensors', 'RC522 tag reader (13.56 MHz)', { bottom: ['SDA','SCK','MOSI','MISO','IRQ','GND','RST','3.3V'], minH: 6 }, { label: 'RC522' }),
+  finger: B('Sensors', 'Fingerprint sensor (R307 / AS608)', { bottom: ['3V3','GND','TX','RX'], minH: 6 }, { label: 'Fingerprint' }),
   oled: B('Displays', 'OLED 0.96" (I²C)', { top: ['GND','VCC','SCL','SDA'], minH: 6 }, { label: 'OLED I²C' }),
   oledspi: B('Displays', 'OLED 0.96" (SPI, 7-pin)', { top: ['GND','VCC','D0','D1','RES','DC','CS'], minH: 6 }, { label: 'OLED SPI' }),
   tft7735: B('Displays', 'TFT 1.8" ST7735 (SPI)', { top: ['LED','SCK','SDA','A0','RESET','CS','GND','VCC'], minH: 8 }, { label: 'TFT ST7735' }),
@@ -446,7 +448,8 @@ function hxTx() {
   const cbat = P('capacitor', 90, 82, { label: 'C2', value: '100nF' });
   const sl = P('rgbled', 132, 60, { label: 'Status light' }), slr = P('resistor', 118, 60, { label: 'R3', value: '330' }), slg = P('resistor', 118, 64, { label: 'R4', value: '330' });
   const oled = P('oled', 112, 75, { label: 'OLED (optional)' });
-  const parts = [esp, nrf, adp, cap, jl, jr, arm, mode, aux, sl, slr, slg, psw, oled, buz, bat, ra, rb, cbat];
+  const fin = P('finger', 62, 3, { label: 'Fingerprint (optional)' }), tag = P('rc522', 90, 7, { label: 'Tag reader (optional)' });
+  const parts = [esp, nrf, adp, cap, jl, jr, arm, mode, aux, sl, slr, slg, psw, oled, fin, tag, buz, bat, ra, rb, cbat];
   const wires = [
     W(bat, '+', psw, '1', 'power'), W(bat, '-', esp, 'GND', 'ground'),
     W(psw, '2', esp, 'VIN', 'power'), W(psw, '2', adp, 'VIN', 'power'),
@@ -461,6 +464,10 @@ function hxTx() {
     W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, 'A', esp, '26'), W(mode, 'B', esp, '13'), W(mode, 'COM', esp, 'GND', 'ground'),
     W(aux, 'A', esp, '16'), W(aux, 'B', esp, '17'), W(aux, 'COM', esp, 'GND_2', 'ground'),
     W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
+    // Pilot lock: 3.3 V and GND, crossed serial wires. Aircraft tags: shares the radio's SPI wires, own select pin.
+    W(fin, '3V3', esp, '3V3', 'power'), W(fin, 'GND', esp, 'GND', 'ground'), W(fin, 'TX', esp, '34', 'data'), W(fin, 'RX', esp, '2', 'data'),
+    W(tag, 'SDA', esp, '12'), W(tag, 'SCK', esp, '18', 'data'), W(tag, 'MOSI', esp, '23', 'data'), W(tag, 'MISO', esp, '19', 'data'),
+    W(tag, 'GND', esp, 'GND_2', 'ground'), W(tag, 'RST', esp, '3V3', 'power'), W(tag, '3.3V', esp, '3V3', 'power'),
     W(esp, '21', slr, '1'), W(slr, '2', sl, 'R'), W(esp, '22', slg, '1'), W(slg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND_2', 'ground'),
     ...buzzerDriver(parts, buz, esp, '27', esp, '3V3', esp, 'GND'),
     W(psw, '2', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
