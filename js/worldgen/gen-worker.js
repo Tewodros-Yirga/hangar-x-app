@@ -182,8 +182,8 @@ function furnish(D, k) {
   for (const [x, z] of map.parks) if (inC(x, z)) {
     const y = ground.heightAt(x, z) + .1, N = 32, ring = q => Array.from({ length: N }, (_, i) => [x + Math.cos(i / N * 6.2832) * q, z + Math.sin(i / N * 6.2832) * q]);
     // wider stone plaza, 4 cross walkways, sculpted dual-tier turquoise fountain with lit rim
-    D.prism(ring(16), y - 3, y + .12, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6);
-    for (const a of [0, Math.PI / 2]) D.prism(rect(x, z, a, 76, 4.6), y - 2, y + .11, hex(0xc9bfa9), 0, .2, hex(0xc9bfa9), 6);
+    D.prism(ring(16), y - 3, y + .12, hex(0xc9bfa9), 0, -1, hex(0xc9bfa9), 6);
+    for (const a of [0, Math.PI / 2]) D.prism(rect(x, z, a, 76, 4.6), y - 2, y + .11, hex(0xc9bfa9), 0, -1, hex(0xc9bfa9), 6);
     D.prism(ring(6.8), y, y + .82, ST, 0, .2, ST, 0); D.prism(ring(6.2), y + .76, y + .84, [.05, .24, .32], 0, .2, [.05, .24, .32], 0);
     D.prism(ring(6.35), y + .78, y + .86, hex(0x7fd4ff), 11, .2, hex(0x7fd4ff), 11);
     D.prism(ring(1.25), y, y + 2.1, ST, 0, .2, ST, 0); D.prism(ring(2.7), y + 2.1, y + 2.45, ST, 0, .2, [.09, .32, .38], 0); D.prism(ring(.45), y + 2.35, y + 5.2, [.68, .78, .82], 0, .2, [.82, .88, .92], 0, ring(.1));
