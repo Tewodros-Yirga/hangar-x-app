@@ -107,7 +107,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     sunDir.set(-Math.sin(az) * Math.cos(elL), Math.sin(elL), Math.cos(az) * Math.cos(elL)).normalize();
     const e = p.el, oc = { clear: 0, few: 0.1, overcast: 0.85, rain: 1, mist: 0.55 }[A.weather] ?? 0.1;
     A.overcast = oc; A.rain = A.weather === 'rain' ? 1 : 0; A.mist = A.weather === 'mist' ? 1 : A.weather === 'rain' ? 0.45 : 0;
-    A.day = sm(-6, 8, e); A.night = 1 - sm(-12, -2, e);
+    A.day = sm(-6, 8, e); A.night = 1 - sm(-9, 0, e);   // lamps come on at sunset, full night at -9 degrees
     const golden = sm(-4, 2, e) * (1 - sm(8, 22, e));                 // sunrise / sunset light
     // colours (day -> golden -> dusk -> night), then greyed by cloud
     let top = lerpC(THREE, 0x0a1430, 0x2a5c9a, A.day), hor = lerpC(THREE, 0x101a30, 0xc9d8e6, A.day);
@@ -123,8 +123,11 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     sun.color.copy(sunC); sun.intensity = 2.6 * sm(-2, 6, e) * (1 - oc * 0.78);
     sun.castShadow = sun.intensity > 0.25;
     hemi.color.copy(lerpC(THREE, 0x5a6e9a, 0xeaf2ff, A.day)); hemi.groundColor.copy(lerpC(THREE, 0x0a0d10, 0x3a4a2a, A.day));
-    hemi.intensity = 0.3 * A.night * (1 - oc * 0.5) + 1.0 * A.day * (1 - oc * 0.25) + oc * 0.15 * A.day;   // moonlight at night
-    scene.environmentIntensity = 0.15 + 0.55 * A.day;
+    // moonlight takes over as daylight goes (1 - day, so there is no gap between them), plus the
+    // glow of the sky after sunset: dusk used to be darker than midnight
+    const dark = 1 - A.day, dusk = sm(-12, -3, e) * dark;
+    hemi.intensity = (0.55 + 0.5 * dusk) * dark * (1 - oc * 0.4) + 1.0 * A.day * (1 - oc * 0.25) + oc * 0.15 * A.day;
+    scene.environmentIntensity = 0.32 + 0.38 * A.day;
     // sun disc + glow, moon, stars
     for (const s of sunSprites) { s.position.copy(sunDir).multiplyScalar(850); s.visible = e > -1.5 && oc < 0.7; s.material.color.copy(sunC); }
     const mEl = Math.max(0.18, Math.min(0.85, -el * 0.9 + 0.12));

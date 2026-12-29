@@ -2283,6 +2283,10 @@ function draw3d(dtS) {
     const lOn = aircraft > 0 && nk > 0.15 && ckSwitch.bat && !unpowered && (ckSwitch.land || ckSwitch.taxi);
     landLight.angle = ckSwitch.land ? 0.32 : 0.55;
     landLight.intensity = lOn ? (ckSwitch.land ? 60 : 28) * nk * S : 0;   // dusk/night, LAND or TAXI switch on
+    // the quad has no landing light: the same lamp is the floodlight of its pad, fading as it flies away
+    const atPad = aircraft === 0 && nk > 0.05 ? Math.max(0, 1 - Math.hypot(qSmall.x, qSmall.y, qSmall.z) / 9) : 0;
+    if (aircraft === 0) { landLight.position.set(-1.1, 2.2, -1.7); landLight.target.position.set(0, 0, 0); landLight.angle = 0.7; landLight.intensity = 8 * S * nk * atPad; }
+    else { landLight.position.set(0, 0.14, 0.40); landLight.target.position.set(0, -0.35, 10); }
     if (ck?.face) {
       const batOn = ckSwitch.bat && !unpowered, pOn = batOn && ckSwitch.avn;
       ck.face.emissive.setRGB(1, 0.94 - 0.16 * nk, 0.92 - 0.4 * nk);

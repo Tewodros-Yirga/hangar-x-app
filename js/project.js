@@ -828,6 +828,7 @@
           <div class="pd-filter" id="buyFilter" role="group" aria-label="Show only" hidden>
             <button type="button" class="seg-btn" data-buy-filter="bought" aria-pressed="false">Bought <i></i></button>
             <button type="button" class="seg-btn" data-buy-filter="pending" aria-pressed="false">Pending <i></i></button>
+            <button type="button" class="seg-btn" data-buy-filter="total" aria-pressed="false" title="Everything still to buy, added up">Totals <i></i></button>
           </div>
           <button type="button" class="btn sm" id="pdClose">Close ✕</button>
         </div>
