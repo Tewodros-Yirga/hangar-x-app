@@ -266,7 +266,7 @@ const SIM_INFO = {
     title: 'Transmitter & Controls',
     message: 'With “Real transmitter firmware” on (Power-up), the transmitter is the real ESP32 code from rc-link-new/src/tx, unchanged, running beside the real receiver and flight controller. Your sticks turn its pots, the buttons flip its switches, and everything you see on it (screen, lights, beeps, link %) is decided by that code.',
     sections: [
-      { heading: 'Real firmware', items: ['Arming: switch on with the throttle at the bottom and AUX off. Already on at power-up = ARM BLOCKED until you switch it off.', 'BOOT: hold 2 s to calibrate the sticks (3 steps, shown on its screen). Untick “TX sticks calibrated” to try it from scratch.', 'USB serial: its status line every second; type s for a band scan (disarmed).', 'Faults: “TX throttle wire breaks” and the TX batteries slider test its own safety checks.'] },
+      { heading: 'Real firmware', items: ['Arming: switch on with the throttle at the bottom and AUX off. Already on at power-up = ARM BLOCKED until you switch it off.', 'BOOT: hold 2 s to calibrate the sticks (3 steps, shown on its screen). Untick “TX sticks calibrated” to try it from scratch.', 'USB serial: its status line every second; type s for a band scan (disarmed).', 'Faults: “TX throttle wire breaks” and the TX batteries slider test its own safety checks.', 'Pilot lock (tick it in Power-up): it only arms after a saved finger touched its fingerprint sensor. Serial f adds a finger, f0 removes the lock.'] },
       { heading: 'Keyboard', items: ['W / S: Throttle (hold Shift for faster)', 'A / D: Yaw (quad) or Rudder (planes)', '↑ / ↓: Pitch / Elevator · ← / →: Roll / Aileron', 'Space: ARM switch · 1/2/3: Mode · H: RTH · L: Land · O: AUX off', '] / [: Elevator trim · Backspace: Restart', 'C: Cycle camera (Pilot → Chase → Cockpit/FPV → Top) · V: Center view'] },
       { heading: 'Mouse / Touch', items: ['Drag scene to orbit around aircraft (or turn head inside Cockpit/FPV)', 'Shift-drag or right-drag to pan across the map like Google Maps', 'Scroll wheel / pinch to zoom · double-click to reset view'] },
     ],
@@ -534,7 +534,9 @@ function putOnFinal() {
   const h = startHeading * Math.PI / 180, val = inValley(), P = viewScale().P, go = ms => { const e = st.t + ms / 1000; for (let i = 0; i < ms && st.t < e; i++) { sim.sticks(tx); if (sim.tx) sim.tx.input(tx); sim.run(4); st = sim.state(); } };
   if (world.on) { const O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P); sim.ground(g.ground / P); }
   Object.assign(tx, { roll: 1500, pitch: 1500, yaw: 1500, thr: 1000, aux: 1000 }); trimE = 0;
-  go(planeFc && st.gpsFitted ? 5600 : 600); setArm(true);
+  go(planeFc && st.gpsFitted ? 5600 : 600);
+  if (sim.tx?.lock) { go(2500); sim.tx.finger(1); go(1800); sim.tx.finger(0); go(300); }   // (pilot lock: touch the sensor)
+  setArm(true);
   for (let i = 0; i < 70 && !(st.armed && (st.hasHome || !planeFc || !st.gpsFitted)); i++) go(200);   // (home is saved after ~5 s of a good, still fix)
   if (!st.armed) { setArm(false); UI.toast('It would not arm, so you start on the runway instead', 4000); return false; }
   const sigma = Math.pow(1 - 2.25577e-5 * ($('simAir').checked ? fieldElev : 0), 4.2559);
@@ -559,7 +561,7 @@ async function powerUp() {
   try {
     const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: f.heading || 0, soc: 1,
-                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked,
+                               realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked, txLock: $('hwTxLock').checked,
                                planeFc: $('hwPlaneFc').checked });
     if (gen !== powerGen) return;                // superseded while loading
     sim = made;
@@ -2631,6 +2633,7 @@ const txUi = {
     $('txBreak')?.classList.remove('on');
     if (sim?.tx) { sim.tx.packV = this.packV; sim.tx.broken = 255; }
     document.body.classList.toggle('no-realtx', !sim?.tx);
+    $('txLockRow').hidden = !sim?.tx?.lock;
     $('txFwTag').textContent = sim?.tx ? 'REAL FIRMWARE' : 'MODEL';
     $('txConsole').textContent = '';
     this.drawOled(sim?.tx ? [{ big: true, x: 0, y: 12, text: 'Booting…' }] : [{ big: true, x: 0, y: 12, text: 'Model TX' }, { big: false, x: 0, y: 30, text: 'Real firmware is off:' }, { big: false, x: 0, y: 42, text: 'tick it in Power-up' }]);
@@ -2693,6 +2696,11 @@ const txUi = {
     const bindTxt = s.binding > 0 ? 'binding…' : rb?.bindMode ? 'receiver in bind mode' : rb && rb.boundId && rb.boundId !== (s.linkId | 0) ? `receiver bound to M${rb.boundId & 7}: ignores this model` : rb?.boundId ? 'receiver bound ✓' : '';
     setT('txBindSt', bindTxt);
     setC('txBindSt', `tx-bind-st${/ignores|bind mode/.test(bindTxt) ? ' warn' : /✓/.test(bindTxt) ? ' ok' : ''}`);
+    if (t.lock) {
+      const L = s.lock | 0;
+      setT('txLockSt', L === 2 ? (s.blocked ? 'locked: touch, then ARM off and on' : 'locked: touch the sensor') : L > 2 ? 'adding a finger…' : L === 1 ? (s.fingers ? 'unlocked ✓' : 'no finger saved: no lock') : 'sensor starting…');
+      setC('txLockSt', `tx-bind-st${L === 2 ? ' warn' : L === 1 && s.fingers ? ' ok' : ''}`);
+    }
     $('txFace').classList.toggle('armed', s.armed > 0);
     $('txFace').classList.toggle('alarm', s.linkState === 2 || s.stickFault > 0 || s.battState === 2);
     Anim.set($('txRadio'), s.linkState === 2 || (!s.ever && s.calStep) ? 'radio-lost' : 'radio-link');
@@ -2787,6 +2795,11 @@ $('txBind').onclick = () => {
   sim.rxRebind();                                    // receiver powered up with A5 to GND = bind mode
   sim.tx.key('b\n');                                // transmitter: send its link ID (serial b / page 6, hold BOOT 5 s)
   UI.toast('Receiver restarted with A5 to GND (bind mode) · transmitter binding… On real boards: remove the A5 wire afterwards.', 5000);
+};
+for (const [id, n] of [['txFinger1', 1], ['txFinger2', 2]]) $(id).onclick = () => {
+  const t = sim?.tx; if (!t) return;
+  t.finger(n); $(id).classList.add('on');            // a touch lasts 1.2 s
+  clearTimeout(t.fingerOff); t.fingerOff = setTimeout(() => { t.finger(0); for (const b of ['txFinger1', 'txFinger2']) $(b).classList.remove('on'); }, 1200);
 };
 $('txSerialBtn').onclick = () => {
   const box = $('txSerial'); box.hidden = !box.hidden;

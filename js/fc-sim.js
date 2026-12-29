@@ -113,7 +113,7 @@ class TxSim {
   static S = { armed: 0, blocked: 1, calibrated: 2, calStep: 3, led: 4, red: 5, green: 6, buzzer: 7, link: 8, rxLink: 9,
                ever: 10, linkState: 11, stickFault: 12, battMv: 13, battState: 14, channel: 15, pa: 16,
                roll: 17, pitch: 18, thr: 19, yaw: 20, arm: 21, mode: 22, aux: 23,
-               model: 24, linkId: 25, binding: 26, rxReset: 27, fixAge: 28, noBreakCheck: 29 };
+               model: 24, linkId: 25, binding: 26, rxReset: 27, fixAge: 28, noBreakCheck: 29, lock: 30, fingers: 31 };
   static KEYS = Object.keys(TxSim.S);
 
   static async load() {
@@ -156,7 +156,7 @@ class TxSim {
   }
 
   constructor(opts) {
-    this.cal = opts.txCalibrated !== false; this.oled = opts.txOled !== false;
+    this.cal = opts.txCalibrated !== false; this.oled = opts.txOled !== false; this.lock = !!opts.txLock;
     this.started = false; this.suspended = false; this.rewinding = false;
     this.boot = false; this.packV = 5.6; this.broken = 255;
   }
@@ -174,7 +174,7 @@ class TxSim {
   }
   run(now) {
     const x = this.x;
-    if (!this.started) { x.tx_power_up(now, this.cal ? 1 : 0, this.oled ? 1 : 0); this.started = true; }
+    if (!this.started) { x.tx_finger_setup(this.lock ? 1 : 0, this.lock ? 1 : 0); x.tx_power_up(now, this.cal ? 1 : 0, this.oled ? 1 : 0); this.started = true; }
     x.tx_set_world(now);
     if (this.suspended) { x.asyncify_start_rewind(this.buf); this.rewinding = true; }
     x.tx_run();                                             // returns when it unwinds at its next wait
@@ -193,6 +193,7 @@ class TxSim {
     let e = p; while (b[e]) e++;
     return FcSim.DEC.decode(b.subarray(p, e));
   }
+  finger(n) { this.x.tx_finger(n); }                     // fingerprint sensor: 0 = nothing on it, 1 = the saved finger, 2+ = others
   console() { return this.cstr(this.x.tx_console()); }
   clearConsole() { this.x.tx_console_clear(); }
   // The status screen: [{ big, x, y, text }] as the firmware drew it (baseline y, 128x64).

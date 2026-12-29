@@ -136,6 +136,7 @@ const HX_PROJECTS = (() => {
       ['Battery divider middle', 'GPIO 35', 'switched + → 220 kΩ → GPIO 35 → 100 kΩ → GND, plus 100 nF to GND'],
       ['Power', 'VIN + GND', '4×AA (4.8–6.0 V) → power switch → VIN & nRF24 adapter (switch OFF on USB)'],
       ['BOOT button / LED', 'GPIO 0 / GPIO 2', 'stick calibration / armed'],
+      ['Fingerprint sensor TX / RX (optional pilot lock)', 'GPIO 34 / GPIO 2', 'sensor TX → GPIO 34, sensor RX → GPIO 2, GND → GND, power as the label on the sensor says. 4 jumper wires, not on the schematic yet. Unplug it to upload'],
       ['Status light red / green (optional)', 'GPIO 21 / GPIO 22', 'RGB LED, 330 Ω each; longest leg to GND (common cathode) or 3.3 V (common anode)'],
       ['OLED screen SDA / SCL (optional)', 'GPIO 14 / GPIO 15', 'VCC 3.3 V; OLED_SH1106 for the 1.3"'],
     ] },

@@ -247,6 +247,12 @@
           <button type="button" id="txBind" title="Power the receiver up with A5 wired to GND (bind mode), then the transmitter sends its link ID: the receiver learns this transmitter + model">Bind receiver</button>
           <span class="tx-bind-st" id="txBindSt"></span>
         </div>
+        <div class="tx-bind" id="txLockRow" hidden>
+          <small>Finger</small>
+          <button type="button" id="txFinger1" title="Touch the transmitter's fingerprint sensor with the saved finger">Your finger</button>
+          <button type="button" id="txFinger2" title="Somebody else touches the sensor">Someone else</button>
+          <span class="tx-bind-st" id="txLockSt" role="status"></span>
+        </div>
         <div class="tx-serial" id="txSerial" hidden>
           <pre class="fly-console" id="txConsole"></pre>
           <form id="txCmdForm" class="fly-cmd">
@@ -336,6 +342,7 @@
           <label class="wide"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
           <label><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
           <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>
+          <label class="wide"><input type="checkbox" id="hwTxLock"> Pilot lock (fingerprint sensor on the transmitter)</label>
           <label class="wide"><input type="checkbox" id="hwWorld" checked> Real 3D world (terrain, buildings)</label>
           <label class="wide">Start at <select id="hwPlace"><option value="valley">Hangar-X Valley (mountains, lake, city)</option><option value="field">My field (Settings)</option><option value="haab">Bole airport (HAAB), runway</option></select></label>
           <label class="wide">Planes start <select id="hwFrom"><option value="hangar">In the hangar: taxi to the runway</option><option value="runway">On the runway, ready to go</option></select></label>

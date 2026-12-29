@@ -183,6 +183,9 @@ const HX_PART_ART = (() => {
     'rx-led': rgbLedReal,
     'tx-led': rgbLedReal,
     'fc-oled': () => oledReal('READY 12.4V', 'RX ok  baro ok'),
+    'tx-finger': () => `<rect x="24" y="14" width="72" height="56" rx="6" fill="#1b1d22" stroke="#4b5058"/><rect x="40" y="22" width="40" height="40" rx="5" fill="#0c1a2b" stroke="#6b7280"/>
+      <g fill="none" stroke="#f1ab15" stroke-width="1.8" stroke-linecap="round"><path d="M60 40v7"/><path d="M55 49v-8a5 5 0 0 1 10 0v6"/><path d="M50 46v-5a10 10 0 0 1 20 0v7"/><path d="M47 36a15 15 0 0 1 26 0"/><path d="M61 55c3-1 4-3 4-5"/></g>
+      <path d="M96 30h14M96 37h14M96 44h14M96 51h14" stroke="#d6d9de" stroke-width="2.4" stroke-linecap="round"/>`,
     'tx-oled': () => oledReal('ARMED  TX 99%', 'quad 12.4V  8s'),
 
     nano: () => `<rect x="16" y="20" width="88" height="44" rx="3" fill="#154c94" stroke="#60a5fa" stroke-width="1.3"/>
@@ -429,6 +432,7 @@ const HX_PART_ART = (() => {
     'rx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→A4', 'G 330Ω→A3'], ['GND'], 'COMMON CATHODE'),
     'tx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→21', 'G 330Ω→22'], ['GND'], 'COMMON CATHODE'),
     'fc-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 18', 'SCL 19'], 'DISARMED ONLY'),
+    'tx-finger': () => schBox('#231e14', '#f1ab15', '#fde68a', 'FINGERPRINT', ['V+ SEE LABEL', 'GND'], ['TX → 34', 'RX ← 2'], 'OPTIONAL LOCK'),
     'tx-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 14', 'SCL 15'], 'SSD1306 / SH1106'),
     nano: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'NANO RX', ['D2 PPM', 'RX0 TLM', 'A2..A4'], ['D7 CE', 'D8 CSN', 'D11..13']),
     'rx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'nRF24L01+', ['3.3V ADP', 'GND'], ['CE D7', 'CSN D8', 'SPI D11-13']),

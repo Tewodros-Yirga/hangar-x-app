@@ -41,6 +41,7 @@ const HX_BOM = (() => {
     { id: 'tx-cap100n', pid: 'tx-cap-batt', name: 'Ceramic capacitor 100 nF (code 104), GPIO 35 to GND', n: 1, need: 'req', shop: [['ceramic-capacitor', 1, '100 nF']], have: 'yes', sch: ['capacitor:100nF*1'], note: 'The 68 nF ones you bought (code 683) work here: it only smooths the reading.' },
     { id: 'tx-case', pid: 'case', name: 'Case of the old toy transmitter', n: 1, need: 'req', shop: [], have: 'yes', local: 'reused' },
     BUZ('tx-buzzer', 'tx-buzz', 'transmitter', '3.3 V', 'yes'), NPN('tx-npn', 'tx-npn', 'transmitter', 'GPIO 27'),
+    { id: 'tx-finger', pid: 'tx-finger', name: 'Fingerprint sensor, R307 / AS608 type (pilot lock)', n: 1, need: 'opt', shop: [['r307-finger-print-sensor', 1]], alt: [['AS608', 'as608']], have: 'yes', note: 'The transmitter then arms only after a saved finger touched it. 4 wires: TX → GPIO 34, RX → GPIO 2, GND, and power as its own label says (3.3 V or 5 V type). See "Pilot lock" in rc-link-new/WIRING.md.' },
     LED('tx-led', 'tx-led', 'transmitter', 'yes'), OLED('tx-oled', 'tx-oled', 'transmitter', 'yes'),
   ] };
 
