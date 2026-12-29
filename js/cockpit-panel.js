@@ -293,7 +293,7 @@ const CockpitPanel = (() => {
     // top strip
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x, y, w, 14);
     ctx.font = `600 9px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = Y; ctx.fillText('PFD', x + 4, y + 7);
-    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(`TAS ${Math.round((d.tas || 0) * 1.944)}KT  AOA ${(d.aoa || 0).toFixed(0)}°`, x + w - 4, y + 7);
+    ctx.fillStyle = W; ctx.textAlign = 'right'; ctx.fillText(`TAS ${Math.round((d.tas || 0) * 1.944)}KT  AOA ${Math.round(d.aoa || 0) || 0}°`, x + w - 4, y + 7);
     if (d.aoa > 11) { ctx.fillStyle = RED; ctx.font = `700 12px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText('STALL', cx, cy - h * 0.25); }
     ctx.restore();
   }

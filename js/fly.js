@@ -1243,7 +1243,7 @@ function updateLife(dtS, x, y, z, hdg) {
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
   for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; const dk = 0.22 + 0.78 * atmos.night; s.userData.hs.scale.setScalar(s.userData.halo * dk); }
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
-  if (lights.beacon) { const b = (t % 1.0) < 0.14; lights.beacon.userData.hs.material.opacity = b ? 1 : 0.08; lights.beacon.userData.hs.scale.setScalar(b ? 0.35 : 0.15); }
+  if (lights.beacon) { const b = (t % 1.0) < 0.14; const dk = 0.3 + 0.7 * atmos.night; lights.beacon.userData.hs.material.opacity = b ? 0.9 : 0.06; lights.beacon.userData.hs.scale.setScalar((b ? 0.24 : 0.1) * dk); }
   for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
   // prop-wash dust / low-water spray
   const overWater = !!atG?.water;
@@ -1539,10 +1539,6 @@ function buildCockpit(kind) {
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals();
     const cowl = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: c172 ? 0xf1efe8 : 0xeceef0, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.8 }));
     g.add(cowl);
-    // matte anti-glare strip conforming flush along top of engine cowling (follows S curve)
-    { const agP = [], agI = []; S.slice(0, 5).forEach(([z, hw, ty], i) => { const w2 = hw * 0.42; agP.push(-w2, ty + 0.03, z, w2, ty + 0.03, z); if (i) { const a0 = (i - 1) * 2; agI.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); } });
-      const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute(agP, 3)); ag.setIndex(agI); ag.computeVertexNormals();
-      g.add(new THREE.Mesh(ag, mat(0x16181c, { r: 0.96, side: THREE.DoubleSide }))); }
   }
   add(new THREE.BoxGeometry(W + 1.4, 0.3, 16), mat(0x1d1f22), 0, ey - 9.0, ez + 2.4);                       // floor, right up to the firewall
   for (const sx of [ex, -ex]) add(new THREE.BoxGeometry(2.6, 0.08, 3.8), mat(0x101114, { r: 0.96, tex: true }), sx, ey - 8.82, pz - 0.55);   // ribbed rubber footwell mats
@@ -1579,14 +1575,12 @@ function buildCockpit(kind) {
     const lin = mat(0xd2ccbe, { r: 0.95, side: THREE.DoubleSide }), rx = u => u * (W / 2 + 0.62), ry = u => hy - 0.38 + 0.95 * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5));
     loft(Array.from({ length: 13 }, (_, i) => ez - 5.6 + i * (hz - 0.05 - ez + 5.6) / 12).map((z, i, a) => Array.from({ length: 25 }, (_, j) => { const u = j / 12 - 1, f = i / 12; return [rx(u), ry(u) - 0.12 * f ** 6, z + (1 - u * u) * 0.55 * f ** 3]; })), lin);   // headliner: one gentle vault, its front edge bowed like the windshield
     tube(Array.from({ length: 13 }, (_, j) => { const u = j / 6 - 1; return [rx(u), ry(u) - 0.14, hz + (1 - u * u) * 0.55]; }), 0.17, frame);                                  // windshield header, rounded
-    const visorM = new THREE.MeshStandardMaterial({ color: 0x0f172a, transparent: true, opacity: 0.42, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
     for (const sx of [-1, 1]) {
       tube([[sx * (W / 2 + 0.2), top - 0.35, pz + 0.35], [sx * (W / 2 + 0.36), top + 0.75, pz - 0.75], [sx * (W / 2 + 0.52), hy - 0.75, hz + 0.75], [sx * (W / 2 + 0.6), hy - 0.42, hz]], 0.16, frame);   // A-pillar, curving into the roof
       tube([[sx * (W / 2 + 0.62), hy - 0.42, hz], [sx * (W / 2 + 0.64), hy - 0.4, ez], [sx * (W / 2 + 0.62), hy - 0.42, ez - 5.4]], 0.17, frame);     // door top
       tube([[sx * (W / 2 + 0.62), hy - 0.4, ez - 1.5], [sx * (W / 2 + 0.62), ey - 0.6, ez - 1.35], [sx * (W / 2 + 0.55), ey - 2.6, ez - 1.2]], 0.2, frame);   // door post behind your shoulder
       const vent = add(new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x77746c, { r: 0.45 }), sx * 3.2, hy + 0.42, ez + 2.7, Math.PI); vent.scale.y = 0.7;   // eyeball air vents
       tube([[sx * 3.4, hy + 0.35, ez + 0.6], [sx * 3.4, hy - 0.02, ez + 0.9], [sx * 3.4, hy - 0.02, ez + 1.7], [sx * 3.4, hy + 0.35, ez + 2.0]], 0.07, mat(0x8d8a82, { r: 0.6 }));   // grab handle
-      const vis = add(new THREE.PlaneGeometry(3.2, 0.85), visorM, sx * 2.5, hy + 0.02, hz - 0.25, -0.35, 0, 0); vis.renderOrder = 3;   // hinged sun visor
       rod([sx * 5.78, ey - 3.6, ez + 2.0], [sx * 10.6, hy + 0.9, ez + 2.2], 0.16, mat(0xf0efeb, { r: 0.36 }));   // iconic C172 wing strut outside door window
       rod([sx * 5.66, ey - 3.75, ez + 1.99], [sx * 6.08, ey - 3.3, ez + 2.01], 0.2, mat(0x2a2c30, { r: 0.5 }));
     }
@@ -2145,7 +2139,7 @@ function draw3d(dtS) {
     camera.position.copy(_vEye);
     camera.up.copy(_vUp);
     camera.lookAt(_vLook);
-    const asp = camera.aspect || 1.6, baseFov = aircraft > 0 ? Math.min(62, Math.max(52, 52 + (1.35 - asp) * 22)) : 84;
+    const asp = camera.aspect || 1.6, baseFov = aircraft > 0 ? Math.min(74, Math.max(60, 60 + (1.7 - asp) * 22)) : 84;
     setFov(baseFov / Math.max(0.6, Math.min(2.0, zoom)));
   } else {
     const panWX = cam === 'chase' ? Math.cos(h) * camOff.panX - Math.sin(h) * camOff.panZ : camOff.panX;
@@ -2323,7 +2317,7 @@ function draw3d(dtS) {
 const MODES = ['Stabilise', 'Alt hold', 'Pos hold'];
 let lastConsole = '', alertMsg = '';
 function fmtTime(s) { const m = Math.floor(s / 60); return `${String(m).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`; }
-const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '--');
+const num = (v, d = 1) => { if (!Number.isFinite(v)) return '--'; const s = v.toFixed(d); return +s === 0 ? (0).toFixed(d) : s; };   // (never "-0.0")
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
