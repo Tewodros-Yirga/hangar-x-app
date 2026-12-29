@@ -432,7 +432,7 @@ const HX_PART_ART = (() => {
     'rx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→A4', 'G 330Ω→A3'], ['GND'], 'COMMON CATHODE'),
     'tx-led': () => schBox('#231e14', '#fbbf24', '#fde68a', 'RGB LED', ['R 330Ω→21', 'G 330Ω→22'], ['GND'], 'COMMON CATHODE'),
     'fc-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 18', 'SCL 19'], 'DISARMED ONLY'),
-    'tx-finger': () => schBox('#231e14', '#f1ab15', '#fde68a', 'FINGERPRINT', ['V+ SEE LABEL', 'GND'], ['TX → 34', 'RX ← 2'], 'OPTIONAL LOCK'),
+    'tx-finger': () => schBox('#231e14', '#f1ab15', '#fde68a', 'FINGERPRINT', ['V+', 'GND'], ['TX → 34', 'RX ← 2'], 'V+ : SEE ITS LABEL'),
     'tx-oled': () => schBox('#0f2530', '#38bdf8', '#7dd3fc', 'OLED I²C', ['VCC 3V3', 'GND'], ['SDA 14', 'SCL 15'], 'SSD1306 / SH1106'),
     nano: () => schBox('#12223a', '#4da3ff', '#84c5ff', 'NANO RX', ['D2 PPM', 'RX0 TLM', 'A2..A4'], ['D7 CE', 'D8 CSN', 'D11..13']),
     'rx-nrf': () => schBox('#0f281f', '#34d399', '#6ee7b7', 'nRF24L01+', ['3.3V ADP', 'GND'], ['CE D7', 'CSN D8', 'SPI D11-13']),
