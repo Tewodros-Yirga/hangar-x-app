@@ -2430,3 +2430,19 @@ body.cam-cockpit .fly-doing { top: 12px !important; bottom: auto !important; fon
 .modal:has(.pt-grid) .modal-body { overflow: visible; max-height: none; }
 .pt-head { position: sticky; top: -20px; z-index: 2; margin: -12px 0 0; padding: 14px 0 1px; background: #10141c; }
 @media (max-width: 560px) { .pt-top { flex-wrap: nowrap; gap: 6px; } .pt-top .seg { flex: 1 1 0; } .pt-top .seg-btn { padding: 8px 6px; font-size: 13px; white-space: normal; } .pt-now { font-size: 14px; } }
+
+/* ---------- Upload firmware (Settings > Bench) ---------- */
+.bench-head { flex-wrap: wrap; }
+.modal:has(.up-body) { width: min(560px, 100%); }
+.up-body { display: grid; gap: 12px; } .up-line { margin: 0; font-size: 14px; line-height: 1.45; } .up-line:empty { display: none; }
+.up-list { display: grid; gap: 8px; } .up-list:empty { display: none; }
+.up-item { display: grid; gap: 2px; text-align: left; padding: 11px 14px; border: 1px solid #3a3d45; border-radius: 9px; background: #14161b; color: var(--fg); font: inherit; }
+button.up-item { cursor: pointer; } button.up-item:hover, .up-item.on { border-color: var(--y); } .up-item b { color: var(--y); font-size: 15px; } .up-item small { color: #b5b8bf; font-size: 12.5px; }
+.up-drop { padding: 24px 14px; border: 2px dashed #555; border-radius: 10px; background: transparent; color: var(--fg); font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.up-drop:hover, .up-drop.over { border-color: var(--y); background: rgba(241,171,21,.08); }
+.up-item:focus-visible, .up-drop:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.up-how summary { cursor: pointer; color: var(--y); font-size: 14px; } .up-how p { margin-top: 8px; color: #c9ccd2; }
+.up-before { margin: 0; padding: 10px 14px 10px 32px; border-radius: 8px; background: rgba(241,171,21,.12); border-left: 3px solid var(--y); font-size: 14px; line-height: 1.6; }
+.up-ok { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; } .up-ok input { accent-color: var(--y); width: 18px; height: 18px; flex: none; }
+.up-bar { height: 10px; border-radius: 5px; background: #000; border: 1px solid #444; overflow: hidden; } .up-bar[hidden] { display: none; } .up-bar i { display: block; height: 100%; width: 0; background: var(--y); transition: width .2s; }
+.up-body .btn:disabled, .pt-grid .btn:disabled { opacity: .4; cursor: not-allowed; }

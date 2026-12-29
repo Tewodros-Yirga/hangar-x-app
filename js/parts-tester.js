@@ -33,7 +33,7 @@ window.PartsTester = (() => {
     const idle = () => {
       if (!window.Bench || !Bench.supported) return say('This browser has no USB serial. Use Chrome or Edge on a computer.');
       say(Bench.linked() ? 'Wire one part as shown, then press Test. Unplug the USB cable while you change wires.'
-        : 'Upload the parts-tester project to your ESP32 (PlatformIO), plug it in, then press Connect.');
+        : 'Put the Parts tester program on your ESP32 first (Bench → Upload firmware), then press Connect.');
     };
     const save = (id, v, why) => { const all = load(); all[id] = { v, why, t: Date.now() }; try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { UI.toast('Couldn\'t save the result: storage is full'); } draw(); };
     const onLine = e => { const m = /^DO\s+(.*)/.exec(e.detail); if (m && running) say(m[1], 'do'); };
@@ -46,7 +46,7 @@ window.PartsTester = (() => {
       const b = board;
       try {
         const who = await Bench.ask(`board ${b}`, /parts tester ready \(board (tx|fc)\)/, 2500);
-        if (!who.includes(`parts tester ready (board ${b})`)) throw new Error('This board isn\'t running the parts tester. Upload the parts-tester project to it, then try again.');
+        if (!who.includes(`parts tester ready (board ${b})`)) throw new Error('This board isn\'t running the parts tester. Upload the Parts tester program to it (Bench → Upload firmware), then try again.');
         const text = await Bench.ask(id, new RegExp(`RESULT ${id} \\w+ .*\\n|STOPPED ${id}`), 60000);
         const m = new RegExp(`RESULT ${id} (\\w+) (.*)`).exec(text);
         running = '';

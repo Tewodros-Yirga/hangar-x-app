@@ -14,6 +14,7 @@ Flights are stored only in your browser on your own device. Nothing is uploaded.
 
 - [Leaflet](https://leafletjs.com) 1.9.4: map library, BSD 2-Clause License (`vendor/leaflet/LICENSE`)
 - [Rajdhani](https://fonts.google.com/specimen/Rajdhani) font by Indian Type Foundry: SIL Open Font License 1.1 (`vendor/fonts/OFL.txt`)
+- [esptool-js](https://github.com/espressif/esptool-js) 0.8.1 by Espressif: Apache License 2.0 (`vendor/esptool/LICENSE`)
 - Satellite imagery © Esri; street map © OpenStreetMap contributors
 
 This repository is published automatically from a private development repository.

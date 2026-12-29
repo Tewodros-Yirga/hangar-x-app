@@ -128,3 +128,12 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 ## 9. Publishing updates (developer)
 
 The public site is a copy of `companion-app/`, published from the private Hangar-X repository with `tools/publish-app.sh`. See `tools/PUBLISHING.md` there.
+
+## Uploading firmware from the app
+Chrome or Edge on a computer: **Settings → Bench (USB) → Upload firmware**. No VS Code needed, and the Arduino Nano works from a Mac too.
+
+1. Get the files (`.hxfw`, one per device): GitHub → Hangar-x → Actions → newest "Firmware build" → Artifacts → `hangarx-firmware`, then unzip. Or build them: `node tools/make-firmware.mjs` (not the Nano's on a Mac) and open the app from `http://localhost:8000`.
+2. Choose the file, do what the list says (props off, battery out), tick it, press Upload, and pick the USB port.
+3. Wait for "Done and checked". Saved settings on the board stay.
+
+Keep these files to yourself: they contain GPL-licensed library code, which may only be handed on together with the source.
