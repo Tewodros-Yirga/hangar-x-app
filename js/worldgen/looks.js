@@ -69,7 +69,7 @@ export function createLooks(THREE) {
     fPars: /* glsl */`varying float vWet; varying vec3 vNW; uniform sampler2D uA,uB; uniform mediump sampler2DArray uG; vec3 gN; float gRel;
       float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float ih(ivec2 p){ uint h=uint(p.x)*374761393u+uint(p.y)*668265263u; h=(h^(h>>13))*1274126177u; return float((h^(h>>16))&1023u)/1024.; }
-      vec4 mat4s(float l, vec2 uv, vec2 gx, vec2 gy, float d){ if(d>5200.) return vec4(.5); float k=smoothstep(60.,500.,d); vec4 a=d<900.?textureGrad(uG,vec3(uv,l),gx,gy):vec4(.5), b=textureGrad(uG,vec3(uv.yx*.137+.31,l),gx.yx*.137,gy.yx*.137); vec4 c=mix(a,b,.35+.45*k); if(d<70.){ vec4 f=textureGrad(uG,vec3(uv*5.3,l),gx*5.3,gy*5.3); c+=(f-.5)*.75*(1.-smoothstep(25.,70.,d)); } return mix(c,vec4(.5),smoothstep(3600.,5200.,d)); }`,
+      vec4 mat4s(float l, vec2 uv, vec2 gx, vec2 gy, float d){ if(d>3400.) return vec4(.5); float k=smoothstep(60.,500.,d); vec4 a=d<900.?textureGrad(uG,vec3(uv,l),gx,gy):vec4(.5), b=textureGrad(uG,vec3(uv.yx*.137+.31,l),gx.yx*.137,gy.yx*.137); vec4 c=mix(a,b,.35+.45*k); if(d<70.){ vec4 f=textureGrad(uG,vec3(uv*5.3,l),gx*5.3,gy*5.3); c+=(f-.5)*.75*(1.-smoothstep(25.,70.,d)); } return mix(c,vec4(.5),smoothstep(2200.,3400.,d)); }`,
     fCol: /* glsl */`{
       vec2 xz=vWP.xz; float D=distance(vWP,cameraPosition); vec2 q=(xz+${HALF}.)/${HALF * 2}.; float inn=step(abs(xz.x),20400.)*step(abs(xz.y),20400.);
       vec4 A=texture2D(uA,q), B=texture2D(uB,q); vec3 tn; tn.xz=(A.xy*255.-128.)/127.; tn.y=sqrt(max(.05,1.-dot(tn.xz,tn.xz)));
@@ -103,7 +103,7 @@ export function createLooks(THREE) {
       // town: paving, yards, lawns
       vec3 pav=mix(vec3(.15,.148,.14),vec3(.25,.235,.205),w3.r)*(gr.rgb*.6+.7)*(.75+.5*w3.a); c=mix(c,mix(grass*.95,pav,smoothstep(.60,.74,town*.38+w3.r*.52)),smoothstep(.04,.3,town));
       // downtown: granite slabs laid in rows, a dark band every 14.4 m, and square lawns with a stone kerb
-      float pvK=0., pvR=0.; { float core=(1.-smoothstep(760.,1000.,distance(xz,vec2(1150.,4450.))+(w2.a-.5)*160.))*smoothstep(.02,.12,town), sd=stD(xz), pv=(1.-smoothstep(12.6,12.6+max(.12,fwidth(sd)),sd))*step(.001,town)*(1.-smoothstep(2080.,2180.,distance(xz,vec2(1150.,4450.))));
+      float pvK=0., pvR=0.; if(town>.001&&distance(xz,vec2(1150.,4450.))<2180.){ float core=(1.-smoothstep(760.,1000.,distance(xz,vec2(1150.,4450.))+(w2.a-.5)*160.))*smoothstep(.02,.12,town), sd=stD(xz), pv=(1.-smoothstep(12.6,12.6+max(.12,fwidth(sd)),sd))*step(.001,town)*(1.-smoothstep(2080.,2180.,distance(xz,vec2(1150.,4450.))));
         if(max(core,pv)>.01){ vec2 q=mat2(.9916,-.1296,.1296,.9916)*xz; float fw=max(fwidth(q.x),fwidth(q.y)), w=max(fw,.004);
           bool walk=pv>core*.5; vec2 sz=walk?vec2(.9,.6):vec2(1.2,.8), qb=q; qb.x+=mod(floor(q.y/sz.y),2.)*sz.x*.5; vec2 id=floor(qb/sz), e=(.5-abs(fract(qb/sz)-.5))*sz; float m=min(e.x,e.y);
           vec2 bq=(.5-abs(fract(q/14.4)-.5))*14.4; float bd=(1.-smoothstep(.3,.3+w,min(bq.x,bq.y)))*(1.-pv);
@@ -119,7 +119,7 @@ export function createLooks(THREE) {
       float sh=1.-smoothstep(.4,2.6,vWet+(w3.a-.5)*1.6); float sea=smoothstep(-6900.,-7300.,xz.y)*step(xz.y,-6900.); sh=max(sh,sea*(1.-smoothstep(3.3,4.6,vWet+(w3.a-.5)*1.4))*(1.-smoothstep(.06,.16,sl))); vec3 sand=mix(mix(vec3(.33,.28,.19),vec3(.22,.2,.165),w3.r),mix(vec3(.66,.55,.38),vec3(.56,.46,.31),w3.r),sea)*(gr.rgb*mix(1.1,.5,sea)+mix(.45,.72,sea)); c=mix(c,sand*mix(.5,1.,smoothstep(-.1,.7,vWet)),sh);
       if(D<150.&&kr<.9){ float d1=texture2D(uWx,xz/1.7).a-.5, d2=texture2D(uWx,xz.yx/.49).a-.5; c*=1.+(d1*.55+d2*.75*(1.-smoothstep(20.,80.,D)))*(1.-smoothstep(60.,150.,D))*(1.-kr)*(1.-.9*pvK); }
       c*=1.-uWet*.35; float cv=cr1*.6+cr2*.4; gRel=mix(mix(g.a*.10,rk.a*1.5,kr),cv*9.*smoothstep(400.,1500.,D),forest*(1.-kr)*smoothstep(400.,900.,D)); gRel=mix(gRel,pvR,step(.5,pvK)); diffuseColor.rgb=c; }`,
-    fNorm: /* glsl */`{ vec3 p=vWP-cameraPosition, dx=dFdx(p), dy=dFdy(p); vec3 r1=cross(dy,gN), r2=cross(gN,dx); float dt=dot(dx,r1); vec3 gd=sign(dt)*(dFdx(gRel)*r1+dFdy(gRel)*r2); float k=length(gd); gd*=min(1.,abs(dt)*1.1/max(k,1e-9)); normal=normalize((viewMatrix*vec4(normalize(max(abs(dt),1e-9)*gN-gd),0.)).xyz); }` });
+    fNorm: /* glsl */`{ vec3 p=vWP-cameraPosition, dx=dFdx(p), dy=dFdy(p); float hx=dFdx(gRel), hy=dFdy(gRel); vec3 r1=cross(dy,gN), r2=cross(gN,dx); float dt=dot(dx,r1); vec3 gd=sign(dt)*(hx*r1+hy*r2); float k=length(gd); gd*=min(1.,abs(dt)*1.1/max(k,1e-9)); normal=normalize((viewMatrix*vec4(normalize(max(abs(dt),1e-9)*gN-gd),0.)).xyz); }` });
   // --- trees: instanced; every tree its own size, turn, tint, and sway ---
   const tree = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'tree', {
     vPars: 'attribute vec4 iA; attribute vec4 iB; varying float vT,vSp; varying vec3 vL,vON;',

@@ -21,7 +21,8 @@ async function init(base) {
   // no trees through the metro: a clear strip along it, wider where it dives into the tunnel
   if (map.metro) { const p = map.metro.p; for (let i = 0; i < p.length; i += 3) { const up = p[i + 1] - ground.heightAt(p[i], p[i + 2]); if (up > -11) into(p[i], p[i + 2], { x: p[i], z: p[i + 2], r: up < 7 ? 17 : 10 }); } }
 }
-const blocked = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) { if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } else if (Math.hypot(o.x - x, o.z - z) < o.r + pad * .5) return true; } return false; };
+const WIDE = { 3: 1.15, 4: 1.5, 6: 1.9, 10: 1.18, 11: 1.35, 12: 1.1 };   // how far the base stands out beyond the tower (see architecture.js): nothing may stand in it
+const blocked = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) { if (o.b) { const [bx, bz, a, w, d, , kind] = o.b, g = WIDE[kind] || 1, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w * g / 2 + pad && Math.abs(-X * s + Z * c) < d * g / 2 + pad) return true; } else if (Math.hypot(o.x - x, o.z - z) < o.r + pad * .5) return true; } return false; };
 
 // masks: what grows / what is built where. A: slope normal, forest, moisture (2048²). B: city, farmland, bare rock, height (1024²)
 function masks() {
@@ -88,7 +89,7 @@ function trees(cx, cz) {
 }
 const inStreet = (x, z) => map.roads.some(r => { if (r.c !== 4) return false; for (let i = 0; i < r.p.length; i += 4) if (Math.abs(r.p[i] - x) < 16 && Math.abs(r.p[i + 2] - z) < 16) return true; return false; });
 const nearJ = (x, z, r) => junctions().some(J => Math.abs(J.x - x) < r && Math.abs(J.z - z) < r);
-const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } return false; };
+const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b) { const [bx, bz, a, w, d, , kind] = o.b, g = WIDE[kind] || 1, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w * g / 2 + pad && Math.abs(-X * s + Z * c) < d * g / 2 + pad) return true; } return false; };
 const blocked2 = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
 const fence = () => setBlocked((x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
