@@ -184,9 +184,10 @@ function furnish(D, k) {
     // wider stone plaza, 4 cross walkways, sculpted dual-tier turquoise fountain with lit rim
     D.prism(ring(16), y - 3, y + .12, hex(0xc9bfa9), 0, -1, hex(0xc9bfa9), 6);
     for (const a of [0, Math.PI / 2]) D.prism(rect(x, z, a, 76, 4.6), y - 2, y + .11, hex(0xc9bfa9), 0, -1, hex(0xc9bfa9), 6);
-    D.prism(ring(6.8), y, y + .82, ST, 0, .2, ST, 0); D.prism(ring(6.2), y + .76, y + .84, [.05, .24, .32], 0, .2, [.05, .24, .32], 0);
-    D.prism(ring(6.35), y + .78, y + .86, hex(0x7fd4ff), 11, .2, hex(0x7fd4ff), 11);
-    D.prism(ring(1.25), y, y + 2.1, ST, 0, .2, ST, 0); D.prism(ring(2.7), y + 2.1, y + 2.45, ST, 0, .2, [.09, .32, .38], 0); D.prism(ring(.45), y + 2.35, y + 5.2, [.68, .78, .82], 0, .2, [.82, .88, .92], 0, ring(.1));
+    // the basin: a stone rim standing above the water (seed -2 = water, see looks.js), a light strip under the rim, and a bowl on a foot
+    const LED = hex(0x7fd4ff), rim = (r0, r1, y0, y1, yw, c) => { D.prism(ring(r1), y0, y1, c, 0, .2, null); D.prism(ring(r0).reverse(), yw, y1 - .09, c, 0, .2, null); D.prism(ring(r0).reverse(), y1 - .09, y1 - .03, LED, 11, .2, null); D.prism(ring(r0).reverse(), y1 - .03, y1, c, 0, .2, null); const A = ring(r0), B = ring(r1); for (let i = 0; i < N; i++) { const k = (i + 1) % N; D.quad([B[i][0], y1, B[i][1]], [A[i][0], y1, A[i][1]], [A[k][0], y1, A[k][1]], [B[k][0], y1, B[k][1]], c, 0, .2); } };
+    rim(6.25, 6.85, y - .2, y + .98, y + .7, ST); D.prism(ring(6.27), y, y + .76, ST, 0, -2, [.06, .26, .31], 6);
+    D.prism(ring(1.25), y, y + 2.1, ST, 0, .2, null); D.prism(ring(1.3), y + 1.9, y + 2.2, ST, 0, .2, null, 0, ring(2.75)); rim(2.45, 2.75, y + 2.2, y + 2.55, y + 2.3, ST); D.prism(ring(2.47), y + 2.3, y + 2.42, ST, 0, -2, [.06, .26, .31], 6); D.prism(ring(.32), y + 2.35, y + 3.3, ST, 0, .2, WH, 0, ring(.16));
     // vibrant flowerbeds in all 4 park quadrants + ornamental lamp posts + 12 wooden benches
     const FL = [[.76, .14, .18], [.88, .62, .08], [.58, .18, .64], [.92, .42, .12], [.88, .82, .22]];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

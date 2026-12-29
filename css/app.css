@@ -1710,10 +1710,11 @@ body.tab-hidden *, body.tab-hidden *::before, body.tab-hidden *::after {
   .fly-page .topbar .fly-craft { order: 10; flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
   .fly-page .topbar .fly-craft .seg-btn { padding: 6px 4px; font-size: 12px; }
   .fly-page .topbar .badge { min-width: 0; }
-  .fly-cam { flex-direction: row; width: auto; top: 8px; left: 8px; right: auto; bottom: auto; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 118px); scrollbar-width: none; }
+  .fly-cam { flex-direction: row; width: auto; top: 8px; left: 8px; right: auto; bottom: auto; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 100px); scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); padding-right: 18px; }
   .fly-cam::-webkit-scrollbar { display: none; }
-  .fly-cam button { padding: 5px 8px; font-size: 11px; flex-shrink: 0; }
-  .fly-status { top: 8px; right: 8px; }
+  .fly-cam button { padding: 8px 10px; font-size: 12px; flex-shrink: 0; }
+  .fly-status { top: 10px; right: 8px; padding: 7px 9px; gap: 6px; }
+  .fly-status #rxText { display: none; }   /* the link % is in the top bar already */
   .fly-hud { top: 46px; left: 8px; right: 8px; gap: 8px; }
   .fly-hud canvas { width: 92px; height: 92px; }
   .fly-read { flex: 1; min-width: 0; width: auto; grid-template-columns: 1fr 1fr; gap: 3px 10px; padding: 6px 8px; }
