@@ -85,8 +85,13 @@ const Settings = (() => {
   function deleteProfile(id) {
     const p = readProfiles(); if (p.list.length < 2) return false;
     p.list = p.list.filter(x => x.id !== id); const next = p.list[0].id;
-    p.current = p.current === id ? next : p.current; localStorage.setItem(PKEY, JSON.stringify(p));
-    switchProfile(p.current); return true;
+    const wasCurrent = p.current === id;
+    if (wasCurrent) p.current = next;
+    localStorage.setItem(PKEY, JSON.stringify(p));
+    if (wasCurrent) {                              // load the next one; the deleted one's values go nowhere
+      const s = { ...get(), ...p.list[0].values }; localStorage.setItem(KEY, JSON.stringify(s)); apply(s);
+    }
+    return true;
   }
 
   const typeLabel = s => s.aircraftType === 'Other' ? (s.customType || 'Other') : s.aircraftType;

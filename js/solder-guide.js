@@ -23,7 +23,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 // ---------------------------------------------------------------- resistor colour code
 const COLOURS = [['black', '#151515'], ['brown', '#5a3210'], ['red', '#d42a1e'], ['orange', '#f07a12'], ['yellow', '#f2d21b'],
-  ['green', '#2f9e44'], ['blue', '#2563c9'], ['violet', '#8b3fc6'], ['grey', '#8a8f98'], ['white', '#f4f4f4']];
+  ['green', '#2f9e44'], ['blue', '#2563c9'], ['violet', '#8b3fc6'], ['gray', '#8a8f98'], ['white', '#f4f4f4']];
 function bandsOf(value) {
   const m = /^([\d.]+)\s*([kKM]?)/.exec(String(value)); if (!m) return null;
   const ohms = Math.round(+m[1] * (m[2] === 'M' ? 1e6 : /k/i.test(m[2]) ? 1e3 : 1));
@@ -99,12 +99,15 @@ function txBoard(gap) {
       ceramic('C2', 'H3', 'I3'), npn('Q1', 'H10'), rgb('Status light', 'H7'),
       header('J5', 'Power in', 'W8', [['+6V', ['SW4', '2']], ['GND', [BAT, '-']]]),
       header('J4', 'OLED screen', 'W12', [['GND', [OLED, 'GND']], ['VCC', [OLED, 'VCC']], ['SCL', [OLED, 'SCL']], ['SDA', [OLED, 'SDA']]]),
-      header('J1', 'Left stick', 'W18', [['GND', [L, 'X1_GND']], ['3V3', [L, 'X3_3V3']], ['YAW', [L, 'X2_OUT']], ['THR', [L, 'Y2_OUT']]]),
-      header('J2', 'Right stick', 'W23', [['GND', [R, 'X1_GND']], ['3V3', [R, 'X3_3V3']], ['ROLL', [R, 'X2_OUT']], ['PITCH', [R, 'Y2_OUT']]]),
+      header('J1', 'Left stick', 'W17', [['YAW−', [L, 'X1_GND']], ['YAW', [L, 'X2_OUT']], ['YAW+', [L, 'X3_3V3']], ['THR−', [L, 'Y1_GND']], ['THR', [L, 'Y2_OUT']], ['THR+', [L, 'Y3_3V3']]]),
+      header('J2', 'Right stick', 'W24', [['ROLL−', [R, 'X1_GND']], ['ROLL', [R, 'X2_OUT']], ['ROLL+', [R, 'X3_3V3']], ['PITCH−', [R, 'Y1_GND']], ['PITCH', [R, 'Y2_OUT']], ['PITCH+', [R, 'Y3_3V3']]]),
       header('J3', 'Switches', 'T18', [['GND', ['SW1', '2']], ['ARM', ['SW1', '1']], ['MODE↑', ['SW2 mode', 'A']], ['MODE↓', ['SW2 mode', 'B']], ['AUX↑', ['SW3 aux', 'A']], ['AUX↓', ['SW3 aux', 'B']]]),
       esp32(ESP, 'B16', gap), adapter(ADP, NRF, 'Q2'),
       buzzer('Buzzer', 'N9', 'Q9'), elco('C1', 'Q4', 'R4'),
-      res('R6', 'N13', 'R13'), res('R7', 'N15', 'R15'), res('R8', 'N17', 'R17'), res('R9', 'N19', 'R19'),
+      // stick resistors: 100k wiper to GND (R6-R9), then per pot 470 ohm at the GND end + 1k at the 3V3 end
+      res('R6', 'N13', 'R13'), res('R7', 'N14', 'R14'), res('R8', 'N16', 'R16'), res('R9', 'N17', 'R17'),
+      res('R10', 'N19', 'R19'), res('R11', 'N20', 'R20'), res('R12', 'N22', 'R22'), res('R13', 'N23', 'R23'),
+      res('R14', 'N25', 'R25'), res('R15', 'N26', 'R26'), res('R16', 'N28', 'R28'), res('R17', 'N29', 'R29'),
     ],
     moves: [{ pin: ['C1', '1'], to: [ADP, 'VIN'], why: C1_MOVE }],
     internal: [[ADP, 'VOUT'], [NRF, 'VCC']],
@@ -116,11 +119,11 @@ function txBoard(gap) {
       { id: 'oled', label: OLED, model: 'oled', at: [70, -10], name: 'OLED screen 0.96″ (I²C)',
         wires: [['GND', ['J4', 'GND'], 'black'], ['VCC', ['J4', 'VCC'], 'red'], ['SCL', ['J4', 'SCL'], 'white'], ['SDA', ['J4', 'SDA'], 'green']] },
       { id: 'ls', label: L, model: 'stick', at: [74, 16], name: 'Left stick (yaw / throttle)',
-        wires: [['X1_GND', [L, 'Y1_GND'], 'black', 1], ['X3_3V3', [L, 'Y3_3V3'], 'red', 1],
-                ['X1_GND', ['J1', 'GND'], 'black'], ['X3_3V3', ['J1', '3V3'], 'red'], ['X2_OUT', ['J1', 'YAW'], 'yellow'], ['Y2_OUT', ['J1', 'THR'], 'yellow']] },
+        wires: [['X1_GND', ['J1', 'YAW−'], 'black'], ['X2_OUT', ['J1', 'YAW'], 'yellow'], ['X3_3V3', ['J1', 'YAW+'], 'red'],
+                ['Y1_GND', ['J1', 'THR−'], 'black'], ['Y2_OUT', ['J1', 'THR'], 'yellow'], ['Y3_3V3', ['J1', 'THR+'], 'red']] },
       { id: 'rs', label: R, model: 'stick', at: [74, 42], name: 'Right stick (roll / pitch)',
-        wires: [['X1_GND', [R, 'Y1_GND'], 'black', 1], ['X3_3V3', [R, 'Y3_3V3'], 'red', 1],
-                ['X1_GND', ['J2', 'GND'], 'black'], ['X3_3V3', ['J2', '3V3'], 'red'], ['X2_OUT', ['J2', 'ROLL'], 'yellow'], ['Y2_OUT', ['J2', 'PITCH'], 'yellow']] },
+        wires: [['X1_GND', ['J2', 'ROLL−'], 'black'], ['X2_OUT', ['J2', 'ROLL'], 'yellow'], ['X3_3V3', ['J2', 'ROLL+'], 'red'],
+                ['Y1_GND', ['J2', 'PITCH−'], 'black'], ['Y2_OUT', ['J2', 'PITCH'], 'yellow'], ['Y3_3V3', ['J2', 'PITCH+'], 'red']] },
       { id: 'sw1', label: 'SW1', model: 'toggle', at: [8, 66], name: 'ARM switch (SW1, 2-position)',
         wires: [['1', ['J3', 'ARM'], 'white'], ['2', ['SW2 mode', 'COM'], 'black', 1]] },
       { id: 'sw2', label: 'SW2 mode', model: 'toggle3', at: [30, 66], name: 'MODE switch (SW2, 3-position)',
@@ -331,7 +334,7 @@ function pinWords(part, pin) {
     default: return `${part.ref}`;
   }
 }
-const WIRE_COLOURS = { black: 0x1a1a1a, red: 0xd93025, orange: 0xf08a24, yellow: 0xf1c21b, green: 0x2fa84f, white: 0xeeeeee, blue: 0x2f6fde, purple: 0x8e44d0, brown: 0x8a5a2b, grey: 0x9aa0a8 };
+const WIRE_COLOURS = { black: 0x1a1a1a, red: 0xd93025, orange: 0xf08a24, yellow: 0xf1c21b, green: 0x2fa84f, white: 0xeeeeee, blue: 0x2f6fde, purple: 0x8e44d0, brown: 0x8a5a2b, gray: 0x9aa0a8 };
 function wireColour(A, net, link) {
   const name = A.N.netName.get(net), type = A.N.netType.get(net);
   if (name === 'GND' || type === 'ground') return 'black';
@@ -351,6 +354,12 @@ const netLabel = (A, net, link) => A.N.netName.get(net)
   || `${pinWords(link.a.part, link.a.pin)} line`;
 
 // ---------------------------------------------------------------- steps
+// R10-R17: the resistor at each end of the 4 stick pots
+function potResistorWords(ref) {
+  const n = +(/^R(1[0-7])$/.exec(ref) || [])[1]; if (!n) return '';
+  const pot = ['yaw', 'throttle', 'roll', 'pitch'][(n - 10) >> 1];
+  return ` It sits between the <b>${pot}</b> pot\'s ${n % 2 ? '3.3 V' : 'GND'} end and ${n % 2 ? '3V3' : 'GND'}. With it the stick never reaches ${n % 2 ? '3.3 V' : '0 V'} in normal use, so a reading there means a broken wire (without the 470 Ω ones the calibration is refused).`;
+}
 function makeSteps(board, A, gap) {
   const steps = [];
   const P = ref => board.parts.find(p => p.ref === ref);
@@ -378,8 +387,9 @@ function makeSteps(board, A, gap) {
     let title, text, done = 'Shiny cone-shaped joints, no solder touching the next pad. Leftover legs cut short.';
     switch (part.kind) {
       case 'res': { const v = values(part.ref); title = `${part.ref}: ${v}Ω resistor`;
-        text = `Colour bands <b>${bandWords(v)}</b>. Bend both legs down 4 holes apart and push them through <b>${hs[0]}</b> and <b>${hs[1]}</b> (either way round). Flip the board, solder both legs, cut the leftover wire.`
-          + (/^R[6-9]$/.test(part.ref) && board.key === 'tx' ? ' It pulls a stick\'s middle wire to GND: if that wire ever breaks, the transmitter sees 0 V and reports a stick fault instead of a wandering throttle.' : ''); break; }
+        text = `Color bands <b>${bandWords(v)}</b>. Bend both legs down 4 holes apart and push them through <b>${hs[0]}</b> and <b>${hs[1]}</b> (either way round). Flip the board, solder both legs, cut the leftover wire.`
+          + (/^R[6-9]$/.test(part.ref) && board.key === 'tx' ? ' It pulls a stick\'s middle wire to GND: if that wire ever breaks, the transmitter sees 0 V and reports a stick fault instead of a wandering throttle.' : '')
+            + (board.key === 'tx' ? potResistorWords(part.ref) : ''); break; }
       case 'ceramic': title = `${part.ref}: 100 nF capacitor`;
         text = `Small disc marked <b>104</b>. Legs in <b>${hs[0]}</b> and <b>${hs[1]}</b>, either way round. Solder and trim.`; break;
       case 'npn': title = 'Q1: NPN transistor (buzzer driver)';
@@ -455,7 +465,7 @@ function makeSteps(board, A, gap) {
       const to = Array.isArray(w[1]) && P(w[1][0]) ? `<b>${w[1][0]} ${esc(w[1][1])}</b>` : `${esc(w[1][0])} <b>${esc(w[1][1])}</b>`;
       return `<li><span class="sg-sw" style="--c:#${WIRE_COLOURS[w[2]].toString(16).padStart(6, '0')}"></span>${o.label ? `<b>${esc(w[0])}</b>` : esc(w[0])} → ${to}${w[3] ? ' (short link at the part)' : ''}</li>`;
     }).join('');
-    const extra = o.model === 'stick' ? 'Each stick has two 3-pin pots. Link the two GND ends and the two 3V3 ends right at the stick, then run 4 wires to its header. Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
+    const extra = o.model === 'stick' ? 'Each stick has two 3-pin pots: 6 wires, one per pin, to its 6-pin header. <b>Don\'t join the pots\' ends together:</b> each end has its own resistor on the board. The middle pin of each pot is the output (yellow). Which end of a pot is − doesn\'t matter: the BOOT calibration finds each direction.'
       : o.model === 'oled' ? 'Use a 4-wire female-to-female jumper cable: the OLED\'s pins line up with J4 one-to-one.'
       : o.model === 'aa' ? 'Red lead (+) goes to the power switch, black (−) straight to J5 GND. Leave the batteries OUT for now.'
       : o.model === 'servo' && o.noRed ? '<b>Pull the red (+5 V) wire out of the ESC\'s plug</b> (lift the little tab with a pin) and tape it back: four ESCs feeding 5 V together would fight each other. The board gets its 5 V from the power module.'
@@ -482,7 +492,7 @@ function makeSteps(board, A, gap) {
       done: 'Serial lists every sensor; the status light goes green.' });
   } else if (board.key === 'tx') {
     steps.push({ phase: 'Finish', title: 'Plug in the ESP32 and the radio', view: 'top', plug: true, frame: 'all', holes: [P('U1').pins[0].hole], focus: [P('U1').pins[0].hole],
-      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module onto the adapter, adapter into its socket, antenna screwed on (never power the PA+LNA radio without its antenna). Plug the OLED, sticks, switches and power leads onto J1–J5: black wire = GND pin every time.`,
+      text: `ESP32 into its sockets with <b>EN at ${P('U1').pins[0].hole}</b> and the USB port over ${board.plug.usb}. Radio module onto the adapter, adapter into its socket, antenna screwed on (never power the PA+LNA radio without its antenna). Plug the OLED, sticks, switches and power leads onto J1–J5: black wire = GND pin every time (on the sticks: the − pins).`,
       done: 'Everything seated, nothing bent.' });
     steps.push({ phase: 'Finish', title: 'First power: USB only', view: 'top', plug: true, frame: 'all',
       text: `Power switch <b>OFF</b>, no batteries. Plug in USB and upload <b>${board.firmware}</b> from the Mac. Open the serial monitor at 115200: it reports the radio and the screen it found. The OLED shows the start screen, the status light lights up. Then calibrate the sticks: hold BOOT 2 s.`,
@@ -568,7 +578,11 @@ function bbTxBoard(gap) {
     buzzer('Buzzer', 'h53', 'h50'),
     bbAdapter(ADP, NRF, 'j30', 1), elco('C1', 'h30', 'h31'),
     // 100k from each stick wiper to the − rail: a broken stick wire then reads 0 V (a stick fault)
-    bbRes('R6', 'c55', 'L-55'), bbRes('R7', 'c57', 'L-57'), bbRes('R8', 'c59', 'L-59'), bbRes('R9', 'c61', 'L-61'),
+    // and per pot 470 ohm at the GND end, 1k at the 3V3 end (the left + rail is 3V3 here)
+    bbRes('R10', 'L-27', 'c27'), bbRes('R6', 'L-29', 'c29'), bbRes('R11', 'L+31', 'c31'),
+    bbRes('R12', 'L-35', 'c35'), bbRes('R7', 'L-37', 'c37'), bbRes('R13', 'L+39', 'c39'),
+    bbRes('R14', 'L-49', 'c49'), bbRes('R8', 'L-51', 'c51'), bbRes('R15', 'L+53', 'c53'),
+    bbRes('R16', 'L-57', 'c57'), bbRes('R9', 'L-59', 'c59'), bbRes('R17', 'L+61', 'c61'),
   ];
   const stickPins = (lab) => [['X1_GND', [lab, 'X1_GND'], 'black'], ['X2_OUT', [lab, 'X2_OUT'], 'yellow'], ['X3_3V3', [lab, 'X3_3V3'], 'orange'],
     ['Y1_GND', [lab, 'Y1_GND'], 'black'], ['Y2_OUT', [lab, 'Y2_OUT'], 'yellow'], ['Y3_3V3', [lab, 'Y3_3V3'], 'orange']];
@@ -734,7 +748,7 @@ function bbColour(A, net, fallback) {
   if (name === '3V3') return 'orange';
   if (type === 'power' || name === '5V') return 'red';
   if (fallback) return fallback;
-  return ['yellow', 'green', 'blue', 'white', 'purple', 'brown', 'grey'][net % 7];
+  return ['yellow', 'green', 'blue', 'white', 'purple', 'brown', 'gray'][net % 7];
 }
 // What's in a hole's row (for the step text)
 function bbRowWords(A, board, h) {
@@ -769,7 +783,7 @@ function makeBbSteps(board, A) {
       case 'esp32': title = 'ESP32 across the channel'; text = `Press the ESP32 in with <b>EN in ${hs[0]}</b> and <b>23 in ${hs[15]}</b>, antenna toward row 1, USB toward you. Rock it gently down: both rows of pins all the way in. Hole <b>a</b> and <b>j</b> of rows 3–17 stay free for wires.`; done = 'Seated flat; a3 and j3 still free.'; break;
       case 'nano': title = 'Arduino Nano across the channel'; text = `Press the Nano in with <b>TX1 in d3</b> and <b>VIN in h3</b>: pins in columns <b>d</b> and <b>h</b>, rows 3–17, USB toward row 20. Holes a–c and i–j of those rows stay free for wires.`; done = 'Seated flat; a–c and i–j free.'; break;
       case 'res': { const v = A.N.byLabel.get(part.ref)?.props.value || ''; title = `${part.ref}: ${v}Ω resistor`;
-        text = `Colour bands <b>${bandWords(v)}</b>. One leg in ${rowOf(hs[0])}, the other in ${rowOf(hs[1])} (either way round).${part.ref === 'R2' && tx ? ' It holds GPIO 35 at 0 V while there\'s no battery pack.' : ''}`; break; }
+        text = `Color bands <b>${bandWords(v)}</b>. One leg in ${rowOf(hs[0])}, the other in ${rowOf(hs[1])} (either way round).${part.ref === 'R2' && tx ? ' It holds GPIO 35 at 0 V while there\'s no battery pack.' : ''}${tx ? potResistorWords(part.ref) : ''}`; break; }
       case 'rgb': title = 'Status light: RGB LED'; text = `Legs down one column: <b>red</b> in ${hs[0]}, the <b>longest leg (GND)</b> in ${hs[1]}, <b>green</b> in ${hs[2]}, blue in ${hs[3]} (not used).`; break;
       case 'npn': title = 'Q1: NPN transistor'; text = `S8050 or 2N2222. Legs <b>E, B, C</b> in <b>${hs.join(', ')}</b> (one leg per row). Read the legs off the flat side: E-B-C from left to right with the writing facing you, then turn it so E goes into ${hs[0]}.`; break;
       case 'buzzer': title = `${part.label.replace(' (optional)', '')} (active)`; text = `Long leg <b>+</b> in <b>${part.pins[0].hole}</b>, short leg in <b>${part.pins[1].hole}</b>. Bend the legs a little if they don't reach: they're 3 rows apart.`; break;
@@ -801,7 +815,7 @@ function makeBbSteps(board, A) {
       return `<li>${sw}${fromWords} → ${bbRowWords(A, board, w.hole)}</li>`;
     }).join('');
     const extra = o.esp ? 'The ESP32 lies next to the breadboard, USB toward you. Each wire: female end on the ESP32 pin, male end in the breadboard.'
-      : o.model === 'stick' ? 'Female-to-male wires on the stick\'s 6 pins (or solder short wires to them later). Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
+      : o.model === 'stick' ? 'Female-to-male wires on the stick\'s 6 pins (or solder short wires to them later). The pot ends go to their resistors\' rows, not straight to the rails. Which end of a pot is GND doesn\'t matter: the BOOT calibration finds each direction.'
       : o.model === 'oled' ? 'Female-to-male wires from the OLED\'s 4 pins.'
       : o.loose ? `These wires stand in for the switch: ${o.how}. Start with every free end <b>out</b> (switches off).` : '';
     steps.push({ phase: 'Off-board', title: o.name, view: 'top', off: o.id, frame: 'off', text: `${extra}<ul class="sg-list">${lines}</ul>`, done: o.loose ? 'Free ends out (off).' : 'Every wire firmly on its pin.' });
@@ -809,7 +823,7 @@ function makeBbSteps(board, A) {
   // Check, then test each part
   const sup = tx ? 'right + rail' : 'left + rail';
   steps.push({ phase: 'Check', title: 'Look before power', view: 'top', frame: 'all',
-    text: `USB still unplugged. Check the coloured wires against the finished picture (<b>Finished</b> button). With a multimeter on beep: probe the <b>${sup}</b> and the <b>− rail</b>: it must <b>not</b> beep. A wire one row off is the usual mistake.`, done: 'No beep between + and −; every wire in its row.' });
+    text: `USB still unplugged. Check the colored wires against the finished picture (<b>Finished</b> button). With a multimeter on beep: probe the <b>${sup}</b> and the <b>− rail</b>: it must <b>not</b> beep. A wire one row off is the usual mistake.`, done: 'No beep between + and −; every wire in its row.' });
   if (tx) {
     steps.push({ phase: 'Test', title: 'Upload and start', view: 'top', frame: 'all',
       text: 'Plug USB into the ESP32. Upload <b>rc-link-new</b>, environment <b>tx</b> (PlatformIO on the Mac), then open the serial monitor at <b>115200</b>. You should hear the power-on chirp (3 quick rising beeps).', done: 'Serial shows <b>Hangar-X transmitter ready</b>.' });
@@ -820,7 +834,7 @@ function makeBbSteps(board, A) {
     steps.push({ phase: 'Test', title: 'Test: light and buzzer', view: 'top', frame: 'all', holes: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole], focus: [...P('LED1').pins.map(p => p.hole), P('BZ1').pins[0].hole],
       text: 'With no receiver yet, the transmitter is in <b>link lost</b>: the light flashes <b>red fast</b> and the buzzer beeps fast. That is the right answer here.<br><br>No light: the LED is turned (its long leg must be in the GND row). No sound: check Q1\'s E-B-C order and the buzzer\'s + leg in the 3V3 row.', done: 'Red flashing and fast beeps.' });
     steps.push({ phase: 'Test', title: 'Test: sticks (calibration)', view: 'top', off: 'ls', frame: 'off',
-      text: 'Hold <b>BOOT</b> on the ESP32 for 2 s and follow the 3 steps in the serial monitor (rest, all corners, one pose). It ends with <b>Calibration saved</b>. Then the status line shows <b>thr / roll / pitch / yaw</b> moving between about 1000 and 2000 as you move the sticks.<br><br><b>Calibration REJECTED</b> names the stick: check its 3 wires (output in the GPIO row, ends on 3V3 and −).', done: 'All four numbers follow the sticks.' });
+      text: 'Hold <b>BOOT</b> on the ESP32 for 2 s and follow the 3 steps in the serial monitor (rest, all corners, one pose). It ends with <b>Calibration saved</b>. Then the status line shows <b>thr / roll / pitch / yaw</b> moving between about 1000 and 2000 as you move the sticks.<br><br><b>Calibration REJECTED</b> names the stick: check its 3 wires (output in the GPIO row, each end in its resistor\'s row). "Reaches 0 V" = its 470 Ω resistor is missing or bypassed.', done: 'All four numbers follow the sticks.' });
     steps.push({ phase: 'Test', title: 'Test: switches in the Sim', view: 'top', off: 'arm', frame: 'off',
       text: 'Close the serial monitor. In the app open <b>Sim</b> → <b>TX / RX Bench Test</b> → <b>Connect TX (ESP32)</b>. Your sticks now fly the simulated aircraft. Push the switch wires\' free ends into the − rail: ARM, MODE and AUX change on screen.', done: 'Sticks and all three switches work in the Sim.' });
   } else {

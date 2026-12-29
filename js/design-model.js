@@ -328,8 +328,8 @@ function stats(design, root, bal = {}) {
     out.push({ label: 'CG from wing leading edge', value: `${(w.zLE - bal.cg.z).toFixed(1)} cm`, hint: 'Measured back from the leading edge at the mean chord.' });
     if (bal.fix) out.push({ label: `Move ${bal.fix.name}`, value: `${bal.fix.dz > 0 ? 'forward' : 'back'} ${Math.abs(bal.fix.dz).toFixed(1)} cm`, warn: true, fix: true });
   }
-  if (bal.multi) out.push({ label: 'CG off centre', value: `${bal.multi.offset.toFixed(1)} cm`, warn: bal.multi.offset > 1,
-    hint: bal.multi.offset > 1 ? 'Shift the battery or electronics toward the middle of the motors.' : 'Well centred between the motors.' });
+  if (bal.multi) out.push({ label: 'CG off center', value: `${bal.multi.offset.toFixed(1)} cm`, warn: bal.multi.offset > 1,
+    hint: bal.multi.offset > 1 ? 'Shift the battery or electronics toward the middle of the motors.' : 'Well centered between the motors.' });
   if (bal.multi) {
     // Wheelbase: the longest motor-to-motor distance (the size frames are sold by: F450 = 450 mm)
     const motors = []; root.updateMatrixWorld(true);
@@ -524,7 +524,7 @@ function multirotorTemplate(arms) {
 function flyingWingTemplate() {
   return [
     part('wing', 'Wing', 'white', [0, 3, 0], [0, 0, 0], WING(110, 30, 0.45, 1, { sweep: 25, thickness: 11, camber: 0 }), { role: 'main' }),
-    part('ellipsoid', 'Centre pod', 'white', [0, 3.5, 2], [0, 0, 0], { width: 9, height: 6, depth: 34 }),
+    part('ellipsoid', 'Center pod', 'white', [0, 3.5, 2], [0, 0, 0], { width: 9, height: 6, depth: 34 }),
     part('canopy', 'Camera dome', 'glass', [0, 5.6, 10], [0, 0, 0], { width: 5, height: 2.5, length: 9 }),
     part('fin', 'Winglet', 'yellow', [55, 9.5, -17], [0, 0, 0], { rootChord: 10, tipChord: 6, height: 10, sweep: 4, thick: 0.4 }, { mirror: true }),
     part('motor', 'Motor', 'black', [0, 3.5, -24], [90, 0, 0], { diameter: 28, length: 26 }),   // on a short mount behind the root trailing edge, so the prop clears the swept wing
@@ -533,7 +533,7 @@ function flyingWingTemplate() {
     part('box', 'ESC 20A', 'blue', [0, 3.6, -9], [0, 0, 0], { width: 2.2, height: 0.9, depth: 4 }),
     part('box', 'Receiver', 'green', [0, 3.8, -2], [0, 0, 0], { width: 2.4, height: 1.2, depth: 4 }),
     part('box', 'Elevon servo', 'blue', [18, 3.6, -14], [0, 0, 0], { width: 2.3, height: 1.2, depth: 2.2 }, { mirror: true }),
-  ].map(q => g(q, { Wing: 150, 'Centre pod': 40, 'Camera dome': 5, Winglet: 6, Motor: 60, 'Pusher prop': 8, 'Battery 3S 1300': 120, 'ESC 20A': 20, Receiver: 10, 'Elevon servo': 9 }[q.name] ?? 0));
+  ].map(q => g(q, { Wing: 150, 'Center pod': 40, 'Camera dome': 5, Winglet: 6, Motor: 60, 'Pusher prop': 8, 'Battery 3S 1300': 120, 'ESC 20A': 20, Receiver: 10, 'Elevon servo': 9 }[q.name] ?? 0));
 }
 
 function gliderTemplate() {
@@ -583,7 +583,7 @@ function hxQuadTemplate() {
   }
   parts.push(
     g(part('box', 'ESP32 flight controller', 'black', [0, y0 + 0.6, -0.6], [0, 0, 0], { width: 2.8, height: 0.4, depth: 5.5 }), 10),
-    g(part('box', 'MPU-6050 (centre, on foam)', 'blue', [0, y0 + 1.15, 1.7], [0, 0, 0], { width: 1.6, height: 0.3, depth: 2.1 }), 3),
+    g(part('box', 'MPU-6050 (center, on foam)', 'blue', [0, y0 + 1.15, 1.7], [0, 0, 0], { width: 1.6, height: 0.3, depth: 2.1 }), 3),
     g(part('box', 'Barometer BMP280 (under foam)', 'white', [2.3, y0 + 1.1, -2.4], [0, 0, 0], { width: 1.3, height: 0.7, depth: 1.3 }), 2),
     g(part('box', 'Receiver (Nano + nRF24)', 'green', [-2.5, y0 + 1.2, -2.2], [0, 0, 0], { width: 1.9, height: 0.9, depth: 4.5 }), 12),
     g(part('strut', 'nRF24 antenna', 'black', [-3.6, top + 3.2, -4.2], [0, 0, 0], { length: 6, diameter: 0.6 }), 3),

@@ -101,46 +101,19 @@
   };
 
   // ---------- Data actions ----------
-  async function exportFlights() {
-    const sessions = await Sessions.all();
-    if (!sessions.length) { UI.toast('No flights to export'); return; }
-    const data = { app: 'hangar-x', version: 1, exported: new Date().toISOString(), settings: S(), sessions };
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    a.download = `hangarx-flights-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);   // revoking at once can cancel the download
-    UI.toast(`Exported ${sessions.length} flight(s)`);
-  }
   const validSession = s => s && typeof s === 'object'
     && (typeof s.id === 'number' || typeof s.id === 'string')
     && Number.isFinite(s.start) && Number.isFinite(s.end)
     && Array.isArray(s.fields) && s.fields.every(f => typeof f === 'string')
     && Array.isArray(s.frames) && s.frames.length >= 2   // a replay needs at least two moments
     && s.frames.every(r => Array.isArray(r) && r.every(v => v === null || typeof v === 'number'));
-  $('importFile').onchange = async e => {
-    const file = e.target.files[0]; e.target.value = '';
-    if (!file) return;
-    try {
-      const data = JSON.parse(await file.text());
-      const incoming = Array.isArray(data) ? data : data.sessions;
-      if (!Array.isArray(incoming)) throw new Error('not a Hangar-X export');
-      const have = new Set((await Sessions.all()).map(s => String(s.id)));
-      const fresh = incoming.filter(validSession).filter(s => !have.has(String(s.id)))
-        .map(s => ({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
-                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true }));
-      if (!fresh.length) { UI.toast('Nothing new to import (duplicates or invalid)', 4000); return; }
-      const ok = await UI.confirm({ title: `Import ${fresh.length} flight(s)?`,
-        message: incoming.length - fresh.length ? `${incoming.length - fresh.length} will be skipped (already here or invalid).` : 'They will be added to your log.',
-        confirmText: 'Import' });
-      if (!ok) return;
-      for (const s of fresh) await Sessions.add(s);
-      render(); UI.toast(`Imported ${fresh.length} flight(s)`);
-    } catch (err) { UI.toast(`Import failed: ${err.message}`, 4000); }
-  };
   // ---------- Full backup: everything Hangar-X keeps in this browser ----------
-  // Flights (IndexedDB) + every hangarx.* store: settings, 3D designs, schematics,
-  // sketches, budgets, build-manual ticks. One file, for a new phone or laptop.
-  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project', 'hangarx.project.c', 'hangarx.buying', 'hangarx.buying.c'];
+  // Flights (IndexedDB) + every store listed here: settings, 3D designs, schematics,
+  // sketches, budgets, build ticks, Sim landings. One file, for a new phone or laptop.
+  // Restore also reads the older flights-only .json exports.
+  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project', 'hangarx.project.c', 'hangarx.buying', 'hangarx.buying.c',
+                  'hangarx.solder', 'hx.landings', 'hx.drills'];
+  const BACKUP_AT = 'hx.backupAt';
   async function backupAll() {
     const stores = {};
     for (const k of STORES) { const v = localStorage.getItem(k); if (v != null) stores[k] = v; }
@@ -150,33 +123,54 @@
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     a.download = `hangarx-backup-${new Date().toISOString().slice(0, 10)}.hangarx`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    UI.toast(`Backup: ${sessions.length} flight(s) + ${Object.keys(stores).length} stores`);
+    try { localStorage.setItem(BACKUP_AT, String(Date.now())); } catch { /* storage full: only the reminder is lost */ }
+    render(); UI.toast(`Backup downloaded · ${sessions.length} flight(s) and everything you made`, 3500);
   }
   $('restoreFile').onchange = async e => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!data || data.app !== 'hangar-x' || data.kind !== 'full-backup' || typeof data.stores !== 'object') throw new Error('not a Hangar-X full backup');
-      const keys = Object.keys(data.stores).filter(k => STORES.includes(k) && typeof data.stores[k] === 'string');
+      const full = !!data && data.app === 'hangar-x' && data.kind === 'full-backup' && !!data.stores && typeof data.stores === 'object';
+      const incoming = Array.isArray(data) ? data : data && data.sessions;
+      if (!full && !Array.isArray(incoming)) throw new Error('not a Hangar-X backup');
+      let keys = full ? Object.keys(data.stores).filter(k => STORES.includes(k) && typeof data.stores[k] === 'string') : [];
       for (const k of keys) JSON.parse(data.stores[k]);            // each must be valid JSON before anything is replaced
       const have = new Set((await Sessions.all()).map(s => String(s.id)));
-      const flights = (Array.isArray(data.sessions) ? data.sessions : []).filter(validSession).filter(s => !have.has(String(s.id)));
-      const ok = await UI.confirm({ title: 'Restore this backup?',
-        message: `Replaces your settings, designs, schematics, sketches, budgets and build ticks with the backup's (${keys.length} stores), and adds ${flights.length} flight(s). Make a backup of this device first if unsure.`,
-        confirmText: 'Restore', danger: true });
-      if (!ok) return;
-      for (const k of keys) localStorage.setItem(k, data.stores[k]);
-      for (const s of flights) await Sessions.add({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
-        aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true });
+      const flights = (Array.isArray(incoming) ? incoming : []).filter(validSession).filter(s => !have.has(String(s.id)))
+        .map(s => ({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
+                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true }));
+      if (!keys.length && !flights.length) { UI.toast('Nothing new in this file (flights already here or invalid)', 4000); return; }
+      if (keys.length) {
+        const v = await UI.prompt({ title: 'Restore this backup', submitText: 'Restore',
+          message: `Adds ${flights.length} flight(s). "Everything" also replaces the settings, designs, schematics, sketches, budgets and build ticks on this device.`,
+          fields: [{ key: 'what', label: 'Bring in', type: 'segmented', value: 'all', options: [{ value: 'all', label: 'Everything' }, { value: 'flights', label: 'Flights only' }] }],
+          validate: v => v.what === 'flights' && !flights.length && 'No new flights in this file' });
+        if (!v) return;
+        if (v.what === 'flights') keys = [];
+      } else if (!(await UI.confirm({ title: `Add ${flights.length} flight(s)?`, message: 'They will be added to your log.', confirmText: 'Add' }))) return;
+      await restore(keys, data.stores, flights);
+      if (!keys.length) { render(); UI.toast(`${flights.length} flight(s) added`, 2500, { icon: 'check' }); return; }
       UI.toast('Restored. Reloading…', 2500, { icon: 'check' }); setTimeout(() => location.reload(), 900);
-    } catch (err) { UI.toast(`Restore failed: ${err.message}`, 4500); }
+    } catch (err) { UI.toast(`Restore failed, nothing was changed: ${err.message}`, 5000); }
   };
+  // All or nothing: if anything can't be written (storage full), everything goes back as it was.
+  async function restore(keys, stores, flights) {
+    const before = keys.map(k => [k, localStorage.getItem(k)]);
+    try {
+      for (const k of keys) localStorage.setItem(k, stores[k]);
+      if (flights.length) await Sessions.addAll(flights);          // last, in one transaction
+    } catch (err) {
+      for (const k of keys) localStorage.removeItem(k);            // free the space first
+      for (const [k, v] of before) if (v != null) localStorage.setItem(k, v);
+      throw err;
+    }
+  }
 
   async function wipe() {
     const n = await Sessions.count();
     if (!n) { UI.toast('No flights to delete'); return; }
-    const ok = await UI.confirm({ title: `Delete all ${n} flights?`, message: 'This cannot be undone. Export first if you want a backup.',
+    const ok = await UI.confirm({ title: `Delete all ${n} flights?`, message: 'This cannot be undone. Back up first if you want to keep them.',
       confirmText: 'Delete all', danger: true });
     if (!ok) return;
     await Sessions.clear(); render(); UI.toast('All flights deleted');
@@ -184,6 +178,13 @@
   async function reset() {
     const ok = await UI.confirm({ title: 'Reset settings to defaults?', message: 'Your flights are kept.', confirmText: 'Reset', danger: true });
     if (ok) save(Settings.DEFAULTS, 'Defaults restored');
+  }
+
+  function lastBackup() {
+    const at = +localStorage.getItem(BACKUP_AT);
+    if (!at) return 'No backup made on this device yet.';
+    const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+    return `Last backup: ${d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`}.`;
   }
 
   // ---------- Building blocks ----------
@@ -297,27 +298,19 @@
     row(c, 'Location', `${s.field.lat.toFixed(5)}, ${s.field.lon.toFixed(5)}`, edit.field);
     root.appendChild(c);
 
-    c = card('Flight data');
+    c = card('Backup and storage');
+    const bi = el('button', 'info-btn', 'i'); bi.type = 'button';
+    bi.dataset.infoTitle = 'Backup';
+    bi.dataset.infoBody = 'Everything Hangar-X keeps is only on this device. A backup puts it all in one file: flights, settings, 3D designs, schematics, sketches, budgets, build ticks and Sim landings. Restore reads that file (or an older flight export) here or on another device. It holds your real GPS positions: keep it private.';
+    bi.setAttribute('aria-label', 'Backup info');
+    c.querySelector('h3')?.append(bi);
     const info = el('p', 'hint', 'Checking storage…'); c.appendChild(info);
     const meter = el('div', 'meter'); const fill = el('i'); meter.appendChild(fill); c.appendChild(meter);
-    const btns = el('div', 'btn-row');
-    const mk = (label, fn, cls = '') => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; btns.appendChild(b); };
-    mk('Export', exportFlights);
-    mk('Import', () => $('importFile').click());
-    mk('Delete all', wipe, 'danger');
-    c.appendChild(btns);
-    root.appendChild(c);
-
-    c = card('Full backup');
-    const bi = el('button', 'info-btn', 'i'); bi.type = 'button';
-    bi.dataset.infoTitle = 'Full backup';
-    bi.dataset.infoBody = 'Everything Hangar-X keeps on this device in one file: flights, settings, 3D designs, schematics, sketches, budgets and build-manual ticks. Use it to move to a new phone or laptop, or before clearing the browser.';
-    bi.setAttribute('aria-label', 'Full backup info');
-    c.querySelector('h3')?.append(bi);
     const bb = el('div', 'btn-row');
-    const mk2 = (label, fn, cls = '') => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; bb.appendChild(b); };
-    mk2('Back up everything', backupAll, 'primary');
-    mk2('Restore…', () => $('restoreFile').click());
+    const mk = (label, fn, cls = '') => { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; bb.appendChild(b); };
+    mk('Back up everything', () => backupAll().catch(e => UI.toast(`Backup failed: ${e.message}`, 4000)), 'primary');
+    mk('Restore…', () => $('restoreFile').click());
+    mk('Delete all flights', wipe, 'danger');
     c.appendChild(bb);
     root.appendChild(c);
 
@@ -346,7 +339,7 @@
       const [n, use] = await Promise.all([Sessions.count(), Sessions.usage()]);
       info.textContent = `${n} flight${n === 1 ? '' : 's'} saved on this device` +
         (use ? ` · ${kb(use.used)} used of ${kb(use.quota)} available` + (use.persisted ? ' · protected from automatic clearing' : '') : '') +
-        '. Export to back up or move flights to another device.';
+        `. ${lastBackup()}`;
       if (use && use.quota) fill.style.width = `${Math.max(1, Math.min(100, use.used / use.quota * 100))}%`;
     } catch (e) { info.textContent = `Can't open flight storage: ${e.message}`; }
   }

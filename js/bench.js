@@ -7,7 +7,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const out = $('bOut');
-  let port = null, writer = null, reading = false;
+  let link = null;                                 // the open board: { port, writer, reader, pipes }
+  let busy = false;                                // opening or closing
   let capture = null;
   let lineBuf = '';                                // { text, until, resolve, timer } while a command waits for its answer
 
@@ -23,64 +24,73 @@
     out.scrollTop = out.scrollHeight;
   }
 
-  async function readLoop() {
-    const decoder = new TextDecoderStream();
-    port.readable.pipeTo(decoder.writable).catch(() => {});
-    const reader = decoder.readable.getReader();
-    reading = true;
+  async function readLoop(l) {
     try {
-      while (reading) {
-        const { value, done } = await reader.read();
+      for (;;) {
+        const { value, done } = await l.reader.read();
         if (done) break;
         print(value);
         // IMU live ("roll  12.3   pitch  -4.5 | ..."): the 3D quad mirrors the real one
         lineBuf += value;
         const lines = lineBuf.split('\n'); lineBuf = lines.pop();
-        for (const l of lines) {
-          const m = l.match(/roll\s+(-?[\d.]+)\s+pitch\s+(-?[\d.]+)/);
+        for (const s of lines) {
+          const m = s.match(/roll\s+(-?[\d.]+)\s+pitch\s+(-?[\d.]+)/);
           if (m) {
             const roll = +m[1], pitch = +m[2];
             if (Number.isFinite(roll) && Number.isFinite(pitch)) dispatchEvent(new CustomEvent('bench-attitude', { detail: { roll, pitch, heading: 0 } }));
           }
+          const who = s.match(/Hangar-X (plane )?FC (ready|setup)/);     // the board says which one it is
+          if (who) setBoard(who[1] ? 'plane' : 'quad');
         }
         if (capture) {
           capture.text += value;
           if (capture.until.test(capture.text)) { clearTimeout(capture.timer); const c = capture; capture = null; c.resolve(c.text); }
         }
       }
-    } catch (e) { print(`\n[read stopped: ${e.message}]\n`); }
-    finally { reader.releaseLock(); if (reading && port) disconnect(); }
+    } catch (e) { if (link === l) print(`\n[read stopped: ${e.message}]\n`); }
+    if (link === l) disconnect();                  // the board went away by itself
   }
 
+  const showState = () => {
+    $('bState').textContent = link ? 'Connected' : 'Not connected';
+    $('bConnect').textContent = link ? 'Disconnect' : 'Connect a board…';
+    $('bConnect').disabled = busy;
+  };
   async function connect() {
+    if (busy || link) return;
+    busy = true; showState();
+    let port = null;
     try {
       port = await navigator.serial.requestPort();
       await port.open({ baudRate: 115200 });
-      const enc = new TextEncoderStream();
-      enc.readable.pipeTo(port.writable).catch(() => {});
-      writer = enc.writable.getWriter();
-      readLoop();
-      $('bState').textContent = 'Connected';
-      $('bConnect').textContent = 'Disconnect';
+      const dec = new TextDecoderStream(), enc = new TextEncoderStream();
+      const pipes = [port.readable.pipeTo(dec.writable).catch(() => {}), enc.readable.pipeTo(port.writable).catch(() => {})];
+      link = { port, reader: dec.readable.getReader(), writer: enc.writable.getWriter(), pipes };
+      readLoop(link);
       print('[connected: press a button, or type h for help]\n');
-    } catch (e) { if (e.name !== 'NotFoundError') UI.toast(`Couldn't connect: ${e.message}`, 4000); port = null; }
+    } catch (e) { if (e.name !== 'NotFoundError') UI.toast(`Couldn't connect: ${e.message}`, 4000); }
+    busy = false; showState();
   }
+  // The port only closes once both streams have let go of it: end them, wait, then close.
   async function disconnect() {
-    reading = false;
+    const l = link; if (!l) return;
+    link = null; busy = true; lineBuf = ''; showState();
     if (capture) { clearTimeout(capture.timer); const c = capture; capture = null; c.reject(new Error('disconnected')); }
-    try { await writer?.close(); } catch { }
-    try { await port?.close(); } catch { }
-    port = null; writer = null; lineBuf = '';
-    $('bState').textContent = 'Not connected';
-    $('bConnect').textContent = 'Connect a board…';
+    const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
+    await within(l.reader.cancel(), 1000);
+    await within(l.writer.close(), 1000);
+    l.writer.abort().catch(() => {});              // (a write stuck in an unplugged board)
+    await within(Promise.all(l.pipes), 1000);
+    await within(l.port.close(), 2000);
+    busy = false; showState();
   }
-  $('bConnect').onclick = () => (port ? disconnect() : connect());
-  navigator.serial && navigator.serial.addEventListener('disconnect', () => { if (port) disconnect(); });
+  $('bConnect').onclick = () => (link ? disconnect() : connect());
+  navigator.serial && navigator.serial.addEventListener('disconnect', e => { if (link && (e.target === link.port || e.target === navigator.serial)) disconnect(); });
 
   async function send(line) {
-    if (!writer) { UI.toast('Connect a board first'); return false; }
+    if (!link) { UI.toast('Connect a board first'); return false; }
     print(`> ${line}\n`);
-    try { await writer.write(line + '\n'); return true; }
+    try { await link.writer.write(line + '\n'); return true; }
     catch (e) { UI.toast(`Write failed: ${e.message}`, 3500); return false; }
   }
   // Sends a command and waits for its answer (until the pattern shows up).
@@ -96,21 +106,61 @@
 
   // ---------- Buttons ----------
   const button = (box, label, fn, cls = '') => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.type = 'button'; b.textContent = label; b.onclick = fn; $(box).appendChild(b); };
-  button('bFc', 'Status', () => send('s'));
-  button('bFc', 'IMU live', () => send('i'));
-  button('bFc', 'Receiver live', () => send('r'));
-  button('bFc', 'Compass live', () => send('c'));
-  button('bFc', 'Stop live view', () => send('x'));
-  button('bFc', 'IMU mounting (o)', () => send('o'));
-  button('bFc', 'Next pose ⏎', () => send(''));
-  button('bFc', 'Motor test (m)', async () => { if (await UI.confirm({ title: 'Motor test (PROPS OFF)', message: 'Remove all propellers, plug in the battery, then type 1–4 in the terminal to spin one motor for 2 s.', confirmText: 'Open test' })) send('m'); });
-  button('bFc', 'ESC cal (e)', async () => { if (await UI.confirm({ title: 'ESC calibration (PROPS OFF)', message: 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.', confirmText: 'Start' })) send('e'); });
-  button('bFc', 'Battery cal (v)', () => send('v'));
-  button('bFc', 'RX order (p)', () => send('p'));
-  button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (writer) send('y'); }, 400); } });
-  button('bFc', 'Settings', readParams, 'primary');
-  button('bFc', 'Help', () => send('h'));
-  button('bTx', 'Band scan', () => send('s'), 'primary');
+  const cmd = (label, line) => button('bFc', label, () => send(line));
+  const risky = (label, line, title, message, confirmText = 'Start') =>
+    button('bFc', label, async () => { if (await UI.confirm({ title, message, confirmText })) return send(line); });
+  const BOARDS = {
+    quad() {
+      cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
+      cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
+      risky('Motor test (m)', 'm', 'Motor test (PROPS OFF)', 'Remove all propellers, plug in the battery, then type 1–4 in the terminal to spin one motor for 2 s.', 'Open test');
+      risky('ESC cal (e)', 'e', 'ESC calibration (PROPS OFF)', 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.');
+      cmd('Battery cal (v)', 'v'); cmd('RX order (p)', 'p');
+      button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (link) send('y'); }, 400); } });
+    },
+    plane() {
+      cmd('Status', 's'); cmd('Angles', 'i'); cmd('Receiver', 'r');
+      cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
+      risky('Surface check (t)', 't', 'Surface check (PROPELLER OFF)', 'Remove the propeller and plug in the flight battery. Each surface moves once: answer Yes or No.');
+      cmd('Yes (y)', 'y'); cmd('No (n)', 'n'); cmd('Cancel (x)', 'x');
+      risky('ESC cal (e)', 'e', 'ESC calibration (PROPELLER OFF)', 'Remove the propeller and UNPLUG the flight battery first, then follow the prompts in the terminal.');
+    },
+  };
+  const BOARD_KEY = 'hx.benchBoard';
+  let board = '';
+  function setBoard(name) {
+    if (name === board) return;
+    board = name;
+    try { localStorage.setItem(BOARD_KEY, name); } catch { }
+    $('bBoard').querySelectorAll('[data-board]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.board === name)));
+    $('bFc').textContent = '';
+    BOARDS[name]();
+    button('bFc', 'Settings', readParams, 'primary');
+    button('bFc', 'Help', () => send('h'));
+    $('bTwin').hidden = name !== 'quad';           // the 3D model is the quad
+  }
+  $('bBoard').onclick = e => { const b = e.target.closest('[data-board]'); if (b) setBoard(b.dataset.board); };
+  { const saved = localStorage.getItem(BOARD_KEY);
+    setBoard(BOARDS[saved] ? saved : Settings.get().aircraftType === 'Quadcopter' ? 'quad' : 'plane'); }
+
+  // Transmitter: each model number remembers its own receiver (rc-link-new, protocol 7)
+  const answer = async (line, until, ms) => {
+    try {
+      const t = await ask(line, until, ms), m = t.match(until);
+      UI.toast(m ? m[0].trim() : 'No answer (is this the transmitter?)', 5000);
+    } catch (e) { UI.toast(e.message === 'busy' ? 'Wait for the last command to finish' : e.message, 3500); }
+  };
+  button('bTx', 'Bind receiver', async () => {
+    if (await UI.confirm({ title: 'Bind a receiver', message: 'Set the model number first. Then power the receiver up with A5 wired to GND, within 1 m, and press Bind. It takes up to 20 s.', confirmText: 'Bind' }))
+      answer('b', /BOUND: .*|Bind: no receiver.*|Can't bind.*/, 25000);
+  }, 'primary');
+  button('bTx', 'Model…', async () => {
+    const v = await UI.prompt({ title: 'Model number', message: 'One per aircraft. Only the receiver bound to that number answers.', submitText: 'Select',
+      fields: [{ key: 'm', label: 'Model', type: 'segmented', value: null, options: [...Array(8).keys()].map(n => ({ value: n, label: String(n) })) }],
+      validate: v => v.m == null && 'Pick a number' });
+    if (v) answer(`m${v.m}`, /Model \d selected[^.]*|Can't change the model.*/, 3000);
+  });
+  button('bTx', 'Band scan', () => send('s'));
   button('bTx', 'Stop', () => send('x'));
   $('bForm').onsubmit = e => { e.preventDefault(); send($('bLine').value); $('bLine').value = ''; };
 

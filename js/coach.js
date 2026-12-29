@@ -24,9 +24,13 @@ export const DRILLS = [
     setup: c => { c.setWind(1.5, c.heading0(), 0); }, pass: (rep, d) => rep.score >= 60 && d.armedHigh && !d.powerAfter },
   { id: 'hover', craft: 'quad', name: 'Hover box', goal: 'Stabilise mode, 3 m/s wind: hold within 1 m of the pad centre at 2-4 m height for 20 s.',
     setup: c => { c.setWind(3, 270, 0.5); c.modeStab(); }, pass: () => false },
-  { id: 'rth', craft: 'any', name: 'Link-loss check', goal: 'Fly out about 40 m, then the radio link is cut. Hands off: it must come home and land within 5 m of home, no crash.',
+  { id: 'rth', craft: 'quad', name: 'Link-loss check', goal: 'Fly out about 40 m, then the radio link is cut. Hands off: it must come home and land within 5 m of home, no crash.',
     setup: c => { c.setWind(2, 270, 0.5); }, pass: rep => rep.homeDist != null && rep.homeDist <= 5 && !rep.crashed },
+  { id: 'rth', craft: 'plane', name: 'Link-loss check', goal: 'Climb above 15 m and fly 100 m from home, then the radio link is cut. Hands off: it flies home, circles for a minute and glides down. It must land within 200 m of home, no crash.',
+    setup: c => { c.setWind(2, 270, 0.5); }, pass: rep => rep.homeDist != null && rep.homeDist <= 200 && !rep.crashed },
 ];
+
+const newRun = () => ({ armedHigh: false, powerAfter: false, cut: false, start: null });
 
 export function createCoach(ctx) {
   const { $ } = ctx;
@@ -101,7 +105,7 @@ export function createCoach(ctx) {
   }
   async function start(d) {
     if (S.drill?.id === 'rth' && d.id !== 'rth') ctx.cutLink(false);
-    S.drill = d; S.d = { armedHigh: false, powerAfter: false, cut: false, maxDist: 0 }; S.hoverT = 0;
+    S.drill = d; S.d = newRun(); S.hoverT = 0;
     await ctx.power();
     d.setup(ctx);
     ctx.toast(`${d.name}: ${d.goal}`, 6000);
@@ -117,20 +121,22 @@ export function createCoach(ctx) {
 
   return {
     render: renderDrills,
-    fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; },       // powered up again: not a landing
+    fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; S.d = newRun(); S.hoverT = 0; },       // powered up again: not a landing
     stopDrill() { S.drill = null; ctx.cutLink(false); renderDrills(); },
     // every UI tick: st = sim state, extra = { x, z (world m), thr (0..1), vRef, halfWidth, heading0 }
     update(st, ex) {
       if (!st) return;
       const plane = ctx.aircraft() > 0, air = !st.onGround && st.height > 0.15;
       const px = Number.isFinite(ex?.x) ? ex.x : 0, pz = Number.isFinite(ex?.z) ? ex.z : 0;
+      // planes: metres from the home the flight controller saved (without GPS: from where it was armed)
+      if (st.armed && !S.d.start) S.d.start = [st.east, st.north];
+      const homeDist = () => !plane ? Math.hypot(px, pz) : st.homeM >= 0 ? st.homeM : S.d.start ? Math.hypot(st.east - S.d.start[0], st.north - S.d.start[1]) : 0;
       // drills that watch the flight
       if (S.drill) {
         const d = S.drill, k = `${d.id}.${ctx.aircraft()}`;
         if (d.id === 'deadstick') { if (st.height > 40) S.d.armedHigh = true; if (S.d.armedHigh && st.height < 40 && ex.thr > 0.08) S.d.powerAfter = true; }
         if (d.id === 'rth') {
-          const dist = Math.hypot(px, pz); S.d.maxDist = Math.max(S.d.maxDist, dist);
-          if (!S.d.cut && dist > 40 && st.armed && air) { S.d.cut = true; ctx.cutLink(true); ctx.toast('Radio link cut: hands off', 3000); }
+          if (!S.d.cut && st.armed && air && homeDist() > (plane ? 100 : 40) && (!plane || st.height > 15)) { S.d.cut = true; ctx.cutLink(true); ctx.toast('Radio link cut: hands off', 3000); }
         }
         if (d.id === 'hover') {
           const inBox = Math.hypot(px, pz) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;
@@ -150,7 +156,7 @@ export function createCoach(ctx) {
         const still = plane ? (st.tas ?? 0) < 1.5 : true;
         if ((still && performance.now() - S.td.t > 1500) || performance.now() - S.td.t > 6000 || st.crashed) {
           const r = S.td.r; r.bounces = S.td.bounces; r.crashed = !!st.crashed;
-          if (S.drill?.id === 'rth') r.homeDist = Math.hypot(px, pz);
+          if (S.drill?.id === 'rth') r.homeDist = homeDist();
           r.score = score(r, plane); r.grade = grade(r.score); r.tip = tipFor(r);
           if (S.drill && S.drill.id !== 'hover') {
             const k = `${S.drill.id}.${ctx.aircraft()}`, ok = S.drill.pass(r, S.d);

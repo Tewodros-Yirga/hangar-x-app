@@ -73,7 +73,7 @@
         ['sim',  'Arm switch with power-on and throttle-low check'],
         ['done', '3-position MODE and AUX switches (Position / Altitude / Stabilise; Return home / off / Land now)'],
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
-        ['done', 'Stick expo, broken-wire fault detection (Land now), band scanner (serial s), radio self-recovery'],
+        ['done', 'Stick expo, broken-wire fault detection (quad: Land now, plane: Return home), band scanner (serial s), radio self-recovery'],
         ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated with drift, losses, jamming, restarts)'],
         ['done', 'Link warnings: weak = beep every 2 s, lost = fast beeping'],
         ['done', '4×AA battery monitor (low 4.6 V / critical 4.4 V beeps)'],
@@ -444,7 +444,7 @@
     el(svg, 'text', { x: 14, y: 372, class: 'dg-note' }, 'Without the flight controller, the receiver');
     el(svg, 'text', { x: 14, y: 390, class: 'dg-note' }, 'can drive the servos (target rx): alternative.');
   } else {
-    const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Quad (Bluetooth)' });
+    const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, Bench (USB), log'], 'sim', { tag: 'Aircraft (Bluetooth)' });
     const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Sticks, arm, MODE + AUX', 'Buzzer, RGB LED, OLED (opt)', '4×AA (4.8–6 V) → VIN'], 'sim');
     const rx  = node(svg, 360, 142, 205, 134, 'Receiver', ['Arduino Nano + nRF24', 'Failsafe: hand over / cut', 'Alarm + RGB status light'], 'done');
     const fc  = node(svg, 665, 142, 205, 134, 'Flight controller', ['ESP32 · 250 Hz · USB Bench', 'Auto-land, RTH, Alt/Pos hold', 'Blackbox, params, OLED (opt)'], 'sim');

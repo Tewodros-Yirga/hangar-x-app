@@ -191,7 +191,7 @@ function buildQuad(opts = {}) {
   piece(add(fc, new THREE.BoxGeometry(1.6, 0.32, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.55, 1.6), 'ESP32-WROOM module (shield can)');
   piece(add(fc, new THREE.BoxGeometry(1.6, 0.05, 0.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 1.4, yT + 1.44, 2.7), 'PCB antenna');
   piece(add(fc, new THREE.BoxGeometry(0.8, 0.28, 0.9), mat(COL.metal, { r: 0.3, m: 0.9 }), 1.4, yT + 1.54, -2.0), 'USB port (upload + bench test)');
-  const mpu = M.part('MPU-6050 (centre, on foam)', 3);
+  const mpu = M.part('MPU-6050 (center, on foam)', 3);
   add(mpu, new THREE.BoxGeometry(1.6, 0.3, 1.0), mat(0xd9d4c4, { r: 0.9 }), -1.6, yT + 1.15, 0);              // foam pad
   add(mpu, new THREE.BoxGeometry(1.6, 0.12, 2.1), mat(COL.pcbBlue, { r: 0.4 }), -1.6, yT + 1.36, 0);
   add(mpu, new THREE.BoxGeometry(0.4, 0.08, 0.4), mat(COL.black), -1.6, yT + 1.46, 0);

@@ -34,7 +34,6 @@
     <section id="view-setup" role="tabpanel">
       <p class="count">Tap a row to change it. Changes save straight away.</p>
       <div id="sections" class="set-grid"></div>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
       <input type="file" id="restoreFile" accept="application/json,.json,.hangarx" hidden>
     </section>
 
@@ -47,11 +46,17 @@
       <div class="bench-grid">
         <div class="card">
           <h3>Flight controller</h3>
+          <div class="seg" id="bBoard" role="group" aria-label="Flight controller type">
+            <button type="button" class="seg-btn" data-board="quad">Quad</button>
+            <button type="button" class="seg-btn" data-board="plane">Plane</button>
+          </div>
           <div class="btn-row wrap" id="bFc"></div>
-          <h3 style="margin-top:12px">IMU check in 3D <span class="hint">press "IMU live", then tilt the quad</span></h3>
-          <div class="replay3d twin3d bench3d" data-event="bench-attitude"></div>
+          <div id="bTwin">
+            <h3 style="margin-top:12px">IMU check in 3D <span class="hint">press "IMU live", then tilt the quad</span></h3>
+            <div class="replay3d twin3d bench3d" data-event="bench-attitude"></div>
+          </div>
           <h3 style="margin-top:12px">Tunable settings</h3>
-          <div id="bParams" class="hint">Press "Settings" to read them from the quad.</div>
+          <div id="bParams" class="hint">Press "Settings" to read them from the board.</div>
           <h3 style="margin-top:12px">Blackbox (last flight)</h3>
           <div class="btn-row wrap"><button class="btn" type="button" id="bBbCsv">Download CSV</button><button class="btn primary" type="button" id="bBbLog">Open in flight log</button></div>
         </div>

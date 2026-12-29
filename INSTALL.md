@@ -28,7 +28,7 @@ The app is published at **https://tewodros-yirga.github.io/hangar-x-app/**
 
 That's all: no laptop server and no Chrome flag. It's real HTTPS, so phone sensors, GPS, installing and offline mode all work directly. After the first visit it works offline.
 
-> Flights recorded in the web version are separate from ones recorded through the laptop server (different address). Use **Settings → Flight data → Export / Import** to move them.
+> Flights recorded in the web version are separate from ones recorded through the laptop server (different address). Use **Settings → Backup and storage → Back up everything / Restore…** to move them (choose *Flights only* to keep the designs you have there).
 
 The steps below are for running your own copy from the laptop, for example while developing.
 
@@ -73,19 +73,19 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 |---|---|
 | **Live** | Instruments (attitude, speed, altitude, heading), battery, GPS map, signal. **REC** records a flight. |
 | **Sim** | Switch between **F450 Quad** (real ESP32 FC + Nano `rx_ppm`), **Cessna 172**, and **DA-40** (real Nano `rx` PWM + runway tricycle gear + 6-DOF aerodynamics). Fly with on-screen sticks, gamepad, keyboard, or your real hardware **Transmitter (ESP32, 115200) / Receiver (Nano over nRF24, 38400)** via **Real radio (USB test)** in Chrome (which also loops simulated telemetry back over RF to your TX OLED & phone). Includes drag-to-orbit/pan camera, satellite imagery ground, faults/wind/interference toggles, and **REC** flight logging. |
-| Live → **Data source** | **Simulator** (a fake RC plane flying circuits), **This phone** (real gyro, accelerometer and GPS) or **Quad (Bluetooth)** (the real Hangar-X quad, through the DIY transmitter). |
+| Live → **Data source** | **Simulator** (a fake RC plane flying circuits), **This phone** (real gyro, accelerometer and GPS) or **Aircraft (Bluetooth)** (the real Hangar-X quad or plane, through the DIY transmitter). |
 | **Design → 3D model** | Build any aircraft from parts (templates: Cessna, DA-40, quad, hex, flying wing, glider, blank). Tap a part to edit it; Move/Rotate handles; mirror left/right; undo. **Download** as PNG, STL (3D printing, mm), GLB (3D model) or a design file. |
 | **Design → 3D → weight & balance** | Give each part its weight (templates start with rough typical weights, marked “typical”). Numbers shows total weight, wing loading, CG as % of the mean chord (with the usual 25–33% trainer range drawn on the wing) and a one-tap “move the battery” fix; multirotors show CG offset from the motors; motor thrust from the datasheet gives thrust/weight. |
 | **Design → Budget** | Shopping lists in Birr: templates for the plane, quadcopter, handheld and the Hangar-X quad + DIY radio with prices seen earlier at Vector 4 Engineering (check current prices; unknown ones left blank), status (to buy / bought / have it / maybe), priority, monthly budget and a month-by-month buying order. Import a schematic's parts list; download a CSV. |
 | **Design → Project-Q & Project-C** | Two complete Hangar-X build manuals side by side: **Project-Q** (`project-q.html`: F450 quadcopter + ESP32 FC + DIY radio) and **Project-C** (`project-c.html`: Cessna 172 foam-board plane + Nano `rx` PWM receiver + 30 A ESC BEC + DIY radio). System diagrams, visual parts & buying checklists, build steps, wiring tables, exported schematics, interactive 3D models (including Cessna/DA-40 X-ray), settings and troubleshooting. Buttons open the editable 3D models, schematics and budget plans. |
-| **Design → Schematic** | Wiring diagrams like a printed schematic: searchable library of 89 parts with real pin names: boards (Arduino UNO/Nano/Mega/Pro Mini, ESP32, ESP32-CAM, ESP8266, Pico, STM32), sensors (GY-521/MPU-6050, MPU-9250, GY-87, GY-271, BMP280/180, HC-SR04, INA219, ACS712, GPS), displays, Bluetooth/WiFi/radio modules (HC-05/06, ESP-01, nRF24L01, HC-12), joystick and inputs, RC receivers and flight controllers, LiPo 1S–6S and other batteries, power converters, motors, ESCs and drivers, passives, connectors, plus a custom block, wires drawn pin-to-pin with automatic routing, colour-coded types and high/low current, text, lines, boxes, notes, legend and title block. Templates include the YMFC-AL quadcopter. Pin layouts follow common boards: check your exact board. **Download** PDF (print → Save as PDF), PNG, SVG, parts list (CSV) or a schematic file. |
-| **Design → Sketch** | A drawing board in millimetres (A4, A3, A2, A1 or Letter): pencil, line, arrow, rectangle, ellipse, polyline, text, dimensions, eraser, NACA 4-digit wing ribs, motor/FC drill templates, and full-size 1:1 **Project-C cutting plans** (`Cut plans…`: Cessna 172 & DA-40 fuselage, wing, ribs, winglets, wheel pants, firewall & servo pockets). **Download** PDF at true size, **PDF on A4 / Letter sheets (tiled)** with alignment marks for home printers, DXF (laser/CNC), PNG, SVG or a sketch file. |
+| **Design → Schematic** | Wiring diagrams like a printed schematic: searchable library of 89 parts with real pin names: boards (Arduino UNO/Nano/Mega/Pro Mini, ESP32, ESP32-CAM, ESP8266, Pico, STM32), sensors (GY-521/MPU-6050, MPU-9250, GY-87, GY-271, BMP280/180, HC-SR04, INA219, ACS712, GPS), displays, Bluetooth/WiFi/radio modules (HC-05/06, ESP-01, nRF24L01, HC-12), joystick and inputs, RC receivers and flight controllers, LiPo 1S–6S and other batteries, power converters, motors, ESCs and drivers, passives, connectors, plus a custom block, wires drawn pin-to-pin with automatic routing, color-coded types and high/low current, text, lines, boxes, notes, legend and title block. Templates include the YMFC-AL quadcopter. Pin layouts follow common boards: check your exact board. **Download** PDF (print → Save as PDF), PNG, SVG, parts list (CSV) or a schematic file. |
+| **Design → Sketch** | A drawing board in millimeters (A4, A3, A2, A1 or Letter): pencil, line, arrow, rectangle, ellipse, polyline, text, dimensions, eraser, NACA 4-digit wing ribs, motor/FC drill templates, and full-size 1:1 **Project-C cutting plans** (`Cut plans…`: Cessna 172 & DA-40 fuselage, wing, ribs, winglets, wheel pants, firewall & servo pockets). **Download** PDF at true size, **PDF on A4 / Letter sheets (tiled)** with alignment marks for home printers, DXF (laser/CNC), PNG, SVG or a sketch file. |
 | **Settings → Setup** | Aircraft profile, battery, V-speeds, limits, units, map, scoring, simulator field, app install. Tap a row to change it; changes save straight away. |
 | **Settings → Flight log** | All recorded flights. **Open** replays one with its stability score. **+ Sample flight** adds a demo flight. |
 
 **Phone as the aircraft:** in Live, tap **This phone**, allow location, hold the phone upright in landscape, and tap **Set as level**. GPS needs a clear view of the sky.
 
-**The real quad:** switch on the DIY transmitter (it shows up over Bluetooth as **HangarX-TX**), then in Live tap **Quad (Bluetooth)** and pick it. The data travels flight controller → receiver → radio → transmitter → Bluetooth, so it only arrives while the radio link is up.
+**The real aircraft:** switch on the DIY transmitter (it shows up over Bluetooth as **HangarX-TX**), then in Live tap **Aircraft (Bluetooth)** and pick it. The data travels flight controller → receiver → radio → transmitter → Bluetooth, so it only arrives while the radio link is up.
 - Works in **Chrome on Android, Windows, Mac and Linux** (Web Bluetooth). Not on iPhone/Safari or Firefox.
 - Speed is GPS ground speed (GS), height comes from the quad's barometer, home distance is the quad's own (set when it was armed). Battery % is a rough estimate from the voltage.
 - If it shows "No telemetry", the link is up but the flight controller → receiver wire isn't delivering (see `rc-link-new/CHECKLIST.md`).
@@ -96,15 +96,9 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 - **Flights** are saved in the **browser's database (IndexedDB) on each device**, not in this project folder.
 - **Every device has its own flights.** The phone's flights are not on the laptop.
 - **Every address counts as a separate app.** `http://192.168.1.20:8000` and `http://localhost:8000` have different flights.
-- **Clearing Chrome's site data deletes them.** The app asks Chrome to protect the data, and Settings → Flight data shows whether it agreed.
+- **Clearing Chrome's site data deletes them.** The app asks Chrome to protect the data, and Settings → Backup and storage shows whether it agreed.
 
-**Back up regularly:** use **Settings → Flight data → Export** to download a `.json` file. Use **Import** on another device to load it. Flights already there are skipped.
-
-**Back up everything** (flights, settings, 3D designs, schematics, sketches, budgets, build-manual ticks): **Settings → Full backup → Back up everything** gives one `.hangarx` file; **Restore…** on another device loads it (it replaces that device's designs etc. and adds the flights).
-
-## 5b. Bench: the boards over USB
-
-**Settings → Bench (USB)** talks to the flight controller or the transmitter through their USB cable (Chrome or Edge on a computer, Chrome on Android with a USB-OTG cable): one-tap setup commands, the quad's tunable settings as a table (read, change, save), and the **blackbox**: download the last flight as CSV, or open it in the flight log for the replay and stability score. The boards answer only while disarmed.
+**Back up regularly:** **Settings → Backup and storage → Back up everything** puts flights, settings, 3D designs, schematics, sketches, budgets, build ticks and Sim landings in one `.hangarx` file. **Restore…** on another device loads it: *Everything* replaces that device's settings, designs etc. and adds the flights; *Flights only* just adds the flights. Flights already there are skipped. Older `.json` flight exports can be restored too.
 
 > Exported files contain your real GPS positions. Keep them private and don't commit them to git.
 

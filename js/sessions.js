@@ -97,7 +97,7 @@ const Sessions = (() => {
   }
 
   return {
-    all: DB.all, get: DB.get, add: DB.put, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
+    all: DB.all, get: DB.get, add: DB.put, addAll: DB.putAll, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
     rows, summary, generateSample, hasFix, FIELDS, fromBlackbox,
   };
 })();

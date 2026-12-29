@@ -34,11 +34,11 @@ let gamepadActive = false;
 let gpRest = null;
 function readGamepad() {
   const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.axes.length >= 4) : null;
-  if (!gp) { gamepadActive = false; return null; }
+  if (!gp) { handBack(); gpRest = null; return null; }
   const a = gp.axes.slice(0, 4);
   if (!gamepadActive) {
     if (!gpRest) gpRest = a.slice();
-    if (a.some((v, i) => Math.abs(v - gpRest[i]) > 0.35)) { gamepadActive = true; $('inputHint').textContent = `gamepad: ${gp.id.slice(0, 22)}`; }
+    if (a.some((v, i) => Math.abs(v - gpRest[i]) > 0.35)) { gamepadActive = true; stopTaxi('You have control'); $('inputHint').textContent = `gamepad: ${gp.id.slice(0, 22)}`; }
     else return null;
   }
   const dz = v => (Math.abs(v) < 0.1 ? 0 : (v - Math.sign(v) * 0.1) / 0.9);
@@ -267,7 +267,7 @@ const SIM_INFO = {
     message: 'With “Real transmitter firmware” on (Power-up), the transmitter is the real ESP32 code from rc-link-new/src/tx, unchanged, running beside the real receiver and flight controller. Your sticks turn its pots, the buttons flip its switches, and everything you see on it (screen, lights, beeps, link %) is decided by that code.',
     sections: [
       { heading: 'Real firmware', items: ['Arming: switch on with the throttle at the bottom and AUX off. Already on at power-up = ARM BLOCKED until you switch it off.', 'BOOT: hold 2 s to calibrate the sticks (3 steps, shown on its screen). Untick “TX sticks calibrated” to try it from scratch.', 'USB serial: its status line every second; type s for a band scan (disarmed).', 'Faults: “TX throttle wire breaks” and the TX batteries slider test its own safety checks.'] },
-      { heading: 'Keyboard', items: ['W / S: Throttle (hold Shift for faster)', 'A / D: Yaw (quad) or Rudder (planes)', '↑ / ↓: Pitch / Elevator · ← / →: Roll / Aileron', 'Space: ARM switch · 1/2/3: Mode · H: RTH · L: Land · O: AUX off', 'C: Cycle camera (Pilot → Chase → Cockpit/FPV → Top) · V: Center view'] },
+      { heading: 'Keyboard', items: ['W / S: Throttle (hold Shift for faster)', 'A / D: Yaw (quad) or Rudder (planes)', '↑ / ↓: Pitch / Elevator · ← / →: Roll / Aileron', 'Space: ARM switch · 1/2/3: Mode · H: RTH · L: Land · O: AUX off', '] / [: Elevator trim · Backspace: Restart', 'C: Cycle camera (Pilot → Chase → Cockpit/FPV → Top) · V: Center view'] },
       { heading: 'Mouse / Touch', items: ['Drag scene to orbit around aircraft (or turn head inside Cockpit/FPV)', 'Shift-drag or right-drag to pan across the map like Google Maps', 'Scroll wheel / pinch to zoom · double-click to reset view'] },
     ],
   },
@@ -299,9 +299,12 @@ for (const b of document.querySelectorAll('[data-info]')) b.onclick = () => {
 };
 usbRadio.syncUi();
 
+const us = v => Math.round(1500 + 500 * Math.max(-1, Math.min(1, v)));
+let ctlSource = '';                                   // what is on the sticks, when it isn't you: shown next to the lights
 function updateSticks(dtS) {
   if (usbRadio.connected && usbRadio.packets > 0) {
     const f = v => (v - 1500) / 500;
+    ctlSource = 'USB radio'; autoTaxi.on = false; pads.thrY = f(tx.thr);   // (when the radio is unplugged the throttle stays where it was)
     drawPad($('padL'), f(tx.yaw), f(tx.thr));
     drawPad($('padR'), f(tx.roll), -f(tx.pitch));
     $('arm').textContent = `ARM switch: ${tx.arm >= 1500 ? 'ON' : 'OFF'}`;
@@ -320,8 +323,10 @@ function updateSticks(dtS) {
     const nx = walker.x + (-Math.sin(walker.yaw) * fwd - Math.cos(walker.yaw) * side) * sp;
     const nz = walker.z + (Math.cos(walker.yaw) * fwd - Math.sin(walker.yaw) * side) * sp;
     if (!world.on || !world.groundAt(nx, nz).water) { walker.x = nx; walker.z = nz; }
-    tx.roll = tx.pitch = tx.yaw = 1500;
-    drawPad($('padL'), 0, pads.thrY); drawPad($('padR'), pads.rollX, pads.pitchY);
+    tx.roll = tx.pitch = tx.yaw = 1500; ctlSource = '';
+    if (autoTaxi.on) { taxiStep(dtS, true); tx.yaw = us(pads.yawX); ctlSource = 'Auto taxi'; }   // it taxis on beside you
+    tx.thr = us(pads.thrY);
+    drawPad($('padL'), autoTaxi.on ? pads.yawX : 0, pads.thrY); drawPad($('padR'), pads.rollX, pads.pitchY);
     return;
   }
   if (autoTaxi.on) taxiStep(dtS);
@@ -355,8 +360,8 @@ function updateSticks(dtS) {
   if (kbStick.pitch) pitch = kbStick.pitch;
   if (kbStick.yaw) yaw = kbStick.yaw;
   const g = readGamepad();
-  if (g) ({ thrY, yawX: yaw, rollX: roll, pitchY: pitch } = g);
-  const us = v => Math.round(1500 + 500 * Math.max(-1, Math.min(1, v)));
+  if (g) { ({ thrY, yawX: yaw, rollX: roll, pitchY: pitch } = g); pads.thrY = Math.max(-1, Math.min(1, thrY)); }   // (remembered: taking over by key or touch must not drop the throttle)
+  ctlSource = g ? 'Gamepad' : autoTaxi.on ? 'Auto taxi' : '';
   tx.thr = us(thrY); tx.yaw = us(yaw); tx.roll = us(roll);
   tx.pitch = us(-(pitch + trimE));                   // stick forward = nose down (as the Hangar-X transmitter sends it); + elevator trim
   drawPad($('padL'), yaw, thrY); drawPad($('padR'), roll, pitch);
@@ -375,7 +380,7 @@ function bindPad(el, onMove, onUp) {
     const b = el.getBoundingClientRect(), r = b.width / 2 - 14;
     onMove(Math.max(-1, Math.min(1, (e.clientX - b.left - b.width / 2) / r)), Math.max(-1, Math.min(1, -(e.clientY - b.top - b.height / 2) / r)));
   };
-  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); handBack(); at(e); e.preventDefault(); });
+  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); handBack(); if (cam !== 'walk') stopTaxi('You have control'); at(e); e.preventDefault(); });
   el.addEventListener('pointermove', e => { if (e.pointerId === id) at(e); });
   const up = e => { if (e.pointerId !== id) return; id = null; onUp(); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -396,12 +401,14 @@ const ckSwitch = { bat: true, bcn: true, land: true, nav: true, strb: true, taxi
 const ctlSeen = { r: [1500, 1500], p: [1500, 1500], y: [1500, 1500] };                                         // elevator trim (stick share, + = nose up): ] and [
 addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('startPick').hidden || document.body.classList.contains('modal-open') || e.target.closest?.('[role=dialog]')) return;   // a dialog is open: its own keys (Space on a button must not arm)
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
   if (e.code === 'Space') { if (!e.repeat) setArm(tx.arm < 1500); e.preventDefault(); return; }
   if (/^Shift/.test(e.code)) { keys.add(e.code); return; }
   if (/^(Key[WASD]|Arrow)/.test(e.code)) { keys.add(e.code); handBack(); e.preventDefault(); if (e.target.blur && e.target !== document.body) e.target.blur(); return; }
   if (e.repeat) return;
-  if (e.code === 'Digit1') click('[data-mode="1000"]');
+  if (e.code === 'Backspace') { e.preventDefault(); restartFrom(); }
+  else if (e.code === 'Digit1') click('[data-mode="1000"]');
   else if (e.code === 'Digit2') click('[data-mode="1500"]');
   else if (e.code === 'Digit3') click('[data-mode="2000"]');
   else if (e.code === 'KeyH') click(tx.aux === 1500 ? '[data-aux="1000"]' : '[data-aux="1500"]');
@@ -454,7 +461,8 @@ for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEven
 addEventListener('pointermove', peek, { passive: true }); addEventListener('pointerdown', peek, { passive: true });
 new MutationObserver(() => { const c = document.body.classList; if (!c.contains('fly-full')) return; c.add('fly-atcnew'); clearTimeout(atcT); atcT = setTimeout(() => c.remove('fly-atcnew'), 7000); }).observe($('atcText'), { childList: true, characterData: true, subtree: true });
 
-function setArm(on) {
+function setArm(on, byTaxi = false) {
+  if (!byTaxi && autoTaxi.on) { stopTaxi(); pads.thrY = -1; }                         // the ARM switch is yours: "Taxi for me" ends and never switches it back on
   tx.arm = on ? 2000 : 1000;
   $('arm').textContent = `ARM switch: ${on ? 'ON' : 'OFF'}`;
   $('arm').classList.toggle('on', on);
@@ -517,10 +525,12 @@ async function startPlace() {
   fieldElev = (await world.elevationAt(f.lat, f.lon)) ?? 0;
   return f;
 }
-let groundLoad = null, powerGen = 0;                                // a newer power-up wins if two overlap (fast aircraft switching)
+let groundLoad = null, powerGen = 0, supersede = null;                                // a newer power-up wins if two overlap (fast aircraft switching)
 async function powerUp() {
   const gen = ++powerGen;
   booting = true;
+  supersede?.(); const superseded = new Promise(r => { supersede = r; });
+  $('bootSkip').hidden = true; $('worldMsg').hidden = true; Callouts.reset();
   $('phase').textContent = 'Powering up…';
   $('bootingWhat').textContent = `flight controller · receiver${$('hwRealTx').checked ? ' · transmitter' : ''}`;
   $('booting').hidden = false;
@@ -553,20 +563,36 @@ async function powerUp() {
     // terrain under the wheels as it loads, and a mid-run step used to spring the aircraft into the air and crash it
     const k = `${f.lat},${f.lon},${$('hwSat').checked},${$('hwWorld').checked},${$('hwPlace').value === 'valley'}`;
     if (satFor !== k) { satFor = k; groundLoad = loadGround(f.lat, f.lon); }
-    await Promise.race([groundLoad, new Promise(r => setTimeout(r, 8000))]); if (gen !== powerGen) return; }   // (a second power-up waits for the same load)
+    // wait for it, however slow (flying off before the world was there left you without a tower, and the ground
+    // jumped when it came); after a while there is a way out: the practice field
+    const tick = setInterval(() => { if (gen === powerGen) setT('bootingWhat', world.stage || (inValley() ? 'Preparing the valley' : 'Loading the real world')); }, 200), skip = setTimeout(() => { if (gen === powerGen) $('bootSkip').hidden = !$('hwWorld').checked; }, 12000);
+    await Promise.race([groundLoad, superseded]); clearInterval(tick); clearTimeout(skip); if (gen !== powerGen) return; }   // (a second power-up waits for the same load)
+  $('bootSkip').hidden = true;
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
   runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state(); if (powerGen > 1) coach.fresh();
-  wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false;
+  wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false; flown = false; syncRestart();
   { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
   if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
 }
+// The same flight again, or (planes in the valley) from the other place: hangar or runway
+function restartFrom(where) {
+  if (where) { $('hwFrom').value = where; localStorage.setItem('hx.simFrom', where); pilotLock = null; }
+  stopReplay(); if (rec.on) stopRec(); return powerUp();
+}
+function syncRestart() {
+  const f = $('hwFrom'), v = f.value; f.value = 'hangar'; const can = fromHangar(); f.value = v;
+  for (const b of document.querySelectorAll('.restart-other')) { b.hidden = !can; b.textContent = v === 'hangar' ? 'From the runway' : 'From the hangar'; b.onclick = () => restartFrom(v === 'hangar' ? 'runway' : 'hangar'); }
+}
+$('restart').onclick = () => restartFrom();
+$('bootSkip').onclick = () => { $('hwWorld').checked = false; powerUp(); };
+function worldMsg(text, button, act) { $('worldMsgText').textContent = text; $('worldMsgBtn').textContent = button; $('worldMsgBtn').onclick = () => { $('worldMsg').hidden = true; act(); }; $('worldMsgOk').hidden = noPicture(); $('worldMsgOk').onclick = () => { $('worldMsg').hidden = true; }; $('worldMsg').hidden = false; }   // (Continue: fly with what there is)
 $('power').onclick = () => { stopReplay(); if (rec.on) stopRec(); powerUp(); };
 $('hwSat').onchange = $('hwWorld').onchange = () => { stopReplay(); if (rec.on) stopRec(); satFor = ''; powerUp(); };
 $('hwPlace').onchange = () => { localStorage.setItem('hx.simPlace', $('hwPlace').value); stopReplay(); if (rec.on) stopRec(); if ($('hwPlace').value !== 'field' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
-$('crashReset').onclick = () => { if (rec.on) stopRec(); powerUp(); };
+$('crashReset').onclick = () => restartFrom();
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
 $('speed').onclick = () => { speed = speed >= 4 ? 1 : speed * 2; $('speed').textContent = `${speed}×`; };
 
@@ -651,7 +677,7 @@ function stopRec() {
   if (rec.frames.length < 10) { UI.toast('Too short to save'); return; }
   const dur = Math.round((st.t - rec.t0) * 1000);
   const session = { id: rec.start, start: rec.start, end: rec.start + dur, aircraft: `${CRAFT_NAMES[aircraft]} (sim)`,
-                    source: 'quad', fields: Sessions.FIELDS, frames: rec.frames };
+                    source: aircraft > 0 ? 'plane' : 'quad', fields: Sessions.FIELDS, frames: rec.frames };
   Sessions.add(session).then(() => UI.toast('Flight saved · see Settings → Flight log')).catch(e => UI.toast(`Could not save: ${e.message}`));
 }
 $('rec').onclick = () => {
@@ -846,11 +872,13 @@ let valley = null, curWorld = earth;
 const inValley = () => curWorld === valley && !!valley;
 const world = new Proxy({}, { get: (_, k) => { const v = curWorld[k]; return typeof v === 'function' ? v.bind(curWorld) : v; } });
 function pickWorld(gen) {
-  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl })) : earth;
-  if (next !== curWorld) { curWorld.disable(); curWorld = next; }
+  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl,
+    onError: () => { if (inValley()) worldMsg('Part of the valley could not be built.', 'Reload the world', () => location.reload()); } })) : earth;
+  if (next !== curWorld) { curWorld.disable(); curWorld = next; satGen++; satFor = ''; }   // (a load still running for the old place no longer counts)
 }
 let worldBuilding = null;                              // the footprint the aircraft is over (walls vs roofs)
 const SAT_CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+const worldCredit = () => inValley() ? (world.stage ? `${world.stage}…` : world.credit) : matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit;
 function applyWorldLook(on) {
   ground.visible = !on; grid.visible = trees.visible = !on && !satLayers.length;
   cloudShadows.visible = !on && LIFE.q !== 'low';
@@ -859,7 +887,7 @@ function applyWorldLook(on) {
   cloudMesh.visible = !inValley(); if (renderer) renderer.setPixelRatio(resNow());
   const fog = on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
   scene.fog.near = fog[0]; scene.fog.far = fog[1];
-  $('satCredit').textContent = on && inValley() ? world.credit : on ? (matchMedia('(max-width: 700px)').matches ? '© OpenStreetMap contributors · Google Open Buildings · Terrain Tiles' : world.credit) : SAT_CREDIT;
+  $('satCredit').textContent = on ? worldCredit() : SAT_CREDIT;
   if (on) $('satCredit').hidden = false;
 }
 async function loadGround(lat, lon) {
@@ -870,10 +898,12 @@ async function loadGround(lat, lon) {
     const ok = await world.enable(lat, lon, { flatten: !onRealRunway }).catch(e => { console.error(e); return false; });
     if (gen !== satGen) return;
     if (ok) { applyWorldLook(true); return; }
-    UI.toast('The 3D world needs an internet connection the first time: showing the practice field.', 4500);
+    // the practice field instead, completely (its own sky, runway and pad); satFor = '' makes the next power-up try again
+    satFor = ''; world.disable(); pickWorld(false); onRealRunway = false; fieldElev = 0; applyWind();
+    worldMsg('The 3D world did not load (it needs an internet connection the first time). This is the practice field.', 'Try again', () => restartFrom());
   } else world.disable();
   applyWorldLook(false);
-  loadSatellite(lat, lon, gen);
+  loadSatellite(lat, lon, satGen);
 }
 
 // Posts every 10 m near home and a ring of trees further out: something to judge height and distance by
@@ -1820,13 +1850,14 @@ function mergeAircraft(root) {
 }
 function selectAircraft(kind) {
   stopReplay();
-  aircraft = kind;
-  if (rec.on) stopRec();
+  if (rec.on) stopRec();                           // (before the switch: the flight belongs to the aircraft that flew it)
+  aircraft = kind; trimE = 0;
+  coach.stopDrill();                                 // also shows the drills of the new aircraft
   loadAircraftModel(kind);
   resetCamView();
   powerUp();
 }
-for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => { selectAircraft(+b.dataset.craft); coach.stopDrill(); };
+for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => selectAircraft(+b.dataset.craft);
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
@@ -1841,7 +1872,7 @@ const NO_ORG = { x: 0, z: 0 };
 const org = () => aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
 // planes start parked in their hangar (Power-up: Start from), unless you ask for the runway or fly the RC-size model
 let hangarOrg = null;
-function fromHangar() { return aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
+function fromHangar() { return aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
 // where the pilot stands in the Pilot view: behind the aircraft, or beside the hangar door (model metres)
 function pilotSpot() { if (hangarOrg) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
 // after a crash: pieces, splash, sinking (js/wreck.js); the sim stands still, this shows what happens next
@@ -1993,7 +2024,9 @@ host.addEventListener('dblclick', () => { if (hasCamOffset()) resetCamView(); })
   };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up);
 }
-let hostW = 1, hostH = 1, glLost = false;                                 // (cached view size: reading it every frame forced layouts)
+let hostW = 1, hostH = 1, glLost = false, worldDead = false;              // worldDead: the valley's shapes were on the graphics chip only, and it lost them
+const noPicture = () => glLost || worldDead && inValley();
+// (cached view size: reading it every frame forced layouts)
 const resize = () => {
   if (!renderer) return;
   const w = host.clientWidth, h = host.clientHeight;
@@ -2006,8 +2039,9 @@ if (renderer) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(localStorage.getItem('hx.simBright') || 1.2);   // the Brightness control
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = matchMedia('(pointer: coarse)').matches ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // (only the aircraft casts; phones: the cheaper filter)
-  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; window.UI?.toast?.('Graphics paused — recovering WebGL context…'); });
-  renderer.domElement.addEventListener('webglcontextrestored', () => { glLost = false; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } world.resetRenderTargets?.(); resize(); window.UI?.toast?.('Graphics restored.'); });
+  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; worldDead ||= !!valley;
+    if (inValley()) { if (rec.on) stopRec(); worldMsg('The graphics were interrupted.', 'Reload the world', () => location.reload()); } else UI.toast('Graphics paused: recovering…'); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { glLost = false; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } world.resetRenderTargets?.(); resize(); if (!noPicture()) UI.toast('Graphics restored.'); });
   host.appendChild(renderer.domElement);
   new ResizeObserver(resize).observe(host); resize();
 }
@@ -2038,7 +2072,7 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
 const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
 function renderFrame() {
-  if (glLost) return;
+  if (noPicture()) return;
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
   if (cam === 'cockpit' && !window.__camOverride && !wreck.on) {
     setNear(Math.max(0.15, Math.min(hag * 0.35, 3)));
@@ -2198,7 +2232,7 @@ function draw3d(dtS) {
     else if (cam !== 'walk') { camera.position.sub(q).multiplyScalar(S).add(_vWant.copy(q).multiplyScalar(P)); camera.position.x += O.x; camera.position.z += O.z; }
     q.multiplyScalar(P); q.x += O.x; q.z += O.z;
   }
-  if (world.on && cam !== 'walk' && cam !== 'cockpit') { const fl = world.groundAt(camera.position.x, camera.position.z, camera.position.y).ground + 0.35 * Math.sqrt(S); if (camera.position.y < fl) camera.position.y = fl; }
+  if (world.on && cam !== 'walk' && cam !== 'cockpit') { const fl = world.groundAt(camera.position.x, camera.position.z, camera.position.y, true).ground + 0.35 * Math.sqrt(S); if (camera.position.y < fl) camera.position.y = fl; }
   if (camBlend.t < 1) {                                // glide from the old view to the new one (~0.7 s, eased)
     camBlend.t = Math.min(1, camBlend.t + dtS / 0.7);
     const e = camBlend.t < 0.5 ? 4 * camBlend.t ** 3 : 1 - (-2 * camBlend.t + 2) ** 3 / 2;
@@ -2324,6 +2358,10 @@ const num = (v, d = 1) => { if (!Number.isFinite(v)) return '--'; const s = v.to
 
 // One line: what the flight controller is doing with your sticks right now.
 function doingText() {
+  if (touchDev && !unpowered && !replay.on && aircraft > 0 && !st.crashed) {   // no keyboard on a phone: name the pads
+    if (!st.armed && !(planeFc && st.event === 15)) return 'Left pad <b>down</b>, tap <b>ARM</b>, then left pad <b>up</b> · lift off near 18 kt';
+    if (!planeFc && !st.linkLost) return st.onGround ? `<b>Takeoff roll</b> · right pad gently <b>down</b> near 18 kt` : `<b>Airborne</b> · left pad throttle and rudder, right pad climb and turn`;
+  }
   if (unpowered) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
@@ -2336,11 +2374,11 @@ function doingText() {
     if (st.imuFailed) return '<b>IMU failed</b> · flying MANUAL: the sticks move the surfaces directly';
     if (st.mode === 0) return '<b>Manual</b> · no help: the sticks move the surfaces directly, like flying without a flight controller';
     if (st.mode === 1) return '<b>Level</b> · let go and the wings level themselves · roll stick = bank angle, pitch stick = climb angle';
-    return `<b>Cruise</b> · holds height and heading with the sticks centred · pitch stick moves the height${st.modeWanted === 2 && !st.baroFitted ? ' (no barometer: works like Level)' : ''}`;
+    return `<b>Cruise</b> · holds height and heading with the sticks centered · pitch stick moves the height${st.modeWanted === 2 && !st.baroFitted ? ' (no barometer: works like Level)' : ''}`;
   }
   if (aircraft > 0) {
     if (st.crashed) return '';
-    if (st.linkLost) return '<b>Link lost (failsafe)</b> · no flight controller: the receiver cut the motor and centred the controls';
+    if (st.linkLost) return '<b>Link lost (failsafe)</b> · no flight controller: the receiver cut the motor and centered the controls';
     if (!st.armed) return 'Disarmed · throttle down, flip ARM (<b>Space</b>), push <b>W</b> to accelerate, pull <b>↓</b> gently past ~9.5 m/s (18 kt)';
     if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near 9.5 m/s (18 kt) to climb`;
     return `<b>Airborne (${aircraft === 2 ? 'DA-40' : 'Cessna 172'})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;
@@ -2378,6 +2416,8 @@ function updateUi(nowMs = performance.now()) {
   const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
   if (slow) {
   setT('rAlt', num(st.baroH));
+  { const s = $('srcTag'), t = $('trimTag'); s.hidden = !ctlSource; if (ctlSource) setT('srcTag', ctlSource); t.hidden = !trimE; if (trimE) setT('trimTag', `TRIM ${trimE > 0 ? '+' : '−'}${Math.abs(Math.round(trimE * 100))} %`); }
+  if (world.on && inValley()) setT('satCredit', worldCredit());
   setT('rVs', num(st.baroVs));
   setT('rGs', num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
   setT('rHome', aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--'));
@@ -2404,10 +2444,10 @@ function updateUi(nowMs = performance.now()) {
   updatePreflight();
   }
   if (st && !replay.on && !unpowered) {
-    const dt = (nowMs - coachAt) / 1000; coachAt = nowMs;
+    const dt = (nowMs - coachAt) / 1000 * speed; coachAt = nowMs;   // (flight time, not wall clock)
     const plane = aircraft > 0, sigma = Math.pow(1 - 2.25577e-5 * fieldElev, 4.2559);   // approach speed rises in thin air
     const O = org(), PP = viewScale().P, val = plane && inValley() && viewScale().S > 1;   // (the valley's runway starts at z -110 whatever hangar you came from)
-    coach.update(st, { x: val ? -st.east + O.x / PP : -st.east, z: val ? st.north + O.z / PP : st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
+    if (!paused && !booting && !noPicture()) coach.update(st, { x: val ? -st.east + O.x / PP : -st.east, z: val ? st.north + O.z / PP : st.north, dt, thr: Math.max(0, ((plane ? st.esc3 : st.thrNow) - 1040) / 960),
       heading0: val ? 0 : startHeading, thrOff: onRealRunway ? (inValley() ? 110 : 60) / viewScale().P : 15, halfWidth: onRealRunway ? (inValley() ? 14 : 22.5) / viewScale().P : 3, vRef: (aircraft === 2 ? 10 : 9) / Math.sqrt(sigma) });
   }
   if (slow) { const pl = $('padL'), pr = pl.clientWidth / 2 - 14, hy = (st.hoverThr - 1500) / 500;
@@ -2600,10 +2640,9 @@ const txUi = {
     ctx.putImageData(out, 0, 0);
   },
   update(nowMs, slow = true) {
-    const t = sim?.tx;
+    const t = sim?.tx, s = t ? t.state(this.s || (this.s = {})) : null, live = !paused && !unpowered && !booting && !replay.on && !noPicture();   // (standing still: a beep must not hang)
+    sound.set(live && s?.buzzer > 0, live && st?.buzzer > 0);
     if (!t) return;
-    const s = t.state(this.s || (this.s = {}));
-    sound.set(s.buzzer > 0, st?.buzzer > 0);
     if (!slow) return;
     const n = t.oledCount();
     if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage(), t.oledRects ? t.oledRects() : []); }
@@ -2626,7 +2665,7 @@ const txUi = {
     $('txFace').classList.toggle('alarm', s.linkState === 2 || s.stickFault > 0 || s.battState === 2);
     Anim.set($('txRadio'), s.linkState === 2 || (!s.ever && s.calStep) ? 'radio-lost' : 'radio-link');
     if (s.calStep !== this.lastStep) {
-      const STEPS = ['', 'Calibration 1/3 · sticks centred, throttle at the bottom, then press BOOT',
+      const STEPS = ['', 'Calibration 1/3 · sticks centered, throttle at the bottom, then press BOOT',
         'Calibration 2/3 · move every stick to all its corners, then press BOOT',
         'Calibration 3/3 · throttle/yaw stick top-right, the other stick pulled back to the right, then press BOOT'];
       if (s.calStep) UI.toast(STEPS[s.calStep], 6000);
@@ -2673,6 +2712,7 @@ const sound = {
     this.fc.gain.setTargetAtTime(fcOn ? 0.03 : 0, t, 0.004);
   },
 };
+document.addEventListener('visibilitychange', () => { if (sound.on && sound.ctx) document.hidden ? sound.ctx.suspend() : sound.ctx.resume(); });   // no motor noise from a hidden tab
 $('txSound').onclick = () => sound.toggle();
 if ($('simSoundBtn')) $('simSoundBtn').onclick = () => sound.toggle();
 {
@@ -2768,7 +2808,7 @@ async function startReplay(session) {
   const plane = session.source === 'plane' || /plane|cessna|da-?40/i.test(session.aircraft || '');
   const want = plane ? (aircraft > 0 ? aircraft : 1) : 0;
   if (want !== aircraft) {                           // the right 3D model (the simulator idles underneath)
-    aircraft = want; loadAircraftModel(want); resetCamView(); await powerUp();
+    aircraft = want; trimE = 0; coach.stopDrill(); loadAircraftModel(want); resetCamView(); await powerUp();
     for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === want);
   }
   // keep missing positions where they were (a quad blackbox has no GPS: it replays on the spot)
@@ -2927,20 +2967,27 @@ async function plugBattery() {
   await powerUp();                                                 // a fresh boot: keep it still while the gyro calibrates
 }
 $('batBtn').onclick = () => { if (unpowered) plugBattery(); };
-function setStart(mode) {
+let started = false;
+const nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+async function setStart(mode) {
+  const again = started && st && (st.armed || st.crashed || !st.onGround && st.height > 0.3 || Math.hypot(st.east, st.north) > 1 || replay.on);
+  started = true;
   startMode = mode; $('startPick').hidden = true;
+  preMan.clear(); for (const it of PRE) it.done = false;
   inspected.clear(); Object.assign(ctlSeen, { r: [1500, 1500], p: [1500, 1500], y: [1500, 1500] }); preDone = false;
   $('preCard').hidden = mode !== 'full';
   if (mode === 'full') { unpowered = true; ckSwitch.bat = false; setArm(false); pads.thrY = -1; }
-  else { if (unpowered) plugBattery(); unpowered = false; ckSwitch.bat = true; }
+  else { if (unpowered && !again) plugBattery(); unpowered = false; ckSwitch.bat = true; }
   const o = ck?.switches?.find(x => x.userData.sw === 'bat'); if (o) o.rotation.x = ckSwitch.bat ? -0.35 : 0.35;
+  if (again) { coach.stopDrill(); await restartFrom(); await nextFrames(); walker.placed = false; }   // from the start, not from wherever you were
   const want = mode === 'quick' ? 'chase' : 'walk';
-  if (cam !== want) document.querySelector(`[data-cam="${want}"]`)?.click();
+  if (cam !== want) document.querySelector(`[data-cam="${want}"]`)?.click(); else if (again && want === 'walk') placeWalker();
   localStorage.setItem('hx.simStart', mode);
 }
 for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => setStart(b.dataset.start);
 $('startAgain').onclick = () => { $('startPick').hidden = false; document.querySelector(`[data-start="${startMode}"]`)?.focus(); };
-$('startPick').addEventListener('keydown', e => { if (e.key === 'Escape') setStart('quick'); });
+$('startPick').addEventListener('keydown', e => { if (e.key === 'Escape') started ? $('startPick').hidden = true : setStart('quick'); });
+$('startPick').onclick = e => { if (started && e.target === $('startPick')) $('startPick').hidden = true; };   // changed your mind: carry on
 $('enterBtn').onclick = () => document.querySelector('[data-cam="cockpit"]')?.click();
 // Pre-flight checklist (Full flight): each item ticks itself when it's done; tap to tick by hand
 let preDone = false;
@@ -2989,41 +3036,50 @@ $('drillStop').onclick = () => coach.stopDrill();
 let coachAt = performance.now();
 
 // ------------------------------------------------- tower and taxi help ---
-const wxz = () => { const { P } = viewScale(), O = org(); return { x: -st.east * P + O.x, z: st.north * P + O.z, y: st.height * P, v: Math.hypot(st.vN || 0, st.vE || 0) * P, vs: (st.vUp || 0) * P, onGround: !!st.onGround }; };
+const wxz = () => { const { P } = viewScale(), O = org(); return { x: -st.east * P + O.x, z: st.north * P + O.z, y: st.height * P, v: Math.hypot(st.vN || 0, st.vE || 0) * P, vs: (st.vUp || 0) * P, onGround: !!st.onGround, armed: !!st.armed }; };
 let atcN = -1;
 function atcStep(dt) {
   const A = world.atc, el = $('atc'); if (!A || !A.on || st.crashed) { if (!el.hidden) el.hidden = true; if (st.crashed && A?.on) A.stop(); return; }
   A.update(wxz(), dt); if (el.hidden === !!A.show) el.hidden = !A.show;
   if (A.n !== atcN) { atcN = A.n; setT('atcFrom', A.from); setT('atcText', A.text); if (Callouts.enabled) Callouts.say(A.text); }
-  const can = !autoTaxi.on && A.st === 'taxi' && !unpowered; if ($('atcTaxi').hidden === can) $('atcTaxi').hidden = !can;
+  const can = !autoTaxi.on && (A.st === 'taxi' || A.st === 'home') && !unpowered && !usbRadio.connected; if ($('atcTaxi').hidden === can) $('atcTaxi').hidden = !can;
 }
 // "Taxi for me": works the same sticks you would, along the green lights, and waits when the tower says wait
-const autoTaxi = { on: false, i: 1, t: 0, thr: 0 };
-$('atcTaxi').onclick = () => { Object.assign(autoTaxi, { on: true, i: 1, t: 0, thr: 0, done: false }); UI.toast('Taxiing for you: touch any stick to take over', 3000); };
-function taxiStep(dt) {
+const autoTaxi = { on: false, i: 1, t: 0, thr: 0, R: null, home: false };
+function stopTaxi(msg) { if (!autoTaxi.on) return; autoTaxi.on = false; pads.yawX = 0; if (msg) UI.toast(msg, 1500); }
+$('atcTaxi').onclick = () => {
+  const A = world.atc; if (!A?.on || !st || A.st !== 'taxi' && A.st !== 'home') return;   // (only with a clearance)
+  // out to the runway, or home to the hangar; join the route at its nearest leg
+  const home = A.st === 'home', p = wxz(), R = home ? (Math.abs(p.x) < 28 ? [[0, p.z], ...A.homeRoute] : A.homeRoute) : A.route;
+  let i = 1, best = 1e9;
+  if (!home || Math.abs(p.x) >= 28) for (let k = 1; k < R.length; k++) { const [a, b] = [R[k - 1], R[k]], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.z - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(a[0] + dx * t - p.x, a[1] + dz * t - p.z); if (d < best) { best = d; i = k; } }
+  handBack(); Object.assign(autoTaxi, { on: true, i, t: 0, thr: 0, done: false, R, home }); UI.toast('Taxiing for you: touch any stick to take over', 3000);
+};
+function taxiStep(dt, walking) {
   const A = world.atc, a = autoTaxi, off = m => { a.on = false; pads.thrY = -1; pads.yawX = 0; if (m) UI.toast(m, 5000); };
   if (!A?.on || !st || st.crashed || usbRadio.connected) return off();
-  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k))) { a.on = false; pads.yawX = 0; UI.toast('You have control', 1500); return; }
+  if (!walking && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k))) { stopTaxi('You have control'); return; }
   a.t += dt;
-  if (a.done) { pads.thrY = -1; pads.yawX = 0; if (a.t > .4 && a.t < 1.4 && tx.arm > 1500) setArm(false); if (a.t > 1.6) { setArm(true); a.done = false; off('Lined up, home saved here. Full throttle (W), then pull ↓ gently'); } return; }
-  if (!st.armed) { pads.thrY = -1; pads.yawX = 0; if (a.t > .5 && tx.arm < 1500) setArm(true); return; }
-  const p = wxz(), R = A.route; let q = R[a.i], b = R[a.i - 1], l = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, ux = (q[0] - b[0]) / l, uz = (q[1] - b[1]) / l, along = (p.x - b[0]) * ux + (p.z - b[1]) * uz, left = l - along;
-  if (left < (a.i === R.length - 1 ? 2 : 9) && !(a.i === A.hold && !A.cleared)) { if (a.i === R.length - 1) { a.t = 0; a.done = true; pads.thrY = -1; return; } a.i++; return; }
+  if (a.done && a.home) { pads.thrY = -1; pads.yawX = 0; if (a.t > 1) { setArm(false, true); off('Parked. Arm again for the next flight.'); } return; }
+  if (a.done) { pads.thrY = -1; pads.yawX = 0; if (a.t > .4 && a.t < 1.4 && tx.arm > 1500) setArm(false, true); if (a.t > 1.6) { setArm(true, true); a.done = false; off('Lined up, home saved here. Full throttle (W), then pull ↓ gently'); } return; }
+  if (!st.armed) { pads.thrY = -1; pads.yawX = 0; if (a.t > .5 && tx.arm < 1500) setArm(true, true); return; }
+  const p = wxz(), R = a.R, hold = a.home ? -1 : A.hold; let q = R[a.i], b = R[a.i - 1], l = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, ux = (q[0] - b[0]) / l, uz = (q[1] - b[1]) / l, along = (p.x - b[0]) * ux + (p.z - b[1]) * uz, left = l - along;
+  if (left < (a.i === R.length - 1 ? 2 : 9) && !(a.i === hold && !A.cleared)) { if (a.i === R.length - 1) { a.t = 0; a.done = true; pads.thrY = -1; return; } a.i++; return; }
   const s = Math.min(l + 6, along + 13), tx2 = b[0] + ux * s, tz2 = b[1] + uz * s, want = Math.atan2(-(tx2 - p.x), tz2 - p.z), e0 = want - st.yaw * Math.PI / 180, e = Math.atan2(Math.sin(e0), Math.cos(e0));
   pads.yawX = Math.max(-1, Math.min(1, e * 2.2));
   let v = Math.min(15, 4.5 + Math.max(0, left - 16) * .2) * (Math.abs(e) > .35 ? .6 : 1);
-  if (a.i === A.hold && !A.cleared) v = Math.min(v, Math.max(0, left - 8) * .12); if (a.i === R.length - 1) v = Math.min(v, .6 + left * .1);
+  if (a.i === hold && !A.cleared) v = Math.min(v, Math.max(0, left - 8) * .12); if (a.i === R.length - 1) v = Math.min(v, .6 + left * .1);
   const er = v - p.v; a.thr = Math.max(-.2, Math.min(.35, a.thr + er * dt * .03)); pads.thrY = p.v > v + 2.5 || v < .3 ? -1 : Math.max(-1, Math.min(-.1, -.72 + a.thr + er * .05));
 }
 
 // ------------------------------------------------------------------- loop ---
-let lastT = performance.now(), uiCount = 0;
+let lastT = performance.now(), uiCount = 0, flown = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dtS = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   updateSticks(dtS);
   if (replay.on && !booting) { if (!document.hidden) replayStep(dtS); }
-  else if (sim && !booting && !paused && !document.hidden && !unpowered) {
+  else if (sim && !booting && !paused && !document.hidden && !unpowered && !noPicture()) {
     let steps = 0;
     sim.sticks(tx);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
@@ -3031,10 +3087,12 @@ function frame(now) {
       const { P } = viewScale(), O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P);
       if (P !== 1) { g.ground /= P; g.terrain /= P; if (g.roof != null) g.roof /= P; }
       // solid things you can see — the tower, jet bridges, parked airliners, the fence, trees — are hit like the real thing
-      if (!st.crashed && st.armed && g.obstacle && (!st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6)) { crashInto = g.obstacle.name; sim.crash(); }
-      if (!st.crashed && !st.onGround && st.armed) {
+      // (from the first arming on, whatever the ARM switch says now: a glide with the motor cut hits things too)
+      flown ||= !!st.armed; const moving = !st.onGround || Math.hypot(st.vN || 0, st.vE || 0) > 0.6;
+      if (!st.crashed && flown && g.obstacle && moving) { crashInto = g.obstacle.name; sim.crash(); }
+      if (!st.crashed && flown && moving) {
         const wall = g.building && g.building !== worldBuilding && st.height < g.roof - 0.4;
-        const hill = !g.building && g.ground - st.height > 0.8;
+        const hill = !g.building && !st.onGround && g.ground - st.height > 0.8;
         if (wall || hill) { crashInto = wall ? 'a building' : 'the hillside'; sim.crash(); }
       }
       // inside a footprint below its roof (after hitting a wall): the street, not the roof
@@ -3068,4 +3126,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { wreck, autoTaxi, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
+window.__fly = { wreck, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing

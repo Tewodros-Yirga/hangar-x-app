@@ -27,7 +27,7 @@ if (state && Array.isArray(state.list)) {
   }
   if (!state.list.some(x => x.id === state.currentId)) state.currentId = state.list[0]?.id;
 }
-const EXAMPLE_VER = 10;   // 10: PPM divider only on the FC sheet (receiver sends 5 V PPM), bind note; 9: alternative-radio sheets removed; 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
+const EXAMPLE_VER = 11;   // 11: 470 ohm / 1k at every stick pot end (TX); 10: PPM divider only on the FC sheet (receiver sends 5 V PPM), bind note; 9: alternative-radio sheets removed; 8: stick wiper pull-downs (TX), telemetry diode + 470 uF (RX); 7: GND / 3V3 / 5V symbols, clean routing
 function makeSchematic(name, template) {
   const t = SCHEMATIC_TEMPLATES[template].build();
   return { id: newId('s'), name, template, created: Date.now(), templateVer: EXAMPLE_VER, dirty: false,
@@ -270,7 +270,7 @@ function drawPart(p) {
     }
     // turned 90/270: the name starts beside the part instead of sitting on its symbol
     const side = R === 90 ? 'start' : R === 270 ? 'end' : 'middle';
-    upright(txt(g, W / 2, side === 'middle' ? -8 : -6, `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`, { class: 'lbl ink', 'text-anchor': side }), R);
+    upright(txt(g, W / 2, R === 180 ? H + 8 : side === 'middle' ? -8 : -6, `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`, { class: 'lbl ink', 'text-anchor': side }), R);
   } else if (def?.round) {
     const r = Math.min(W, H) / 2;
     sh.pins.forEach(pin => svg('line', { class: 'pin-stub', x1: pin.x * G, y1: pin.y * G, x2: Math.max(0, W / 2 - Math.sqrt(Math.max(0, r * r - (pin.y * G - H / 2) ** 2))), y2: pin.y * G }, g));
@@ -348,7 +348,7 @@ function blockedGrid() {
     if (!isTwoPin(p.kind)) continue;
     const sh = shapeOf(p), W = sh.w * G, H = sh.h * G, pr = p.props || {}, def = LIBRARY[p.kind];
     const text = `${pr.label ?? def.defaults.label ?? ''}${(pr.value ?? def.defaults.value) ? '  ' + (pr.value ?? def.defaults.value) : ''}`;
-    const a = (p.rot || 0) * Math.PI / 180, lx = W / 2, ly = -8 - 5;           // label centre (local), rotated with the part
+    const a = (p.rot || 0) * Math.PI / 180, lx = W / 2, ly = p.rot === 180 ? H + 8 + 5 : -8 - 5;           // label centre (local), rotated with the part
     const wx = p.x * G + W / 2 + (lx - W / 2) * Math.cos(a) - (ly - H / 2) * Math.sin(a);
     const wy = p.y * G + H / 2 + (lx - W / 2) * Math.sin(a) + (ly - H / 2) * Math.cos(a);
     const half = text.length * 3.4 + 3, rr = p.rot || 0;
@@ -575,7 +575,7 @@ root.addEventListener('pointerdown', e => {
   const pinEl = t.closest('[data-pin]'), partEl = t.closest('[data-part]'), wireEl = t.closest('[data-wire]'), textEl = t.closest('[data-text]'), shapeEl = t.closest('[data-shape]');
   root.setPointerCapture(e.pointerId);
   if (tool === 'wire') {
-    if (!pinEl) { if (pending) { pending = null; L.overlay.textContent = ''; UI.toast('Wire cancelled'); } return; }
+    if (!pinEl) { if (pending) { pending = null; L.overlay.textContent = ''; UI.toast('Wire canceled'); } return; }
     const end = { part: pinEl.dataset.part, pin: pinEl.dataset.pin };
     if (!pending) { pending = end; drawRubber(pt); return; }
     if (pending.part === end.part && pending.pin === end.pin) return;
@@ -684,7 +684,7 @@ function renderWireTypes() {
   for (const [k, t] of Object.entries(WIRE_TYPES)) {
     const b = el('button', 'seg-btn sw'); b.type = 'button'; b.style.setProperty('--sw', t.color); b.title = t.label; b.setAttribute('aria-label', t.label);
     b.setAttribute('aria-pressed', String(k === wireType));
-    b.onclick = () => { wireType = k; renderWireTypes(); const w = sel?.kind === 'wire' && sch.wires.find(q => q.id === sel.id); if (w) { remember(); w.type = k; changed(); } else UI.toast(`Wire colour: ${t.label}`); };
+    b.onclick = () => { wireType = k; renderWireTypes(); const w = sel?.kind === 'wire' && sch.wires.find(q => q.id === sel.id); if (w) { remember(); w.type = k; changed(); } else UI.toast(`Wire color: ${t.label}`); };
     box.appendChild(b);
   }
   const hc = el('button', 'seg-btn', wireCurrent === 'high' ? 'High A' : 'Low A'); hc.type = 'button'; hc.title = 'Low or high current wire';
@@ -780,7 +780,7 @@ function renderProps() {
     h.appendChild(el('h3', null, 'How to draw'));
     const ib = el('button', 'info-btn', 'i'); ib.type = 'button';
     ib.dataset.infoTitle = 'Schematic drawing tips & shortcuts';
-    ib.dataset.infoBody = 'Tap a part in the library to add it. Wire tool: tap a pin, then another pin (pick colour first or change it after). "High A" draws thick high-current wires (battery, ESC, motors). Double-tap a part to rename it or set its value. Keys: V select · W wire · T text · L line · B box · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F fit.';
+    ib.dataset.infoBody = 'Tap a part in the library to add it. Wire tool: tap a pin, then another pin (pick color first or change it after). "High A" draws thick high-current wires (battery, ESC, motors). Double-tap a part to rename it or set its value. Keys: V select · W wire · T text · L line · B box · R rotate · Del delete · Ctrl+D duplicate · Ctrl+Z undo · F fit.';
     ib.setAttribute('aria-label', 'How to draw info');
     h.appendChild(ib);
     box.appendChild(h);
@@ -863,12 +863,12 @@ $('metaBtn').onclick = async () => {
     { key: 'project', label: 'Project', type: 'text', value: m.project || '', maxlength: 60 }, { key: 'title', label: 'Drawing name', type: 'text', value: m.title || '', maxlength: 60 },
     { key: 'author', label: 'Drawn by', type: 'text', value: m.author || '', maxlength: 40 }, { key: 'date', label: 'Date', type: 'text', value: m.date || today(), maxlength: 20 },
     { key: 'page', label: 'Page', type: 'text', value: m.page || 'Page 1 of 1', maxlength: 20 } ] });
-  if (v) { Object.assign(sch.meta, v); changed(); }
+  if (v) { Object.assign(sch.meta, v); sch.dirty = true; changed(); }
 };
 $('notesBtn').onclick = async () => {
   const v = await UI.prompt({ title: 'Notes', message: 'One note per line. They print at the bottom-left of the sheet.', fields: [
     { key: 'n', label: 'Notes', type: 'textarea', rows: 7, value: (sch.notes || []).join('\n'), maxlength: 1200 } ] });
-  if (v) { sch.notes = v.n.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8); changed(); }
+  if (v) { sch.notes = v.n.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8); sch.dirty = true; changed(); }
 };
 
 // =====================================================================

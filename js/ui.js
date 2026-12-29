@@ -125,7 +125,9 @@ const UI = (() => {
       title, message, onEnter: submit,
       build: m => {
         for (const f of fields) {
-          const row = el('label', 'field');
+          // (a label around buttons would press the first one when its text is tapped)
+          const group = f.type === 'segmented', row = el(group ? 'div' : 'label', 'field');
+          if (group) { row.setAttribute('role', 'group'); row.setAttribute('aria-label', f.label); }
           row.appendChild(el('span', 'field-label', f.label));
           if (f.type === 'segmented') {
             values[f.key] = f.value;

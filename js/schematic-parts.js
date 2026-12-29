@@ -433,19 +433,19 @@ function hxFc() {
 
 // RC link transmitter (firmware rc-link-new, target tx)
 function hxTx() {
-  const esp = P('esp32', 70, 30, { label: 'ESP32 transmitter' });
-  const nrf = P('nrf24', 104, 36, { label: 'nRF24L01 (PA+LNA)' });
-  const adp = P('ams1117', 102, 18, { label: 'nRF adapter 3.3V' });
-  const cap = P('capacitor', 92, 30, { label: 'C1', value: '100uF' });
-  const jl = P('thumbstick', 36, 16, { label: 'Left stick: yaw (X) / throttle (Y)' }), jr = P('thumbstick', 30, 36, { label: 'Right stick: roll (X) / pitch (Y)' });
-  const arm = P('switch', 54, 56, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 96, 58, { label: 'SW3 aux', value: '' });
+  const esp = P('esp32', 78, 30, { label: 'ESP32 transmitter' });
+  const nrf = P('nrf24', 112, 36, { label: 'nRF24L01 (PA+LNA)' });
+  const adp = P('ams1117', 110, 18, { label: 'nRF adapter 3.3V' });
+  const cap = P('capacitor', 100, 30, { label: 'C1', value: '100uF' });
+  const jl = P('thumbstick', 22, 26, { label: 'Left stick: yaw (X) / throttle (Y)' }), jr = P('thumbstick', 22, 41, { label: 'Right stick: roll (X) / pitch (Y)' });
+  const arm = P('switch', 54, 57, { label: 'SW1', value: 'arm' }), mode = P('switch3', 56, 60, { label: 'SW2 mode', value: '' }), aux = P('switch3', 104, 58, { label: 'SW3 aux', value: '' });
   const buz = P('buzzer', 34, 62, { label: 'Buzzer' }, 180);
   const bat = P('aapack', 14, 72, { label: '4×AA battery pack', note: '4.8–6.0 V (alkaline / NiMH)' });
   const psw = P('switch', 42, 75, { label: 'SW4', value: 'power' });
-  const ra = P('resistor', 82, 74, { label: 'R1', value: '220k' }), rb = P('resistor', 92, 78, { label: 'R2', value: '100k' }, 90);
-  const cbat = P('capacitor', 82, 82, { label: 'C2', value: '100nF' });
-  const sl = P('rgbled', 124, 60, { label: 'Status light' }), slr = P('resistor', 110, 60, { label: 'R3', value: '330' }), slg = P('resistor', 110, 64, { label: 'R4', value: '330' });
-  const oled = P('oled', 100, 75, { label: 'OLED (optional)' });
+  const ra = P('resistor', 90, 74, { label: 'R1', value: '220k' }), rb = P('resistor', 100, 78, { label: 'R2', value: '100k' }, 90);
+  const cbat = P('capacitor', 90, 82, { label: 'C2', value: '100nF' });
+  const sl = P('rgbled', 132, 60, { label: 'Status light' }), slr = P('resistor', 118, 60, { label: 'R3', value: '330' }), slg = P('resistor', 118, 64, { label: 'R4', value: '330' });
+  const oled = P('oled', 112, 75, { label: 'OLED (optional)' });
   const parts = [esp, nrf, adp, cap, jl, jr, arm, mode, aux, sl, slr, slg, psw, oled, buz, bat, ra, rb, cbat];
   const wires = [
     W(bat, '+', psw, '1', 'power'), W(bat, '-', esp, 'GND', 'ground'),
@@ -455,11 +455,9 @@ function hxTx() {
     W(cap, '1', nrf, 'VCC', 'power'), W(cap, '2', nrf, 'GND', 'ground'),
     W(nrf, 'CE', esp, '4'), W(nrf, 'CSN', esp, '5'), W(nrf, 'SCK', esp, '18', 'data'), W(nrf, 'MOSI', esp, '23', 'data'), W(nrf, 'MISO', esp, '19', 'data'),
     // Each stick = 2 pots, 3 pins each (datasheet VR1 / VR2: 1, 2 = wiper, 3). Which end gets GND doesn't
-    // matter: the calibration finds each stick's direction.
+    // matter: the calibration finds each stick's direction. The ends go through resistors (below).
     W(jl, 'X2_OUT', esp, '32', 'sense'), W(jl, 'Y2_OUT', esp, '33', 'sense'),
-    W(jl, 'X1_GND', esp, 'GND', 'ground'), W(jl, 'Y1_GND', esp, 'GND', 'ground'), W(jl, 'X3_3V3', esp, '3V3', 'power'), W(jl, 'Y3_3V3', esp, '3V3', 'power'),
     W(jr, 'X2_OUT', esp, 'VP/36', 'sense'), W(jr, 'Y2_OUT', esp, 'VN/39', 'sense'),
-    W(jr, 'X1_GND', esp, 'GND', 'ground'), W(jr, 'Y1_GND', esp, 'GND', 'ground'), W(jr, 'X3_3V3', esp, '3V3', 'power'), W(jr, 'Y3_3V3', esp, '3V3', 'power'),
     W(arm, '1', esp, '25'), W(arm, '2', esp, 'GND', 'ground'), W(mode, 'A', esp, '26'), W(mode, 'B', esp, '13'), W(mode, 'COM', esp, 'GND', 'ground'),
     W(aux, 'A', esp, '16'), W(aux, 'B', esp, '17'), W(aux, 'COM', esp, 'GND_2', 'ground'),
     W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'),
@@ -468,20 +466,30 @@ function hxTx() {
     W(psw, '2', ra, '1', 'sense'), W(ra, '2', esp, '35', 'sense'), W(rb, '1', esp, '35', 'sense'), W(rb, '2', esp, 'GND', 'ground'),
     W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', esp, 'GND', 'ground'),
   ];
-  // 100k pull-down on each stick wiper: a broken wiper wire then reads 0 V, which the firmware
-  // reports as a stick fault, instead of a floating pin that wanders (uncommanded throttle).
-  // (positions picked so every wire still routes cleanly: checked with the strict router)
-  [[jl, 'X2_OUT', 'R6', 22, 25, 0], [jl, 'Y2_OUT', 'R7', 72, 20, 0], [jr, 'X2_OUT', 'R8', 14, 40, 0], [jr, 'Y2_OUT', 'R9', 59, 30, 270]].forEach(([st, pin, lab, x, y, rot]) => {
-    const r = P('resistor', x, y, { label: lab, value: '100k' }, rot);
-    parts.push(r); wires.push(W(r, '1', st, pin, 'sense'), W(r, '2', esp, 'GND', 'ground'));
+  // Around each of the 4 pots: 470 ohm at the GND end, 1k at the 3.3 V end, 100k from the wiper to
+  // GND. In normal use the wiper then stays between about 0.24 V and 2.8 V (5k pot), and any
+  // broken stick wire reads 0 V or nearly 3.3 V, which the firmware reports as a stick fault
+  // instead of a stick at full deflection. Pin 1 = the supply side.
+  // (positions checked with the strict router: every wire routes cleanly)
+  const potParts = [];
+  [[jl, 'X', 6, 26, 0, 'R6', 'R10', 'R11'], [jl, 'Y', 57, 26, 180, 'R7', 'R12', 'R13'],
+   [jr, 'X', 6, 41, 0, 'R8', 'R14', 'R15'], [jr, 'Y', 57, 41, 180, 'R9', 'R16', 'R17']].forEach(([st, ax, x, y, rot, wiper, low, high]) => {
+    const add = (dy, lab, value, pin, sup, type) => {
+      const r = P('resistor', x, y + dy, { label: lab, value }, rot);
+      potParts.push(r); wires.push(W(r, '1', esp, sup, type), W(r, '2', st, pin, 'sense'));
+    };
+    add(0, low, '470', `${ax}1_GND`, 'GND', 'ground');
+    add(5, wiper, '100k', `${ax}2_OUT`, 'GND', 'ground');
+    add(10, high, '1k', `${ax}3_3V3`, '3V3', 'power');
   });
+  parts.push(...potParts.sort((a, b) => parseInt(a.props.label.slice(1), 10) - parseInt(b.props.label.slice(1), 10)));
   return { parts, wires, meta: { project: 'Hangar-X RC link', title: 'Transmitter', author: 'Tewodros', page: 'Page 2 of 3' },
     notes: ['Firmware: rc-link-new, target tx. Sticks: RJ1313T thumbsticks, 2 x 5k pots each, on 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = calibration (hold 2 s).',
             'Power: 4×AA (4.8–6.0 V) via SW4 feeds ESP32 VIN and the nRF24 adapter board (+ C1 100uF at radio). Switch SW4 OFF when plugging USB.',
             'Switches close to GND. R1/R2 (220k/100k) + C2 (100nF) = 4×AA monitor on GPIO35 (no divider? 10k to GND).',
             'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Stabilise / Altitude hold; plane Cruise / Manual / Level (unplugged = Stabilise).',
             'SW3 aux (3-pos) 16 / middle / 17: Return home / off / Land now (plane: Circle). Same transmitter for every aircraft.',
-            'R6-R9 100k: wiper to GND on each stick axis, so a broken stick wire reads 0 V = stick fault (not a wandering throttle).'] };
+            'Every pot: 470 ohm at its GND end, 1k at its 3V3 end, 100k (R6-R9) wiper to GND: a broken stick wire then reads as a stick fault. All 12 needed.'] };
 }
 
 // RC link receiver (firmware rc-link-new, target rx_ppm): the same for the quad and the planes

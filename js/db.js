@@ -29,7 +29,8 @@ const DB = (() => {
     return open().then(db => new Promise((resolve, reject) => {
       const t = db.transaction(STORE, mode);
       let result;
-      const req = fn(t.objectStore(STORE));
+      let req;
+      try { req = fn(t.objectStore(STORE)); } catch (e) { t.abort(); reject(e); return; }   // nothing half-written
       if (req) req.onsuccess = () => { result = req.result; };
       t.oncomplete = () => resolve(result);
       t.onerror = () => reject(t.error);
@@ -65,6 +66,7 @@ const DB = (() => {
       for (const k of variants(id)) { const v = await run('readonly', s => s.get(k)); if (v) return v; }
       return undefined;
     },
+    putAll: list => run('readwrite', s => { list.forEach(x => s.put(x)); }),      // one transaction: all or none
     put: session => run('readwrite', s => s.put(session)),
     async remove(id) { for (const k of variants(id)) await run('readwrite', s => s.delete(k)); },
     clear: () => run('readwrite', s => s.clear()),

@@ -27,6 +27,8 @@ export class Mesh {
   }
   out() { return { p: this.p.slice(0, this.nv * 3), n: this.n.slice(0, this.nv * 4), c: this.c.slice(0, this.nv * 4), f: this.f.slice(0, this.nv * 4), i: this.nv < 65536 ? new Uint16Array(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni) }; }
 }
+// takes shapes and forgets them: for the half of a building that is not wanted now
+export const noMesh = () => Object.assign(new Mesh(), { skip: true, v: () => 0, ix() {}, tri() {}, quad() {}, sq() {}, skin() {}, prism() {} });
 export const hex = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255].map(v => v ** 2.2);
 // a rectangle's corners: centre, angle, size (local u,v offset)
 export const rect = (x, z, a, w, d, u = 0, v = 0) => { const c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => { const X = u + p * w / 2, Z = v + q * d / 2; return [x + X * c - Z * s, z + X * s + Z * c]; }); };

@@ -1,4 +1,4 @@
-// quad-source.js — live data from the Hangar-X quad, through the DIY transmitter,
+// quad-source.js — live data from the Hangar-X quad or plane, through the DIY transmitter,
 // over Bluetooth (Web Bluetooth: Chrome on Android, Windows, Mac, Linux).
 // The path: flight controller -> receiver (wire) -> radio reply -> transmitter -> Bluetooth.
 // Same API as SimSource / PhoneSource: start(onFrame) and stop().
@@ -39,11 +39,13 @@ class QuadSource {
   static SHORT = ['Flying', 'Auto-land', 'Battery land', 'RTH · climb', 'RTH · fly home', 'RTH · hover', 'RTH · land', 'IMU FAILED', 'Land now', 'Alt hold', 'Pos hold',
                   'Manual', 'Level', 'Cruise', 'RTH', 'Circling', 'FS glide'];
 
+  static EVENT_SHOW_MS = 10000;             // how long a warning stays in the banner after it happened (in flight)
+
   static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
   constructor({ cells = 3 } = {}) {
     this.cells = cells;
-    this.st = { p1: null };                 // latest page 1 (GPS); merged into each page-0 frame
+    this.st = { p1: null };                 // latest page 1 (GPS), plane or quad, when the event changed
     this.stopped = true;
     this.device = null;
   }
@@ -60,8 +62,10 @@ class QuadSource {
   }
 
   async connect() {
+    this.unlisten();
+    this.st.p1 = null;                      // GPS from before the gap is not news
     const server = await this.device.gatt.connect();
-    if (this.stopped) return;
+    if (this.stopped) { server.disconnect(); return; }     // stopped while connecting
     const svc = await server.getPrimaryService(QuadSource.SERVICE);
     if (this.stopped) return;
     this.chr = await svc.getCharacteristic(QuadSource.TLM);
@@ -80,7 +84,7 @@ class QuadSource {
     if (this.reconnecting || this.stopped) return;
     this.reconnecting = true;
     try {
-      if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
+      this.unlisten();
       while (!this.stopped) {
         await new Promise(r => setTimeout(r, 2000));
         if (this.stopped) return;
@@ -89,10 +93,14 @@ class QuadSource {
     } finally { this.reconnecting = false; }
   }
 
-  stop() {
-    this.stopped = true;
+  unlisten() {
     if (this.chr && this.onValue) this.chr.removeEventListener('characteristicvaluechanged', this.onValue);
     this.onValue = null;
+  }
+
+  stop() {
+    this.stopped = true;
+    this.unlisten();
     if (this.device) {
       if (this.onGone) this.device.removeEventListener('gattserverdisconnected', this.onGone);
       this.onGone = null;
@@ -116,18 +124,28 @@ class QuadSource {
     if (page !== 0 || dv.byteLength < 20) return null;
     const F = QuadSource.F;
     const ackFlags = dv.getUint8(3), fc = dv.getUint8(4), phase = dv.getUint8(5);
-    const fresh = !!(ackFlags & 2);                           // RC_ACK_TLM
+    const txLink = dv.getUint8(2);                            // transmitter's acknowledged rate, %
+    // No radio link: the transmitter keeps repeating the last reply it got, so nothing in it is news.
+    const radioLost = txLink === 0;
+    const fresh = !!(ackFlags & 2) && !radioLost              // RC_ACK_TLM, and not older than a second
+                  && (!st.p1 || (st.p1.ageS != null && st.p1.ageS < 1));
     const battV = dv.getUint16(16, true) / 100, txV = dv.getUint16(18, true) / 100;
     const g = st.p1 || {};
     const cellCount = Math.max(1, cells || 3);
     const perCell = battV > 0 ? battV / cellCount : null;
-    let phaseText = !fresh ? 'No telemetry' : (QuadSource.SHORT[phase] || `Phase ${phase}`);
-    if (fresh && phase === 0) phaseText = (fc & F.ARMED) ? 'Flying' : 'Disarmed';
+    if (fresh && phase !== 0 && phase !== 7) st.plane = phase >= 11 && phase <= 16;   // the plane's flight controller has its own phases
+    const plane = !!st.plane, armed = !!(fc & F.ARMED), ev = g.event || 0;
+    if (ev !== st.ev) { st.ev = ev; st.evAt = Date.now(); }
+    const evNew = Date.now() - st.evAt < QuadSource.EVENT_SHOW_MS;
+    const evText = plane && ev === 9 ? 'Return home not possible · you have control' : QuadSource.EVENTS[ev];
+    const evWarn = QuadSource.WARN_EVENTS.has(ev) || (plane && ev === 9);
+    let phaseText = radioLost ? 'No link' : !fresh ? 'No telemetry' : (QuadSource.SHORT[phase] || `Phase ${phase}`);
+    if (fresh && phase === 0) phaseText = armed ? 'Flying' : 'Disarmed';
     return {
       t: Date.now(),
       roll: dv.getInt16(6, true) / 10,
       pitch: dv.getInt16(8, true) / 10,
-      heading: (fc & F.COMPASS) ? dv.getUint16(10, true) / 10 : 0,
+      heading: (fc & F.COMPASS) || plane ? dv.getUint16(10, true) / 10 : 0,   // (the plane steers by its GPS course: no compass)
       airspeed: (g.gs || 0) * 1.94384,                         // m/s -> kt (GPS ground speed)
       speedType: 'GS',
       altitude: (fc & F.BARO) ? dv.getInt16(12, true) / 10 * 3.28084 : 0,
@@ -139,8 +157,8 @@ class QuadSource {
       sats: g.sats ?? 0,
       acc: null,
       rssi: null,
-      linkq: dv.getUint8(1),                                   // receiver's packet rate, %
-      txLink: dv.getUint8(2),                                  // transmitter's acknowledged rate, %
+      linkq: radioLost ? 0 : dv.getUint8(1),                                // receiver's packet rate, %
+      txLink, radioLost, plane,
       txVolts: txV > 0 ? txV : null,
       lat: (fc & F.GPS_FIX) ? g.lat || 0 : 0,
       lon: (fc & F.GPS_FIX) ? g.lon || 0 : 0,
@@ -148,20 +166,24 @@ class QuadSource {
       fcFlags: fc,
       fresh,
       phase: phaseText,
-      event: fresh ? (QuadSource.EVENTS[g.event] ?? '') : '',
+      event: fresh ? (evText ?? '') : '',
       phaseCode: fresh ? phase : null, eventCode: fresh ? (g.event || 0) : null,   // raw codes, for the recording
+      // alert: act on it now, most serious first. notice: good to know, shown when nothing else is.
       alert: (ackFlags & 0x80) ? 'Receiver firmware doesn\'t match the transmitter · reflash both with the same version'   // HX_BLE_VER_MISMATCH
-           : (ackFlags & 0x08) ? 'Receiver restarted: brownout · check its 5 V supply (470 µF capacitor, BEC)'   // RC_ACK_RX_BROWNOUT
-           : (ackFlags & 0x10) ? 'Receiver restarted: it froze (watchdog) · tell us if this repeats'           // RC_ACK_RX_WATCHDOG
-           : (ackFlags & 0x20) ? 'Receiver restarted'                                                          // RC_ACK_RX_RESTART
-           : !fresh ? 'No telemetry from the quad · check the FC → receiver wire'
+           : radioLost ? 'No radio link to the aircraft · values are the last ones received'
+           : !fresh ? 'No telemetry from the aircraft · check the FC → receiver wire'
            : phase === 7 ? 'IMU failed · motors stopped'
+           : phase === 16 && ev && ev !== 1 && evText ? evText.split(' · ')[0] + ' · motor off, circling glide down'
            : phase >= 14 && phase <= 16 ? QuadSource.PHASES[phase]   // plane: automatic flight
-           : phase > 0 && phase < 9 ? QuadSource.PHASES[phase] + (g.event && QuadSource.EVENTS[g.event] && QuadSource.EVENTS[g.event] !== QuadSource.PHASES[phase] ? ' · ' + QuadSource.EVENTS[g.event] : '')
-           : (fc & F.BATT_CRIT) ? 'Battery critical · landing soon'
-           : QuadSource.WARN_EVENTS.has(g.event) ? QuadSource.EVENTS[g.event]
-           : (!(fc & F.ARMED) && g.event) ? 'Last: ' + QuadSource.EVENTS[g.event]
+           : phase > 0 && phase < 9 ? QuadSource.PHASES[phase] + (evText && !QuadSource.PHASES[phase].toLowerCase().includes(evText.toLowerCase()) ? ' · ' + evText : '')
+           : (fc & F.BATT_CRIT) ? (plane ? 'Battery critical · land now' : 'Battery critical · landing soon')
+           : armed && evWarn && evNew ? evText
            : null,
+      notice: (ackFlags & 0x08) ? 'Receiver restarted: brownout · check its 5 V supply (470 µF capacitor, BEC)'   // RC_ACK_RX_BROWNOUT
+            : (ackFlags & 0x10) ? 'Receiver restarted: it froze (watchdog) · tell us if this repeats'           // RC_ACK_RX_WATCHDOG
+            : (ackFlags & 0x20) ? 'Receiver restarted'                                                          // RC_ACK_RX_RESTART
+            : !fresh || armed || !evText ? null
+            : evWarn ? evText : 'Last: ' + evText,
       rxFailsafe: !!(ackFlags & 1),
       versionMismatch: !!(ackFlags & 0x80),
       rxRestarted: !!(ackFlags & 0x38),

@@ -12,6 +12,7 @@
   let frame = null, lastAt = 0;
   const onFrame = f => {
     frame = f; lastAt = performance.now();
+    if (f.fresh === false) return;           // the link is down: old values, not a flight path
     if (rec.on) record(f);
     trackGps(f);
   };
@@ -57,32 +58,59 @@
   }
 
   // Sessions are saved in the browser via Sessions (js/sessions.js)
-  const rec = { on: false, start: 0, frames: [], lastKept: 0 };
+  // and every few seconds while recording, so a locked phone or a closed page loses little.
+  const AUTOSAVE_MS = 5000;
+  const rec = { on: false, start: 0, frames: [], lastKept: 0, savedAt: 0, plane: false };
   const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   function record(f) {
-    if (f.t >= rec.lastKept && f.t - rec.lastKept < 100) return;          // keep 10 per second
+    if (f.t >= rec.lastKept && f.t - rec.lastKept < 90) return;           // keep 10 per second (90: a 10 Hz source jitters)
     rec.lastKept = f.t;
     rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Number.isFinite(f.heading) ? ((Math.round(f.heading) % 360) + 360) % 360 : null,
       r1(f.airspeed), Number.isFinite(f.altitude) ? Math.round(f.altitude) : null, Number.isFinite(f.vs) ? Math.round(f.vs) : null, r1(f.battery),
       f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
       f.phaseCode ?? null, f.eventCode ?? null]);
+    rec.plane = !!f.plane;
+    if (Date.now() - rec.savedAt >= AUTOSAVE_MS) saveRec().catch(() => {});   // (the save at STOP reports problems)
   }
-  function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0 }); }
+  // Same id every time: each save replaces the one before.
+  function saveRec() {
+    rec.savedAt = Date.now();
+    if (rec.frames.length < 10) return Promise.resolve(null);
+    const session = { id: rec.start, start: rec.start, end: Date.now(),
+                      aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: kind === 'quad' && rec.plane ? 'plane' : kind,
+                      fields: Sessions.FIELDS, frames: rec.frames };
+    return Sessions.add(session).then(() => session);
+  }
+  const saveNow = () => { if (rec.on) saveRec().catch(() => {}); };
+  addEventListener('pagehide', saveNow);
+  function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0, savedAt: Date.now(), plane: false }); keepAwake(); }
   function stopRec() {
     rec.on = false;
     $('rec').classList.remove('on'); $('rec').textContent = 'REC';
-    if (rec.frames.length < 10) { flash('Too short to save'); return; }
-    const session = { id: rec.start, start: rec.start, end: Date.now(),
-                      aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: kind,
-                      fields: Sessions.FIELDS, frames: rec.frames };
-    Sessions.add(session)
-      .then(() => flash(`Flight saved · ${fmtTime(session.end - session.start)} · see Settings → Flight log`))
-      .catch(e => flash(`Could not save flight: ${e.message}`));
+    keepAwake();
+    saveRec()
+      .then(s => UI.toast(s ? `Flight saved · ${fmtTime(s.end - s.start)} · see Settings → Flight log` : 'Too short to save', 3500))
+      .catch(e => UI.toast(`Could not save flight: ${e.message}`, 5000));
   }
   $('rec').onclick = () => {
     if (rec.on) { stopRec(); return; }
     startRec(); $('rec').classList.add('on'); $('rec').textContent = 'STOP';
   };
+
+  // ---------- Screen stays on while recording or showing a real aircraft ----------
+  let wake = null, wakeBusy = false;
+  const wantAwake = () => (rec.on || kind !== 'sim') && document.visibilityState === 'visible';
+  async function keepAwake() {
+    if (!navigator.wakeLock || wakeBusy) return;
+    wakeBusy = true;
+    try {
+      if (wantAwake() && !wake) { const w = await navigator.wakeLock.request('screen'); w.addEventListener('release', () => { if (wake === w) wake = null; }); wake = w; }
+      if (!wantAwake() && wake) { const w = wake; wake = null; await w.release(); }
+      wakeBusy = false;
+      if (wantAwake() !== !!wake) keepAwake();       // it changed while we waited
+    } catch { wakeBusy = false; }                    // not allowed right now (e.g. battery saver)
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); keepAwake(); });
 
   // ---------- Choosing the data source ----------
   const note = (msg, err = false) => { $('srcNote').textContent = msg; $('srcNote').classList.toggle('err', err); };
@@ -99,6 +127,7 @@
         source = ph; kind = 'phone';
         note('Hold the phone upright in landscape, like the instrument. Tap "Set as level" once. GPS needs a clear view of the sky.');
       } catch (e) {
+        ph.stop();                                 // half started: don't leave sensors running
         if (gen !== srcGen) return;
         await useSource('sim');
         note(`Phone sensors unavailable: ${e.message}`, true);   // after the fallback, so it stays visible
@@ -110,8 +139,9 @@
         await q.start(onFrame);                    // shows the browser's Bluetooth chooser
         if (gen !== srcGen) { q.stop(); return; }
         source = q; kind = 'quad';
-        note('Connected to the transmitter (HangarX-TX). Quad data shows while the radio link is up. Battery % is a rough estimate from the voltage.');
+        note('Connected to the transmitter (HangarX-TX). Data shows while the radio link to the aircraft is up.');
       } catch (e) {
+        q.stop();                                  // half connected: the transmitter must be free for the next try
         if (gen !== srcGen) return;
         await useSource('sim');
         note(e && e.name === 'NotFoundError' ? 'No transmitter chosen. Switch the transmitter on, then try again.'
@@ -129,7 +159,8 @@
     $('simBtns').hidden = kind !== 'sim';
     $('phoneBtns').hidden = kind !== 'phone';
     $('aircraft').textContent = kind === 'phone' ? 'This phone · real sensors'
-      : kind === 'quad' ? `${SET.aircraftName} · Hangar-X quad · live` : `${SET.aircraftName} · ${Settings.typeLabel(SET)} · simulated`;
+      : kind === 'quad' ? `${SET.aircraftName} · live` : `${SET.aircraftName} · ${Settings.typeLabel(SET)} · simulated`;
+    keepAwake();
   }
   $('srcSim').onclick = () => kind !== 'sim' && useSource('sim');
   $('srcPhone').onclick = () => kind !== 'phone' && useSource('phone');
@@ -144,7 +175,7 @@
   };
   $('simReset').onclick = () => { if (source?.reset) source.reset(); resetGps(); };
   // Phone buttons
-  $('phoneLevel').onclick = () => { if (source?.setLevel) { source.setLevel(); flash('Level set'); } };
+  $('phoneLevel').onclick = () => { if (source?.setLevel) { source.setLevel(); UI.toast('Level set'); } };
 
   // ---------- Real map (falls back to the drawn map when offline) ----------
   let realMap = false;
@@ -166,8 +197,6 @@
     const s = Math.floor(ms / 1000);
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   };
-  let flashUntil = 0, flashMsg = '';
-  const flash = msg => { flashMsg = msg; flashUntil = performance.now() + 2500; };
 
   // Canvas sized to its box at device resolution
   function fit(canvas) {
@@ -192,22 +221,23 @@
     const now = performance.now();          // same clock as lastAt
     const age = frame ? Math.max(0, now - lastAt) : Infinity;
     const f = frame || { pitch: 0, roll: 0, heading: 0, airspeed: 0, altitude: 0, vs: 0 };
-    const stale = frame && age > STALE_MS;
     const isPhone = kind === 'phone';
-    const isQuad = kind === 'quad';
+    const isQuad = kind === 'quad';            // the quad or the plane, over the radio
+    const silent = frame && age > STALE_MS;    // nothing arrives at all
+    const stale = silent || (isQuad && frame && !f.fresh);   // or only the last values, repeated
     const ground = isPhone || isQuad;          // speed is GPS ground speed: no airspeed bands or stall warnings
 
     // Instruments
     fit(ai);
     const size = Math.min(ai.width, ai.height);
     Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
-    $('c3d').hidden = !isQuad;                       // the 3D twin is the Hangar-X quad
-    if (isQuad) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
+    $('c3d').hidden = !isQuad || !!f.plane;          // the 3D twin is the Hangar-X quad
+    if (isQuad && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
     drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS }));
     drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: ground ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
     if (realMap) MapView.update({ homeLL: gps.home && [gps.home.lat, gps.home.lon], posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
-    else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad || SET.aircraftType === 'Quadcopter' }));
+    else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad ? !f.plane : SET.aircraftType === 'Quadcopter' }));
     $('vs').textContent = U.vsText(f.vs);
     $('vsUnit').textContent = U.vsUnit;
     $('pfd').classList.toggle('is-stale', !!stale);
@@ -215,10 +245,10 @@
     // Link status
     const badge = $('badge');
     let link = 'searching';
-    if (frame) link = stale ? 'lost' : (age > 300 || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
+    if (frame) link = silent || (isQuad && f.radioLost) ? 'lost' : (stale || age > 300 || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
     badge.className = 'badge ' + link;
     badge.textContent = { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
-                          live: isPhone ? 'Live · phone' : isQuad ? 'Live · quad' : 'Live · sim',
+                          live: isPhone ? 'Live · phone' : isQuad ? (f.plane ? 'Live · plane' : 'Live · quad') : 'Live · sim',
                           weak: 'Weak signal', lost: isPhone ? 'Sensors stopped' : 'Signal lost' }[link];
 
     if (frame) {
@@ -230,7 +260,7 @@
       $('batt').textContent = hasBatt ? Math.round(f.battery) : '--';
       $('battUnit').textContent = f.fuel != null ? '% fuel' : '%';   // the FC's fuel gauge: sag-compensated, steadier than raw volts
       $('volt').textContent = hasV ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
-        : isQuad ? 'Not measured on the quad' : 'Phone battery';
+        : isQuad ? 'Not measured on the aircraft' : 'Phone battery';
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
       // Quad over the radio: the transmitter's own 1S battery too (both matter at the field)
       const txV = isQuad && Number.isFinite(f.txVolts) ? f.txVolts : null, txLow = txV != null && txV < 4.6;   // 4 x AA pack: same level as the transmitter's LOW beep (1.15 V per cell)
@@ -266,9 +296,9 @@
 
       // Signal: radio link (sim/ESP32) or local sensors (phone)
       if (f.linkq != null) {                          // quad: radio link quality in % (the nRF24 has no dBm)
-        $('rssi').textContent = stale ? '--' : f.linkq;
+        $('rssi').textContent = silent ? '--' : f.linkq;
         $('rssiUnit').textContent = '% link';
-        const bars = stale ? 0 : f.linkq >= 95 ? 4 : f.linkq >= 85 ? 3 : f.linkq >= 60 ? 2 : 1;
+        const bars = silent ? 0 : f.linkq >= 95 ? 4 : f.linkq >= 85 ? 3 : f.linkq >= 60 ? 2 : f.linkq > 0 ? 1 : 0;
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', i < bars));
       } else if (f.rssi != null) {
         $('rssi').textContent = stale ? '--' : f.rssi;
@@ -280,7 +310,7 @@
         $('rssiUnit').textContent = '';
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', !stale));
       }
-      $('age').textContent = stale ? `No data for ${(age / 1000).toFixed(1)} s` : `Updated ${Math.round(age)} ms ago`;
+      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? 'Transmitter connected, no aircraft' : isQuad && !f.fresh ? 'No telemetry' : `Updated ${Math.round(age)} ms ago`;
       $('cSig').classList.toggle('warn', link === 'weak' || link === 'lost');
       $('phase').textContent = f.phase || '';
 
@@ -289,15 +319,17 @@
       let msg = '';
       const airborne = f.altitude > 10 && f.airspeed > 5;
       const distHome = isQuad && f.homeM != null ? f.homeM : gps.pos ? Math.hypot(gps.pos[0], gps.pos[1]) : 0;
-      if (link === 'lost') msg = isPhone ? 'Sensors stopped · keep this page open' : 'Signal lost · data is stale';
+      if (silent) msg = isPhone ? 'Sensors stopped · keep this page open' : 'Signal lost · data is stale';
       else if (isQuad && f.alert) msg = f.alert;
       else if (!ground && airborne && f.airspeed < SET.vs) msg = `Stall warning · ${Math.round(U.speed(f.airspeed))} ${U.speedShort}`;
       else if (!ground && f.airspeed > SET.vne) msg = `Overspeed · above Vne ${Math.round(U.speed(SET.vne))} ${U.speedShort}`;
       else if (f.altitude > SET.maxAltFt) msg = `Above altitude limit · ${Math.round(U.alt(SET.maxAltFt))} ${U.altShort}`;
       else if (distHome > SET.maxDistM) msg = `Too far from home · ${Math.round(distHome)} m`;
       else if (low) msg = isPhone ? `Phone battery ${Math.round(f.battery)}%` : `Low battery ${Math.round(f.battery)}%` + (cellV != null ? ` · ${cellV.toFixed(2)} V/cell` : '') + ' · land now';
-      else if (now < flashUntil) msg = flashMsg;
-      alert.textContent = msg;
+      else if (isQuad && f.notice) msg = f.notice;
+      if (alert.textContent !== msg) alert.textContent = msg;
+      const said = msg.split(' · ')[0];                          // for screen readers: only when the warning itself changes
+      if ($('alertSay').textContent !== said) $('alertSay').textContent = said;
       // Quad: state callouts ("Armed", "Altitude hold", "Home set", "Link lost"...) come from
       // Callouts; only the app's own limit warnings are spoken from the banner.
       if (isQuad && typeof Callouts !== 'undefined') {
@@ -309,9 +341,9 @@
           linkPct: f.linkq, linkLost: link === 'lost' || f.rxFailsafe, battLow: !!(fc & 64), battCrit: !!(fc & 128),
           volts: f.voltage, warn: f.fresh && QuadSource.WARN_EVENTS.has(f.eventCode) ? f.event : '' });
         speak(/^(Above altitude|Too far)/.test(msg) ? msg : '');
-      } else speak(msg && msg !== flashMsg ? msg : '');
+      } else speak(msg);
       alert.classList.toggle('show', !!msg);
-      alert.classList.toggle('info', !!msg && msg === flashMsg);
+      alert.classList.toggle('info', !!msg && isQuad && msg === f.notice);
     }
 
     $('timer').textContent = rec.on ? fmtTime(Date.now() - rec.start) : '00:00';

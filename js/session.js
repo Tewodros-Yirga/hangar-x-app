@@ -13,7 +13,11 @@
   const rows = Sessions.rows(session);
   const T = Math.max(1, rows[rows.length - 1].t);    // duration in ms (t starts at 0; never 0, it divides)
   const SET = Settings.get();
-  const quad = session.source === 'quad' || (session.source !== 'phone' && SET.aircraftType === 'Quadcopter');
+  // (the Sim saves every aircraft as 'quad': its planes are known by their name)
+  const isPlane = s => s.source === 'plane' || (s.source === 'quad' && /(plane|cessna|da-?40).*\(sim\)$/i.test(s.aircraft || ''));
+  const isQuad = s => !isPlane(s) && (s.source === 'quad' || (s.source !== 'phone' && SET.aircraftType === 'Quadcopter'));
+  const quad = isQuad(session);
+  const gpsSpeed = ['phone', 'quad', 'plane'].includes(session.source);   // ground speed, no airspeed sensor; height may go below the start
   $('card3d').hidden = !quad;                        // the 3D replay is the Hangar-X quad
   const A = Stability.analyze(rows, { strictness: SET.strictness, quad });
   const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -59,10 +63,11 @@
     else while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rows[mid].t <= t) lo = mid; else hi = mid; }
     const i = lo, j = Math.max(lo, hi), span = rows[j].t - rows[i].t, k = span > 0 ? (t - rows[i].t) / span : 0;
     const a = rows[i], b = rows[j], lerp = key => a[key] + (b[key] - a[key]) * k;
+    const gps = key => Sessions.hasFix(b) ? lerp(key) : a[key];       // next row has no fix (0,0): stay where we are
     let dh = ((b.heading - a.heading + 540) % 360) - 180;
     return {
       i, pitch: lerp('pitch'), roll: lerp('roll'), airspeed: lerp('airspeed'), altitude: lerp('altitude'),
-      heading: (a.heading + dh * k + 360) % 360, lat: lerp('lat'), lon: lerp('lon'), sats: a.sats,
+      heading: (a.heading + dh * k + 360) % 360, lat: gps('lat'), lon: gps('lon'), sats: a.sats,
     };
   }
 
@@ -127,7 +132,7 @@
       const other = all.find(x => String(x.id) === sel.value), out = $('cmpOut');
       if (!other) { cmp = null; out.hidden = true; return; }
       const r2 = Sessions.rows(other);
-      const q2 = other.source === 'quad' || (other.source !== 'phone' && SET.aircraftType === 'Quadcopter');
+      const q2 = isQuad(other);
       const B = Stability.analyze(r2, { strictness: SET.strictness, quad: q2 });
       cmp = { rows: r2 };
       const f1 = v => v == null ? '—' : v;
@@ -307,8 +312,8 @@
     const s = at(t);
     const ai = $('ai'); fit(ai);
     Instruments.attitude(ai.getContext('2d'), Math.min(ai.width, ai.height), s.pitch, s.roll);
-    drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(s.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: session.source === 'phone' ? 'GS ' + U.speedShort : U.speedUnit, bands: session.source === 'phone' ? [] : Settings.speedBands(SET) }));
-    drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(s.altitude), { ...U.altTape, min: session.source === 'phone' ? -1000 : 0, side: 'right', unit: U.altUnit }));
+    drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(s.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: gpsSpeed ? 'GS ' + U.speedShort : U.speedUnit, bands: gpsSpeed ? [] : Settings.speedBands(SET) }));
+    drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(s.altitude), { ...U.altTape, min: gpsSpeed ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, s.heading));
     if (quad) dispatchEvent(new CustomEvent('replay-attitude', { detail: { pitch: s.pitch, roll: s.roll, heading: s.heading } }));   // 3D replay
     drawChart(t);

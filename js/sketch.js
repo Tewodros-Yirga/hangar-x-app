@@ -9,7 +9,7 @@
   const r1 = v => Math.round(v * 10) / 10;
 
   const PAGES = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], Letter: [279.4, 215.9] };
-  const COLORS = [['ink', 'Ink (black on paper)'], ['#f1ab15', 'Yellow'], ['#e53935', 'Red'], ['#2f6fd0', 'Blue'], ['#2fa05a', 'Green'], ['#38b6d8', 'Cyan'], ['#8e6bd6', 'Purple'], ['#8d8f98', 'Grey']];
+  const COLORS = [['ink', 'Ink (black on paper)'], ['#f1ab15', 'Yellow'], ['#e53935', 'Red'], ['#2f6fd0', 'Blue'], ['#2fa05a', 'Green'], ['#38b6d8', 'Cyan'], ['#8e6bd6', 'Purple'], ['#8d8f98', 'Gray']];
   const WIDTHS = [0.25, 0.5, 0.8, 1.2, 2];
   const DASHES = { solid: null, dashed: '4 2', dotted: '0.4 1.6', centre: '8 2 2 2' };
   const TOOLS = [
@@ -547,8 +547,8 @@
       out.push({ id: uid('o'), type: 'dim', x1: r1(cx - m.s / 2), y1: r1(cy - m.s / 2), x2: r1(cx + m.s / 2), y2: r1(cy - m.s / 2), off: -(8), ...base, size: 3 });
       out.push({ id: uid('o'), type: 'dim', x1: r1(cx + m.s / 2), y1: r1(cy - m.s / 2), x2: r1(cx + m.s / 2), y2: r1(cy + m.s / 2), off: -(8), ...base, size: 3 });
     }
-    const note = `${m.label}\nHoles Ø${m.hole} mm${m.centre ? ` · centre Ø${m.centre} (dashed)` : ''}` +
-      `\nPrint at 100 %, check with a ruler,\ntape on, centre-punch the crosses.${key && key.startsWith('m') ? '\nCheck against your motor first.' : ''}`;
+    const note = `${m.label}\nHoles Ø${m.hole} mm${m.centre ? ` · center Ø${m.centre} (dashed)` : ''}` +
+      `\nPrint at 100 %, check with a ruler,\ntape on, center-punch the crosses.${key && key.startsWith('m') ? '\nCheck against your motor first.' : ''}`;
     out.push({ id: uid('o'), type: 'text', x: r1(cx - R), y: r1(cy + R + 14), text: note, size: 3, ...base });
     return out;
   }
@@ -896,10 +896,10 @@
     head.appendChild(el('h3', null, objs.length > 1 ? `${objs.length} selected` : o ? ({ path: 'Freehand', line: 'Line', arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', poly: 'Polyline', dim: 'Dimension', text: 'Text', image: 'Picture' }[o.type]) : 'Style for new shapes'));
     if (o) { const b = bbox(o); head.appendChild(el('span', 'pill', `${fmtLen(b.w)} × ${fmtLen(b.h)}`)); }
     box.appendChild(head);
-    seg(box, 'Colour', COLORS, src.stroke, v => setStyle('stroke', v), true);
+    seg(box, 'Color', COLORS, src.stroke, v => setStyle('stroke', v), true);
     if (!o || o.type !== 'image') {
       seg(box, 'Line width', WIDTHS.map(w => [w, `${w}`]), src.width, v => setStyle('width', v));
-      seg(box, 'Line style', [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['centre', 'Centre']], src.dash || 'solid', v => setStyle('dash', v));
+      seg(box, 'Line style', [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['centre', 'Center']], src.dash || 'solid', v => setStyle('dash', v));
     }
     if (!o || ['rect', 'ellipse', 'poly'].includes(o.type)) seg(box, 'Fill', [['none', 'None'], ...COLORS], src.fill || 'none', v => setStyle('fill', v), true);
     if (o && (o.type === 'line' || o.type === 'arrow')) seg(box, 'Arrowheads', [['none', 'None'], ['end', 'End'], ['both', 'Both']],
@@ -921,7 +921,7 @@
       const ib = el('button', 'info-btn', 'i'); ib.type = 'button';
       ib.setAttribute('aria-label', 'Sketch tips & shortcuts');
       ib.dataset.infoTitle = 'Sketch tips & shortcuts';
-      ib.dataset.infoBody = 'Everything is in millimetres and prints at true size. Hold Shift for straight angles and squares; hold Alt to place freely. Double-tap text or a dimension to edit it. Keys: Ctrl+C/V copy · Ctrl+D duplicate · Del delete · Ctrl+Z undo · arrows nudge · Space+drag pans.';
+      ib.dataset.infoBody = 'Everything is in millimeters and prints at true size. Hold Shift for straight angles and squares; hold Alt to place freely. Double-tap text or a dimension to edit it. Keys: Ctrl+C/V copy · Ctrl+D duplicate · Del delete · Ctrl+Z undo · arrows nudge · Space+drag pans.';
       head.appendChild(ib);
       if (sk.objs.some(q => q.locked)) { const b = el('button', 'btn', 'Unlock all'); b.type = 'button'; b.onclick = () => { remember(); sk.objs.forEach(q => { q.locked = false; }); changed(); }; box.appendChild(b); }
     }

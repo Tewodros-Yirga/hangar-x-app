@@ -333,7 +333,8 @@ function renderParts() {
 // =====================================================================
 // Right panel: properties of the selected part
 // =====================================================================
-function numberRow(container, { label, unit, min, max, step, get, set }) {
+// lo / hi: what may be typed (the slider's own range is only the usual one)
+function numberRow(container, { label, unit, min, max, step, get, set, lo = -1e6, hi = 1e6 }) {
   const row = el('div', 'prop-row');
   const head = el('div', 'prop-head');
   head.appendChild(el('span', 'prop-label', label));
@@ -348,7 +349,7 @@ function numberRow(container, { label, unit, min, max, step, get, set }) {
   slider.addEventListener('input', () => { set(+slider.value); show(); scheduleRebuild(); });
   slider.addEventListener('change', () => { touched = false; renderParts(); renderTitle(); save(); });
   chip.onclick = async () => {
-    const v = await UI.prompt({ title: label, fields: [{ key: 'v', label: `${label}${unit ? ` (${unit})` : ''}`, type: 'number', value: fmt(get(), step), step, min: Math.min(min, -1e6), max: Math.max(max, 1e6) }] });
+    const v = await UI.prompt({ title: label, fields: [{ key: 'v', label: `${label}${unit ? ` (${unit})` : ''}`, type: 'number', value: fmt(get(), step), step, min: lo, max: hi }] });
     if (!v) return;
     remember(); set(v.v); slider.value = v.v; show(); afterChange({ props: false });
   };
@@ -392,7 +393,7 @@ function renderProps() {
   head.append(name, el('span', 'pill', PART_TYPES[p.type].label.split(' (')[0]));
   box.appendChild(head);
 
-  segRow(box, 'Colour', Object.keys(COLORS).map(c => [c, c, '#' + COLORS[c].toString(16).padStart(6, '0')]), p.color, v => { remember(); p.color = v; afterChange(); });
+  segRow(box, 'Color', Object.keys(COLORS).map(c => [c, c, '#' + COLORS[c].toString(16).padStart(6, '0')]), p.color, v => { remember(); p.color = v; afterChange(); });
   segRow(box, 'Mirror left/right', [[true, 'On'], [false, 'Off']], !!p.mirror, v => { remember(); p.mirror = v; afterChange(); });
   const def = PART_TYPES[p.type];
   if (def.choice) segRow(box, def.choice.label, def.choice.options, p.p[def.choice.key], v => { remember(); p.p[def.choice.key] = v; afterChange(); });
@@ -400,10 +401,10 @@ function renderProps() {
   const sec = t => box.appendChild(el('div', 'prop-sec', t));
   sec('Size');
   for (const [key, label, unit, min, max, step] of def.params)
-    numberRow(box, { label, unit, min, max, step, get: () => p.p[key], set: v => { p.p[key] = v; } });
+    numberRow(box, { label, unit, min, max, step, lo: min, hi: ['cm', 'mm', 'in'].includes(unit) ? max * 5 : max, get: () => p.p[key], set: v => { p.p[key] = v; } });
   sec('Weight');
-  numberRow(box, { label: p.estimate ? 'Weight (typical, please weigh)' : 'Weight', unit: 'g', min: 0, max: 3000, step: 1, get: () => +p.mass || 0, set: v => { p.mass = v; delete p.estimate; } });
-  if (p.type === 'motor') numberRow(box, { label: 'Max thrust (from datasheet)', unit: 'g', min: 0, max: 8000, step: 10, get: () => +p.thrust || 0, set: v => { p.thrust = v; } });
+  numberRow(box, { label: p.estimate ? 'Weight (typical, please weigh)' : 'Weight', unit: 'g', min: 0, max: 3000, step: 1, lo: 0, hi: 1e5, get: () => +p.mass || 0, set: v => { p.mass = v; delete p.estimate; } });
+  if (p.type === 'motor') numberRow(box, { label: 'Max thrust (from datasheet)', unit: 'g', min: 0, max: 8000, step: 10, lo: 0, hi: 1e5, get: () => +p.thrust || 0, set: v => { p.thrust = v; } });
   if (p.mirror) box.appendChild(el('p', 'hint', 'Mirrored: the weight counts twice (left and right).'));
   sec('Position');
   ['X (right)', 'Y (up)', 'Z (forward)'].forEach((label, i) =>
@@ -597,21 +598,21 @@ $('download').onclick = async () => {
         const data = new STLExporter().parse(exp, { binary: true });
         saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}.stl`);
       } finally { disposeExport(exp); }
-      UI.toast('STL of the whole model (millimetres). To 3D-print one piece, select it first and choose "Only …".', 5000);
+      UI.toast('STL of the whole model (millimeters). To 3D-print one piece, select it first and choose "Only …".', 5000);
     } else if (v.f === 'stlpart') {
       const p = part(selectedId), exp = exportable(true, selectedId);
       try {
         const data = new STLExporter().parse(exp, { binary: true });
         saveBlob(new Blob([data], { type: 'model/stl' }), `${safeName()}-${(p.name || 'part').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-')}.stl`);
       } finally { disposeExport(exp); }
-      UI.toast(`STL of “${p.name}” (millimetres, true size)`, 3500);
+      UI.toast(`STL of “${p.name}” (millimeters, true size)`, 3500);
     } else if (v.f === 'glb') {
       const exp = exportable(false);
       try {
         const buf = await new GLTFExporter().parseAsync(exp, { binary: true });
         saveBlob(new Blob([buf], { type: 'model/gltf-binary' }), `${safeName()}.glb`);
       } finally { disposeExport(exp); }
-      UI.toast('GLB downloaded (units: centimetres)', 3500);
+      UI.toast('GLB downloaded (units: centimeters)', 3500);
     } else {
       const data = { app: 'hangar-x', kind: 'design', version: 1, exported: new Date().toISOString(), design };
       saveBlob(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `${safeName()}.hxd`);

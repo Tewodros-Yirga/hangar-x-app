@@ -25,11 +25,11 @@ import { glowPoints } from './airfield.js';
 
 const fz = { x: 0, y: 0, z: 1, t: 0 }; let turn = 0;   // how fast the view turns (for the cloud history)
 const hal = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; };
-export function createValley(THREE, { scene, renderer, quality, ultra = () => false, sunDir, weather, sunEl }) {
+export function createValley(THREE, { scene, renderer, quality, ultra = () => false, sunDir, weather, sunEl, onError = () => {} }) {
   const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
   const still = o => { o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; }); return o; };
   const T = { cloud: 1, msaa: -1, steady: 1, shadow: 1, hide: null };   // (measuring: switch parts off)
-  let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '';
+  let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '', stage = '', want = 0;   // stage: what is still being made (shown while you wait); want: the latest enable/disable wins
   const low = { x: 0, z: 0, vx: 0, vz: 0, ux: 0, uz: 1, low: false, people: 0, cars: 0 };   // a low, fast aircraft: what people and drivers react to
   const you = { x: 0, y: 999, z: 0 };   // the aircraft being flown (whoever asks for the ground with a height)
   let street = null;   // distance to the nearest city street
@@ -39,9 +39,11 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   async function load() {
     if (loaded) return loaded;
     return loaded = (async () => {
+      stage = 'Downloading the valley';
       for (let i = 0; i < 2; i++) { const w = new Worker(new URL('./gen-worker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data: d }) => { const p = wait.get(d.id); if (!p) return; wait.delete(d.id); d.err ? (console.error('world worker', d.err), p.no(new Error(d.err))) : p.ok(d); }; w.onerror = e => { console.error('world worker', e.message); for (const p of wait.values()) p.no(new Error(e.message)); wait.clear(); }; W.push(w); }
       const base = new URL('../../world/valley/', import.meta.url).href, [a, , H, calm] = await Promise.all([ask(0, { t: 'init', base }), ask(1, { t: 'init', base }), unzip(base + 'height.bin'), unzip(base + 'calm.bin')]);
       const h = new Float32Array(G.N * G.N); for (let j = 0; j < G.N; j++) { let p = 0; for (let i = 0; i < G.N; i++) { const k = j * G.N + i, z = H[k] | H[G.N * G.N + k] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 0xffff; h[k] = p / 10 - 500; } }
+      stage = 'Shaping the land';
       ground = G.makeGround(h, calm); map = a.map; map.parks = ground.level(map); indexBuildings(); indexRoads();
       const tex = (d, n, wrap, aniso = 2) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; if (!wrap) t.onUpdate = () => { t.onUpdate = null; t.image = { width: n, height: n, data: null }; }; return t; };
       { const N = MN, k = G.N / N, h = k / 2; masks = new Uint8Array(N * N * 3); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 3, p = ((j * k + (k >> 1)) * G.N + i * k + (k >> 1)) * 4, q = ((j * h + (h >> 1)) * G.N / 2 + i * h + (h >> 1)) * 4; masks[o] = a.A[p + 2]; masks[o + 1] = a.B[q]; masks[o + 2] = a.B[q + 1]; } } // small copy for lookups: the big ones leave memory once uploaded
@@ -50,12 +52,12 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
       const c3 = new THREE.Data3DTexture(a.D, 128, 128, 128); c3.format = THREE.RGFormat; c3.wrapS = c3.wrapT = c3.wrapR = THREE.RepeatWrapping; c3.magFilter = c3.minFilter = THREE.LinearFilter; c3.unpackAlignment = 1; c3.needsUpdate = true; L.cloud.uniforms.uN.value = c3;
       const dome = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), L.sky); dome.frustumCulled = false; dome.renderOrder = 4; /* sky last: only where nothing else is */ root.add(dome);
       // the far plains: endless ground under the horizon, so the world never shows an edge
-      build().catch(e => { err = e.message; console.error(e); });
+      build().catch(e => { err = e.message || String(e); console.error(e); onError(err); }).finally(() => { stage = ''; });
       return true;
     })().catch(e => {
       for (const w of W.splice(0)) w.terminate();
       wait.clear();
-      loaded = null;
+      loaded = null; stage = '';
       throw e;
     });
   }
@@ -74,10 +76,12 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
     root.add(still(createFalls(THREE, L, ground)));
     apron = createApron(THREE, L, solid, field); root.add(apron.group); air = createAirTraffic(THREE, L, solid, field); root.add(air.group);
     metro = createMetro(THREE, L, ground, solid, map); root.add(metro.group); coast = createCoast(THREE, L, ground, solid, glowPoints); still(coast.still); root.add(coast.group); land = createLandside(THREE, L, solid, glowPoints); root.add(still(land.group)); jets = createFountains(THREE, L, ground, map, PLAZA); root.add(jets.group); sights = createWonders(THREE, L, ground, map, glowPoints); root.add(sights.group);
+    stage = 'Building the city, roads and people';
     const w = ask(1, { t: 'water' }).then(o => { const g = geo([['position', o.P, 3], ['wd', o.F, 3]]); g.setIndex(new THREE.BufferAttribute(o.ix, 1)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.water); m.renderOrder = 5; root.add(still(m)); });
     const r = ask(1, { t: 'roads' }).then(o => { street = o.st; const T = new THREE.DataTexture(o.st, G.STREETS.n, G.STREETS.n, THREE.RedFormat); T.minFilter = T.magFilter = THREE.LinearFilter; T.needsUpdate = true; U.uSt.value = T; U.uCy.value = G.floorAt(G.CITY.x, G.CITY.z); for (const t of o.tiles) { const g = geo([['position', t.p, 3], ['rd', t.f, 3]]); const n = new Float32Array(t.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.computeBoundingSphere(); lean(g); const m = new THREE.Mesh(g, L.road); m.renderOrder = 1; root.add(still(m)); } root.add(cast(still(solid(o.br)))); const net = network(map, o.J); traffic = createTraffic(THREE, L, map, o.lamps, net); root.add(traffic.group); const jobs = landsideJobs(metro, traffic, land.bays), all = { apron: AIRPORT_JOBS, land: jobs, coast: coastJobs(coast, ground), cars: jobs.cars }; people = createPeople(THREE, L, map, net, o.doors, ground, all, metro); root.add(people.mesh); });
     const c = ask(1, { t: 'city' }).then(o => { for (const t of o.c) { const a = cast(still(solid(t.a))); root.add(a); } for (const k in o.det) { const q = o.det[k]; details.push({ k, s: { center: new THREE.Vector3(q[0] / q[3], q[1] / q[3] + 8, q[2] / q[3]), radius: 150 }, m: null }); } dirtyShadow = true; });
-    try { await Promise.all([w, r, c]); } finally { W[1]?.terminate(); }   // its job is done: gives back a few hundred MB
+    const done = await Promise.allSettled([w, r, c]); W[1]?.terminate();   // its job is done: gives back a few hundred MB (one part failing doesn't stop the others)
+    const bad = done.find(p => p.status === 'rejected'); if (bad) throw bad.reason;
   }
   const solid = m => { const g = geo([['position', m.p, 3], ['normal', m.n, 4, true], ['color', m.c, 4, true], ['fac', m.f, 4]]); g.setIndex(new THREE.BufferAttribute(m.i, 1)); g.computeBoundingSphere(); lean(g); return new THREE.Mesh(g, L.bld); };
 
@@ -144,26 +148,28 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   }
 
   // --- what the aircraft can stand on or hit ------------------------------------------------------------
-  const grid = new Map(); function indexBuildings() { for (const b of map.buildings) { const r = Math.hypot(b[3], b[4]) / 2, o = { b, top: b[8] + b[5], name: 'a building' }; for (let i = Math.floor((b[0] - r) / 80); i <= Math.floor((b[0] + r) / 80); i++) for (let j = Math.floor((b[1] - r) / 80); j <= Math.floor((b[1] + r) / 80); j++) { const k = i * 1e5 + j; grid.has(k) ? grid.get(k).push(o) : grid.set(k, [o]); } } }
+  const grid = new Map(); const PODIUM = { 4: [1.5, 1.45, 9], 6: [1.9, 1.7, 14], 10: [1.18, 1.18, 5], 11: [1.35, 1.35, 5], 12: [1.1, 1.1, 4.2] };   // the wider base of each tower type: width, depth, height (keep in step with architecture.js)
+  const podium = b => { let [k, w, d] = [PODIUM[b[6]], b[3], b[4]]; if (b[6] === 3) { const v = Math.sin(b[7] * 12.9898 + 6 * 78.233 + b[0] * .37) * 43758.5453; if (v - Math.floor(v) < .5) k = [1.15, 1.12, 4.6]; } if (!k) return null; if (b[6] === 6 || b[6] === 10) d = w; if (b[6] === 11) w = d = Math.min(w, d); return { b, w: w * k[0], d: d * k[1], round: b[6] === 10, top: b[8] + k[2], name: 'a building' }; };
+  function indexBuildings() { for (const b of map.buildings) for (const o of [{ b, w: b[3], d: b[4], top: b[8] + b[5], name: 'a building' }, podium(b)]) { if (!o) continue; const r = Math.hypot(o.w, o.d) / 2; for (let i = Math.floor((b[0] - r) / 80); i <= Math.floor((b[0] + r) / 80); i++) for (let j = Math.floor((b[1] - r) / 80); j <= Math.floor((b[1] + r) / 80); j++) { const k = i * 1e5 + j; grid.has(k) ? grid.get(k).push(o) : grid.set(k, [o]); } } }
   // roads are solid too: land on the highway, drive over the viaduct, fly under it
   const rgrid = new Map(), ORD = [.34, .3, .26, .2, .22, .28]; function indexRoads() { for (const r of map.roads) for (let i = 0; i + 7 < r.p.length; i += 4) { const p = r.p, w = r.w / 2, o = [p[i], p[i + 1] + ORD[r.c], p[i + 2], p[i + 4], p[i + 5] + ORD[r.c], p[i + 6], w, p[i + 3] && p[i + 7]]; for (let a = Math.floor((Math.min(o[0], o[3]) - w) / 40); a <= Math.floor((Math.max(o[0], o[3]) + w) / 40); a++) for (let b = Math.floor((Math.min(o[2], o[5]) - w) / 40); b <= Math.floor((Math.max(o[2], o[5]) + w) / 40); b++) { const k = a * 1e5 + b; rgrid.has(k) ? rgrid.get(k).push(o) : rgrid.set(k, [o]); } } }
   function roadAt(x, z, y) { let h = null; for (const o of rgrid.get(Math.floor(x / 40) * 1e5 + Math.floor(z / 40)) || []) { const dx = o[3] - o[0], dz = o[5] - o[2], t = clamp(((x - o[0]) * dx + (z - o[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(o[0] + dx * t - x, o[2] + dz * t - z) > o[6]) continue; const d = o[1] + (o[4] - o[1]) * t; if (o[7] && (y == null || y < d - 1.2)) continue; h = h == null ? d : Math.max(h, d); } return h; }
-  function buildingAt(x, z) { for (const o of grid.get(Math.floor(x / 80) * 1e5 + Math.floor(z / 80)) || []) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 && Math.abs(-X * s + Z * c) < d / 2) return o; } return null; }
+  function buildingAt(x, z) { let hit = null; for (const o of grid.get(Math.floor(x / 80) * 1e5 + Math.floor(z / 80)) || []) { const [bx, bz, a] = o.b, c = Math.cos(a), s = Math.sin(a), u = ((x - bx) * c + (z - bz) * s) / o.w, v = (-(x - bx) * s + (z - bz) * c) / o.d; if ((o.round ? u * u + v * v < .25 : Math.abs(u) < .5 && Math.abs(v) < .5) && (!hit || o.top > hit.top)) hit = o; } return hit; }   // (the tower itself wins over its base)
   function treeAt(x, z, y) { const o = cells.get(Math.floor(x / 200) + '_' + Math.floor(z / 200)); if (!o?.m) return null; for (let sp = 0; sp < 2; sp++) { const a = o.a[sp]; for (let i = 0; i < a.length; i += 8) { const dx = a[i] - x, dz = a[i + 2] - z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue; const h = (y - a[i + 1]) / (a[i + 3] * 17); if (h < 1 && h > (sp ? .22 : .08) && Math.hypot(dx, dz) < a[i + 3] * (sp ? 3.6 : 3.4 * (1 - h))) return { name: 'a tree' }; } } return null; }
 
   let keep = [], keepCut = true, sf = 0, actor = null; const JP = new THREE.Matrix4(), QV = new THREE.Matrix4(), CV = new THREE.Matrix4(), IV = new THREE.Matrix4(), AM = new THREE.Matrix4(), AI = new THREE.Matrix4(), lastP = new THREE.Vector3(1e9, 0, 0), aP = new THREE.Vector3();
   let dbusy = 0, frame = 0, scan = 0, last = 0, colour = null, small = null, hist = [], fr = 0, cut = true; const PV = new THREE.Matrix4(); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), L.comp), qs = new THREE.Scene(), qc = new THREE.Camera(), size = new THREE.Vector2(); quad.frustumCulled = false; qs.add(quad);
   return {
-    tune: T, looks: L, follow(o) { actor = o; }, get danger() { return low; }, get living() { return { people, traffic }; }, root, get on() { return on; }, get ready() { return ready; }, get status() { return err; }, get runways() { return []; }, regionName: 'valley', heading: 0,
+    tune: T, looks: L, follow(o) { actor = o; }, get danger() { return low; }, get living() { return { people, traffic }; }, root, get on() { return on; }, get ready() { return ready; }, get status() { return err; }, get stage() { return stage; }, get runways() { return []; }, regionName: 'valley', heading: 0,
     credit: 'Hangar-X Valley: a world generated for this simulator (no map data)',
     get debug() { return { tiles: tiles.size, shown: [...tiles.values()].filter(t => t.mesh?.visible).length, flying, cells: cells.size, planted: [...cells.values()].filter(c => c.m).length, tbusy, err }; },
     async elevationAt() { return G.FIELD_ELEV; }, elevationField: () => G.FIELD_ELEV,
-    async enable() { await load(); on = true; root.visible = true; return true; },
-    disable() { on = false; root.visible = false; keepCut = true; cut = true; last = 0; },
+    async enable() { const w = ++want; await load(); if (w !== want) return false; /* another place was picked meanwhile */ on = true; root.visible = true; return true; },
+    disable() { want++; on = false; root.visible = false; keepCut = true; cut = true; last = 0; },
     resetRenderTargets() { U.uLS.value = L.dummyD; U.uLon.value = 0; colour?.depthTexture?.dispose(); colour?.dispose(); colour = null; small?.dispose(); small = null; hist.forEach(t => t.dispose()); hist = []; keep.forEach(t => t.dispose()); keep = []; sRT.depthTexture?.dispose(); sRT.dispose(); sRT = mkSRT(quality() === 'medium' ? 1024 : 2048); U.uLSSz.value = sRT.width; dirtyShadow = true; cut = keepCut = true; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
     get atc() { return air?.atc; }, get air() { return air; }, get life() { return { traffic, people, apron, metro, land, sights, jets, coast, boats: life }; }, get under() { return under; }, maskAt,
-    groundAt(x, z, y) { if (y != null) { you.x = x; you.y = y; you.z = z; } const t = ground.heightAt(x, z), b = buildingAt(x, z), w = b ? -1e9 : water(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, w, roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; r.water = !b && t < w - .3 && r.ground === w; if (y != null) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || land?.hit(x, z, y) || sights?.hit(x, z, y) || coast?.hit(x, z, y) || life?.hit(x, z, y) || treeAt(x, z, y) || (!b && y < w + .1 && t < w - .3 ? { name: 'the water' } : null); return r; },
+    groundAt(x, z, y, probe) { if (y != null && !probe) /* (probe: only looking, e.g. for a camera) */ { you.x = x; you.y = y; you.z = z; } const t = ground.heightAt(x, z), b = buildingAt(x, z), w = b ? -1e9 : water(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, w, roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; r.water = !b && t < w - .3 && r.ground === w; if (y != null && !probe) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || land?.hit(x, z, y) || sights?.hit(x, z, y) || coast?.hit(x, z, y) || life?.hit(x, z, y) || treeAt(x, z, y) || (!b && y < w + .1 && t < w - .3 ? { name: 'the water' } : null); return r; },
     update(cam) {
       if (!on || !ground) return; const now = performance.now(), dt = Math.min(.1, (now - (last || now)) / 1000); last = now; U.uTime.value = now / 1000 % 4096; { const wx = U.uWind.value.x, wy = U.uWind.value.y, wl = Math.hypot(wx, wy); U.uOff.value.x -= dt * (wl > .1 ? wx * 1.8 : 4.2); U.uOff.value.y -= dt * (wl > .1 ? wy * 1.8 : 1.4); } light(dt); { if (T.you) Object.assign(you, T.you(now / 1000)); const h = you.y > 900 ? 999 : you.y - ground.heightAt(you.x, you.z), k = dt > 0 ? 1 / dt : 0; low.vx += ((you.x - low.x) * k - low.vx) * Math.min(1, dt * 8); low.vz += ((you.z - low.z) * k - low.vz) * Math.min(1, dt * 8); if (Math.abs(you.x - low.x) + Math.abs(you.z - low.z) > 200) low.vx = low.vz = 0; low.x = you.x; low.z = you.z; const v = Math.hypot(low.vx, low.vz); low.ux = v > .5 ? low.vx / v : 0; low.uz = v > .5 ? low.vz / v : 1; low.low = h < 16 && v > 6; low.people = low.cars = 0; }
       traffic?.update(dt, cam, low); life?.update(dt, now / 1000, cam); grass?.update(cam, quality()); under?.update(cam, quality()); { const t = Math.min(1, forestAt(cam.x, cam.z) * 1.6) * Math.min(1, Math.max(0, (62 - cam.y + ground.heightAt(cam.x, cam.z)) / 45)); U.uCan.value += (t - U.uCan.value) * (1 - Math.exp(-dt * 2.1)); } rail?.update(dt); apron?.update(dt, now / 1000, cam); air?.update(dt, now / 1000, you); jets?.update(cam, ultra() ? 'ultra' : quality()); sights?.update(dt, now / 1000, cam); coast?.update(dt, now / 1000, cam); metro?.update(dt); people?.update(dt, now / 1000, cam, quality(), low); field?.update(now / 1000, cam);
