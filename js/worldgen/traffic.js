@@ -9,7 +9,7 @@ import { phase, GREEN, AMBER } from './signals.js';
 export function createTraffic(THREE, L, map, lamps, roads) {
   const group = new THREE.Group(), r = rng(77), cars = [], lanes = [], near0 = o => { const k = (o.n >> 1) * 4; return Math.hypot(o.p[k] - 1150, o.p[k + 2] - 4450) < 1900; };
   const routes = roads.filter(o => !o.air && ((o.c <= 2 && o.p.length > 60) || o.c === 5 || (o.c === 4 && o.p.length > 200 && near0(o)))); routes.push(airportRoute(roads));
-  const LANE = { 0: [3.4, 6.6, 9.9], 1: [2.4, 6.9], 2: [2.9], 4: [1.45], 5: [0] }, gap = { 0: 95, 1: 80, 2: 130, 4: 420, 5: 75 };
+  const LANE = { 0: [3.4, 6.6, 9.9], 1: [2.4, 6.9], 2: [2.9], 4: [1.3], 5: [0] }, gap = { 0: 95, 1: 80, 2: 130, 4: 420, 5: 75 };
   // every lane is a queue, first car first. At the end of a town road a car turns round and joins the lane back.
   for (const o of routes) { const own = {}; for (const dir of o.c === 5 ? [o.d] : [1, -1]) LANE[o.c].forEach((off, li) => { const q = { o, dir, off, cars: [] }; own[dir + '_' + li] = q; lanes.push(q);
       for (let s = r() * 60; s < o.len; s += Math.max(16, (o.tour ? 250 : gap[o.c]) * (.35 + r() * 1.5))) { const k = r(), big = o.c === 4 ? 0 : o.tour ? (k < .14 ? 1 : 0) : k < .05 ? 2 : k < .12 ? 1 : k < .19 ? 3 : 0, c = { q, s, v: (o.c === 0 ? 27 - li * 2.5 : o.c === 1 ? 15 : o.c === 5 ? 13 : o.c === 4 ? 8 : 11) * (.85 + r() * .3), i: 0, big, c: r() }; c.u = c.v; c.half = [2.3, 6, 4.4, 3][big]; q.cars.push(c); cars.push(c); }
