@@ -34,7 +34,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
   const you = { x: 0, y: 999, z: 0 };   // the aircraft being flown (whoever asks for the ground with a height)
   let street = null;   // distance to the nearest city street
   const wait = new Map(), ask = (w, m, t) => new Promise((ok, no) => { const id = ++seq; wait.set(id, { ok, no }); W[w].postMessage({ id, ...m }, t || []); });
-  const Q = { ultra: { tile: 2.2, near: 160, mid: 1050, far: 5400, dpr: 1, cloud: 1500, hist: 1, steps: 50, msaa: 4 }, high: { tile: 1.6, near: 95, mid: 640, far: 3600, dpr: 1, cloud: 820, hist: .86, steps: 36, msaa: 4 }, medium: { tile: 1.25, near: 60, mid: 480, far: 2000, dpr: 1, cloud: 760, hist: .75, steps: 30, msaa: 4 }, low: { tile: 1.0, near: 15, mid: 350, far: 1200, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => (ultra() ? Q.ultra : Q[quality()]) || Q.medium;
+  const Q = { ultra: { tile: 2.2, near: 160, mid: 1050, far: 5400, dpr: 1, cloud: 1500, hist: 1, steps: 50, msaa: 4 }, high: { tile: 1.6, near: 95, mid: 640, far: 3600, dpr: 1, cloud: 820, hist: .64, steps: 36, msaa: 4 }, medium: { tile: 1.25, near: 60, mid: 480, far: 2000, dpr: 1, cloud: 760, hist: .75, steps: 30, msaa: 4 }, low: { tile: 1.0, near: 15, mid: 350, far: 1200, cloud: 380, hist: .7, steps: 20, msaa: 2 } }, q = () => (ultra() ? Q.ultra : Q[quality()]) || Q.medium;
 
   async function load() {
     if (loaded) return loaded;

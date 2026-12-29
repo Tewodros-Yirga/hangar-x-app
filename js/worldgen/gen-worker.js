@@ -68,7 +68,7 @@ function tile(x0, z0, size) {
 const ih = (x, y) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) & 1023) / 1024; };
 // hedgerows: trees along the field boundaries the ground shader draws (same sums, same hash)
 function hedge(x, z, k) { if (farmA[k] < 90) return 0; const fx0 = .955 * x + .296 * z, fy = -.296 * x + .955 * z; const row = Math.floor(fy / 118), fx = fx0 + ih(row, 3) * 170, S = 150 + 90 * ih(row, 9), ex = Math.abs(fx / S - Math.floor(fx / S) - .5) * S, ey = Math.abs(fy / 118 - row - .5) * 118, d = Math.min(S / 2 - ex, 59 - ey); return d < 4.2 ? .75 * smooth(-.15, .35, NZ.n2(x / 130, z / 130)) : 0; }
-let farmA; const TREE = 200;
+let farmA; const TREE = 200, treeAt = new Map();   // (city trees, kept for the stone frames they stand in)
 function trees(cx, cz) {
   const x0 = cx * TREE, z0 = cz * TREE, r = rng(cx * 73856093 ^ cz * 19349663), L = [[], []], st = 8.2;
   const add = (x, z, sp, sc) => { L[sp].push(x, ground.heightAt(x, z) - .25, z, sc, r() * 6.283, r(), r(), sp); };
@@ -83,8 +83,10 @@ function trees(cx, cz) {
   // trees along the smaller streets, in the wide pavement
   for (const rd of map.roads) if (rd.c === 4) for (let i = 0; i < rd.p.length - 4; i += 4) { const px = rd.p[i], pz = rd.p[i + 2]; if (px < x0 || px >= x0 + TREE || pz < z0 || pz >= z0 + TREE || rd.p[i + 3] || Math.hypot(px - G.CITY.x, pz - G.CITY.z) > G.STREETS.r) continue; const dx = rd.p[i + 4] - px, dz = rd.p[i + 6] - pz, l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) for (const o of [.05, .55]) { const X = px + dx * o - dz / l * s * (rd.w / 2 + 5), Z = pz + dz * o + dx / l * s * (rd.w / 2 + 5); if (r() < .78 && !inHouse(X, Z, 2.2) && !nearJ(X, Z, 13)) add(X, Z, 1, .44 + r() * .16); } }
   for (const rd of map.roads) if (rd.c >= 1 && rd.c <= 2) for (let i = 0; i < rd.p.length - 4; i += 4) { const x = rd.p[i], z = rd.p[i + 2]; if (x < x0 || x >= x0 + TREE || z < z0 || z >= z0 + TREE || rd.p[i + 3]) continue; const dx = rd.p[i + 4] - x, dz = rd.p[i + 6] - z, l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) { const X = x - dz / l * s * (rd.w / 2 + 3.4), Z = z + dx / l * s * (rd.w / 2 + 3.4); if (!blocked2(X, Z)) add(X, Z, 1, .62 + r() * .2); } }
+  if (Math.hypot(x0 + 100 - G.CITY.x, z0 + 100 - G.CITY.z) < G.STREETS.r + 150) treeAt.set(cx + '_' + cz, L[1].filter((_, i) => i % 8 < 3)); if (treeAt.size > 150) treeAt.delete(treeAt.keys().next().value);
   return L.map(a => new Float32Array(a));
 }
+const inStreet = (x, z) => map.roads.some(r => { if (r.c !== 4) return false; for (let i = 0; i < r.p.length; i += 4) if (Math.abs(r.p[i] - x) < 16 && Math.abs(r.p[i + 2] - z) < 16) return true; return false; });
 const nearJ = (x, z, r) => junctions().some(J => Math.abs(J.x - x) < r && Math.abs(J.z - z) < r);
 const inHouse = (x, z, pad) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b) { const [bx, bz, a, w, d] = o.b, c = Math.cos(a), s = Math.sin(a), X = x - bx, Z = z - bz; if (Math.abs(X * c + Z * s) < w / 2 + pad && Math.abs(-X * s + Z * c) < d / 2 + pad) return true; } return false; };
 const blocked2 = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (o.b ? Math.hypot(o.b[0] - x, o.b[1] - z) < o.r + 1 : Math.hypot(o.x - x, o.z - z) < o.r - 5.5) return true; return false; };
@@ -167,6 +169,9 @@ function furnish(D, k) {
       else if (h < .70) { b(.5, .5, -.3, .9, DK); b(.56, .56, .9, .98, ST); }
       else if (h < .80 && dc < 900) { b(2.2, 2.2, -.4, 2.5, [.05, .13, .10]); b(2.7, 2.7, 2.5, 2.7, WH); b(1.6, .1, 1.1, 2.1, [.7, .55, .3], 0, -1.12, 11); }
       else if (h < .86) for (const u of [-1.6, -.8, 0, .8, 1.6]) b(.16, .16, -.3, .85, DK, u); } } }
+  // paved parts of the city: every tree stands in a square of earth with a stone rim
+  if (Math.hypot(cx * 250 + 125 - G.CITY.x, cz * 250 + 125 - G.CITY.z) < G.STREETS.r + 150) for (let u = Math.floor(cx * 250 / TREE); u * TREE < cx * 250 + 250; u++) for (let v = Math.floor(cz * 250 / TREE); v * TREE < cz * 250 + 250; v++) { const kk = u + '_' + v; if (!treeAt.has(kk)) trees(u, v); const P = treeAt.get(kk) || [];
+    for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2], dc = Math.hypot(x - G.CITY.x, z - G.CITY.z); if (!inC(x, z) || dc > G.STREETS.r - 60 || (dc > 860 && !inStreet(x, z))) continue; const y = P[i + 1] + .25; D.prism(rect(x, z, .13, 2, 2), y - .4, y + .13, ST, 0, .2, ST, 0); D.prism(rect(x, z, .13, 1.6, 1.6), y, y + .15, [.05, .036, .024], 0, .2, [.05, .036, .024], 0); } }
   // bus shelters: glass back, bench, a lit poster, the yellow stop sign, a yellow bay on the road
   for (const B of busStops()) { const [x, z] = B.shelter; if (!inC(x, z)) continue; const y = Math.max(ground.heightAt(x, z), B.y - .1), b = (w, d, y0, y1, c, u = 0, v = 0, t = 0) => D.prism(rect(x, z, B.a, w, d, u, v * B.side), y + y0, y + y1, c, t, .3, c, 0), YL = [.85, .42, .01];
     b(6.4, 1.9, 2.5, 2.64, DK, 0, .1); b(6, .06, .35, 2.5, [.10, .15, .17], 0, .9); for (const u of [-3, 0, 3]) b(.1, .1, -.3, 2.5, DK, u, .85); b(4, .42, .44, .5, WD, -.6, .55); for (const u of [-2.2, 1]) b(.08, .36, -.3, .44, DK, u, .55); b(.14, 1.3, .4, 2.2, [.75, .75, .70], 3.05, .2, 11);
