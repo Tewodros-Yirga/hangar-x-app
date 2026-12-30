@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v302';
+const VERSION = 'hx-v303';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -21,6 +21,7 @@ const ASSETS = [
   'project-lora/schematic-tracker-air.svg', 'project-lora/schematic-tracker-ground.svg', 'project-lora/schematic-control-receiver.svg', 'project-lora/schematic-control-transmitter.svg',
   'project-q400.html', 'js/project-q400-data.js', 'project-q400/schematic-flight-controller.svg', 'project-q400/schematic-transmitter.svg', 'project-q400/schematic-receiver.svg',
   'project-engine.html', 'css/engine.css', 'js/project-engine-data.js', 'js/project-engine.js',
+  'img/aircraft/aircraft-cutaway.jpg', 'img/aircraft/aircraft-wing.jpg', 'img/aircraft/aircraft-cockpit.jpg', 'img/aircraft/aircraft-engine.jpg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',
   'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
