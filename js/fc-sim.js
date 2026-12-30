@@ -198,7 +198,7 @@ class TxSim {
   tag(uid) { this.x.tx_tag(uid); }                       // tag reader: the tag on it (0 = none)
   phone(bytes) { new Uint8Array(this.x.memory.buffer, this.x.tx_phone_buf(), 20).set(bytes); this.x.tx_phone(1, bytes.length); }   // Bluetooth: settings from the app
   phoneGone() { this.x.tx_phone_gone(1); }
-  phonePages() { const page = (n, len) => new DataView(this.x.memory.buffer.slice(this.x.tx_ble(n), this.x.tx_ble(n) + len)); return { n: this.x.tx_ble_set_pages(), p2: page(2, 16), p3: page(3, 12) }; }
+  phonePages() { const page = (n, len) => new DataView(this.x.memory.buffer.slice(this.x.tx_ble(n), this.x.tx_ble(n) + len)); return { n: this.x.tx_ble_set_pages(), p2: page(2, 19), p3: page(3, 12) }; }
   console() { return this.cstr(this.x.tx_console()); }
   clearConsole() { this.x.tx_console_clear(); }
   // The status screen: [{ big, x, y, text }] as the firmware drew it (baseline y, 128x64).

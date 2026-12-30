@@ -1,8 +1,6 @@
-// project-engine.js — Interactive full-scale aircraft lab (1–5 seats):
-// Cutaway gallery lightbox, clickable aircraft blueprint explorer, flight controls rig,
-// animated piston cylinder cutaway, wing lift/stall diagram, 41-part encyclopedia,
-// 6-stage build guide, substitution matrix, W&B CG envelope, Addis altitude calculator,
-// wing load factor calculator, and local roadmap ticks.
+// project-engine.js — the Aircraft Lab page: how a full-size light airplane works.
+// System diagrams, handbook calculators (Cessna 172S), 2D trainers and the library drawers.
+// The 3D views are in aircraft-3d.js; the texts are in project-engine-data.js.
 (() => {
   const D = HX_ENGINE_DATA;
   const $ = id => document.getElementById(id);
@@ -31,10 +29,11 @@
 
   // ---------- Lightbox ----------
   const lb = $('engLightbox'), lbImg = $('engLbImg'), lbTitle = $('engLbTitle'), lbCap = $('engLbCap');
-  const closeLb = () => { lb.hidden = true; };
+  let lbFrom = null;
+  const closeLb = () => { if (lb.hidden) return; lb.hidden = true; lbFrom?.focus?.({ preventScroll: true }); };
   $('engLbClose').onclick = closeLb;
   lb.addEventListener('click', e => { if (e.target === lb) closeLb(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLb(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !lb.hidden) { closeLb(); e.stopImmediatePropagation(); } });
 
   // ---------- Gallery ----------
   $('engGallery').innerHTML = D.GALLERY.map(g => `
@@ -47,7 +46,7 @@
       const g = D.GALLERY.find(x => x.id === fig.dataset.gal);
       if (!g) return;
       lbImg.src = g.file; lbImg.alt = g.title; lbTitle.textContent = g.title; lbCap.textContent = g.caption;
-      lb.hidden = false;
+      lbFrom = fig; lb.hidden = false; $('engLbClose').focus();
     };
     fig.onclick = open;
     fig.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
@@ -67,10 +66,8 @@
     const tot = D.ROADMAP.length;
     const pct = tot ? Math.round(100 * done / tot) : 0;
     $('engKpis').innerHTML = [
-      ['Parts covered', `${D.PARTS.length}`, '9 full-aircraft systems'],
-      ['Cutaway images', `${D.GALLERY.length}`, 'tap any to zoom'],
-      ['Build stages', `${D.STAGES.length}`, 'design → flight test'],
-      ['Roadmap ticked', `${done} / ${tot}`, 'saved on this device'],
+      ['Parts explained', `${D.PARTS.length}`, 'in 9 systems'],
+      ['Learning path', `${done} / ${tot}`, 'saved on this device'],
     ].map(([l, v, s]) => `<div class="kpi"><span class="kpi-label">${l}</span><span class="kpi-value">${v}</span><span class="kpi-sub">${s}</span></div>`).join('');
     $('engProgress').innerHTML = `<div class="proj-bar"><span>Progress</span><div class="kpi-meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div><b>${pct} %</b></div>`;
     $('engRoadCount').textContent = `${done} / ${tot}`;
@@ -86,139 +83,9 @@
   }
   $('engRoadClear').onclick = () => { ticks = {}; saveTicks(); renderRoadmap(); };
 
-  // ---------- Interactive Whole-Aircraft Blueprint Explorer ----------
-  let bpMode = 'c4', selZone = 'fuselage';
-  const Z_TO_FAM = { fuselage: 'fuselage', wing: 'wing', empennage: 'tail', controls: 'controls', gear: 'gear', engine: 'engine', fuel: 'fuel', electrical: 'elec', safety: 'safety' };
-
-  function drawBlueprint() {
-    const svg = $('engBpSvg'); svg.innerHTML = '';
-    const isTwin = bpMode === 'c5', isSmall = bpMode === 'c2';
-    // Reference grid
-    for (let x = 40; x < 740; x += 60) svg.appendChild(el('line', { x1: x, y1: 18, x2: x, y2: 320, stroke: '#1b2230', 'stroke-width': 1 }));
-    for (let y = 40; y < 320; y += 50) svg.appendChild(el('line', { x1: 20, y1: y, x2: 740, y2: y, stroke: '#1b2230', 'stroke-width': 1 }));
-
-    const addZone = (id, node) => {
-      const g = el('g', { class: `eng-zone${selZone === id ? ' sel' : ''}${selZone && selZone !== id ? ' dim' : ''}`, 'data-zone': id });
-      g.appendChild(node);
-      g.onclick = () => { selZone = id; drawBlueprint(); renderZoneCard(); };
-      svg.appendChild(g);
-      return g;
-    };
-
-    // Fuselage
-    const fusePath = isTwin
-      ? 'M110,165 Q135,120 220,118 L430,122 L630,148 L645,168 L450,192 L185,195 Q118,195 110,165 Z'
-      : isSmall
-        ? 'M140,175 Q170,138 245,135 L390,142 L615,168 L615,180 L385,204 L210,204 Q145,202 140,175 Z'
-        : 'M125,172 Q155,126 238,122 L420,126 L628,154 L632,172 L435,200 L205,204 Q130,200 125,172 Z';
-    addZone('fuselage', el('path', { d: fusePath, fill: '#2c3647', stroke: '#f1ab15', 'stroke-width': 2.2 }));
-
-    // Tail / Empennage
-    const tailG = el('g', { class: `eng-zone${selZone === 'empennage' ? ' sel' : ''}${selZone !== 'empennage' ? ' dim' : ''}`, 'data-zone': 'empennage' });
-    tailG.appendChild(el('path', { d: isTwin ? 'M590,148 L642,46 L685,46 L648,162 Z' : 'M585,154 L645,66 L685,68 L642,168 Z', fill: '#3a3454', stroke: '#a78bfa', 'stroke-width': 2 }));
-    tailG.appendChild(el('rect', { x: isTwin ? 628 : 610, y: isTwin ? 56 : 148, width: 62, height: 14, rx: 4, fill: '#4c3f73', stroke: '#a78bfa', 'stroke-width': 1.5 }));
-    tailG.onclick = () => { selZone = 'empennage'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(tailG);
-
-    // Wing + Strut + Fuel Bay
-    const wingG = el('g', { class: `eng-zone${selZone === 'wing' ? ' sel' : ''}${selZone !== 'wing' ? ' dim' : ''}`, 'data-zone': 'wing' });
-    const wy = isTwin ? 122 : 124;
-    wingG.appendChild(el('rect', { x: 245, y: wy - 14, width: isTwin ? 185 : 155, height: 22, rx: 10, fill: '#183b56', stroke: '#38bdf8', 'stroke-width': 2 }));
-    if (!isTwin) wingG.appendChild(el('line', { x1: 270, y1: 198, x2: 332, y2: wy + 8, stroke: '#38bdf8', 'stroke-width': 4 }));
-    wingG.onclick = () => { selZone = 'wing'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(wingG);
-
-    // Fuel tank highlight inside wing
-    const fuelG = el('g', { class: `eng-zone${selZone === 'fuel' ? ' sel' : ''}${selZone !== 'fuel' ? ' dim' : ''}`, 'data-zone': 'fuel' });
-    fuelG.appendChild(el('rect', { x: 285, y: wy - 10, width: 82, height: 14, rx: 4, fill: '#713f12', stroke: '#eab308', 'stroke-width': 1.8 }));
-    fuelG.appendChild(el('path', { d: `M285,${wy + 4} L215,148 L215,168`, fill: 'none', stroke: '#eab308', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
-    fuelG.onclick = () => { selZone = 'fuel'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(fuelG);
-
-    // Engine & Prop (single nose engine for 1-4 seats; twin wing-mounted engines for 5-seat Q400-mini!)
-    const engG = el('g', { class: `eng-zone${selZone === 'engine' ? ' sel' : ''}${selZone !== 'engine' ? ' dim' : ''}`, 'data-zone': 'engine' });
-    if (isTwin) {
-      engG.appendChild(el('rect', { x: 256, y: 112, width: 92, height: 32, rx: 8, fill: '#4c1d28', stroke: '#f43f5e', 'stroke-width': 2 }));
-      engG.appendChild(el('rect', { x: 244, y: 84, width: 6, height: 86, rx: 3, fill: '#e5e7eb' })); // wing prop
-      engG.appendChild(el('path', { d: 'M256,119 L238,128 L256,137 Z', fill: '#f43f5e' })); // spinner
-      engG.appendChild(el('line', { x1: 318, y1: 110, x2: 318, y2: 146, stroke: '#fda4af', 'stroke-width': 3 })); // nacelle firewall
-      engG.appendChild(el('text', { x: 302, y: 105, fill: '#fda4af', 'font-size': 9.5, 'text-anchor': 'middle' }, '2× WING ENGINES'));
-    } else {
-      engG.appendChild(el('rect', { x: 122, y: 146, width: 68, height: 42, rx: 6, fill: '#4c1d28', stroke: '#f43f5e', 'stroke-width': 2 }));
-      engG.appendChild(el('rect', { x: 108, y: 112, width: 6, height: 112, rx: 3, fill: '#e5e7eb' })); // prop
-      engG.appendChild(el('path', { d: 'M122,158 L104,168 L122,178 Z', fill: '#f43f5e' })); // spinner
-      engG.appendChild(el('line', { x1: 192, y1: 138, x2: 192, y2: 196, stroke: '#fda4af', 'stroke-width': 3.5 })); // firewall
-    }
-    engG.onclick = () => { selZone = 'engine'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(engG);
-
-    // Safety / Seats / Cabin
-    const safG = el('g', { class: `eng-zone${selZone === 'safety' ? ' sel' : ''}${selZone !== 'safety' ? ' dim' : ''}`, 'data-zone': 'safety' });
-    const seats = isSmall ? [242] : isTwin ? [242, 298, 354] : [242, 305];
-    seats.forEach(sx => {
-      safG.appendChild(el('path', { d: `M${sx},185 L${sx + 10},152 L${sx + 16},152 L${sx + 8},182 L${sx + 32},182 L${sx + 32},190 L${sx},190 Z`, fill: '#065f46', stroke: '#10b981', 'stroke-width': 1.5 }));
-    });
-    safG.onclick = () => { selZone = 'safety'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(safG);
-
-    // Electrical / Panel
-    const elG = el('g', { class: `eng-zone${selZone === 'electrical' ? ' sel' : ''}${selZone !== 'electrical' ? ' dim' : ''}`, 'data-zone': 'electrical' });
-    elG.appendChild(el('rect', { x: 202, y: 146, width: 22, height: 34, rx: 3, fill: '#083344', stroke: '#22d3ee', 'stroke-width': 2 }));
-    elG.appendChild(el('rect', { x: 356, y: 162, width: 26, height: 18, rx: 2, fill: '#083344', stroke: '#22d3ee', 'stroke-width': 1.5 })); // battery aft
-    elG.appendChild(el('circle', { cx: 650, cy: 52, r: 4, fill: '#f43f5e' })); // beacon
-    elG.onclick = () => { selZone = 'electrical'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(elG);
-
-    // Flight Controls Cables
-    const ctrlG = el('g', { class: `eng-zone${selZone === 'controls' ? ' sel' : ''}${selZone !== 'controls' ? ' dim' : ''}`, 'data-zone': 'controls' });
-    ctrlG.appendChild(el('path', { d: 'M222,166 L222,190 L608,168 L645,152', fill: 'none', stroke: '#34d399', 'stroke-width': 2.5, 'stroke-dasharray': '7 4' }));
-    ctrlG.appendChild(el('circle', { cx: 222, cy: 190, r: 5, fill: '#34d399' }));
-    ctrlG.appendChild(el('circle', { cx: 608, cy: 168, r: 5, fill: '#34d399' }));
-    ctrlG.onclick = () => { selZone = 'controls'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(ctrlG);
-
-    // Landing Gear
-    const gearG = el('g', { class: `eng-zone${selZone === 'gear' ? ' sel' : ''}${selZone !== 'gear' ? ' dim' : ''}`, 'data-zone': 'gear' });
-    gearG.appendChild(el('line', { x1: 160, y1: 190, x2: 152, y2: 262, stroke: '#fb923c', 'stroke-width': 5 }));
-    gearG.appendChild(el('circle', { cx: 152, cy: 268, r: 16, fill: '#111827', stroke: '#fb923c', 'stroke-width': 3.5 }));
-    gearG.appendChild(el('line', { x1: 318, y1: 198, x2: 334, y2: 262, stroke: '#fb923c', 'stroke-width': 6 }));
-    gearG.appendChild(el('circle', { cx: 336, cy: 268, r: 21, fill: '#111827', stroke: '#fb923c', 'stroke-width': 4 }));
-    gearG.onclick = () => { selZone = 'gear'; drawBlueprint(); renderZoneCard(); };
-    svg.appendChild(gearG);
-
-    // Ground datum line + caption
-    svg.appendChild(el('line', { x1: 30, y1: 290, x2: 730, y2: 290, stroke: '#334155', 'stroke-width': 1.5 }));
-    svg.appendChild(el('text', { x: 36, y: 312, fill: '#94a3b8', 'font-size': 12, 'font-family': 'ui-monospace, monospace' },
-      isTwin ? '5-SEAT LIGHT TWIN / MINI-Q400 CONCEPT  ·  Click any colored system' : isSmall ? '1–2 SEAT TRAINER / ULTRALIGHT  ·  Click any colored system' : '4-SEAT HIGH-WING (C172 / BUSH CLASS)  ·  Click any colored system'));
-  }
-
-  function renderZoneCard() {
-    const z = D.ZONES.find(x => x.id === selZone) || D.ZONES[0];
-    $('engBpCard').innerHTML = `
-      <span class="eng-tag y" style="align-self:flex-start">${esc(z.share)} of aircraft weight</span>
-      <h4>${esc(z.name)}</h4>
-      <p style="margin:0;color:#dbe2f0;font-size:13px;line-height:1.5">${esc(z.role)}</p>
-      <div class="eng-formula" style="font-size:11.8px"><b>Connects to:</b> ${esc(z.links)}</div>
-      <p style="margin:0;color:#7dd3fc;font-size:12.5px;line-height:1.45"><b>Key engineering rule:</b> ${esc(z.key)}</p>
-      <button class="btn sm primary" type="button" id="engJumpParts" style="align-self:flex-start">View all ${esc(z.name)} parts ↓</button>`;
-    $('engJumpParts').onclick = () => {
-      partFam = Z_TO_FAM[z.id] || 'all';
-      document.querySelectorAll('[data-pfam]').forEach(x => x.setAttribute('aria-pressed', x.dataset.pfam === partFam));
-      renderParts(true);
-      $('anatomy').scrollIntoView({ behavior: 'smooth' });
-    };
-    $('engBpPills').innerHTML = D.ZONES.map(x => `<button type="button" class="eng-bp-pill${x.id === selZone ? ' on' : ''}" data-zp="${x.id}">${esc(x.name)}</button>`).join('');
-    $('engBpPills').querySelectorAll('[data-zp]').forEach(b => b.onclick = () => { selZone = b.dataset.zp; drawBlueprint(); renderZoneCard(); });
-  }
-  document.querySelectorAll('[data-bp]').forEach(b => b.onclick = () => {
-    bpMode = b.dataset.bp;
-    document.querySelectorAll('[data-bp]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    drawBlueprint();
-  });
-
   // ---------- 1–5 Seat Class Table ----------
   $('engClassesTable').innerHTML = `<thead><tr><th>Class</th><th>Empty / Max Wt</th><th>Power</th><th>Wing Area</th><th>Stall / Cruise</th><th>Range</th><th>Build Time</th><th>Reality Note</th></tr></thead><tbody>${
-    D.CLASSES.map(c => `<tr><td><b>${esc(c.name)}</b><br><small style="color:#8f9bb3">${esc(c.ex)}</small></td><td class="eng-mono">${c.empty} / ${c.mtow} kg</td><td class="eng-mono">${c.powerHp} hp</td><td class="eng-mono">${c.wingArea} m²</td><td class="eng-mono">${c.stallKmh} / ${c.cruiseKmh} km/h</td><td class="eng-mono">${c.rangeKm} km</td><td>${esc(c.hours)}</td><td>${esc(c.note)}</td></tr>`).join('')
+    D.CLASSES.map(c => `<tr><td><b>${esc(c.name)}</b><br><small style="color:#9a9a9d">${esc(c.ex)}</small></td><td class="eng-mono">${c.empty} / ${c.mtow} kg</td><td class="eng-mono">${c.powerHp} hp</td><td class="eng-mono">${c.wingArea} m²</td><td class="eng-mono">${c.stallKmh} / ${c.cruiseKmh} km/h</td><td class="eng-mono">${c.rangeKm} km</td><td>${esc(c.hours)}</td><td>${esc(c.note)}</td></tr>`).join('')
   }</tbody>`;
 
   // ---------- Safety & Principles ----------
@@ -244,33 +111,33 @@
 
     const svg = $('engCtrlSvg'); svg.innerHTML = '';
     // Outline planform
-    svg.appendChild(el('path', { d: 'M210,36 L250,36 L254,195 L240,262 L220,262 L206,195 Z', fill: '#1f2937', stroke: '#64748b', 'stroke-width': 2 })); // fuselage
-    svg.appendChild(el('rect', { x: 26, y: 108, width: 408, height: 58, rx: 12, fill: '#172536', stroke: '#38bdf8', 'stroke-width': 2 })); // wing
-    svg.appendChild(el('rect', { x: 150, y: 238, width: 160, height: 28, rx: 6, fill: '#27203d', stroke: '#a78bfa', 'stroke-width': 1.8 })); // h-stab
+    svg.appendChild(el('path', { d: 'M210,36 L250,36 L254,195 L240,262 L220,262 L206,195 Z', fill: '#28282a', stroke: '#727275', 'stroke-width': 2 })); // fuselage
+    svg.appendChild(el('rect', { x: 26, y: 108, width: 408, height: 58, rx: 12, fill: '#232325', stroke: '#c7c7ca', 'stroke-width': 2 })); // wing
+    svg.appendChild(el('rect', { x: 150, y: 238, width: 160, height: 28, rx: 6, fill: '#252527', stroke: '#c7c7ca', 'stroke-width': 1.8 })); // h-stab
     // Cables running inside fuselage
     svg.appendChild(el('path', { d: 'M222,74 L222,250 M238,74 L238,250 M230,136 L68,158 M230,136 L392,158', fill: 'none', stroke: '#34d399', 'stroke-width': 1.8, 'stroke-dasharray': '5 3', opacity: 0.75 }));
     // Flaps (inboard)
-    const fCol = flap > 0 ? '#f1ab15' : '#475569';
+    const fCol = flap > 0 ? '#f1ab15' : '#535356';
     svg.appendChild(el('rect', { x: 124, y: 158, width: 82, height: 10 + flap * 0.3, rx: 2, fill: fCol, stroke: '#000' }));
     svg.appendChild(el('rect', { x: 254, y: 158, width: 82, height: 10 + flap * 0.3, rx: 2, fill: fCol, stroke: '#000' }));
     // Ailerons (roll < 0 = bank LEFT => LEFT aileron UP (blue), RIGHT aileron DOWN (amber))
-    const laCol = roll < -10 ? '#38bdf8' : roll > 10 ? '#fb923c' : '#475569';
-    const raCol = roll > 10 ? '#38bdf8' : roll < -10 ? '#fb923c' : '#475569';
+    const laCol = roll < -10 ? '#c7c7ca' : roll > 10 ? '#d9961a' : '#535356';
+    const raCol = roll > 10 ? '#c7c7ca' : roll < -10 ? '#d9961a' : '#535356';
     const laDy = roll * 0.08, raDy = -roll * 0.08;
     svg.appendChild(el('rect', { x: 34, y: 158 + laDy, width: 84, height: 12, rx: 2, fill: laCol, stroke: '#fff', 'stroke-width': 0.8 }));
     svg.appendChild(el('rect', { x: 342, y: 158 + raDy, width: 84, height: 12, rx: 2, fill: raCol, stroke: '#fff', 'stroke-width': 0.8 }));
     // Elevator
-    const elCol = pitch > 10 ? '#38bdf8' : pitch < -10 ? '#fb923c' : '#475569';
+    const elCol = pitch > 10 ? '#c7c7ca' : pitch < -10 ? '#d9961a' : '#535356';
     svg.appendChild(el('rect', { x: 154, y: 260 + pitch * 0.08, width: 152, height: 11, rx: 2, fill: elCol, stroke: '#fff', 'stroke-width': 0.8 }));
     // Rudder (swings L/R)
     const rAng = yaw * 0.25;
-    const rud = el('line', { x1: 230, y1: 242, x2: 230, y2: 286, stroke: Math.abs(yaw) > 10 ? '#f1ab15' : '#94a3b8', 'stroke-width': 7, 'stroke-linecap': 'round', transform: `rotate(${-rAng} 230 242)` });
+    const rud = el('line', { x1: 230, y1: 242, x2: 230, y2: 286, stroke: Math.abs(yaw) > 10 ? '#f1ab15' : '#a1a1a4', 'stroke-width': 7, 'stroke-linecap': 'round', transform: `rotate(${-rAng} 230 242)` });
     svg.appendChild(rud);
     // Nosewheel (steers with rudder)
-    svg.appendChild(el('line', { x1: 230, y1: 30, x2: 230, y2: 52, stroke: '#fb923c', 'stroke-width': 6, 'stroke-linecap': 'round', transform: `rotate(${rAng * 0.8} 230 41)` }));
+    svg.appendChild(el('line', { x1: 230, y1: 30, x2: 230, y2: 52, stroke: '#d9961a', 'stroke-width': 6, 'stroke-linecap': 'round', transform: `rotate(${rAng * 0.8} 230 41)` }));
     // Labels
-    svg.appendChild(el('text', { x: 76, y: 186, fill: '#dbe2f0', 'font-size': 10, 'text-anchor': 'middle' }, roll < -10 ? 'L AIL UP' : roll > 10 ? 'L AIL DN' : 'L AIL'));
-    svg.appendChild(el('text', { x: 384, y: 186, fill: '#dbe2f0', 'font-size': 10, 'text-anchor': 'middle' }, roll > 10 ? 'R AIL UP' : roll < -10 ? 'R AIL DN' : 'R AIL'));
+    svg.appendChild(el('text', { x: 76, y: 186, fill: '#e1e1e4', 'font-size': 10, 'text-anchor': 'middle' }, roll < -10 ? 'L AIL UP' : roll > 10 ? 'L AIL DN' : 'L AIL'));
+    svg.appendChild(el('text', { x: 384, y: 186, fill: '#e1e1e4', 'font-size': 10, 'text-anchor': 'middle' }, roll > 10 ? 'R AIL UP' : roll < -10 ? 'R AIL DN' : 'R AIL'));
     svg.appendChild(el('text', { x: 230, y: 294, fill: '#f1ab15', 'font-size': 10, 'text-anchor': 'middle' }, 'RUDDER'));
 
     const acts = [];
@@ -289,33 +156,33 @@
 
   // ---------- Animated Piston Cutaway ----------
   const pSvg = $('engPistonSvg');
-  let pCycle = '4t', pAngle = 0, pPlaying = true;
+  let pCycle = '4t', pAngle = 0, pPlaying = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CX = 180, CY = 250, CR = 38, ROD = 94, PW = 86, PH = 34, CT = 88;
-  pSvg.appendChild(el('rect', { x: 118, y: 186, width: 124, height: 120, rx: 52, fill: '#151923', stroke: '#4a556a', 'stroke-width': 3 }));
-  pSvg.appendChild(el('rect', { x: 132, y: CT, width: 96, height: 122, fill: '#0b0e15', stroke: '#556075', 'stroke-width': 4 }));
+  pSvg.appendChild(el('rect', { x: 118, y: 186, width: 124, height: 120, rx: 52, fill: '#19191b', stroke: '#545457', 'stroke-width': 3 }));
+  pSvg.appendChild(el('rect', { x: 132, y: CT, width: 96, height: 122, fill: '#0e0e10', stroke: '#5f5f62', 'stroke-width': 4 }));
   for (let i = 0; i < 6; i++) {
-    pSvg.appendChild(el('rect', { x: 110, y: CT + 6 + i * 16, width: 22, height: 5, rx: 2, fill: '#3c4558' }));
-    pSvg.appendChild(el('rect', { x: 228, y: CT + 6 + i * 16, width: 22, height: 5, rx: 2, fill: '#3c4558' }));
+    pSvg.appendChild(el('rect', { x: 110, y: CT + 6 + i * 16, width: 22, height: 5, rx: 2, fill: '#444447' }));
+    pSvg.appendChild(el('rect', { x: 228, y: CT + 6 + i * 16, width: 22, height: 5, rx: 2, fill: '#444447' }));
   }
-  pSvg.appendChild(el('path', { d: 'M110,88 L110,66 Q180,50 250,66 L250,88 Z', fill: '#2a3242', stroke: '#6c7a96', 'stroke-width': 2 }));
-  const pInP = el('path', { d: 'M46,66 L142,66 L154,88 L132,88 L124,78 L46,78 Z', fill: '#14263b', stroke: '#38bdf8', 'stroke-width': 1.5 });
-  const pExP = el('path', { d: 'M314,66 L218,66 L206,88 L228,88 L236,78 L314,78 Z', fill: '#2c1914', stroke: '#fb923c', 'stroke-width': 1.5 });
-  const p2E = el('rect', { x: 224, y: 152, width: 42, height: 18, rx: 3, fill: '#2c1914', stroke: '#fb923c', 'stroke-width': 1.5 });
-  const p2T = el('path', { d: 'M122,226 C100,205 100,175 135,168 L135,180 C114,185 114,205 134,224 Z', fill: '#14263b', stroke: '#38bdf8', 'stroke-width': 1.5 });
-  const pGas = el('rect', { x: 136, y: CT + 2, width: 88, height: 40, fill: '#38bdf8', opacity: 0.4 });
-  const pInV = el('g'); pInV.appendChild(el('rect', { x: 147, y: 50, width: 4, height: 40, fill: '#94a3b8' })); pInV.appendChild(el('rect', { x: 138, y: 88, width: 22, height: 4, rx: 1, fill: '#7dd3fc' }));
-  const pExV = el('g'); pExV.appendChild(el('rect', { x: 209, y: 50, width: 4, height: 40, fill: '#94a3b8' })); pExV.appendChild(el('rect', { x: 200, y: 88, width: 22, height: 4, rx: 1, fill: '#fdba74' }));
-  const pPlug = el('g'); pPlug.appendChild(el('rect', { x: 175, y: 36, width: 10, height: 34, rx: 2, fill: '#e5e7eb', stroke: '#6b7280' }));
+  pSvg.appendChild(el('path', { d: 'M110,88 L110,66 Q180,50 250,66 L250,88 Z', fill: '#313134', stroke: '#79797c', 'stroke-width': 2 }));
+  const pInP = el('path', { d: 'M46,66 L142,66 L154,88 L132,88 L124,78 L46,78 Z', fill: '#232325', stroke: '#c7c7ca', 'stroke-width': 1.5 });
+  const pExP = el('path', { d: 'M314,66 L218,66 L206,88 L228,88 L236,78 L314,78 Z', fill: '#2c1914', stroke: '#d9961a', 'stroke-width': 1.5 });
+  const p2E = el('rect', { x: 224, y: 152, width: 42, height: 18, rx: 3, fill: '#2c1914', stroke: '#d9961a', 'stroke-width': 1.5 });
+  const p2T = el('path', { d: 'M122,226 C100,205 100,175 135,168 L135,180 C114,185 114,205 134,224 Z', fill: '#232325', stroke: '#c7c7ca', 'stroke-width': 1.5 });
+  const pGas = el('rect', { x: 136, y: CT + 2, width: 88, height: 40, fill: '#c7c7ca', opacity: 0.4 });
+  const pInV = el('g'); pInV.appendChild(el('rect', { x: 147, y: 50, width: 4, height: 40, fill: '#a1a1a4' })); pInV.appendChild(el('rect', { x: 138, y: 88, width: 22, height: 4, rx: 1, fill: '#c7c7ca' }));
+  const pExV = el('g'); pExV.appendChild(el('rect', { x: 209, y: 50, width: 4, height: 40, fill: '#a1a1a4' })); pExV.appendChild(el('rect', { x: 200, y: 88, width: 22, height: 4, rx: 1, fill: '#f3c662' }));
+  const pPlug = el('g'); pPlug.appendChild(el('rect', { x: 175, y: 36, width: 10, height: 34, rx: 2, fill: '#e7e7ea', stroke: '#717174' }));
   const pSpark = el('circle', { cx: 180, cy: 90, r: 10, fill: '#fde047', opacity: 0 });
   const pCrankG = el('g');
-  pCrankG.appendChild(el('circle', { cx: 0, cy: 0, r: 46, fill: '#222836', stroke: '#5c6880', 'stroke-width': 2 }));
-  pCrankG.appendChild(el('path', { d: 'M-30,10 A34,34 0 1,0 30,10 Z', fill: '#475569' }));
+  pCrankG.appendChild(el('circle', { cx: 0, cy: 0, r: 46, fill: '#28282a', stroke: '#67676a', 'stroke-width': 2 }));
+  pCrankG.appendChild(el('path', { d: 'M-30,10 A34,34 0 1,0 30,10 Z', fill: '#535356' }));
   pCrankG.appendChild(el('circle', { cx: 0, cy: -CR, r: 8, fill: '#f1ab15', stroke: '#000', 'stroke-width': 1.5 }));
-  pCrankG.appendChild(el('circle', { cx: 0, cy: 0, r: 7, fill: '#cbd5e1', stroke: '#000', 'stroke-width': 1.5 }));
-  const pRod = el('line', { stroke: '#d1d5db', 'stroke-width': 11, 'stroke-linecap': 'round' });
+  pCrankG.appendChild(el('circle', { cx: 0, cy: 0, r: 7, fill: '#d3d3d6', stroke: '#000', 'stroke-width': 1.5 }));
+  const pRod = el('line', { stroke: '#d4d4d7', 'stroke-width': 11, 'stroke-linecap': 'round' });
   const pPiston = el('g');
-  pPiston.appendChild(el('rect', { x: -PW / 2, y: 0, width: PW, height: PH, rx: 3, fill: '#cbd5e1', stroke: '#475569', 'stroke-width': 2 }));
-  pPiston.appendChild(el('line', { x1: -PW / 2, y1: 6, x2: PW / 2, y2: 6, stroke: '#1f2937', 'stroke-width': 2.5 }));
+  pPiston.appendChild(el('rect', { x: -PW / 2, y: 0, width: PW, height: PH, rx: 3, fill: '#d3d3d6', stroke: '#535356', 'stroke-width': 2 }));
+  pPiston.appendChild(el('line', { x1: -PW / 2, y1: 6, x2: PW / 2, y2: 6, stroke: '#28282a', 'stroke-width': 2.5 }));
   pPiston.appendChild(el('circle', { cx: 0, cy: 20, r: 6, fill: '#f1ab15', stroke: '#111', 'stroke-width': 1.5 }));
   [pInP, pExP, p2E, p2T, pGas, pInV, pExV, pPlug, pSpark, pCrankG, pRod, pPiston].forEach(n => pSvg.appendChild(n));
 
@@ -332,16 +199,16 @@
     const is4 = pCycle === '4t';
     pInP.style.display = pExP.style.display = pInV.style.display = pExV.style.display = is4 ? '' : 'none';
     p2E.style.display = p2T.style.display = is4 ? 'none' : '';
-    let phase = '', desc = '', col = '#38bdf8', op = 0.35, sp = 0;
+    let phase = '', desc = '', col = '#c7c7ca', op = 0.35, sp = 0;
     if (is4) {
-      if (a4 < 180) { phase = '1 · Intake'; col = '#38bdf8'; desc = 'Intake valve opens; fresh air + fuel pulled in as piston descends.'; pInV.setAttribute('transform', `translate(0,${Math.sin(a4 * Math.PI / 180) * 11})`); pExV.setAttribute('transform', 'translate(0,0)'); }
+      if (a4 < 180) { phase = '1 · Intake'; col = '#c7c7ca'; desc = 'Intake valve opens; fresh air + fuel pulled in as piston descends.'; pInV.setAttribute('transform', `translate(0,${Math.sin(a4 * Math.PI / 180) * 11})`); pExV.setAttribute('transform', 'translate(0,0)'); }
       else if (a4 < 360) { phase = '2 · Compression'; col = '#facc15'; op = 0.65; if (a4 > 342) sp = 1; desc = 'Both valves shut; mixture squeezed hard — dual spark plugs fire just before TDC!'; pInV.setAttribute('transform', 'translate(0,0)'); pExV.setAttribute('transform', 'translate(0,0)'); }
       else if (a4 < 540) { phase = '3 · Power!'; col = '#f97316'; op = 0.85; if (a4 < 380) sp = 0.8; desc = 'Expanding gas drives the piston & propeller shaft — the ONLY stroke making power.'; }
-      else { phase = '4 · Exhaust'; col = '#94a3b8'; desc = 'Exhaust valve opens; piston shoves spent gases out to the headers.'; pExV.setAttribute('transform', `translate(0,${Math.sin((a4 - 540) * Math.PI / 180) * 11})`); }
+      else { phase = '4 · Exhaust'; col = '#a1a1a4'; desc = 'Exhaust valve opens; piston shoves spent gases out to the headers.'; pExV.setAttribute('transform', `translate(0,${Math.sin((a4 - 540) * Math.PI / 180) * 11})`); }
     } else {
       const a2 = a4 % 360;
       if (a2 < 120) { phase = pCycle === 'diesel' ? '1 · Power (Jet-A / Diesel)' : '1 · Power'; col = '#f97316'; op = 0.8; desc = 'Expanding flame pushes piston down while compressing fresh air beneath.'; }
-      else if (a2 < 240) { phase = '2 · Scavenge / Transfer'; col = '#38bdf8'; desc = 'Exhaust & transfer ports open, flushing smoke out with fresh air.'; }
+      else if (a2 < 240) { phase = '2 · Scavenge / Transfer'; col = '#c7c7ca'; desc = 'Exhaust & transfer ports open, flushing smoke out with fresh air.'; }
       else { phase = '3 · Compression'; col = '#facc15'; op = 0.65; if (a2 > 344) sp = 1; desc = pCycle === 'diesel' ? 'High compression ignites Jet-A fuel cleanly — zero spark plugs needed!' : 'Squeezing fresh charge above while drawing new mix below.'; }
     }
     pGas.setAttribute('fill', col); pGas.setAttribute('opacity', op); pSpark.setAttribute('opacity', sp);
@@ -363,24 +230,24 @@
     // Airflow streamlines
     for (let i = 0; i < 6; i++) {
       const y = 62 + i * 28;
-      s.appendChild(el('path', { d: `M15,${y} Q200,${y - (stalled && i < 3 ? 28 : cl * 18)} 405,${y + (stalled ? 10 : -2)}`, fill: 'none', stroke: stalled && i < 3 ? '#fb7185' : '#38bdf8', 'stroke-width': 1.5, opacity: 0.55, 'stroke-dasharray': stalled && i < 3 ? '6 5' : '' }));
+      s.appendChild(el('path', { d: `M15,${y} Q200,${y - (stalled && i < 3 ? 28 : cl * 18)} 405,${y + (stalled ? 10 : -2)}`, fill: 'none', stroke: stalled && i < 3 ? '#fb7185' : '#c7c7ca', 'stroke-width': 1.5, opacity: 0.55, 'stroke-dasharray': stalled && i < 3 ? '6 5' : '' }));
     }
     // Airfoil + hinged flap
-    const g = el('g', { transform: `translate(205,140) rotate(${-aoa})` });
+    const g = el('g', { transform: `translate(205,140) rotate(${aoa})` });
     g.appendChild(el('path', { d: 'M-92,0 C-74,-28 24,-22 72,0 C24,10 -65,14 -92,0 Z', fill: stalled ? '#7f1d1d' : '#f1ab15', stroke: '#fff', 'stroke-width': 1.5 }));
-    g.appendChild(el('path', { d: 'M70,0 L108,0 L106,7 L68,5 Z', fill: '#38bdf8', stroke: '#fff', 'stroke-width': 1, transform: `rotate(${flap} 70 0)` }));
+    g.appendChild(el('path', { d: 'M70,0 L108,0 L106,7 L68,5 Z', fill: '#c7c7ca', stroke: '#fff', 'stroke-width': 1, transform: `rotate(${flap} 70 0)` }));
     s.appendChild(g);
     // Lift & Drag vectors
     const lLen = clamp(cl * 52, 10, 100);
     s.appendChild(el('line', { x1: 205, y1: 140, x2: 205, y2: 140 - lLen, stroke: stalled ? '#fda4af' : '#34d399', 'stroke-width': 4 }));
-    s.appendChild(el('text', { x: 214, y: 140 - lLen + 10, fill: stalled ? '#fda4af' : '#6ee7b7', 'font-size': 12, 'font-weight': 700 }, `LIFT (C_L ≈ ${cl.toFixed(2)})`));
+    s.appendChild(el('text', { x: 214, y: 140 - lLen + 10, fill: stalled ? '#fda4af' : '#6ee7b7', 'font-size': 12, 'font-weight': 700 }, `LIFT`));
     const dLen = clamp(16 + (stalled ? 80 : cl * cl * 18 + flap * 0.8), 16, 110);
-    s.appendChild(el('line', { x1: 205, y1: 140, x2: 205 + dLen, y2: 140, stroke: '#fb923c', 'stroke-width': 3.5 }));
-    s.appendChild(el('text', { x: 205 + dLen - 4, y: 158, fill: '#fdba74', 'font-size': 11, 'text-anchor': 'end' }, 'DRAG'));
+    s.appendChild(el('line', { x1: 205, y1: 140, x2: 205 + dLen, y2: 140, stroke: '#d9961a', 'stroke-width': 3.5 }));
+    s.appendChild(el('text', { x: 205 + dLen - 4, y: 158, fill: '#f3c662', 'font-size': 11, 'text-anchor': 'end' }, 'DRAG'));
 
     const st = $('engWingState');
-    if (stalled) { st.className = 'eng-note-box'; st.innerHTML = `<b>STALL!</b> Angle (${aoa}°) passed the wing limit (~${stallAoa.toFixed(1)}°). Airflow separates on top — push nose DOWN immediately to recover lift!`; }
-    else { st.className = 'eng-done-box'; st.innerHTML = `<b>Clean attached airflow.</b> C_L ≈ ${cl.toFixed(2)}. Flaps lower your landing speed, letting you stop on shorter runways.`; }
+    if (stalled) { st.className = 'eng-note-box'; st.innerHTML = `<b>Stalled.</b> Past about ${stallAoa.toFixed(0)}° the air no longer follows the top of the wing. Lower the nose first: that brings the lift back.`; }
+    else { st.className = 'eng-done-box'; st.innerHTML = `<b>Flying.</b> Lift coefficient about ${cl.toFixed(2)}. Flaps give more lift at the same angle, so the airplane can land slower.`; }
   }
   $('engAoa').oninput = drawWing; $('engWFlap').oninput = drawWing; drawWing();
 
@@ -392,12 +259,12 @@
   }).join('');
 
   // Safe badge helper
-  const safeBadge = (s, n = '✕ Never', b = '⚠ Ground / Skill', g = '✓ Real Std') => s === 'good'
+  const safeBadge = (s, n = '✕ Never', b = '⚠ Ground only', g = '✓ Used') => s === 'good'
     ? `<span class="eng-safe good">${g}</span>`
     : s === 'bench' ? `<span class="eng-safe bench">${b}</span>` : `<span class="eng-safe never">${n}</span>`;
 
   // Powerplants table
-  $('engPowerTable').innerHTML = `<thead><tr><th>Engine Family</th><th>Power</th><th>Fuel</th><th>Eff.</th><th>Addis (2,350 m)</th><th>Viability</th><th>Notes</th></tr></thead><tbody>${
+  $('engPowerTable').innerHTML = `<thead><tr><th>Engine Family</th><th>Power</th><th>Fuel</th><th>Eff.</th><th>In Addis</th><th>Viability</th><th>Notes</th></tr></thead><tbody>${
     D.POWERPLANTS.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="eng-mono">${esc(p.hp)}</td><td>${esc(p.fuel)}</td><td class="eng-mono">${esc(p.eff)}</td><td>${esc(p.alt)}</td><td>${safeBadge(p.safe, '✕ Extreme', '⚠ Advanced', '✓ Proven')}</td><td>${esc(p.note)}</td></tr>`).join('')
   }</tbody>`;
 
@@ -405,10 +272,10 @@
   let lastT = performance.now();
   const loop = now => {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-    if (!document.hidden && pPlaying) { pAngle = (pAngle + 80 * dt) % 720; updatePiston(); }
+    if (!document.hidden && pPlaying && pSvg.getBoundingClientRect().height) { pAngle = (pAngle + 80 * dt) % 720; updatePiston(); }
     requestAnimationFrame(loop);
   };
-  updatePiston(); requestAnimationFrame(loop);
+  $('engPPlay').textContent = pPlaying ? 'Pause' : 'Play'; updatePiston(); requestAnimationFrame(loop);
 
   // ---------- Part-by-Part Encyclopedia ----------
   let partFam = 'all', partQ = '';
@@ -479,7 +346,7 @@
   let subCat = 'all', subSafe = 'all';
   $('engSubBar').innerHTML = `
     <div class="seg" role="group" aria-label="Subsystem">${[['all', 'All'], ['airframe', 'Airframe'], ['controls', 'Controls & Gear'], ['engine', 'Engine & Fuel'], ['elec', 'Avionics'], ['safety', 'Safety']].map(([k, l]) => `<button class="seg-btn" type="button" data-scat="${k}" aria-pressed="${k === 'all'}">${l}</button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="Verdict">${[['all', 'Any'], ['good', '✓ Real Std'], ['bench', '⚠ Ground / Skill'], ['never', '✕ Never']].map(([k, l]) => `<button class="seg-btn" type="button" data-ssafe="${k}" aria-pressed="${k === 'all'}">${l}</button>`).join('')}</div>`;
+    <div class="seg" role="group" aria-label="Verdict">${[['all', 'Any'], ['good', '✓ Used'], ['bench', '⚠ Ground only'], ['never', '✕ Never']].map(([k, l]) => `<button class="seg-btn" type="button" data-ssafe="${k}" aria-pressed="${k === 'all'}">${l}</button>`).join('')}</div>`;
   function renderSubs() {
     const list = D.SUBS.filter(r => (subCat === 'all' || r.cat === subCat) && (subSafe === 'all' || r.safe === subSafe));
     $('engSubCount').textContent = `${list.length} / ${D.SUBS.length}`;
@@ -491,94 +358,71 @@
   $('engSubBar').querySelectorAll('[data-ssafe]').forEach(b => b.onclick = () => { subSafe = b.dataset.ssafe; $('engSubBar').querySelectorAll('[data-ssafe]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderSubs(); });
   renderSubs();
 
-  // ---------- Calculators ----------
+  // ---------- Calculators: Cessna 172S handbook (sections 2, 5 and 6, edition of 1998) ----------
   const out = (l, v, c = '') => `<div class="eng-out ${c}"><small>${l}</small><b>${v}</b></div>`;
+  const LB = 0.45359237, FT = 0.3048, IN = 0.0254, num = id => Math.max(0, +$(id).value || 0);
+  const C172 = {
+    empty: [1642, 62.6],                                       // sample airplane: pounds, moment / 1000
+    arm: { front: 37, rear: 73, bag: 95, fuel: 48 },           // inches behind the firewall
+    max: 2550, aft: 47.3,
+    fwd: lb => lb <= 1950 ? 35 : 35 + 6 * (lb - 1950) / 600,
+    // rows: 0 to 8,000 ft; columns 0, 10, 20, 30, 40 °C
+    roll: [[860, 925, 995, 1070, 1150], [940, 1010, 1090, 1170, 1260], [1025, 1110, 1195, 1285, 1380], [1125, 1215, 1310, 1410, 1515], [1235, 1335, 1440, 1550, 1660], [1355, 1465, 1585, 1705, 1825], [1495, 1615, 1745, 1875, 2010], [1645, 1785, 1920, 2065, 2215], [1820, 1970, 2120, 2280, 2450]],
+    clear: [[1465, 1575, 1690, 1810, 1945], [1600, 1720, 1850, 1990, 2135], [1755, 1890, 2035, 2190, 2355], [1925, 2080, 2240, 2420, 2605], [2120, 2295, 2480, 2685, 2880], [2345, 2545, 2755, 2975, 3205], [2605, 2830, 3075, 3320, 3585], [2910, 3170, 3440, 3730, 4045], [3265, 3575, 3880, 4225, 4615]],
+    climb: [[785, 710, 645], [695, 625, 560], [620, 555, 495], [515, 450, 390], [405, 345, 285]],   // every 2,000 ft; 0, 20, 40 °C
+  };
+  const table = (T, y, x) => {                                 // between the four nearest values
+    const i = clamp(Math.floor(y), 0, T.length - 2), j = clamp(Math.floor(x), 0, T[0].length - 2), v = clamp(y - i, 0, 1), u = clamp(x - j, 0, 1);
+    return (T[i][j] * (1 - u) + T[i][j + 1] * u) * (1 - v) + (T[i + 1][j] * (1 - u) + T[i + 1][j + 1] * u) * v;
+  };
+  const perf = (m, c) => { const k = m / FT / 1000, t = clamp(c, 0, 40); return { roll: table(C172.roll, k, t / 10) * FT, clear: table(C172.clear, k, t / 10) * FT, climb: table(C172.climb, k / 2, t / 20) }; };
 
-  // 1) Weight & Balance + CG Envelope
-  function syncWbPreset() {
-    const c = D.CLASSES.find(x => x.id === $('wbPreset').value) || D.CLASSES[2];
-    $('wbPilot').value = 80;
-    $('wbPax').value = c.seats === 1 ? 0 : c.seats === 2 ? 75 : c.seats === 4 ? 150 : 225;
-    $('wbBag').value = c.seats === 1 ? 5 : c.seats === 2 ? 15 : c.seats === 4 ? 25 : 45;
-    $('wbFuel').value = Math.round(c.fuelL * 0.75);
-    calcWb();
+  function balance(front, rear, bag, fuelL) {                  // kg and liters in, pounds and inches out
+    const A = C172.arm, items = [C172.empty, ...[[front / LB, A.front], [rear / LB, A.rear], [bag / LB, A.bag]].map(([w, a]) => [w, w * a / 1000])];
+    const sum = (list) => list.reduce(([w, m], [b, n]) => [w + b, m + n], [0, 0]), fuel = fuelL / 3.785412 * 6;
+    const point = ([w, m]) => ({ lb: w, cg: m * 1000 / w }), dry = point(sum(items)), full = point(sum([...items, [fuel, fuel * A.fuel / 1000]]));
+    const ok = p => p.cg >= C172.fwd(p.lb) && p.cg <= C172.aft;
+    return { dry, full, okW: full.lb <= C172.max + 0.5, okFull: ok(full), okDry: ok(dry) };
   }
   function calcWb() {
-    const c = D.CLASSES.find(x => x.id === $('wbPreset').value) || D.CLASSES[2];
-    const pil = Math.max(0, +$('wbPilot').value || 0), pax = Math.max(0, +$('wbPax').value || 0), bag = Math.max(0, +$('wbBag').value || 0);
-    const fuelKg = Math.max(0, (+$('wbFuel').value || 0) * 0.72);
-    const zfw = c.empty + pil + pax + bag;
-    const zfMom = c.empty * c.emptyArm + pil * c.pilotArm + pax * c.paxArm + bag * c.bagArm;
-    const zfCg = zfMom / zfw;
-    const tow = zfw + fuelKg;
-    const toCg = (zfMom + fuelKg * c.fuelArm) / tow;
-    const okW = tow <= c.mtow, okCg = toCg >= c.cgMin && toCg <= c.cgMax, okZf = zfCg >= c.cgMin && zfCg <= c.cgMax;
-
-    $('wbOut').innerHTML = [
-      out('Takeoff Weight', `${Math.round(tow)} / ${c.mtow} kg`, okW ? 'good' : 'warn'),
-      out('Takeoff CG arm', `${toCg.toFixed(2)} m`, okCg ? 'good' : 'warn'),
-      out('Zero-Fuel CG', `${zfCg.toFixed(2)} m`, okZf ? '' : 'warn'),
-      out('Status', okW && okCg && okZf ? 'SAFE ENVELOPE' : 'OUT OF LIMITS!', okW && okCg && okZf ? 'good' : 'warn'),
-    ].join('');
-
-    // Plot CG Envelope SVG
+    const bag = num('wbBag'), b = balance(num('wbFront'), num('wbRear'), bag, Math.min(200, num('wbFuel'))), good = b.okW && b.okFull && b.okDry && bag <= 54.5;
+    const why = !b.okW ? `Too heavy by ${Math.round((b.full.lb - C172.max) * LB)} kg` : bag > 54.5 ? 'Too much baggage' : !b.okFull || !b.okDry ? ((b.okFull ? b.dry : b.full).cg > C172.aft ? 'Too tail-heavy' : 'Too nose-heavy') : 'Inside the limits';
+    $('wbOut').innerHTML = [out('Result', why, good ? 'good' : 'warn'), out('Takeoff weight', `${Math.round(b.full.lb * LB)} / ${Math.round(C172.max * LB)} kg`, b.okW ? '' : 'warn'),
+      out('Balance point', `${(b.full.cg * IN).toFixed(2)} m`, b.okFull ? '' : 'warn'), out('With empty tanks', `${(b.dry.cg * IN).toFixed(2)} m`, b.okDry ? '' : 'warn')].join('');
     const s = $('wbSvg'); s.innerHTML = '';
-    const padL = 42, padR = 16, padT = 16, padB = 26, W = 320, H = 150;
-    const xMin = c.cgMin - 0.16, xMax = c.cgMax + 0.16;
-    const yMin = c.empty * 0.9, yMax = c.mtow * 1.15;
-    const tx = x => padL + ((x - xMin) / (xMax - xMin)) * (W - padL - padR);
-    const ty = y => H - padB - ((y - yMin) / (yMax - yMin)) * (H - padT - padB);
-    s.appendChild(el('rect', { x: tx(c.cgMin), y: ty(c.mtow), width: tx(c.cgMax) - tx(c.cgMin), height: ty(c.empty) - ty(c.mtow), fill: 'rgba(52,211,153,.14)', stroke: '#34d399', 'stroke-width': 2 }));
-    s.appendChild(el('text', { x: tx(c.cgMin) + 6, y: ty(c.empty) - 6, fill: '#6ee7b7', 'font-size': 9.5 }, 'SAFE ENVELOPE'));
-    // Zero-fuel → Takeoff line
-    s.appendChild(el('line', { x1: tx(zfCg), y1: ty(zfw), x2: tx(toCg), y2: ty(tow), stroke: '#94a3b8', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }));
-    s.appendChild(el('circle', { cx: tx(zfCg), cy: ty(zfw), r: 4.5, fill: '#38bdf8' }));
-    s.appendChild(el('circle', { cx: tx(toCg), cy: ty(tow), r: 6, fill: okW && okCg ? '#f1ab15' : '#fb7185', stroke: '#000', 'stroke-width': 1.5 }));
-    s.appendChild(el('text', { x: tx(xMin), y: H - 8, fill: '#8c98b0', 'font-size': 9 }, `${c.cgMin.toFixed(2)}m FWD`));
-    s.appendChild(el('text', { x: tx(xMax), y: H - 8, fill: '#8c98b0', 'font-size': 9, 'text-anchor': 'end' }, `AFT ${c.cgMax.toFixed(2)}m`));
-    s.appendChild(el('text', { x: 6, y: ty(c.mtow) + 4, fill: '#8c98b0', 'font-size': 9 }, `${c.mtow}`));
-    s.appendChild(el('text', { x: 6, y: ty(c.empty) + 4, fill: '#8c98b0', 'font-size': 9 }, `${c.empty}`));
+    const X = cg => 44 + (cg - 33) / 17 * 262, Y = lb => 134 - (lb - 1500) / 1250 * 118, P = (cg, lb) => `${X(clamp(cg, 33, 50)).toFixed(1)},${Y(clamp(lb, 1500, 2750)).toFixed(1)}`;
+    s.appendChild(el('polygon', { points: [P(35, 1500), P(35, 1950), P(41, 2550), P(47.3, 2550), P(47.3, 1500)].join(' '), fill: 'rgba(241,171,21,.12)', stroke: '#f1ab15', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: X(43), y: Y(1720), fill: '#f1ab15', 'font-size': 10, 'text-anchor': 'middle' }, 'ALLOWED'));
+    const [ax, ay] = P(b.dry.cg, b.dry.lb).split(','), [bx, by] = P(b.full.cg, b.full.lb).split(',');
+    s.appendChild(el('line', { x1: ax, y1: ay, x2: bx, y2: by, stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }));
+    s.appendChild(el('circle', { cx: ax, cy: ay, r: 4, fill: '#111', stroke: b.okDry ? '#fff' : '#fb7185', 'stroke-width': 2 }));
+    s.appendChild(el('circle', { cx: bx, cy: by, r: 6, fill: good ? '#fff' : '#fb7185', stroke: '#000', 'stroke-width': 1.5 }));
+    for (const [x, t, a] of [[44, '← nose-heavy', 'start'], [306, 'tail-heavy →', 'end']]) s.appendChild(el('text', { x, y: 152, fill: '#adadb0', 'font-size': 10, 'text-anchor': a }, t));
+    for (const kg of [800, 1000, 1157]) s.appendChild(el('text', { x: 38, y: Y(kg / LB) + 3, fill: '#adadb0', 'font-size': 9, 'text-anchor': 'end' }, `${kg} kg`));
+    s.appendChild(el('text', { x: 175, y: 166, fill: '#adadb0', 'font-size': 9, 'text-anchor': 'middle' }, 'filled dot: takeoff · ring: tanks empty'));
   }
-  $('wbPreset').onchange = syncWbPreset;
-  ['wbPilot', 'wbPax', 'wbBag', 'wbFuel'].forEach(id => $(id).addEventListener('input', calcWb));
+  ['wbFront', 'wbRear', 'wbBag', 'wbFuel'].forEach(id => $(id).addEventListener('input', calcWb));
 
-  // 2) Addis Ababa Density Altitude & Takeoff Penalty
   function calcDa() {
-    const alt = clamp(+$('daAlt').value || 0, 0, 4500), temp = clamp(+$('daTemp').value || 15, -20, 50);
-    const hp0 = clamp(+$('daHp').value || 180, 20, 600), roll0 = clamp(+$('daRoll').value || 295, 50, 1500), vs0 = clamp(+$('daVs').value || 89, 35, 200);
-    const turbo = $('daTurbo').value === 'turbo';
-    const { rho, daM } = airAt(alt, temp);
-    const sigma = rho / 1.225;
-    const pRatio = turbo ? Math.min(1, sigma * 1.25) : Math.max(0.4, (sigma - 0.12) / 0.88);
-    const vsTas = vs0 / Math.sqrt(sigma);
-    const rollEst = roll0 / Math.pow(sigma * pRatio, 0.92);
+    const alt = clamp(num('daAlt'), 0, 2438), temp = clamp(num('daTemp'), 0, 40), p = perf(alt, temp), sea = perf(0, 20), { rho, daM } = airAt(alt, temp), x = p.roll / sea.roll;
     $('daOut').innerHTML = [
-      out('Density Altitude', `${Math.round(daM).toLocaleString('en-US')} m`, daM > 2800 ? 'warn' : ''),
-      out('Air density <span class="eng-sym">ρ</span>', `${rho.toFixed(3)} kg/m³ (${Math.round(sigma * 100)}%)`),
-      out('Available Power', `${Math.round(hp0 * pRatio)} hp (${Math.round(pRatio * 100)}%)`, pRatio < 0.8 ? 'warn' : 'good'),
-      out('True Stall Speed', `${Math.round(vsTas)} km/h (+${Math.round((vsTas / vs0 - 1) * 100)}%)`),
-      out('Est. Takeoff Roll', `${Math.round(rollEst)} m (${(rollEst / roll0).toFixed(2)}× SL)`, rollEst / roll0 > 1.35 ? 'warn' : 'good'),
-      out('ISA Temp Here', `${airAt(alt).isaT.toFixed(1)} °C`),
+      out('Roll until it lifts off', `${Math.round(p.roll)} m`, x > 1.5 ? 'warn' : ''), out('Compared with sea level, 20 °C', `${x.toFixed(1)} ×`, x > 1.5 ? 'warn' : ''),
+      out('To clear a 15 m obstacle', `${Math.round(p.clear)} m`), out('Climb', `${Math.round(p.climb / 10) * 10} ft/min (${Math.round(p.climb / sea.climb * 100)} %)`, p.climb < 450 ? 'warn' : ''),
+      out('The air feels like', `${(Math.round(daM / 10) * 10).toLocaleString('en-US')} m high`), out('Air density', `${Math.round(rho / 1.225 * 100)} % of sea level`),
     ].join('');
+    document.querySelectorAll('[data-da]').forEach(b => { const [a, t] = b.dataset.da.split(','); b.classList.toggle('primary', +a === alt && +t === temp); });
   }
-  ['daAlt', 'daTemp', 'daHp', 'daTurbo', 'daRoll', 'daVs'].forEach(id => $(id).addEventListener('input', calcDa));
+  ['daAlt', 'daTemp'].forEach(id => $(id).addEventListener('input', calcDa));
+  document.querySelectorAll('[data-da]').forEach(b => { b.onclick = () => { [$('daAlt').value, $('daTemp').value] = b.dataset.da.split(','); calcDa(); }; });
 
-  // 3) Wing Load Factor & Spar Proof Load
   function calcWl() {
-    const m = clamp(+$('wlMass').value || 1157, 100, 4000), s = clamp(+$('wlArea').value || 16.2, 4, 40);
-    const bank = clamp(+$('wlBank').value || 0, 0, 80), vs = clamp(+$('wlVs').value || 89, 35, 200);
-    const n = 1 / Math.cos(bank * Math.PI / 180);
-    const wl = m / s;
-    const vsTurn = vs * Math.sqrt(n);
-    const ultKg = m * 5.7;
-    $('wlOut').innerHTML = [
-      out('Wing Loading', `${wl.toFixed(1)} kg/m²`),
-      out(`Load @ ${bank}° bank`, `${n.toFixed(2)} g (${Math.round(m * n)} kg)`, n >= 2 ? 'warn' : 'good'),
-      out('Stall in Turn', `${Math.round(vsTurn)} km/h`, n >= 2 ? 'warn' : ''),
-      out('Ultimate Spar (+5.7g)', `${(ultKg / 1000).toFixed(2)} metric tons`),
-    ].join('');
+    const m = clamp(num('wlMass'), 500, 1157), bank = clamp(num('wlBank'), 0, 75), n = 1 / Math.cos(bank * Math.PI / 180), v = 53 * Math.sqrt(m / 1156.7) * Math.sqrt(n), over = n > 3.8;
+    $('wlBankV').textContent = `${bank}°`;
+    $('wlOut').innerHTML = [out('Load', `${n.toFixed(2)} g`, over ? 'warn' : ''), out('The wings hold up', `${Math.round(m * n).toLocaleString('en-US')} kg`),
+      out('Stalls at (flaps up)', `${Math.round(v)} kt · ${Math.round(v * 1.852)} km/h`, n >= 2 ? 'warn' : ''), out('Limit of this airplane', over ? '3.8 g: too much' : '3.8 g', over ? 'warn' : '')].join('');
   }
-  ['wlMass', 'wlArea', 'wlBank', 'wlVs'].forEach(id => $(id).addEventListener('input', calcWl));
+  ['wlMass', 'wlBank'].forEach(id => $(id).addEventListener('input', calcWl));
+  window.__labCalc = { balance, perf };
 
   // ---------- Clearances & Troubleshooting ----------
   $('engClearTable').innerHTML = `<thead><tr><th>Standard / Limit</th><th>Target Value</th><th>Why It Matters</th></tr></thead><tbody>${
@@ -604,27 +448,26 @@
     const rOn = (fuelSel === 'both' || fuelSel === 'right');
     const engOn = (lOn || rOn);
     // Wing tanks
-    s.appendChild(el('rect', { x: 24, y: 18, width: 112, height: 34, rx: 6, fill: lOn ? '#713f12' : '#1e293b', stroke: '#f1ab15', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 24, y: 18, width: 112, height: 34, rx: 6, fill: lOn ? '#713f12' : '#28282a', stroke: '#f1ab15', 'stroke-width': 2 }));
     s.appendChild(el('text', { x: 80, y: 39, fill: '#fff', 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle' }, 'LEFT TANK'));
-    s.appendChild(el('rect', { x: 224, y: 18, width: 112, height: 34, rx: 6, fill: rOn ? '#713f12' : '#1e293b', stroke: '#f1ab15', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 224, y: 18, width: 112, height: 34, rx: 6, fill: rOn ? '#713f12' : '#28282a', stroke: '#f1ab15', 'stroke-width': 2 }));
     s.appendChild(el('text', { x: 280, y: 39, fill: '#fff', 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle' }, 'RIGHT TANK'));
     // Pipes
     s.appendChild(el('path', { d: 'M80,52 L80,98 L162,98', fill: 'none', stroke: '#f1ab15', 'stroke-width': 4, class: lOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
     s.appendChild(el('path', { d: 'M280,52 L280,98 L198,98', fill: 'none', stroke: '#f1ab15', 'stroke-width': 4, class: rOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
-    s.appendChild(el('path', { d: 'M180,114 L180,174 L274,174', fill: 'none', stroke: engOn ? '#f1ab15' : '#64748b', 'stroke-width': 4, class: engOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
+    s.appendChild(el('path', { d: 'M180,114 L180,169 L274,169', fill: 'none', stroke: engOn ? '#f1ab15' : '#727275', 'stroke-width': 4, class: engOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
     // Selector valve
-    s.appendChild(el('circle', { cx: 180, cy: 98, r: 18, fill: '#0f172a', stroke: engOn ? '#34d399' : '#f43f5e', 'stroke-width': 2.5 }));
+    s.appendChild(el('circle', { cx: 180, cy: 98, r: 18, fill: '#171719', stroke: engOn ? '#34d399' : '#f43f5e', 'stroke-width': 2.5 }));
     s.appendChild(el('text', { x: 180, y: 102, fill: '#fff', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, fuelSel.toUpperCase()));
     // Gascolator & Pump
-    s.appendChild(el('rect', { x: 96, y: 152, width: 66, height: 32, rx: 5, fill: '#172536', stroke: '#38bdf8', 'stroke-width': 1.5 }));
-    s.appendChild(el('text', { x: 129, y: 172, fill: '#7dd3fc', 'font-size': 9.5, 'text-anchor': 'middle' }, 'GASCOLATOR'));
-    s.appendChild(el('line', { x1: 162, y1: 168, x2: 180, y2: 168, stroke: '#38bdf8', 'stroke-width': 2 }));
-    s.appendChild(el('rect', { x: 196, y: 156, width: 60, height: 26, rx: 4, fill: boostOn && engOn ? '#065f46' : '#1e293b', stroke: '#34d399', 'stroke-width': 1.5 }));
-    s.appendChild(el('text', { x: 226, y: 172, fill: '#fff', 'font-size': 9, 'text-anchor': 'middle' }, boostOn ? 'PUMP ON' : 'GRAVITY'));
+    s.appendChild(el('rect', { x: 143, y: 126, width: 74, height: 22, rx: 5, fill: '#232325', stroke: '#c7c7ca', 'stroke-width': 1.5 }));
+    s.appendChild(el('text', { x: 180, y: 140.5, fill: '#c7c7ca', 'font-size': 9.5, 'text-anchor': 'middle' }, 'FILTER BOWL'));
+    s.appendChild(el('rect', { x: 196, y: 156, width: 60, height: 26, rx: 4, fill: boostOn && engOn ? '#065f46' : '#28282a', stroke: '#34d399', 'stroke-width': 1.5 }));
+    s.appendChild(el('text', { x: 226, y: 172, fill: '#fff', 'font-size': 9, 'text-anchor': 'middle' }, boostOn ? 'PUMP ON' : 'PUMP OFF'));
     // Engine block
-    s.appendChild(el('rect', { x: 274, y: 152, width: 68, height: 44, rx: 6, fill: engOn ? '#4c1d28' : '#111827', stroke: engOn ? '#fb7185' : '#475569', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 274, y: 152, width: 68, height: 44, rx: 6, fill: engOn ? '#4a370c' : '#18181a', stroke: engOn ? '#fb7185' : '#535356', 'stroke-width': 2 }));
     s.appendChild(el('text', { x: 308, y: 178, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, engOn ? 'RUNNING' : 'STARVED'));
-    $('engFuelMsg').innerHTML = !engOn ? '<b style="color:#fda4af">Engine starved!</b> Selector is OFF — fuel flow stops immediately.' : `<b>Feeding from ${fuelSel.toUpperCase()}</b> · ${boostOn ? 'Boost pump pressurized (vapor-lock protection!).' : 'Gravity/mechanical pump only (ok high-wing; risky low-wing).'}`;
+    $('engFuelMsg').innerHTML = !engOn ? '<b class="bad">The engine stops.</b> With the selector OFF no fuel reaches it.' : `<b>Fuel comes from ${fuelSel === 'both' ? 'both tanks' : `the ${fuelSel} tank`}.</b> ${boostOn ? 'The electric pump helps at start-up and as a backup.' : 'On this high-wing airplane fuel also runs down by its own weight. A low-wing airplane needs its pumps.'}`;
   }
   document.querySelectorAll('[data-fuel]').forEach(b => b.onclick = () => { fuelSel = b.dataset.fuel; document.querySelectorAll('[data-fuel]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFuel(); });
   $('engBoost')?.addEventListener('click', () => { boostOn = !boostOn; $('engBoost').setAttribute('aria-pressed', String(boostOn)); $('engBoost').textContent = boostOn ? 'Pump ON' : 'Pump OFF'; drawFuel(); });
@@ -634,52 +477,52 @@
     const s = $('engElecSvg'); if (!s) return; s.innerHTML = '';
     const busLive = batOn;
     const charging = batOn && altOk;
-    s.appendChild(el('rect', { x: 24, y: 26, width: 88, height: 42, rx: 6, fill: batOn ? '#0c4a6e' : '#1e293b', stroke: '#38bdf8', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 24, y: 26, width: 88, height: 42, rx: 6, fill: batOn ? '#3b3b3e' : '#28282a', stroke: '#c7c7ca', 'stroke-width': 2 }));
     s.appendChild(el('text', { x: 68, y: 50, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, 'BATTERY'));
     s.appendChild(el('rect', { x: 248, y: 26, width: 88, height: 42, rx: 6, fill: charging ? '#065f46' : '#3f1d2e', stroke: charging ? '#34d399' : '#f43f5e', 'stroke-width': 2 }));
-    s.appendChild(el('text', { x: 292, y: 50, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, altOk ? 'ALTERNATOR' : 'ALT FAIL!'));
+    s.appendChild(el('text', { x: 292, y: 50, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, altOk ? 'ALTERNATOR' : 'FAILED'));
     // Feed lines to Main Bus
-    s.appendChild(el('path', { d: 'M68,68 L68,112 L180,112', fill: 'none', stroke: '#38bdf8', 'stroke-width': 4, class: busLive ? 'eng-flow' : 'eng-flow off' }));
+    s.appendChild(el('path', { d: 'M68,68 L68,112 L180,112', fill: 'none', stroke: '#c7c7ca', 'stroke-width': 4, class: busLive ? 'eng-flow' : 'eng-flow off' }));
     s.appendChild(el('path', { d: 'M292,68 L292,112 L180,112', fill: 'none', stroke: charging ? '#34d399' : '#f43f5e', 'stroke-width': 4, class: charging ? 'eng-flow' : 'eng-flow off' }));
     // Main bus bar
-    s.appendChild(el('rect', { x: 40, y: 106, width: 280, height: 14, rx: 4, fill: busLive ? '#f1ab15' : '#334155' }));
-    s.appendChild(el('text', { x: 180, y: 117, fill: '#000', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, busLive ? (altOk ? 'MAIN BUS · 14.2V CHARGING' : 'MAIN BUS · 12.1V DRAINING!') : 'BUS DEAD'));
+    s.appendChild(el('rect', { x: 40, y: 106, width: 280, height: 14, rx: 4, fill: busLive ? '#f1ab15' : '#3f3f42' }));
+    s.appendChild(el('text', { x: 180, y: 117, fill: '#000', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, busLive ? (altOk ? 'MAIN BUS · CHARGING' : 'MAIN BUS · BATTERY ONLY') : 'NO POWER'));
     // Loads
     const loads = [['LIGHTS', 68, busLive], ['FLAPS/PUMP', 180, busLive], ['AVIONICS', 292, busLive && avOn]];
     loads.forEach(([nm, lx, live]) => {
-      s.appendChild(el('line', { x1: lx, y1: 120, x2: lx, y2: 158, stroke: live ? '#22d3ee' : '#475569', 'stroke-width': 3, class: live ? 'eng-flow slow' : 'eng-flow off' }));
-      s.appendChild(el('rect', { x: lx - 42, y: 158, width: 84, height: 36, rx: 6, fill: live ? '#083344' : '#111827', stroke: live ? '#22d3ee' : '#475569', 'stroke-width': 1.8 }));
-      s.appendChild(el('text', { x: lx, y: 180, fill: live ? '#fff' : '#64748b', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, nm));
+      s.appendChild(el('line', { x1: lx, y1: 120, x2: lx, y2: 158, stroke: live ? '#c7c7ca' : '#535356', 'stroke-width': 3, class: live ? 'eng-flow slow' : 'eng-flow off' }));
+      s.appendChild(el('rect', { x: lx - 42, y: 158, width: 84, height: 36, rx: 6, fill: live ? '#28282a' : '#18181a', stroke: live ? '#c7c7ca' : '#535356', 'stroke-width': 1.8 }));
+      s.appendChild(el('text', { x: lx, y: 180, fill: live ? '#fff' : '#727275', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, nm));
     });
-    $('engElecMsg').innerHTML = !batOn ? '<b style="color:#fda4af">Master OFF.</b> Note: engine magnetos STILL keep the propeller running!' : !altOk ? '<b style="color:#fde68a">Alternator failed!</b> Running on battery (~30–60 min). Switch off extra loads &amp; land.' : '<b>Normal charging (14.2 V).</b> Pullable circuit breakers protect every Tefzel wire.';
+    $('engElecMsg').innerHTML = !batOn ? '<b class="bad">Master off: no electricity.</b> The engine keeps running, because its magnetos make their own sparks.' : !altOk ? '<b class="warn">Only the battery is left.</b> Switch off what you do not need and land soon.' : '<b>Normal.</b> The alternator feeds everything and charges the battery.';
   }
   $('engBatSw')?.addEventListener('click', () => { batOn = !batOn; $('engBatSw').setAttribute('aria-pressed', String(batOn)); $('engBatSw').textContent = batOn ? 'Master ON' : 'Master OFF'; drawElec(); });
-  $('engAltSw')?.addEventListener('click', () => { altOk = !altOk; $('engAltSw').setAttribute('aria-pressed', String(altOk)); $('engAltSw').textContent = altOk ? 'Alternator OK' : 'ALT FAILED'; drawElec(); });
+  $('engAltSw')?.addEventListener('click', () => { altOk = !altOk; $('engAltSw').setAttribute('aria-pressed', String(altOk)); $('engAltSw').textContent = altOk ? 'Alternator OK' : 'Alternator failed'; drawElec(); });
   $('engAvSw')?.addEventListener('click', () => { avOn = !avOn; $('engAvSw').setAttribute('aria-pressed', String(avOn)); $('engAvSw').textContent = avOn ? 'Avionics ON' : 'Avionics OFF'; drawElec(); });
 
   let pitBlk = false, statBlk = false, altStat = false;
   function drawPitot() {
     const s = $('engPitotSvg'); if (!s) return; s.innerHTML = '';
     const statOk = !statBlk || altStat;
-    s.appendChild(el('rect', { x: 20, y: 34, width: 88, height: 34, rx: 5, fill: pitBlk ? '#7f1d1d' : '#172536', stroke: pitBlk ? '#f43f5e' : '#38bdf8', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 20, y: 34, width: 88, height: 34, rx: 5, fill: pitBlk ? '#7f1d1d' : '#232325', stroke: pitBlk ? '#f43f5e' : '#c7c7ca', 'stroke-width': 2 }));
     s.appendChild(el('text', { x: 64, y: 55, fill: '#fff', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, pitBlk ? 'PITOT BLOCKED' : 'PITOT RAM AIR'));
     s.appendChild(el('rect', { x: 20, y: 126, width: 88, height: 34, rx: 5, fill: !statOk ? '#7f1d1d' : '#065f46', stroke: !statOk ? '#f43f5e' : '#34d399', 'stroke-width': 2 }));
-    s.appendChild(el('text', { x: 64, y: 147, fill: '#fff', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, altStat ? 'CABIN ALT STAT' : statBlk ? 'STATIC BLOCKED' : 'STATIC PORT'));
+    s.appendChild(el('text', { x: 64, y: 147, fill: '#fff', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, altStat ? 'CABIN AIR' : statBlk ? 'STATIC BLOCKED' : 'STATIC PORT'));
     // Tubes (pitot ram air → ASI front; static → altimeter, VSI & ASI back)
-    s.appendChild(el('path', { d: 'M108,51 L226,51', fill: 'none', stroke: pitBlk ? '#f43f5e' : '#38bdf8', 'stroke-width': 4, class: pitBlk ? 'eng-flow off' : 'eng-flow' }));
+    s.appendChild(el('path', { d: 'M108,51 L226,51', fill: 'none', stroke: pitBlk ? '#f43f5e' : '#c7c7ca', 'stroke-width': 4, class: pitBlk ? 'eng-flow off' : 'eng-flow' }));
     s.appendChild(el('path', { d: 'M108,143 L178,143 M178,143 L178,63 L226,63 M178,143 L226,118 M178,143 L226,178', fill: 'none', stroke: !statOk ? '#f43f5e' : '#34d399', 'stroke-width': 3.5, class: !statOk ? 'eng-flow off' : 'eng-flow slow' }));
     // Gauges
     const gData = [
-      ['AIRSPEED', pitBlk ? 'LIES! ↑climb' : !statOk ? 'ERR' : '110 kt OK', 51, !pitBlk && statOk],
-      ['ALTIMETER', !statOk ? 'FROZEN!' : altStat ? '±SLIGHT ERR' : '8,500 ft OK', 118, statOk],
-      ['VSI (CLIMB)', !statOk ? 'ZERO!' : '500 fpm OK', 178, statOk],
+      ['AIRSPEED', pitBlk ? 'WRONG' : !statOk ? 'WRONG' : '110 kt', 51, !pitBlk && statOk],
+      ['ALTIMETER', !statOk ? 'FROZEN' : altStat ? 'SMALL ERROR' : '8,500 ft', 118, statOk],
+      ['VSI (CLIMB)', !statOk ? 'ZERO' : '500 ft/min', 178, statOk],
     ];
     gData.forEach(([nm, val, gy, ok]) => {
-      s.appendChild(el('rect', { x: 226, y: gy - 20, width: 112, height: 40, rx: 7, fill: ok ? '#0e1622' : '#3f1d2e', stroke: ok ? '#38bdf8' : '#f43f5e', 'stroke-width': 2 }));
-      s.appendChild(el('text', { x: 282, y: gy - 4, fill: '#94a3b8', 'font-size': 8.5, 'text-anchor': 'middle' }, nm));
+      s.appendChild(el('rect', { x: 226, y: gy - 20, width: 112, height: 40, rx: 7, fill: ok ? '#151517' : '#3f1d2e', stroke: ok ? '#c7c7ca' : '#f43f5e', 'stroke-width': 2 }));
+      s.appendChild(el('text', { x: 282, y: gy - 4, fill: '#a1a1a4', 'font-size': 8.5, 'text-anchor': 'middle' }, nm));
       s.appendChild(el('text', { x: 282, y: gy + 11, fill: ok ? '#6ee7b7' : '#fda4af', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, val));
     });
-    $('engPitotMsg').innerHTML = !statOk ? '<b style="color:#fda4af">Static blocked!</b> Altimeter freezes &amp; VSI sticks at 0 — pull <b>Alt Static</b> (opens cabin air)!' : pitBlk ? '<b style="color:#fde68a">Pitot iced/wasp-blocked!</b> Airspeed acts like an altimeter (reads fake HIGH when climbing!).' : '<b>All 3 instruments live</b> — zero electricity required!';
+    $('engPitotMsg').innerHTML = !statOk ? '<b class="bad">Static port blocked.</b> The altimeter freezes and climb rate reads zero. Open the alternate static source.' : pitBlk ? '<b class="warn">Pitot tube blocked.</b> The speed is wrong: it rises as you climb, even if you are slowing down.' : '<b>Normal.</b> These three work from air pressure alone, without electricity.';
   }
   $('engPitBlk')?.addEventListener('click', () => { pitBlk = !pitBlk; $('engPitBlk').setAttribute('aria-pressed', String(pitBlk)); drawPitot(); });
   $('engStatBlk')?.addEventListener('click', () => { statBlk = !statBlk; $('engStatBlk').setAttribute('aria-pressed', String(statBlk)); drawPitot(); });
@@ -703,6 +546,47 @@
       <small>Open on YouTube ↗</small>
     </a>`).join('');
 
-  // Initial render
-  drawFuel(); drawElec(); drawPitot(); drawBlueprint(); renderZoneCard(); syncWbPreset(); calcDa(); calcWl(); renderTrouble(); renderRoadmap();
+  // ---------- Library: the long parts of the page open as side panels ----------
+  const LIB = [
+    ['principles', '∑', 'Six rules of flight', 'Lift, load, balance, altitude'], ['interactive', '◐', 'Controls, engine cycle, stall', 'Move them and watch'],
+    ['anatomy', '◈', 'Every part', 'What it does, how it fails'], ['gallery', '▣', 'Drawings', 'Four illustrations'],
+    ['classes', '✈', 'Airplanes and engines', 'One seat to twin'], ['build', '▸', 'How one is made', 'Six stages, overview'],
+    ['subs', '⇄', 'Right and wrong materials', 'And why'], ['clearances', '⌖', 'Limits and checks', 'Typical figures'],
+    ['trouble', '⚡', 'When something goes wrong', 'Signs and first actions'], ['videos', '▶', 'Videos to look for', 'YouTube searches'], ['roadmap', '◇', 'Learning path', 'Tick as you go'],
+  ];
+  const stash = $('engStash'), hub = $('library');
+  hub.innerHTML = LIB.map(([id, ico, t, d]) => `<button type="button" class="hub-card" data-open-drawer="${id}"><span class="hub-ico" aria-hidden="true">${ico}</span><span class="hub-txt"><b>${t}</b><small>${d}</small></span></button>`).join('');
+  const back = document.createElement('div'); back.className = 'proj-drawer-back dir-left'; back.hidden = true;
+  back.innerHTML = '<aside class="proj-drawer" role="dialog" aria-modal="true" aria-labelledby="pdTitle"><div class="pd-head"><div class="pd-title-wrap"><span class="pd-led" aria-hidden="true"></span><b id="pdTitle"></b></div><button type="button" class="btn sm" id="pdClose">Close ✕</button></div><div class="pd-body" id="pdBody"></div></aside>';
+  document.body.appendChild(back);
+  const pdBody = $('pdBody'); let openId = null, from = null;
+  const openDrawer = (id, by) => {
+    const e = LIB.find(x => x[0] === id), sec = $(id); if (!e || !sec) return;
+    while (pdBody.firstChild) stash.appendChild(pdBody.firstChild);
+    openId = id; from = by || document.activeElement; $('pdTitle').textContent = e[2];
+    back.classList.remove('dir-left', 'dir-right', 'dir-center'); back.classList.add('dir-' + (UI.sideFor && by ? UI.sideFor(by) : 'right'));
+    pdBody.appendChild(sec); pdBody.scrollTop = 0; back.hidden = false; void back.offsetWidth; back.classList.add('open'); document.body.classList.add('modal-open'); $('pdClose').focus({ preventScroll: true });
+  };
+  const closeDrawer = () => {
+    if (!openId) return; openId = null; back.classList.remove('open'); from?.focus?.({ preventScroll: true });
+    setTimeout(() => { if (openId) return; back.hidden = true; while (pdBody.firstChild) stash.appendChild(pdBody.firstChild); if (!document.querySelector('.modal-backdrop')) document.body.classList.remove('modal-open'); }, 240);
+  };
+  $('pdClose').onclick = closeDrawer;
+  back.addEventListener('pointerdown', e => { if (e.target === back) closeDrawer(); });
+  document.addEventListener('keydown', e => {
+    if (!openId || !lb.hidden) return;
+    if (e.key === 'Escape') closeDrawer();
+    else if (e.key === 'Tab') { const f = [...back.querySelectorAll('button, a[href], input, select, summary, [tabindex="0"]')].filter(x => x.offsetParent), a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+  });
+  document.addEventListener('click', e => {
+    const d = e.target.closest('[data-open-drawer]'), f = e.target.closest('[data-open-family]');
+    if (d) openDrawer(d.dataset.openDrawer, d);
+    if (f) { partFam = f.dataset.openFamily; partQ = ''; $('engPartSearch').value = ''; document.querySelectorAll('[data-pfam]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pfam === partFam))); renderParts(true); openDrawer('anatomy', f); }
+  });
+  const byHash = () => { const id = location.hash.slice(1); if (LIB.some(x => x[0] === id)) openDrawer(id); };
+  addEventListener('hashchange', byHash);
+  // printing: everything on paper, not only what is on the page
+  addEventListener('beforeprint', () => { stash.hidden = false; }); addEventListener('afterprint', () => { stash.hidden = true; });
+
+  drawFuel(); drawElec(); drawPitot(); calcWb(); calcDa(); calcWl(); renderTrouble(); renderRoadmap(); byHash();
 })();

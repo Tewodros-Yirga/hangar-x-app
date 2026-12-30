@@ -11,7 +11,7 @@
 <title>Hangar-X · Dash 8 Q400</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
-<style>.proj-two>*{min-width:0}summary .pill{white-space:nowrap}@media(max-width:600px){.project-page summary{gap:8px}summary .ph-name{min-width:0;flex:1;letter-spacing:.2px}}.q4-weights{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.q4-num td:last-child,.q4-num th:last-child{text-align:right;width:70px}#materials .proj-table{min-width:0}@media(max-width:600px){.q4-weights{grid-template-columns:1fr}#materials .proj-table td,#materials .proj-table th{padding:7px 8px}}</style>
+<style>.proj-two>*{min-width:0}summary .pill{white-space:nowrap}@media(max-width:600px){.project-page summary{gap:8px}summary .ph-name{min-width:0;flex:1;letter-spacing:.2px}}#materials .proj-table{min-width:0}@media(max-width:600px){#materials .proj-table td,#materials .proj-table th{padding:7px 8px}}.q4b{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);gap:18px;align-items:start}.q4b>*{min-width:0}.q4b-t{width:100%}.q4b-t td{padding:4px 8px}.q4b-t th:nth-child(2),.q4b-t td:nth-child(2){text-align:right;width:58px;white-space:nowrap}.q4b-t th:last-child,.q4b-t td:last-child{width:92px}.q4b-t small{display:block;color:#b9bbc2;font-size:11px;font-weight:400;letter-spacing:0;text-transform:none}.q4b input{box-sizing:border-box;width:100%;min-height:36px;padding:4px 8px;border-radius:7px;border:1px solid #4a4d57;background:#0e0f12;color:#fff;font:600 15px var(--mono)}.q4b input::placeholder{color:#8a8c92}.q4b input[aria-invalid=true]{border-color:#fff;border-style:dashed}.q4b-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:10px}.q4b-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.q4b-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0;margin-bottom:12px}.q4b-tile h5{margin:0 0 6px;font:700 13px var(--display);letter-spacing:.6px;color:#d5d6da}.q4b-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y)}.q4b-tile p{margin:6px 0 0;font-size:13px;line-height:1.45;color:#cfcfcf}.q4b-tile .q4b-say{font-size:15px;color:#fff}.q4b-in{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.q4b-in.three{grid-template-columns:repeat(3,1fr)}.q4b-in label{font-size:12.5px;color:#cfcfcf}.q4b-in input{margin-top:4px}.q4b-pic{width:100%;height:auto;margin:0 0 12px}.q4b-pic text{fill:#fff;font:700 15px var(--display)}.q4-body{fill:#17181d;stroke:#8a8c92;stroke-width:1.5}.q4-wing{fill:#d5d6da}@media(max-width:1000px){.q4b{grid-template-columns:minmax(0,1fr)}.q4b>:last-child{order:-1}}@media(max-width:600px){.q4b-out{grid-template-columns:1fr;gap:0}.q4b-pic text{font-size:28px}}</style>
 </head>
 <body class="design-page project-page" data-project="q400">
   <header class="topbar">
@@ -43,7 +43,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#materials">Materials</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#materials">Weight + balance</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="fly.html?aircraft=3">Fly in the Sim</a>
@@ -81,8 +81,36 @@
     <!-- Materials -->
     <section class="dz-card proj-card" id="materials">
       <div class="dz-card-head"><h3>Weight and materials</h3><span class="pill">estimates: weigh yours</span></div>
-      <h4 class="proj-h4">Weight budget: 1.2 kg, stop at 1.4 kg <button type="button" class="info-btn" data-info-title="Weight budget" data-info-body="Targets, not measurements. The foam parts together may weigh 439 g with glue and tape. The plans need 1.45 m² of board, so about 250 g/m² for the board leaves about 75 g for glue and tape. At 1.2 kg the wing carries 57 g/dm², at 1.4 kg 67 g/dm²: the stall speed goes from about 9.8 to 10.6 m/s at Addis Ababa (estimate, lift coefficient 1.2 assumed). Above that, landings get too fast and the motors have too little to spare." aria-label="Weight budget">i</button></h4>
-      <div class="q4-weights"><div class="proj-table-wrap"><table class="proj-table q4-num"><thead><tr><th>Part</th><th>g</th></tr></thead><tbody><tr><td>Fuselage</td><td>190</td></tr><tr><td>Wing (foam)</td><td>150</td></tr><tr><td>Wing spars</td><td>45</td></tr><tr><td>2 nacelles</td><td>44</td></tr><tr><td>2 firewalls (plywood)</td><td>16</td></tr><tr><td>Tail with fin</td><td>55</td></tr><tr><td>Main gear, 2 legs</td><td>60</td></tr><tr><td>Nose gear</td><td>24</td></tr></tbody></table></div><div class="proj-table-wrap"><table class="proj-table q4-num"><thead><tr><th>Part</th><th>g</th></tr></thead><tbody><tr><td>2 motors</td><td>112</td></tr><tr><td>2 ESCs</td><td>50</td></tr><tr><td>2 propellers</td><td>28</td></tr><tr><td>Battery 3S 3300</td><td>280</td></tr><tr><td>Power module</td><td>20</td></tr><tr><td>Battery wires</td><td>30</td></tr><tr><td>5 servos</td><td>45</td></tr><tr><td>Flight controller, receiver, radio, GPS</td><td>55</td></tr><tr><td><b>Ready to fly</b></td><td><b>1204</b></td></tr></tbody></table></div></div>
+      <div id="q4Calc">
+        <h4 class="proj-h4">Weight budget: 1.2 kg, stop at 1.4 kg <button type="button" class="info-btn" data-info-title="Weight budget" data-info-body="Targets, not measurements. The foam parts together may weigh 439 g with glue and tape. The plans need 1.45 m² of board, so about 250 g/m² for the board leaves about 75 g for glue and tape. At 1.2 kg the wing carries 57 g/dm², at 1.4 kg 67 g/dm²: the stall speed goes from about 9.8 to 10.6 m/s at Addis Ababa (estimate, lift coefficient 1.2 assumed). Above that, landings get too fast and the motors have too little to spare." aria-label="Weight budget">i</button></h4>
+        <div class="q4b">
+          <div>
+            <table class="proj-table q4b-t"><thead><tr><th>Part <small>middle, from the nose</small></th><th>Est. g</th><th>Yours, g</th></tr></thead><tbody id="q4Rows"></tbody>
+              <tbody>
+                <tr><td><label for="q4Batt">Battery 3S 3300</label></td><td>280</td><td><input id="q4Batt" type="number" min="100" max="700" step="1" inputmode="decimal" placeholder="280"></td></tr>
+                <tr><td><label for="q4Len">Battery length, mm</label></td><td>135</td><td><input id="q4Len" type="number" min="60" max="200" step="1" inputmode="numeric" placeholder="135"></td></tr>
+                <tr><td><label for="q4ExtraG">Something extra, g</label><small>LoRa tracker, camera</small></td><td>0</td><td><input id="q4ExtraG" type="number" min="0" max="400" step="1" inputmode="decimal" placeholder="0"></td></tr>
+                <tr><td><label for="q4ExtraX">… its place, mm from the nose</label></td><td></td><td><input id="q4ExtraX" type="number" min="0" max="1640" step="1" inputmode="numeric" placeholder="mm"></td></tr>
+                <tr><td><label for="q4Field">Your field's height, m</label></td><td>2300</td><td><input id="q4Field" type="number" min="0" max="4500" step="10" inputmode="numeric" placeholder="2300"></td></tr>
+              </tbody></table>
+            <div class="q4b-foot"><span class="pill" id="q4Own"></span><button class="btn sm" type="button" id="q4Reset">Clear my numbers</button></div>
+          </div>
+          <div>
+            <div class="q4b-out" aria-live="polite">
+              <div class="q4b-tile"><h5>Ready to fly</h5><output id="q4Sum"></output><p id="q4SumS"></p></div>
+              <div class="q4b-tile"><h5>Battery goes to</h5><output id="q4Pos"></output><p id="q4PosS"></p></div>
+              <div class="q4b-tile"><h5>Wing loading</h5><output id="q4Load"></output><p id="q4LoadS"></p></div>
+            </div>
+            <svg id="q4Pic" class="q4b-pic" viewBox="0 0 1000 144" role="img" aria-label="Side view with the battery and the balance point"></svg>
+            <div class="q4b-tile" id="q4Finished"><h5>Finished plane: lift test (step 7.7) <button type="button" class="info-btn" data-info-title="Lift test" data-info-body="Battery in, everything mounted. Weigh the plane. Lift it with two fingertips under the wing, close to the body, and find the place where it hangs level. Measure from the wing's front edge in the middle to your fingertips. The calculator then says how far to slide the battery. This uses only your own numbers, so it beats every estimate above." aria-label="Lift test">i</button></h5>
+              <div class="q4b-in"><label>Weight, g<input id="q4Total" type="number" min="500" max="3000" step="1" inputmode="decimal"></label><label>Balances at, mm behind the front edge<input id="q4Cg" type="number" min="0" max="150" step="1" inputmode="decimal"></label></div>
+              <p class="q4b-say" id="q4Slide" aria-live="polite"></p></div>
+            <div class="q4b-tile" id="q4Thrust"><h5>Motors: pull test (step 7.8) <button type="button" class="info-btn" data-info-title="Pull test" data-info-body="Type what the luggage scale shows, in grams. Measured at your field, the thin air is already in the number. The limits are our rules of thumb, not measurements: the two sides within 10 %, and together at least 90 % of the plane's weight. From 65 to 90 % it is weak, below that it stays on the ground. If one motor stops, always plan to land: this plane is not meant to climb on one." aria-label="Pull test">i</button></h5>
+              <div class="q4b-in three"><label>Left, g<input id="q4L" type="number" min="50" max="3000" step="1" inputmode="decimal"></label><label>Right, g<input id="q4R" type="number" min="50" max="3000" step="1" inputmode="decimal"></label><label>Both, g<input id="q4Both" type="number" min="50" max="5000" step="1" inputmode="decimal"></label></div>
+              <p class="q4b-say" id="q4Pull" aria-live="polite"></p></div>
+          </div>
+        </div>
+      </div>
       <h4 class="proj-h4">Board <button type="button" class="info-btn" data-info-title="How to read this table" data-info-body="1.45 m² of board is in the plane (measured from the cut plans). Total = 1204 g + 1.45 m² × (your board − 250 g/m²). The weights per square meter of the last three rows are assumptions: sheets differ a lot, so weigh one. Weight in grams ÷ area in square meters: a 50 × 70 cm sheet is 0.35 m²." aria-label="How to read this table">i</button></h4>
       <div class="proj-table-wrap"><table class="proj-table"><thead><tr><th>Material</th><th>g/m²</th><th>Plane weighs</th><th>Verdict</th></tr></thead><tbody><tr><td><b>KT board / depron type, 5 mm</b></td><td>≤ 250</td><td>about 1.2 kg</td><td><b>Use this.</b> A 50 × 70 cm sheet: 90 g or less</td></tr><tr><td>Any 5 mm board</td><td>385</td><td>1.4 kg</td><td>The limit</td></tr><tr><td>Paper-faced foam board</td><td>about 450</td><td>about 1.5 kg</td><td>Too heavy. Peel the paper off the inside, or use it for formers only</td></tr><tr><td>Cardboard, single wall + packing tape</td><td>about 475</td><td>about 1.5 kg</td><td>Too heavy for the whole plane</td></tr><tr><td>Cardboard for the center tube only</td><td>about 475</td><td>about 1.26 kg</td><td>Works: strong and cheap. Tape both sides against damp</td></tr></tbody></table></div>
       <h4 class="proj-h4">Wing spar at 3 g <button type="button" class="info-btn" data-info-title="How the spar was checked" data-info-body="A tight turn or a gust can load the wing with about 3 times the weight. Each half then carries 3 × 1.2 kg × 9.81 ÷ 2 = 17.7 N, acting 318 mm from the middle: bending moment 5.6 N·m in the middle, 2.0 N·m where the outer spar starts. Stress = moment ÷ section modulus (π/32 × (D⁴ − d⁴)/D). Assumed breaking stress: carbon tube 600 MPa, hardwood 90 MPa, bamboo 100 MPa. We want at least twice the need. The foam skin helps, but it is not counted. Thin tubes crush before they break, so the ribs must hold them tightly." aria-label="How the spar was checked">i</button></h4>
@@ -207,6 +235,7 @@
   <script src="js/project-q400-data.js"></script>
   <script src="js/project-parts-art.js"></script>
   <script src="js/build-steps.js"></script>
+  <script src="js/q400-balance.js"></script>
   <script src="js/project.js"></script>
   <script src="js/project-buy.js"></script>
   <script type="module" src="js/project-3d.js"></script>

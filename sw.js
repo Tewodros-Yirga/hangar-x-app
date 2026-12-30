@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v304';
+const VERSION = 'hx-v305';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -12,7 +12,7 @@ const NET_TIMEOUT_MS = 3000;            // don't hang on a flaky field connectio
 const ASSETS = [
   './', 'index.html', 'fly.html', 'log.html', 'session.html', 'settings.html', 'design.html', 'schematic.html', 'sketch.html', 'plan.html', 'project.html', 'project-q.html', 'project-c.html', 'manifest.webmanifest',
   'css/app.css',
-  'js/app.js', 'js/db.js', 'js/flight-log.js', 'js/instruments.js', 'js/cockpit-panel.js', 'js/oled-font.js', 'js/callouts.js', 'js/build-steps.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js', 'js/find-me.js', 'js/range-test.js',
+  'js/app.js', 'js/db.js', 'js/flight-review.js', 'js/packs.js', 'js/flight-progress.js', 'js/flight-view.js', 'js/lora-range.js', 'js/q400-balance.js', 'js/flight-log.js', 'js/instruments.js', 'js/cockpit-panel.js', 'js/oled-font.js', 'js/callouts.js', 'js/build-steps.js', 'js/map-view.js', 'js/phone-source.js', 'js/quad-source.js', 'js/find-me.js', 'js/range-test.js',
   'js/pwa.js', 'js/session.js', 'js/sessions.js', 'js/settings-page.js', 'js/bench.js', 'js/parts-tester.js', 'js/avr-upload.js', 'js/uploader.js', 'js/first-power.js', 'vendor/esptool/esptool.js', 'js/settings.js',
   'js/sim-source.js', 'js/stability.js', 'js/ui.js', 'js/fx.js', 'js/anim.js', 'js/design.js', 'js/design-model.js', 'js/schematic.js', 'js/schematic-parts.js', 'js/sketch.js', 'js/plan.js', 'js/project.js', 'js/shop-prices.js', 'js/parts-master.js', 'js/project-data.js', 'js/project-parts-art.js', 'js/project-buy.js', 'js/project-3d.js', 'js/q400-model.js', 'js/solder-guide.js', 'js/assembly.js', 'css/solder.css', 'js/quad-model.js', 'js/plane-skin.js', 'js/twin-3d.js', 'js/fc-sim.js', 'js/tx-settings.js', 'js/fly.js', 'js/world3d.js', 'js/worldgen/engine.js', 'js/worldgen/looks.js', 'js/worldgen/gen-worker.js', 'js/worldgen/ground.js', 'js/worldgen/noise.js', 'js/worldgen/mesh.js', 'js/worldgen/architecture.js', 'js/worldgen/trees.js', 'js/worldgen/airfield.js', 'js/worldgen/traffic.js', 'js/worldgen/life.js', 'js/worldgen/grass.js', 'js/worldgen/undergrowth.js', 'js/worldgen/rail.js', 'js/worldgen/people.js', 'js/worldgen/signals.js', 'js/worldgen/flights.js', 'js/worldgen/landside.js', 'js/worldgen/fountains.js', 'js/worldgen/wonders.js', 'js/worldgen/coast.js', 'js/worldgen/ships.js', 'js/worldgen/cars.js', 'js/worldgen/signs.js', 'js/worldgen/atc.js', 'js/wreck.js', 'js/worldgen/falls.js', 'js/worldgen/apron.js', 'js/worldgen/airtraffic.js', 'js/worldgen/metro.js', 'world/valley/height.bin', 'world/valley/calm.bin', 'world/valley/flow.bin', 'world/valley/map.json', 'js/airport3d.js', 'js/atmos.js', 'js/sim-audio.js', 'js/coach.js', 'sim/hangarx-fc.wasm', 'sim/hangarx-tx.wasm', 'sim/hangarx-plane.wasm',
   'project-q/schematic-flight-controller.svg', 'project-q/schematic-transmitter.svg', 'project-q/schematic-receiver.svg',

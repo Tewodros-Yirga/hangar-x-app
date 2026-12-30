@@ -675,15 +675,16 @@ $('loss').addEventListener('input', () => { $('lossV').textContent = $('loss').v
 
 // Setup menu over "USB": only the commands that answer at once (the live views
 // wait for a key forever, which would freeze the page).
-const SAFE = /^(h|\?|s|b|params|defaults|set \S+ -?[\d.]+)$/;
+const SAFE = /^(h|\?|s|b|check|trim|trim save|params|defaults|set \S+ -?[\d.]+)$/;
 $('cmdForm').onsubmit = e => {
   e.preventDefault();
   const c = $('cmd').value.trim();
   if (!c || !sim) return;
-  if (!SAFE.test(c)) { UI.toast('In the sim: h, s, params, set NAME VALUE, defaults, b. The live views and calibrations need the real board.', 5000); return; }
+  if (!SAFE.test(c)) { UI.toast('In the sim: h, s, check, params, set NAME VALUE, defaults, b (planes also trim). The live views and calibrations need the real board.', 5000); return; }
   if (st && st.armed) { UI.toast('The setup menu only works while disarmed.'); return; }
   sim.key(`${c}\n`); $('cmd').value = '';
 };
+$('cmdCheck').onclick = () => { $('cmd').value = 'check'; $('cmdForm').requestSubmit(); };
 
 // --------------------------------------------------------- after landing ---
 // The flight controller disarmed by itself (landed, IMU, battery...) while the ARM
@@ -1983,7 +1984,7 @@ function ensurePilotLock() {
 }
 function syncCamButtons() {
   const b = $('camDrag');
-  if (b) { b.textContent = dragMode === 'pan' ? 'Pan' : 'Orbit'; b.classList.toggle('on', dragMode === 'pan'); }
+  if (b) { b.textContent = dragMode === 'pan' ? 'Drag: move' : 'Drag: look'; b.classList.toggle('on', dragMode === 'pan'); }
   const r = $('camReset'); if (r) r.hidden = !hasCamOffset();
 }
 function resetCamView() {

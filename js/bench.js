@@ -30,7 +30,7 @@
       for (;;) {
         const { value, done } = await l.reader.read();
         if (done) break;
-        print(value);
+        if (!capture?.idle) print(value);          // (a whole flight would only push everything else out of the terminal)
         // IMU live ("roll  12.3   pitch  -4.5 | ..."): the 3D quad mirrors the real one
         lineBuf += value;
         const lines = lineBuf.split('\n'); lineBuf = lines.pop();
@@ -52,7 +52,8 @@
         }
         if (capture) {
           capture.text += value;
-          if (capture.until.test(capture.text)) { clearTimeout(capture.timer); const c = capture; capture = null; c.resolve(c.text); }
+          if (capture.idle) { clearTimeout(capture.timer); capture.timer = setTimeout(capture.giveUp, capture.idle); }
+          if (capture.until.test(capture.idle ? capture.text.slice(-200 - value.length) : capture.text)) { clearTimeout(capture.timer); const c = capture; capture = null; c.resolve(c.text); }
         }
       }
     } catch (e) { if (link === l) print(`\n[read stopped: ${e.message}]\n`); }
@@ -71,7 +72,7 @@
     let port = null;
     try {
       port = await navigator.serial.requestPort();
-      await port.open({ baudRate: 115200 });
+      await port.open({ baudRate: 115200, bufferSize: 32768 });   // (the default 255 bytes loses rows of a long blackbox)
       const dec = new TextDecoderStream(), enc = new TextEncoderStream();
       const pipes = [port.readable.pipeTo(dec.writable).catch(() => {}), enc.readable.pipeTo(port.writable).catch(() => {})];
       link = { port, reader: dec.readable.getReader(), writer: enc.writable.getWriter(), pipes };
@@ -104,10 +105,12 @@
     catch (e) { UI.toast(`Write failed: ${e.message}`, 3500); return false; }
   }
   // Sends a command and waits for its answer (until the pattern shows up).
-  function ask(line, until, ms = 8000) {
+  // idle: a long answer. It may take as long as it needs while something keeps arriving (ms = the longest silence).
+  function ask(line, until, ms = 8000, idle = false) {
     return new Promise(async (resolve, reject) => {
       if (capture) { reject(new Error('busy')); return; }
-      capture = { text: '', until, resolve, reject, timer: setTimeout(() => { const c = capture; capture = null; c ? resolve(c.text) : reject(new Error('timeout')); }, ms) };
+      const giveUp = () => { const c = capture; capture = null; c ? resolve(c.text) : reject(new Error('timeout')); };
+      capture = { text: '', until, resolve, reject, giveUp, idle: idle ? ms : 0, timer: setTimeout(giveUp, ms) };
       try {
         if (!(await send(line))) { clearTimeout(capture.timer); capture = null; reject(new Error('not connected')); }
       } catch (e) { clearTimeout(capture.timer); capture = null; reject(e); }
@@ -121,7 +124,7 @@
     button('bFc', label, async () => { if (await UI.confirm({ title, message, confirmText })) return send(line); });
   const BOARDS = {
     quad() {
-      cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
+      cmd('Self test', 'check'); cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
       risky('Motor test (m)', 'm', 'Motor test (PROPS OFF)', 'Remove all propellers, plug in the battery, then type 1–4 in the terminal to spin one motor for 2 s.', 'Open test');
       risky('ESC cal (e)', 'e', 'ESC calibration (PROPS OFF)', 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.');
@@ -129,9 +132,11 @@
       button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (link) send('y'); }, 400); } });
     },
     plane() {
-      cmd('Status', 's'); cmd('Angles', 'i'); cmd('Receiver', 'r');
+      cmd('Self test', 'check'); cmd('Status', 's'); cmd('Angles', 'i'); cmd('Receiver', 'r');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
       risky('Surface check (t)', 't', 'Surface check (PROPELLER OFF)', 'Remove the propeller and plug in the flight battery. Each surface moves once: answer Yes or No.');
+      cmd('Learned trims', 'trim');
+      risky('Save trims', 'trim save', 'Use the learned trims?', 'The ailerons and elevator will rest where they were in straight flight.', 'Save');
       cmd('Yes (y)', 'y'); cmd('No (n)', 'n'); cmd('Cancel (x)', 'x');
       risky('ESC cal (e)', 'e', 'ESC calibration (PROPELLER OFF)', 'Remove the propeller and UNPLUG the flight battery first, then follow the prompts in the terminal.');
     },
@@ -209,11 +214,17 @@
     quiet: line => { if (link) link.writer.write(line + '\n').catch(() => {}); },      // (not shown in the terminal: the guide polls)
     connect, disconnect, linked: () => !!link, supported: 'serial' in navigator };
   async function fetchBlackbox() {
-    const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable|older firmware/, 30000);
+    UI.toast('Reading the flight: up to half a minute', 6000);
+    const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable|older firmware/, 5000, true);
     const i = text.indexOf('t_s,roll,');
     if (i < 0) throw new Error(/No flight recorded/.test(text) ? 'no flight recorded yet'
       : /older firmware/.test(text) ? 'the saved flight is from older firmware: fly once to record a new one' : 'no blackbox in the answer');
     const lines = text.slice(i).split(/\r?\n/).filter(l => /^[-\d.]/.test(l) || l.startsWith('t_s,'));
+    // Never pass half a flight off as a whole one.
+    const said = text.match(/\((\d+) rows, \d+ s\)/), columns = lines[0].split(',').length;
+    const good = lines.slice(1).filter(l => l.split(',').length === columns).length;
+    if (!said || good < said[1] * 0.98) throw new Error(`only ${good}${said ? ` of ${said[1]}` : ''} rows arrived. Try again, without a USB hub`);
+    print(`[flight read: ${good} rows]\n`);
     return lines.join('\n');
   }
   $('bBbCsv').onclick = async () => {
@@ -227,6 +238,11 @@
   $('bBbLog').onclick = async () => {
     try {
       const session = blackboxToSession(await fetchBlackbox(), Settings.get().cells || 3);
+      const same = (await Sessions.all()).find(s => s.bb && s.bb === session.bb);
+      if (same) { location.href = `session.html?id=${same.id}`; return; }      // read before: open that one, don't count the flight twice
+      const set = Settings.get(), quadSet = set.aircraftType === 'Quadcopter';
+      if (quadSet === (session.source === 'quad')) session.aircraft = set.aircraftName;      // the aircraft chosen in Settings, so its flights stay together
+      session.cells = set.cells || 3; if (Packs.current()) session.pack = Packs.current();
       await Sessions.add(session);
       location.href = `session.html?id=${session.id}`;
     } catch (e) { UI.toast(`Blackbox: ${e.message}`, 3500); }

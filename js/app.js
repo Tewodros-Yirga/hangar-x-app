@@ -16,6 +16,7 @@
       if (f.last) Finder.seen({ ...f.last, altFt: f.fresh ? f.altitude : null, name: SET.aircraftName });
       else if (f.fresh && Sessions.hasFix(f)) Finder.seen({ lat: f.lat, lon: f.lon, altFt: f.altitude, name: SET.aircraftName });
     }
+    if (kind === 'quad' && f.fresh) FlightView.armed(!!f.armed);
     autoRec(f); if (kind === 'quad') RangeTest.frame(f);
     if (f.fresh === false) return;           // the link is down: old values, not a flight path
     if (rec.on) record(f);
@@ -75,7 +76,7 @@
     rec.frames.push([f.t - rec.start, r1(f.pitch), r1(f.roll), Number.isFinite(f.heading) ? ((Math.round(f.heading) % 360) + 360) % 360 : null,
       r1(f.airspeed), Number.isFinite(f.altitude) ? Math.round(f.altitude) : null, Number.isFinite(f.vs) ? Math.round(f.vs) : null, r1(f.battery),
       f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
-      f.phaseCode ?? null, f.eventCode ?? null]);
+      f.phaseCode ?? null, f.eventCode ?? null, r1(f.voltage, 2), f.linkq ?? null]);
     rec.plane = !!f.plane; rec.tracker = !!f.tracker;
     if (Date.now() - rec.savedAt >= AUTOSAVE_MS) saveRec().catch(() => {});   // (the save at STOP reports problems)
   }
@@ -85,7 +86,8 @@
     if (rec.frames.length < 10) return Promise.resolve(null);
     const session = { id: rec.start, start: rec.start, end: Date.now(),
                       aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: rec.tracker ? 'tracker' : kind === 'quad' && rec.plane ? 'plane' : kind,
-                      fields: Sessions.FIELDS, frames: rec.frames };
+                      fields: [...Sessions.FIELDS, 'volts', 'linkq'], frames: rec.frames,
+                      ...(kind === 'quad' ? { cells: SET.cells, ...(Packs.current() ? { pack: Packs.current() } : {}) } : {}) };
     return (saving = Sessions.add(session).then(() => session));
   }
   const saveNow = () => { if (rec.on) saveRec().catch(() => {}); };
@@ -154,7 +156,7 @@
     Object.assign(auto, { armed: false, off: false, on: false });
     RangeTest.sourceChanged(next);
     if (source) source.stop();
-    source = null; frame = null; resetGps();
+    source = null; frame = null; resetGps(); FlightView.reset();
     if (next === 'phone') {
       const ph = new PhoneSource({ hz: 20 });
       try {
@@ -195,6 +197,7 @@
     $('srcQuad').classList.toggle('on', kind === 'quad');
     $('simBtns').hidden = kind !== 'sim';
     $('phoneBtns').hidden = kind !== 'phone';
+    $('packBtn').hidden = kind !== 'quad';
     $('aircraft').textContent = kind === 'phone' ? 'This phone · real sensors'
       : kind === 'quad' ? `${SET.aircraftName} · live` : `${SET.aircraftName} · ${Settings.typeLabel(SET)} · simulated`;
     keepAwake();
@@ -205,6 +208,10 @@
   if (typeof QuadSource !== 'undefined' && !QuadSource.supported()) $('srcQuad').title = 'Needs Web Bluetooth: Chrome on Android, Windows, Mac or Linux';
 
   $('rangeTest').onclick = e => RangeTest.open(e.currentTarget, kind === 'quad');
+  const showPack = () => { $('packBtn').textContent = Packs.current() ? `Pack ${Packs.current()}` : 'Which pack?'; };
+  $('packBtn').onclick = async () => { const p = await Packs.pick(); if (p != null) { Packs.use(p); showPack(); } };
+  showPack();
+  $('bigBtn').onclick = e => FlightView.open(e.currentTarget);
   $('findMe').onclick = e => Finder.open(e.currentTarget);
 
   // Simulator buttons
@@ -269,6 +276,7 @@
     const ground = isPhone || isQuad;          // speed is GPS ground speed: no airspeed bands or stall warnings
 
     // Instruments
+    let big = null;                            // what "Big numbers" needs from below
     fit(ai);
     const size = Math.min(ai.width, ai.height);
     Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
@@ -353,7 +361,8 @@
         $('rssiUnit').textContent = '';
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', !stale));
       }
-      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? (isTrk ? 'Tracker connected, no aircraft' : 'Transmitter connected, no aircraft') : isQuad && !f.fresh ? 'No telemetry' : `Updated ${Math.round(age)} ms ago`;
+      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? (isTrk ? 'Tracker connected, no aircraft' : 'Transmitter connected, no aircraft') : isQuad && !f.fresh ? 'No telemetry'
+        : isTrk && f.trk ? `${f.trk.heard} messages, ${f.trk.missed} missed · longest gap ${f.trk.gapS} s` : `Updated ${Math.round(age)} ms ago`;
       $('cSig').classList.toggle('warn', link === 'weak' || link === 'lost');
       $('phase').textContent = f.phase || '';
 
@@ -387,10 +396,12 @@
       } else speak(msg);
       alert.classList.toggle('show', !!msg);
       alert.classList.toggle('info', !!msg && isQuad && msg === f.notice);
+      big = { alert: msg, info: alert.classList.contains('info'), low, cellV };
     }
 
     $('timer').textContent = rec.on ? fmtTime(Date.now() - rec.start) : '00:00';
     $('timer').style.color = rec.on ? 'var(--y)' : 'var(--mute)';
+    FlightView.update({ alert: '', info: false, low: false, cellV: null, ...big, f: frame, U, link, stale, real: isQuad, recOn: rec.on, recMs: rec.on ? Date.now() - rec.start : 0 });
   }
 
   // Start data last, once everything that handles a frame exists

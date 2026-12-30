@@ -87,6 +87,16 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 **Automatic recording:** with the real aircraft connected, Live records from arming until 5 seconds after disarming. Under 10 seconds armed is not kept. Off: Settings → Setup → Automatic recording.
 
+**Big numbers** (Live, button beside the compass): only battery, height, home, signal and time, large enough for bright sun, with the buttons at the bottom. **Sunlight** turns the screen white. Close it with Close or the phone's Back button.
+
+**Battery packs:** write a letter on each pack, then tap **Which pack?** (Live, Battery card) before flying. Flights remember it.
+
+**Flight review** (top of every replay): plain findings and suggestions from the recording: shaking, vibration, a weak motor, battery drop, link. It sees most in a flight read from the aircraft's flight recorder (Settings → Bench → Blackbox). They are suggestions, not measurements by an expert: change one thing at a time.
+
+**Progress** (Settings → Flight log): the same numbers over many flights, and how each battery pack is doing.
+
+**Transmitter settings** (Settings → Transmitter): name, stick range, softness and flight timer for each aircraft.
+
 **Range test** (Live, under the signal): stand beside the aircraft, press Start, walk away. You get the link for every distance, from the phone's GPS. Until the first arming the nRF24 radios run at low power, so the real range is longer.
 
 **The LoRa tracker:** the ground unit shows up as **HangarX-TRK** in the same place (**Aircraft (Bluetooth)**). You get the map, height, battery and signal; it sends no attitude.

@@ -108,15 +108,15 @@
     && Array.isArray(s.frames) && s.frames.length >= 2   // a replay needs at least two moments
     && s.frames.every(r => Array.isArray(r) && r.every(v => v === null || typeof v === 'number'));
   // ---------- Full backup: everything Hangar-X keeps in this browser ----------
-  // Flights (IndexedDB) + every store listed here: settings, 3D designs, schematics,
+  // Flights (IndexedDB) + every store of ours: settings, 3D designs, schematics,
   // sketches, budgets, build ticks, Sim landings. One file, for a new phone or laptop.
   // Restore also reads the older flights-only .json exports.
-  const STORES = ['hangarx.settings', 'hangarx.profiles', 'hangarx.designs', 'hangarx.schematics', 'hangarx.sketches', 'hangarx.plans', 'hangarx.planView', 'hangarx.project', 'hangarx.project.c', 'hangarx.buying', 'hangarx.buying.c',
-                  'hangarx.solder', 'hx.landings', 'hx.drills'];
+  // Every store of ours by name, so a new one is never forgotten (hangarx.sessions = flights from before IndexedDB).
+  const isStore = k => (/^hangarx\.[\w.]+$/.test(k) && k !== 'hangarx.sessions') || k === 'hx.landings' || k === 'hx.drills';
   const BACKUP_AT = 'hx.backupAt';
   async function backupAll() {
     const stores = {};
-    for (const k of STORES) { const v = localStorage.getItem(k); if (v != null) stores[k] = v; }
+    for (const k of Object.keys(localStorage).filter(isStore)) stores[k] = localStorage.getItem(k);
     const sessions = await Sessions.all();
     const data = { app: 'hangar-x', kind: 'full-backup', version: 1, exported: new Date().toISOString(), stores, sessions };
     const a = document.createElement('a');
@@ -134,12 +134,15 @@
       const full = !!data && data.app === 'hangar-x' && data.kind === 'full-backup' && !!data.stores && typeof data.stores === 'object';
       const incoming = Array.isArray(data) ? data : data && data.sessions;
       if (!full && !Array.isArray(incoming)) throw new Error('not a Hangar-X backup');
-      let keys = full ? Object.keys(data.stores).filter(k => STORES.includes(k) && typeof data.stores[k] === 'string') : [];
-      for (const k of keys) JSON.parse(data.stores[k]);            // each must be valid JSON before anything is replaced
+      let keys = full ? Object.keys(data.stores).filter(k => isStore(k) && typeof data.stores[k] === 'string') : [];
+      for (const k of keys) if (!k.endsWith('.owned')) JSON.parse(data.stores[k]);            // each must be valid JSON before anything is replaced
       const have = new Set((await Sessions.all()).map(s => String(s.id)));
       const flights = (Array.isArray(incoming) ? incoming : []).filter(validSession).filter(s => !have.has(String(s.id)))
         .map(s => ({ id: s.id, start: s.start, end: s.end, fields: s.fields, frames: s.frames,
-                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true }));
+                     aircraft: String(s.aircraft || 'Aircraft').slice(0, 40), source: String(s.source || 'import').slice(0, 20), servos: s.servos === true,
+                     // a Sim flight must stay one: it doesn't count as a real flight
+                     ...(s.sim && typeof s.sim === 'object' ? { sim: { place: String(s.sim.place || '').slice(0, 20), x: +s.sim.x || 0, z: +s.sim.z || 0 } } : {}),
+                     ...(typeof s.pack === 'string' && s.pack ? { pack: s.pack.slice(0, 20) } : {}), ...(s.cells >= 1 && s.cells <= 12 ? { cells: Math.round(s.cells) } : {}), ...(typeof s.bb === 'string' ? { bb: s.bb.slice(0, 20) } : {}) }));
       if (!keys.length && !flights.length) { UI.toast('Nothing new in this file (flights already here or invalid)', 4000); return; }
       if (keys.length) {
         const v = await UI.prompt({ title: 'Restore this backup', submitText: 'Restore',
@@ -369,7 +372,7 @@
     show(b.dataset.view);
   });
   addEventListener('hashchange', () => show(location.hash.slice(1) || 'setup'));
-  FlightLog.mount({ list: $('list'), empty: $('empty'), count: $('count'), sample: $('sample'),
+  FlightLog.mount({ list: $('list'), empty: $('empty'), count: $('count'), sample: $('sample'), progress: $('progress'),
     changed: n => { $('logCount').textContent = n || ''; } });
   show(location.hash.slice(1) || 'setup');
 })();

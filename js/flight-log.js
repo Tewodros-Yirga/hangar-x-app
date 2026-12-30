@@ -14,11 +14,11 @@ const FlightLog = (() => {
   function totals(list, sums, u) {
     let top = document.getElementById('logTotals');
     if (!top) { top = document.createElement('div'); top.id = 'logTotals'; el.list.before(top); }
-    const real = list.filter(isReal);
+    const real = list.filter(isReal), once = real.filter(s => !Sessions.isCopy(s, real));
     top.hidden = !real.length; if (!real.length) { show = 'all'; top.textContent = ''; return; }
     if (real.length === list.length) show = 'all';
-    let ms = 0, far = 0, high = 0; for (const s of real) { const m = sums.get(s); ms += m.duration; far = Math.max(far, m.maxDist); high = Math.max(high, m.maxAlt); }
-    top.innerHTML = `<div class="log-kpis"><div><small>Real flights</small><b>${real.length}</b></div><div><small>Recorded time</small><b>${long(ms)}</b></div><div><small>Farthest</small><b>${dist(far)}</b></div><div><small>Highest</small><b>${Math.round(u.alt(high))} ${u.altShort}</b></div></div>`
+    let ms = 0, far = 0, high = 0; for (const s of once) { const m = sums.get(s); ms += m.duration; far = Math.max(far, m.maxDist); high = Math.max(high, m.maxAlt); }
+    top.innerHTML = `<div class="log-kpis"><div><small>Real flights</small><b>${once.length}</b></div><div><small>Recorded time</small><b>${long(ms)}</b></div><div><small>Farthest</small><b>${dist(far)}</b></div><div><small>Highest</small><b>${Math.round(u.alt(high))} ${u.altShort}</b></div></div>`
       + (real.length < list.length ? `<div class="seg" role="group" aria-label="Which flights">${[['all', 'All'], ['real', 'Real aircraft'], ['sim', 'Simulator and phone']].map(([k, t]) => `<button type="button" class="seg-btn" data-show="${k}" aria-pressed="${k === show}">${t}</button>`).join('')}</div>` : '');
     top.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { show = b.dataset.show; render(); });
   }
@@ -39,7 +39,7 @@ const FlightLog = (() => {
           <div class="s-top">
             <div>
               <div class="s-when">${esc(when(s.start))}</div>
-              <div class="s-meta">${esc(s.aircraft || 'Aircraft')} · ${esc(s.source || '')}</div>
+              <div class="s-meta">${esc(s.aircraft || 'Aircraft')} · ${s.bb ? 'flight recorder' : esc(s.source || '')}${s.pack ? ` · battery ${esc(s.pack)}` : ''}</div>
             </div>
             <div class="s-dur">${dur(m.duration)}</div>
           </div>
@@ -58,7 +58,7 @@ const FlightLog = (() => {
     onChange(list.length);
   }
 
-  function mount({ list, empty, count, sample, changed }) {
+  function mount({ list, empty, count, sample, progress, changed }) {
     el = { list, empty, count };
     if (changed) onChange = changed;
     list.addEventListener('click', async e => {
@@ -70,6 +70,7 @@ const FlightLog = (() => {
       try { await Sessions.remove(b.dataset.del); UI.toast('Flight deleted'); render(); }
       catch (err) { UI.toast(`Could not delete flight: ${err.message}`); }
     });
+    if (progress) progress.onclick = () => FlightProgress.open(progress, isReal).catch(e => UI.toast(`Could not read the flights: ${e.message}`));
     if (sample) sample.onclick = async () => {
       try { await Sessions.generateSample(); UI.toast('Sample flight added'); render(); }
       catch (err) { UI.toast(`Could not add sample flight: ${err.message}`); }

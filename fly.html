@@ -46,11 +46,12 @@
         <div class="fly-hud-col">
           <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
           <div class="fly-fc-mini fc-only">
-            <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Type h, s, params, set NAME VALUE, defaults, or b (while disarmed)." aria-label="FC USB info">i</button></div>
+            <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Self test checks the sensors, receiver, sticks, switches and battery. Or type h, s, params, set NAME VALUE, defaults or b (while disarmed)." aria-label="FC USB info">i</button></div>
             <pre class="fly-console" id="console"></pre>
             <form id="cmdForm" class="fly-cmd">
-              <input id="cmd" autocomplete="off" spellcheck="false" placeholder="h · s · params · b" aria-label="Setup-menu command">
+              <input id="cmd" autocomplete="off" spellcheck="false" placeholder="h · s · check · params" aria-label="Setup-menu command">
               <button type="submit">Send</button>
+              <button type="button" id="cmdCheck" title="The flight controller checks its sensors, receiver, sticks, switches and battery (while disarmed)">Self test</button>
             </form>
           </div>
         </div>
@@ -99,7 +100,7 @@
         <button type="button" data-cam="cockpit" title="Inside cockpit (planes) or FPV nose camera (Quad)">Cockpit</button>
         <button type="button" data-cam="top" title="From above, north up">Top</button>
         <button type="button" data-cam="walk" title="Walk around on the ground (W/S/A/D or the right pad, drag to look). Tap a part to inspect it.">Walk</button>
-        <button type="button" id="camDrag" title="Switch 1-finger drag between looking around (Orbit) and moving the view across the map (Pan)">Orbit</button>
+        <button type="button" id="camDrag" title="What dragging does: look around the aircraft, or move the view across the map">Drag: look</button>
         <button type="button" id="camReset" hidden title="Snap camera back to default (V)">Center</button>
         <div class="fly-zoomrow">
           <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (mouse wheel, pinch)">−</button>

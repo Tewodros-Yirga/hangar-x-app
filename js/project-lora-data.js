@@ -9,16 +9,16 @@ HX_PROJECTS.lora = (() => {
       ['l0-3', 'Test both modules (no antenna needed)', ['Put the Parts tester on one ESP32 (Settings → Bench (USB) → Upload firmware).', 'Test parts… → LoRa module: seven wires, then Test. It only reads the module and never sends.', 'Then the second module on the same wires. Look at the labels: both must say E32-900T20D.', 'Don\'t upload the range or tracker programs yet: those do send.'], '"✓ Good" for both modules.'],
     ] },
     { phase: '1 · Two modules on the table', steps: [
-      ['l1-1', 'Wire both boards the same way', ['E32 M0 → GPIO 4, M1 → GPIO 5, AUX → GPIO 18, TXD → GPIO 19, RXD → GPIO 23.', 'E32 VCC → VIN (5 V from USB), GND → GND. Not the 3V3 pin: we can\'t show that it is strong enough.', '100 µF right at the module, long leg to VCC.'], 'Seven wires each, checked twice.'],
+      ['l1-1', 'Wire both boards the same way', ['Screw both antennas on first, and leave them on from now on.', 'E32 M0 → GPIO 4, M1 → GPIO 5, AUX → GPIO 18, TXD → GPIO 19, RXD → GPIO 23.', 'E32 VCC → VIN (5 V from USB), GND → GND. Not the 3V3 pin: we can\'t show that it is strong enough.', '100 µF right at the module, long leg to VCC.'], 'Antenna on, seven wires each, checked twice.'],
       ['l1-2', 'Upload "range" to both', ['Project lora-link, env range (or Settings → Bench (USB) → Upload firmware).', 'Serial monitor 115200. Type mhz and your allowed frequency, then id and any number, for example id 4711. Same two on both boards.', 'Leave the power at 10 dBm for now.'], '"E32 module: ok, settings read back and correct" on both.'],
-      ['l1-3', 'Do they hear each other?', ['Boards 1 to 2 m apart, both antennas on.', 'Type ping on one board. The other one answers by itself.'], 'Link near 100 %, green light on both.'],
+      ['l1-3', 'Do they hear each other?', ['Both antennas on? Boards 1 to 2 m apart.', 'Type ping on one board. The other one answers by itself.'], 'Link near 100 %, green light on both.'],
       ['l1-4', 'Measure the real speed', ['Type rate. It sends 100 packets, as fast as the module\'s AUX pin allows, and prints packets per second.', 'Write the number down. We expect about 20–35 a second; under 20 is too slow for control. The tracker doesn\'t care.'], 'You know your own number.'],
     ] },
     { phase: '2 · Tracker, first real use', steps: [
-      ['l2-1', 'Aircraft unit: listen to the flight controller', ['Wire from the flight controller\'s GPIO 4 through 1 kΩ to this ESP32\'s GPIO 34. Join it on the flight controller\'s side of the receiver\'s diode D1.', '5 V and GND from the aircraft\'s 5 V supply.', 'Upload track_air. No Hangar-X flight controller? Use track_air_gps with a GPS on GPIO 16 / 17.'], 'Serial says "data ok". The normal telemetry on the transmitter still works.'],
-      ['l2-2', 'Ground unit', ['Same radio wiring. OLED: SDA → GPIO 14, SCL → GPIO 15, VCC → 3V3.', 'Buzzer + → 3V3, − through the NPN transistor on GPIO 27.', 'Upload track_ground, power it from USB (laptop or power bank).'], 'The screen shows height, battery and position, a new one every second.'],
+      ['l2-1', 'Aircraft unit: listen to the flight controller', ['Antenna on before you upload. The board remembers mhz and id, so the tracker starts sending the moment it has power.', 'Wire from the flight controller\'s GPIO 4 through 1 kΩ to this ESP32\'s GPIO 34. Join it on the flight controller\'s side of the receiver\'s diode D1.', '5 V and GND from the aircraft\'s 5 V supply.', 'Upload track_air. No Hangar-X flight controller? Use track_air_gps with a GPS on GPIO 16 / 17.', 'A new board? Type the same mhz and id first.'], 'Serial says "data ok". The normal telemetry on the transmitter still works.'],
+      ['l2-2', 'Ground unit', ['Same radio wiring. OLED: SDA → GPIO 14, SCL → GPIO 15, VCC → 3V3.', 'Buzzer + → 3V3, − through the NPN transistor on GPIO 27.', 'Upload track_ground, power it from USB (laptop or power bank).', 'Some power banks switch off when little current flows: try yours for half an hour. The last position is saved every 30 s and comes back after a restart, marked as old.'], 'The screen shows height, battery and position, a new one every second.'],
       ['l2-2b', 'See it on your phone', ['Chrome on Android: Live → Data source → Aircraft (Bluetooth) → HangarX-TRK.', 'The map, height, battery and signal come from the tracker. It sends no attitude, so there is no artificial horizon.', 'Press "Find my aircraft": distance and an arrow to the last known place. It stays saved when the signal is gone.'], 'The arrow points at the aircraft unit when you walk around it outside.'],
-      ['l2-3', 'Walk test', ['Someone holds the aircraft unit, you walk away with the ground unit.', 'Phone connected to HangarX-TRK: Live → Range test → Start beside the aircraft unit. It draws the link for every distance.', 'Without the phone: note where the link drops below 90 % and where it stops. Try it with the antennas upright, and at 20 dBm only if your rules allow it.'], 'You know its range in your field, measured.'],
+      ['l2-3', 'Walk test', ['Someone holds the aircraft unit, you walk away with the ground unit.', 'Phone connected to HangarX-TRK: Live → Range test → Start beside the aircraft unit. It draws the link for every distance.', 'Without the phone: the screen shows the link over the last 20 messages. Note where it drops below 90 % and where it stops. Type stats for the totals.', 'Second walk: the aircraft unit lies in the grass. That is how you will have to find it, and the range is much shorter.', 'Antennas upright. 20 dBm only if your rules allow it.'], 'Two numbers, measured: held up, and lying in the grass.'],
       ['l2-4', 'Put it in the aircraft', ['Antenna upright, away from carbon, motors, battery and the nRF24 antenna.', 'Repeat the nRF24 range check with the LoRa unit switched on: the control link must not get worse.', 'First flights stay inside your normal range. The tracker is there to find the aircraft, not to fly further.'], 'nRF24 link % the same with LoRa on and off.'],
     ] },
     { phase: '3 · Control link, bench only for now', steps: [
@@ -62,8 +62,9 @@ HX_PROJECTS.lora = (() => {
     ['USB, all programs', 'id', 'not chosen', 'Your pair\'s own number, 1 to 65534. Messages with another number are ignored. It is not a secret and not encryption.'],
     ['USB, all programs', 'dbm', '10', '10, 14, 17 or 20. Raise it only when you need it and your rules allow it.'],
     ['USB, range only', 'air', '19200', 'Speed on the air, in bit/s. Slower goes further. The tracker always uses 2400, the control link 19200.'],
-    ['track_air', 'SEND_EVERY_MS', '1000', 'One position a second. More often = more time on the air, which some rules limit.'],
-    ['track_ground', 'LOST_MS', '5000', 'After 5 missed messages it shows NO SIGNAL and beeps. The last position stays on the screen.'],
+    ['USB, aircraft unit', 'every', '1', 'Seconds between two messages, 1 to 30. 1 finds the aircraft best. More = less time on the air, which some rules limit. The ground unit is told and waits longer.'],
+    ['USB, ground unit', 'stats / forget', '', 'stats: messages heard, missed and the longest silence. forget: deletes the position saved from the last time.'],
+    ['lora_link.h', 'tracker lost', '5 missed', 'After 5 missed messages in a row it shows NO SIGNAL and beeps. The last position stays on the screen, also after a restart.'],
     ['lora_link.h', 'hold, then link lost', '250 ms', 'Control: keeps the last sticks this long, then tells the flight controller "link lost". Two good packets in a row bring it back.'],
     ['status_led.h', 'STATUS_LED_COMMON_ANODE', '0', '1 if your RGB LED\'s longest leg is +.'],
   ];
@@ -73,6 +74,10 @@ HX_PROJECTS.lora = (() => {
     ['"NOT SENDING: choose mhz and id first"', 'This is on purpose', 'Type mhz and id in the serial monitor, the same on both boards.', 'module'],
     ['AUX stays low, or never moves', 'AUX wire off, or the supply is too weak', 'AUX → GPIO 18. Feed the module from 5 V, 100 µF at its pins. Power off and on.', 'module'],
     ['Both modules say ok, but link 0 %', 'Different mhz, id or air speed', 'Type show on both and compare line by line. Is one an E32-433? That one can\'t hear a 900.', 'link'],
+    ['"Other pair ID heard" or "ANOTHER program version"', 'The ground unit hears a tracker, but not yours', 'Type show on both boards: mhz and id must be the same. Version: upload both programs again.', 'tracker'],
+    ['"Old, before restart" on the screen', 'The ground unit was off and has heard nothing since', 'It is the last place from before. Its age is unknown. It goes away with the first fresh position.', 'tracker'],
+    ['Long-short beep on the ground unit', 'The flight battery is low', 'Land. The screen says BATTERY LOW or BATTERY EMPTY.', 'tracker'],
+    ['Signal gone after a landing far away', 'Close to the ground the range is many times shorter', 'Walk to the last known place, hold the ground unit high. A battery that popped out ends the tracker too.', 'tracker'],
     ['Short range', 'Wrong antenna, or antenna near metal', 'It must be an 868/915 MHz one, SMA male, not RP-SMA. Both upright, high, away from metal. A wire antenna is for the table only.', 'link'],
     ['nRF24 and E32 don\'t talk to each other', 'They never can', 'Different band, different kind of signal. Always two of the same.', 'link'],
     ['The board restarts when it sends', 'Current peak pulls the supply down', '100 µF right at the module, short thick wires, not from the 3V3 pin.', 'module'],
@@ -86,19 +91,18 @@ HX_PROJECTS.lora = (() => {
   const PROTO = ['hw', 'Not tried on real modules yet'];
   const DEVICES = [
     { name: 'Tracker: aircraft unit', sub: 'ESP32 + E32 · lora-link, env track_air', links: [['Schematic', 'schematic.html?example=hxlorair']], features: [
-      ['sim', 'Position, height, battery and flight mode, once a second'], ['sim', 'Listens to the flight controller\'s telemetry wire: no second GPS'], ['done', 'Or its own GPS (track_air_gps)'], ['sim', 'Sends how old the position is'], PROTO] },
+      ['sim', 'Position, height, battery and flight mode, once a second'], ['sim', 'Listens to the flight controller\'s telemetry wire: no second GPS'], ['done', 'Or its own GPS (track_air_gps)'], ['sim', 'Sends how old the position is'], ['sim', 'Measures its own time on the air'], PROTO] },
     { name: 'Tracker: ground unit', sub: 'ESP32 + E32 + OLED · lora-link, env track_ground', links: [['Schematic', 'schematic.html?example=hxloraground']], features: [
-      ['done', 'Shows height, battery, distance and coordinates'], ['done', 'Keeps the last position when the signal is gone, and beeps'], ['planned', 'Position on the app\'s Live map'], PROTO] },
+      ['done', 'Shows height, battery, distance and coordinates'], ['sim', 'Keeps the last position when the signal is gone, also after a restart, and beeps'], ['sim', 'Counts missed messages; the link % falls at once when they stop'], ['sim', 'Names the reason when it hears a tracker that isn\'t yours'], ['sim', 'Position on the app\'s Live map, Find my aircraft'], PROTO] },
     { name: 'Control link', sub: 'ESP32 + E32 on both sides · env ctl_tx / ctl_rx · bench prototype', links: [['Transmitter', 'schematic.html?example=hxloratx'], ['Receiver', 'schematic.html?example=hxlorarx']], features: [
       ['sim', 'Never queues a second packet: the delay doesn\'t grow'], ['sim', 'Holds 250 ms, then "link lost" to the flight controller'], ['sim', 'Same PPM and arming rules as the nRF24 link'], ['planned', 'Telemetry back to the transmitter'], ['hw', 'Speed, range and reaction: measure before any flight']] },
   ];
   const ROAD = [
-    ['sim', '30 Dec', 'Firmware and tests', 'Own driver for the E32, five programs, 74 checks against a make-believe module on the laptop. All six builds compile. Its timing is a guess from a library\'s description: only real modules can prove it.'],
+    ['sim', '30 Dec', 'Firmware and tests', 'Own driver for the E32, five programs, 95 checks against a make-believe module on the laptop. All six builds compile. Its timing is a guess from a library\'s description: only real modules can prove it.'],
     ['hw', '', 'Two antennas', 'You have both modules. Test them now, find 868 MHz antennas.'],
     ['hw', '', 'Two modules on the table', 'range: ping and rate. Your real packets per second.'],
     ['hw', '', 'Tracker walk test, then in the aircraft', 'Beside the nRF24, which keeps flying the aircraft.'],
     ['hw', '', 'Control link on the bench', 'Props off. Decide with measured numbers.'],
-    ['planned', '', 'Position on the Live map', 'The ground unit over USB or Bluetooth.'],
   ];
 
   const page = {

@@ -11,6 +11,7 @@
 <title>Hangar-X · LoRa long-range link</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+<style>.rc{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:18px;align-items:start}.rc .lora-calc{min-width:0}.rc .seg-btn{min-height:40px;padding:8px 6px}.rc .lora-calc>.seg{width:100%}.rc-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rc-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0}.rc-tile h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:1px;color:#b9bbc2}.rc-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y);overflow-wrap:anywhere}.rc-tile p{margin:6px 0 0;font-size:12.5px;color:#a3a5ad}.rc-say{margin:12px 0 0;font-size:14px}@media(max-width:1000px){.rc-out{grid-template-columns:1fr 1fr}}@media(max-width:720px){.rc{grid-template-columns:1fr}.rc-out{grid-template-columns:1fr}}</style>
 </head>
 <body class="design-page project-page" data-project="lora">
   <header class="topbar">
@@ -42,7 +43,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="plan.html?example=hxlora">Budget plan</a>
@@ -80,7 +81,7 @@
         <tbody>
           <tr><th>Best for</th><td>Flying: fast sticks</td><td>Finding the aircraft, far away</td></tr>
           <tr><th>Band</th><td>2.4 GHz</td><td>868 / 915 MHz</td></tr>
-          <tr><th>Packets a second</th><td>100</td><td>Tracker 1 · control about 20–35 <small>estimate, measure it</small></td></tr>
+          <tr><th>Packets a second</th><td>100</td><td>Tracker 1 or fewer · control about 20–35 <small>estimate, measure it</small></td></tr>
           <tr><th>Range</th><td>Shorter</td><td>Longer <small>not measured yet</small></td></tr>
           <tr><th>Disturbed channel</th><td>Hops over 16 channels</td><td>One channel, no hopping</td></tr>
           <tr><th>Telemetry back</th><td>Yes</td><td>Tracker only</td></tr>
@@ -105,6 +106,34 @@
           <output id="antOut" for="antMhz antVf"></output>
           <span class="hint" id="antHow"></span>
         </form>
+      </div>
+    </section>
+
+    <!-- Range -->
+    <section class="dz-card proj-card" id="range">
+      <div class="dz-card-head"><h3>Range and airtime</h3><span class="pill">estimate, not measured</span><button type="button" class="info-btn" data-info-title="Where these numbers come from" data-info-body="Theory only: the power you set, about 4 dB lost in two small antennas, the weakest signal a LoRa receiver can read at this speed (calculated: about −128 dBm for the tracker, −119 dBm for control), and the loss on the way, with the echo from the ground. The first number keeps 26 dB in hand (people, bushes, a badly turned antenna), the second 10 dB (open field, everything upright). Hills and houses can cut both to a small part. The walk test (step 2.4) gives you the real number. A long estimated range is no permission to fly out of sight." aria-label="Where these numbers come from">i</button></div>
+      <div class="rc" id="rangeCalc">
+        <form class="lora-calc" onsubmit="return false" aria-label="Range calculator">
+          <label id="rcLinkL">Link</label>
+          <div class="seg" role="group" aria-labelledby="rcLinkL"><button class="seg-btn" type="button" data-rc-link="track">Tracker</button><button class="seg-btn" type="button" data-rc-link="ctl">Control</button></div>
+          <label id="rcDbmL">Power, dBm</label>
+          <div class="seg" role="group" aria-labelledby="rcDbmL"><button class="seg-btn" type="button" data-rc-dbm="10">10</button><button class="seg-btn" type="button" data-rc-dbm="14">14</button><button class="seg-btn" type="button" data-rc-dbm="17">17</button><button class="seg-btn" type="button" data-rc-dbm="20">20</button></div>
+          <label for="rcHeight">Flying height, m</label>
+          <input id="rcHeight" type="number" min="1" max="400" step="1" inputmode="numeric">
+          <div id="rcEveryBox"><label for="rcEvery">One message every … s</label>
+          <input id="rcEvery" type="number" min="1" max="30" step="1" inputmode="numeric"></div>
+          <label for="rcMs">Measured ms per message (optional) <button type="button" class="info-btn" data-info-title="Your measured number" data-info-body="Tracker: the aircraft unit prints it over USB every two seconds: 'one message takes … ms'. Control: type rate in the range program. Leave it empty and you see the shortest time that is possible on paper; the real module takes longer." aria-label="Your measured number">i</button></label>
+          <input id="rcMs" type="number" min="1" max="5000" step="1" inputmode="numeric" placeholder="not measured yet">
+        </form>
+        <div>
+          <div class="rc-out" aria-live="polite">
+            <div class="rc-tile"><h4 id="rcFlyL">In the air</h4><output id="rcFly"></output><p>You hold the ground unit at 1.5 m.</p></div>
+            <div class="rc-tile"><h4>Lying in the grass</h4><output id="rcGrass"></output><p>Antenna 10 cm above the ground: this is the number that counts when you search.</p></div>
+            <div class="rc-tile"><h4 id="rcAirL">Time on the air</h4><output id="rcAir"></output><p id="rcAirS"></p></div>
+          </div>
+          <p class="rc-say" id="rcSay"></p>
+          <p class="hint">Frequency: the one in the antenna box above. Some countries limit the time on the air; we don't know the rule for Ethiopia.</p>
+        </div>
       </div>
     </section>
 
@@ -228,6 +257,7 @@
   <script src="js/project-data.js"></script>
   <script src="js/project-lora-data.js"></script>
   <script src="js/lora-antenna.js"></script>
+  <script src="js/lora-range.js"></script>
   <script src="js/project-parts-art.js"></script>
   <script src="js/build-steps.js"></script>
   <script src="js/project.js"></script>

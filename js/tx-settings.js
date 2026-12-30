@@ -5,7 +5,7 @@
 //   TxSettings.open(TxSettings.bluetooth())      from a tap (the browser shows its chooser)
 //   TxSettings.open(transport)                   transport: { name, start(onPage), send(bytes), stop(), hint(), beforeBind() }
 const TxSettings = (() => {
-  const C = { HELLO: 1, CODE: 2, MODEL: 3, NAME: 4, EXPO: 5, BIND: 6, LEARN_TAG: 7, FORGET_TAGS: 8, ADD_FINGER: 9, REMOVE_LOCK: 10 };
+  const C = { HELLO: 1, CODE: 2, MODEL: 3, NAME: 4, EXPO: 5, BIND: 6, LEARN_TAG: 7, FORGET_TAGS: 8, ADD_FINGER: 9, REMOVE_LOCK: 10, FEEL: 11 };
   const R = { OK: 1, NEED_CODE: 2, WRONG_CODE: 3, ARMED: 4, BAD: 5, NO_SENSOR: 6, LOCKED: 7, FULL: 8, FAILED: 9 };
   const F = { CODE_SHOWN: 1, PAIRED: 2, ARMED: 4, TAG_READER: 8, FINGER: 16, LOCKED: 32, LEARNING: 64, BINDING: 128 };
   const SET = '6e7a0003-4858-4b1d-9a3c-2f1e8d5c0a01';
@@ -18,7 +18,8 @@ const TxSettings = (() => {
     if (p === 2 && dv.byteLength >= 16) {
       const b = i => dv.getUint8(i);
       return { page: 2, reply: b(1), cmd: b(2), result: b(3), flags: b(4), model: b(5), expo: b(6), expoYaw: b(7), fingers: b(8), fingerStep: b(9),
-               tagModels: b(10), tags: b(11), linkId: dv.getUint16(12, true), lastTag: b(14), touches: b(15) };
+               tagModels: b(10), tags: b(11), linkId: dv.getUint16(12, true), lastTag: b(14), touches: b(15),
+               ...(dv.byteLength >= 19 && { rate: b(16), rateYaw: b(17), timer: b(18) }) };   // (older firmware: expo only)
     }
     if (p === 3 && dv.byteLength >= 12) {
       let name = ''; for (let i = 2; i < 12 && dv.getUint8(i); i++) name += String.fromCharCode(dv.getUint8(i));
@@ -120,7 +121,7 @@ const TxSettings = (() => {
 
       let s = section('Aircraft', 'One model number per aircraft: its receiver obeys only that one.');
       ui.models = el('div', 'txs-models'); ui.m = [];
-      for (let m = 0; m < 8; m++) { const b = btn('', () => { dirtyName = false; run([C.MODEL, m], `Model ${m} selected.`); }, 'txs-model'); ui.m.push(b); ui.models.append(b); }
+      for (let m = 0; m < 8; m++) { const b = btn('', () => { dirtyName = dirtyExpo = false; run([C.MODEL, m], `Model ${m} selected.`); }, 'txs-model'); ui.m.push(b); ui.models.append(b); }
       ui.name = el('input'); ui.name.maxLength = NAME_LEN; ui.name.placeholder = 'e.g. QUAD'; ui.name.setAttribute('aria-label', 'Name of this model');
       ui.name.oninput = () => { dirtyName = true; };
       ui.saveName = btn('Save name', async () => {
@@ -133,13 +134,28 @@ const TxSettings = (() => {
       });
       s.append(ui.models, row(ui.name, ui.saveName, ui.bind));
 
-      s = section('Stick feel (expo)', 'Higher = gentler around the middle. Full stick stays full stick.');
-      const slider = (label, k) => {
-        const l = el('label', 'txs-slide'), i = el('input'), v = el('b'); i.type = 'range'; i.min = 0; i.max = 70; i.step = 5;
-        i.oninput = () => { dirtyExpo = true; v.textContent = `${i.value}%`; }; l.append(el('span', '', label), i, v); ui[k] = i; ui[`${k}V`] = v; return l;
+      const full = st.rate != null;               // (firmware with stick range and flight timer)
+      s = section('Stick feel', full ? 'For the selected aircraft only.' : 'Higher = gentler around the middle. Full stick stays full stick.');
+      const about = el('button', 'info-btn', 'i'); about.type = 'button'; about.setAttribute('aria-label', 'About stick feel');
+      about.onclick = () => UI.info({ title: 'Stick feel', origin: about, sections: [
+        { heading: 'Range', text: 'How much a full stick sends. Less = calmer. 70 % is a reasonable first try for a new pilot. In strong wind a plane may need more.' },
+        { heading: 'Softness (expo)', text: 'Higher = gentler around the middle. The ends stay the same.' },
+        { heading: 'Good to know', text: 'The throttle always keeps its full range. Set the range to 100 % for First power-up: it checks full sticks.' }] });
+      if (full) s.querySelector('h3').append(about);
+      ui.sl = {};
+      const slider = (label, k, min, max, step, say = v => `${v}%`) => {
+        const l = el('label', 'txs-slide'), i = el('input'), v = el('b'); i.type = 'range'; i.min = min; i.max = max; i.step = step;
+        const show = () => { v.textContent = say(+i.value); i.setAttribute('aria-valuetext', v.textContent); };
+        i.oninput = () => { dirtyExpo = true; show(); }; l.append(el('span', '', label), i, v); ui.sl[k] = { i, show }; return l;
       };
-      ui.saveExpo = btn('Save', async () => { if (await run([C.EXPO, +ui.expo.value, +ui.yaw.value], 'Stick feel saved.')) { dirtyExpo = false; draw(); } });
-      s.append(slider('Roll / pitch', 'expo'), slider('Yaw / rudder', 'yaw'), row(ui.saveExpo));
+      const val = k => +ui.sl[k].i.value;
+      ui.saveExpo = btn('Save', async () => {
+        if (await run(full ? [C.FEEL, val('expo'), val('expoYaw'), val('rate'), val('rateYaw'), val('timer')] : [C.EXPO, val('expo'), val('expoYaw')], full ? 'Saved for this aircraft.' : 'Stick feel saved.')) { dirtyExpo = false; draw(); }
+      });
+      if (full) s.append(slider('Range: roll / pitch', 'rate', 50, 100, 5), slider('Range: yaw / rudder', 'rateYaw', 50, 100, 5));
+      s.append(slider(full ? 'Softness: roll / pitch' : 'Roll / pitch', 'expo', 0, 70, 5), slider(full ? 'Softness: yaw / rudder' : 'Yaw / rudder', 'expoYaw', 0, 70, 5));
+      if (full) s.append(el('h3', 'txs-sub', 'Flight timer'), el('p', 'txs-info', 'Beeps when you have been armed this long: time to land.'), slider('Minutes', 'timer', 0, 30, 1, v => v ? `${v} min` : 'Off'));
+      s.append(row(ui.saveExpo));
 
       s = section('Aircraft tags', 'Stick a tag on each aircraft: touching it selects the right model.');
       ui.tagSt = el('p', 'txs-st');
@@ -170,7 +186,7 @@ const TxSettings = (() => {
         b.title = `Model ${m}${st.tagModels >> m & 1 ? ' · has a tag' : ''}`;
       });
       if (!dirtyName && document.activeElement !== ui.name) ui.name.value = names[st.model];
-      if (!dirtyExpo) { ui.expo.value = st.expo; ui.yaw.value = st.expoYaw; ui.expoV.textContent = `${st.expo}%`; ui.yawV.textContent = `${st.expoYaw}%`; }
+      for (const k in ui.sl) { const x = ui.sl[k]; if (!dirtyExpo) { x.i.value = st[k]; x.show(); } x.i.disabled = off; }
       const rd = !!(f & F.TAG_READER), fg = !!(f & F.FINGER);
       ui.tagSt.textContent = !rd ? 'No tag reader fitted (or not answering).' : f & F.LEARNING ? `Hold the tag for model ${st.model} to the reader…`
         : `${st.tags} tag${st.tags === 1 ? '' : 's'} saved${st.tagModels >> st.model & 1 ? ', this model has one' : ', none for this model'}.`;
@@ -178,7 +194,7 @@ const TxSettings = (() => {
         : !st.fingers ? 'No finger saved: the lock is off.' : `${st.fingers} finger${st.fingers === 1 ? '' : 's'} saved · ${f & F.LOCKED ? 'locked now' : 'unlocked'}.`;
       ui.learn.disabled = off || !rd; ui.forget.disabled = off || !(st.tagModels >> st.model & 1);
       ui.addF.disabled = off || !fg; ui.offF.disabled = off || !st.fingers;
-      for (const k of ['saveName', 'bind', 'saveExpo', 'name', 'expo', 'yaw']) ui[k].disabled = off;
+      for (const k of ['saveName', 'bind', 'saveExpo', 'name']) ui[k].disabled = off;
     }
     async function hello() {
       try {

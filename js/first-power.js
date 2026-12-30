@@ -20,6 +20,7 @@ window.FirstPower = (() => {
   // "model 0  disarmed  link  98%  thr ...  | rx quality  99%": its status line, once a second
   const status = l => { const m = /model (\d)\s.*link\s+(\d+)%( WEAK| LOST)?\s+thr/.exec(l); if (!m) return null; const q = /rx quality\s+(\d+)%(\s+FAILSAFE)?/.exec(l);
     return { cal: !l.includes('[NOT CALIBRATED]'), link: +m[2], lost: m[3] === ' LOST', rx: q ? +q[1] : 0, fs: !!(q && q[2]) }; };
+  const RANGE = 'Stick at its end already? This aircraft\'s stick range is below 100 %: set it to 100 % for this test (Settings → Transmitter).';
   // Eight numbers = the flight controller's receiver view (r): ... status > 1700 = link lost
   const channels = l => { const m = /^\s*(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})\s+(\d{3,4})(\s|$)/.exec(l); return m && { roll: +m[1], pitch: +m[2], thr: +m[3], yaw: +m[4], lost: +m[8] > 1700 }; };
   const angles = l => { const m = /roll\s+(-?[\d.]+)\s+pitch\s+(-?[\d.]+)/.exec(l); return m && !/link/.test(l) ? { roll: +m[1], pitch: +m[2] } : null; };
@@ -78,7 +79,8 @@ window.FirstPower = (() => {
             const wrong = Object.keys(AXES).find(k => k !== axis && (k === 'thr' ? s.thr > 1850 && axis !== 'yaw' : Math.abs(s[k] - 1500) > 400));
             const back = axis !== 'thr' && s[axis] < 1150;
             c.hint(back ? `${AXES[axis]} goes the wrong way. Pushed the other way? If not, calibrate again (step 3 of it sets the direction).`
-              : wrong && s[axis] < 1850 ? `That moves ${AXES[wrong]}. Wrong stick, or its middle wire is on the wrong pin.` : '');
+              : wrong && s[axis] < 1850 ? `That moves ${AXES[wrong]}. Wrong stick, or its middle wire is on the wrong pin.`
+              : axis !== 'thr' && s[axis] > 1720 ? RANGE : '');
             return s[axis] > 1900;
           });
           c.hint('');
@@ -188,7 +190,7 @@ window.FirstPower = (() => {
           if (s.lost) { c.hint('The receiver works but doesn\'t hear the transmitter. Is it on?'); return; }
           for (const k in AXES) { const r = seen[k] ||= [9999, 0]; r[0] = Math.min(r[0], s[k]); r[1] = Math.max(r[1], s[k]); }
           const left = Object.keys(AXES).filter(k => seen[k][0] > 1100 || seen[k][1] < 1900);
-          c.hint(left.length ? `Still to do: ${left.map(k => AXES[k]).join(', ')}.` : ''); return !left.length;
+          c.hint(left.length ? `Still to do: ${left.map(k => AXES[k]).join(', ')}.${left.every(k => k !== 'thr' && seen[k][0] < 1280 && seen[k][1] > 1720) ? ` ${RANGE}` : ''}` : ''); return !left.length;
         }, 180);
         return 'All four sticks arrive with full travel.';
       } },

@@ -12,11 +12,11 @@ class QuadSource {
   static TLM = '6e7a0002-4858-4b1d-9a3c-2f1e8d5c0a01';
   static NAME = 'HangarX-TX';
   static TRACKER = 'HangarX-TRK';
-  static TRK_LOST_S = 5;                    // no message for this long = lost (LOST_MS in track_ground)
+  static TRK_LOST_N = 5;                    // so many messages missed in a row = lost (lostMs() in lora_link.h)
 
   // fc_flags bits (rc_link.h RC_TLM_*)
   static F = { ARMED: 1, AUTO: 2, BARO: 4, GPS_FIX: 8, COMPASS: 16, HOME: 32, BATT_LOW: 64, BATT_CRIT: 128 };
-  static T = { SOURCE: 1, FIX: 2, ARMED: 4, BATT_LOW: 8, BATT_CRIT: 16 };   // LL_TRK_*
+  static T = { SOURCE: 1, FIX: 2, ARMED: 4, BATT_LOW: 8, BATT_CRIT: 16, SAVED: 64 };   // LL_TRK_*
   static PHASES = ['Flying', 'Auto-landing · link lost', 'Landing · battery critical', 'Return home · climbing',
                    'Return home · flying home', 'Return home · settling over home', 'Return home · landing', 'IMU FAILED · motors stopped',
                    'Landing · Land now (AUX)', 'Altitude hold', 'Position hold',
@@ -129,6 +129,7 @@ class QuadSource {
     if (page === 6 && dv.byteLength >= 7) {
       const home = dv.getUint16(3, true);
       st.p6 = { gs: dv.getUint16(1, true) / 100, home: home === 65535 ? null : home, event: dv.getUint8(5), problem: dv.getUint8(6) };
+      if (dv.byteLength >= 14) st.p6.link = { every: dv.getUint8(7) || 1, heard: dv.getUint16(8, true), missed: dv.getUint16(10, true), gapS: dv.getUint16(12, true) };
       return null;
     }
     if (page === 5 && dv.byteLength >= 20) return QuadSource.decodeTracker(dv, st.p6 || {}, cells);
@@ -205,10 +206,11 @@ class QuadSource {
   // LoRa tracker: LL_TRK_* flags in lora-link/include/lora_link.h.
   static decodeTracker(dv, g, cells) {
     const fl = dv.getUint8(2), since = dv.getUint16(16, true), ever = since !== 65535;
-    const lost = !ever || since > QuadSource.TRK_LOST_S, source = !!(fl & QuadSource.T.SOURCE), fix = !!(fl & QuadSource.T.FIX);
+    const every = g.link?.every || 1, saved = !!(fl & QuadSource.T.SAVED);     // saved = from before the ground unit restarted, age unknown
+    const lost = !ever || since > QuadSource.TRK_LOST_N * every, source = !!(fl & QuadSource.T.SOURCE), fix = !!(fl & QuadSource.T.FIX);
     const lat = dv.getInt32(4, true) / 1e7, lon = dv.getInt32(8, true) / 1e7, battV = dv.getUint16(14, true) / 100;
     const fixAge = dv.getUint8(18), phase = dv.getUint8(19), armed = !!(fl & QuadSource.T.ARMED), fresh = !lost;
-    const known = ever && !!(lat || lon);
+    const known = (ever || saved) && !!(lat || lon);
     const perCell = battV > 0 ? battV / Math.max(1, cells || 3) : null;
     return {
       t: Date.now(), tracker: true, roll: null, pitch: null, heading: null, vs: null,      // not in the message: never shown
@@ -216,15 +218,19 @@ class QuadSource {
       battery: perCell == null ? null : Math.max(0, Math.min(100, (perCell - 3.3) / 0.9 * 100)), fuel: null, voltage: battV > 0 ? battV : null,
       sats: dv.getUint8(3), acc: null, rssi: null, linkq: lost ? 0 : dv.getUint8(1), radioLost: lost, fresh, armed: armed && fresh,
       lat: fix && fresh ? lat : 0, lon: fix && fresh ? lon : 0, homeM: g.home ?? null,
-      last: known ? { lat, lon, ageS: since + fixAge, atLeast: fixAge === 255 } : null,    // where it was last seen, also without signal
+      trk: g.link || null,
+      last: !known ? null : saved ? { lat, lon, noAge: true } : { lat, lon, ageS: since + fixAge, atLeast: fixAge === 255 },    // where it was last seen, also without signal
       phase: lost ? 'No signal' : !source ? 'No flight data' : armed ? (QuadSource.SHORT[phase] || 'Flying') : 'Disarmed',
       phaseCode: fresh && source ? phase : null, eventCode: null, event: '',
       alert: g.problem === 1 ? 'Tracker not set up · type mhz and id on its USB port'
            : g.problem === 2 ? 'Tracker: the LoRa module has a problem · see its screen'
+           : lost && g.problem === 3 ? 'Another tracker is heard, not yours · type show on both boards: the id must be the same'
+           : lost && g.problem === 4 ? 'Tracker programs don\'t match · upload both boards again'
            : !ever ? null
            : lost ? 'No signal from the tracker · last heard ' + (since < 120 ? `${since} s` : `${Math.round(since / 60)} min`) + ' ago'
            : (fl & QuadSource.T.BATT_CRIT) ? 'Battery critical · land now' : null,
       notice: !ever ? 'Waiting for the tracker in the aircraft' : !lost && !source ? 'Tracker has no data from the flight controller or GPS'
+            : !lost && (fl & QuadSource.T.BATT_LOW) ? 'Flight battery low · land soon'
             : !lost && !fix ? 'Aircraft has no GPS fix · the position is an old one' : null,
     };
   }

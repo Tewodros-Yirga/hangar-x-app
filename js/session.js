@@ -28,7 +28,7 @@
   // ---------- Header ----------
   $('title').textContent = new Date(session.start).toLocaleString('en-US',
     { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
-  $('meta').textContent = `${session.aircraft || 'Aircraft'} · ${session.source || ''} · ${fmt(T)}`;
+  $('meta').textContent = `${session.aircraft || 'Aircraft'} · ${session.bb ? 'flight recorder' : session.source || ''} · ${fmt(T)}`;
 
   // ---------- Score ----------
   if (A && A.score == null) {
@@ -47,6 +47,34 @@
     $('mRec').textContent = A.deviations.length ? `${A.avgRecovery.toFixed(1)} s` : '—';
   } else {
     $('grade').textContent = 'Too short to score';
+  }
+
+  // ---------- Flight review: plain advice from the recording ----------
+  if (session.source !== 'phone') {
+    let R = null; try { R = FlightReview.analyze(session, rows, { cells: session.cells || SET.cells || 3 }); } catch (e) { console.error(e); }
+    if (R && R.items.length) {
+      const n = l => R.items.filter(i => i.level === l).length, fix = n('fix'), check = n('check');
+      $('review').hidden = false;
+      $('reviewSum').textContent = fix ? `Sort out ${fix === 1 ? 'one thing' : `${fix} things`} before the next flight${check ? `, and look at ${check} more` : ''}.` : check ? `${check === 1 ? 'One thing' : `${check} things`} to look at.` : n('good') ? 'Nothing stands out.' : '';
+      $('reviewSum').hidden = !$('reviewSum').textContent;
+      const WORD = { fix: 'Fix first', check: 'Check', info: 'Note' };
+      for (const it of R.items.filter(i => i.level !== 'good')) {
+        const d = document.createElement('div'); d.className = `fr-item ${it.level}`;
+        const put = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; d.append(e); return e; };
+        put('span', 'fr-tag', WORD[it.level]); put('b', '', it.title); put('span', 'fr-text', it.text);
+        if (it.suggest) put('span', 'fr-do', `Suggestion: ${it.suggest}`);
+        if (it.at != null) { const b = put('button', 'chip', `Show ${fmt(it.at)}`); b.type = 'button'; b.onclick = () => { seek(Math.max(0, it.at - 1000)); chart.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }; }
+        $('reviewList').append(d);
+      }
+      const good = R.items.filter(i => i.level === 'good').map(i => i.title);
+      $('reviewGood').hidden = !good.length; $('reviewGood').textContent = `Good: ${good.join(' · ')}`;
+    }
+  }
+  // The battery pack of this flight (Flight log -> Progress compares them)
+  if (['quad', 'plane', 'tracker'].includes(session.source) && !session.sim && !/\(sim\)$/i.test(session.aircraft || '')) {
+    const b = $('packBtn'), show = () => { b.textContent = session.pack ? `Battery pack: ${session.pack}` : 'Battery pack: not set'; };
+    b.hidden = false; $('review').hidden = false; show();
+    b.onclick = async () => { const p = await Packs.pick(session.pack || '', 'Which battery flew this?'); if (p == null) return; session.pack = p; show(); Sessions.add(session).catch(e => UI.toast(`Could not save: ${e.message}`)); };
   }
 
   // ---------- Deviation list (click to jump) ----------

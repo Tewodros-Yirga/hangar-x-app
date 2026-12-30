@@ -68,7 +68,7 @@
           <div class="btn-row wrap" id="bTx"></div>
           <h3 style="margin-top:12px">Terminal</h3>
           <pre id="bOut" class="bench-out" aria-live="polite"></pre>
-          <form id="bForm" class="bench-in"><input id="bLine" autocomplete="off" placeholder="type a command (h = help)"><button class="btn" type="submit">Send</button></form>
+          <form id="bForm" class="bench-in"><input id="bLine" aria-label="Command for the board" autocomplete="off" placeholder="type a command (h = help)"><button class="btn" type="submit">Send</button></form>
         </div>
       </div>
     </section>
@@ -77,6 +77,7 @@
       <div class="log-head">
         <span class="count" id="count"></span>
         <div class="spacer"></div>
+        <button class="btn primary" type="button" id="progress">Progress</button>
         <button class="btn" type="button" id="sample">+ Sample flight</button>
       </div>
       <div id="list" class="sessions"></div>
@@ -97,6 +98,10 @@
   <script src="js/anim.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/sessions.js"></script>
+  <script src="js/stability.js"></script>
+  <script src="js/flight-review.js"></script>
+  <script src="js/packs.js"></script>
+  <script src="js/flight-progress.js"></script>
   <script src="js/flight-log.js"></script>
   <script src="js/quad-source.js"></script>
   <script src="js/tx-settings.js"></script>

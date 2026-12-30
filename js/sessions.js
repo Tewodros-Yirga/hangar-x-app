@@ -26,7 +26,10 @@ const Sessions = (() => {
     const plane = k('gs_mps') >= 0;
     // Newer recorders add health columns (2026-12-23): kept when the file has them
     const EXTRA = [['vib', 'vib_g'], ['accPeak', 'acc_peak_g'], ['overruns', 'overruns'], ['imuTemp', 'imu_temp_c'],
-                   ['bootIdf', 'boot_reason'], ['reset', 'reset'], ['inAir', 'in_air'], ['windN', 'wind_n'], ['windE', 'wind_e']]
+                   ['bootIdf', 'boot_reason'], ['reset', 'reset'], ['inAir', 'in_air'], ['windN', 'wind_n'], ['windE', 'wind_e'],
+                   // for the flight review (flight-review.js)
+                   ['rRoll', 'rate_roll'], ['rPitch', 'rate_pitch'], ['rYaw', 'rate_yaw'], ['wRoll', 'want_roll'], ['wPitch', 'want_pitch'],
+                   ['landing', plane ? 'auto' : 'landing'], ['fuel', 'fuel_pct']]
       .filter(([, c]) => k(c) >= 0);
     let hdg = 0, lastT = null;
     const cellCount = Math.max(1, cells || 3);
@@ -51,9 +54,14 @@ const Sessions = (() => {
     if (frames.length < 2) throw new Error('too short to replay');
     const t0 = frames[0][0]; for (const f of frames) f[0] -= t0;   // the ring may start mid-flight: replay from 0
     const end = Date.now(), start = end - frames[frames.length - 1][0];
-    return { id: end, start, end, aircraft: plane ? 'Plane (flight recorder)' : 'Quad (blackbox)', source: plane ? 'plane' : 'quad',
+    let h = 5381; for (let i = 0; i < csv.length; i += 7) h = (h * 33 + csv.charCodeAt(i)) >>> 0;      // the same flight read twice = the same mark
+    return { id: end, start, end, bb: `${frames.length}-${h.toString(36)}`, aircraft: plane ? 'Plane (flight recorder)' : 'Quad (blackbox)', source: plane ? 'plane' : 'quad',
              servos: plane, fields: [...FIELDS, 'thr', 'm1', 'm2', 'm3', 'm4', 'volts', ...EXTRA.map(([f]) => f)], frames };
   }
+
+  // A flight-recorder file read after a flight that the Live screen recorded too: the same flight, not another one.
+  // (The recorder has no clock: judged by the aircraft and by being read within 12 hours of the recording.)
+  const isCopy = (s, list) => !!s.bb && list.some(o => !o.bb && !o.sim && o.aircraft === s.aircraft && ['quad', 'plane'].includes(o.source) && s.end >= o.end && s.end - o.end < 12 * 3600e3);
 
   // Headline numbers for the list
   function summary(session) {
@@ -98,6 +106,6 @@ const Sessions = (() => {
 
   return {
     all: DB.all, get: DB.get, add: DB.put, addAll: DB.putAll, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
-    rows, summary, generateSample, hasFix, FIELDS, fromBlackbox,
+    rows, summary, generateSample, hasFix, FIELDS, fromBlackbox, isCopy,
   };
 })();

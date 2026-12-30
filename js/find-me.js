@@ -7,13 +7,15 @@ window.Finder = (() => {
   let last = null, savedAt = 0;
   try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.t)) last = p; } catch { /* nothing saved */ }
 
-  // p = { lat, lon, ageS, atLeast, altFt, name }
+  // p = { lat, lon, ageS, atLeast, noAge, altFt, name }   atLeast: at least that old. noAge: the tracker's
+  // ground unit had it from before a restart, nobody knows when: only better than nothing.
   function seen(p) {
     if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !(p.lat || p.lon)) return;
+    if (p.noAge && last) return;
     const t = Date.now() - (p.ageS || 0) * 1000;
-    if (last && t < last.t - 2000 && !p.atLeast) return;                      // older than what we have
-    if (last && p.atLeast && last.lat === p.lat && last.lon === p.lon) return; // same place, age unknown: keep the better age
-    last = { lat: p.lat, lon: p.lon, t, atLeast: !!p.atLeast, altFt: Number.isFinite(p.altFt) ? Math.round(p.altFt) : null, name: p.name || 'Aircraft' };
+    if (last && !last.noAge && t < last.t - 2000) return;                     // older than what we have
+    if (last && p.atLeast && last.lat === p.lat && last.lon === p.lon && !last.noAge) return; // same place, age unknown: keep the better age
+    last = { lat: p.lat, lon: p.lon, t, atLeast: !!p.atLeast, noAge: !!p.noAge, altFt: Number.isFinite(p.altFt) ? Math.round(p.altFt) : null, name: p.name || 'Aircraft' };
     if (Date.now() - savedAt > 2000) save();
   }
   function save() { if (!last) return; savedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(last)); } catch { /* storage full: still in memory */ } }
@@ -60,7 +62,7 @@ window.Finder = (() => {
       }
       dial.classList.toggle('idle', !w); dial.classList.toggle('near', !!near);
       way1.textContent = !w ? (err || 'Looking for your own position…') : near ? 'You are there. Look around, also up in the trees.' : hasC ? `Follow the arrow · ${WIND[Math.round(w.deg / 45) % 8]}` : `Walk ${WIND[Math.round(w.deg / 45) % 8]} (${Math.round(w.deg) % 360}°) · no compass here: up is north`;
-      info.textContent = `Last seen ${last.atLeast ? 'more than ' : ''}${ago(age)}${last.altFt != null ? ` at ${Math.round(U.alt(last.altFt))} ${U.altShort} height` : ''}${me ? ` · your GPS ±${Math.round(me.acc)} m${Date.now() - meT > 15000 ? ' (old)' : ''}` : ''}`;
+      info.textContent = `${last.noAge ? 'Seen before the tracker restarted, time unknown' : `Last seen ${last.atLeast ? 'more than ' : ''}${ago(age)}`}${last.altFt != null ? ` at ${Math.round(U.alt(last.altFt))} ${U.altShort} height` : ''}${me ? ` · your GPS ±${Math.round(me.acc)} m${Date.now() - meT > 15000 ? ' (old)' : ''}` : ''}`;
       pos.textContent = `${last.name} · ${last.lat.toFixed(6)}, ${last.lon.toFixed(6)}`;
     }
     const at = () => `${last.lat.toFixed(6)},${last.lon.toFixed(6)}`;

@@ -32,6 +32,14 @@
       <span class="count" id="meta"></span>
     </div>
 
+    <section class="card fr" id="review" hidden>
+      <h3>Flight review <button type="button" class="info-btn" data-info-title="Flight review" data-info-body="Worked out from the recording. The limits are our own rules of thumb, not a standard, and every line is a suggestion. Change one thing, fly again, then compare the two flights. A flight recorder file (Settings, Bench, Blackbox) shows much more than a Live recording." aria-label="About the flight review">i</button></h3>
+      <p class="fr-sum" id="reviewSum"></p>
+      <div id="reviewList"></div>
+      <p class="fr-good" id="reviewGood" hidden></p>
+      <button class="btn" type="button" id="packBtn" hidden></button>
+    </section>
+
     <div class="pb-grid">
       <section class="card pb-inst">
         <h3>Playback <span id="pbPhase"></span></h3>
@@ -125,6 +133,8 @@
   <script src="js/sessions.js"></script>
   <script src="js/stability.js"></script>
   <script src="js/quad-source.js"></script>
+  <script src="js/flight-review.js"></script>
+  <script src="js/packs.js"></script>
   <script src="js/session.js"></script>
   <script type="module" src="js/twin-3d.js"></script>
 </body>
