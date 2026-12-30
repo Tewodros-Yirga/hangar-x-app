@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · DIY Engine Lab</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/engine.css">
+</head>
+<body class="design-page project-page eng-page" data-project="engine">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <span class="dz-name">Hangar-X DIY Engine Lab</span>
+      <span class="dz-sub">Future aspiration · how engines work from zero · wire, magnets, pistons &amp; substitutions</span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="proj" id="projMain">
+    <div class="subnav dz-modes nine proj-modes" role="tablist" aria-label="Design workspace">
+      <a role="tab" href="design.html">3D</a>
+      <a role="tab" href="schematic.html">Schematic</a>
+      <a role="tab" href="sketch.html">Sketch</a>
+      <a role="tab" href="plan.html">Budget</a>
+      <a role="tab" href="project-q.html">Project-Q</a>
+      <a role="tab" href="project-c.html">Project-C</a>
+      <a role="tab" href="project-q400.html">Q400</a>
+      <a role="tab" href="project-lora.html">LoRa</a>
+      <a role="tab" href="project-engine.html" aria-selected="true">Engine</a>
+    </div>
+
+    <nav class="proj-toc" aria-label="Engine lab sections">
+      <a href="#overview">Overview</a>
+      <a href="#safety">Safety</a>
+      <a href="#principles">First principles</a>
+      <a href="#cutaways">How it runs</a>
+      <a href="#compare">Engine types</a>
+      <a href="#anatomy">Part by part</a>
+      <a href="#build">Step-by-step build</a>
+      <a href="#subs">Substitutions</a>
+      <a href="#lab">Calculators</a>
+      <a href="#clearances">Clearances</a>
+      <a href="#trouble">Troubleshooting</a>
+      <a href="#roadmap">Roadmap</a>
+      <span class="spacer"></span>
+      <button class="btn" id="printBtn" type="button">Print</button>
+    </nav>
+
+    <!-- Hero -->
+    <section class="proj-hero" id="overview">
+      <div>
+        <h1>DIY <span>Engine Lab</span></h1>
+        <p>Long-term knowledge base for building your own aircraft propulsion from simple, understandable parts — from a 20-minute copper-wire desk motor, to a real hand-wound brushless motor that flies your plane, to safe piston trainers, all the way up to rebuilding and machining a real internal combustion engine.</p>
+        <div class="eng-hero-badges">
+          <span class="eng-tag y">Aspiration · Knowledge Lab</span>
+          <span class="eng-tag g">No shopping changes</span>
+          <span class="eng-tag b">Addis air (~2,350 m) built in</span>
+          <span class="eng-tag r">Safety boundaries marked</span>
+        </div>
+        <div class="proj-progress" id="engProgress"></div>
+      </div>
+      <div class="kpis proj-kpis" id="engKpis"></div>
+    </section>
+
+    <!-- Safety -->
+    <section class="dz-card proj-card eng-safety" id="safety">
+      <div class="dz-card-head"><h3>Safety first — what can hurt you</h3><span class="pill accent-rose">Read before building</span></div>
+      <div class="eng-safety-grid" id="engSafety"></div>
+    </section>
+
+    <!-- First Principles -->
+    <section class="dz-card proj-card" id="principles">
+      <div class="dz-card-head"><h3>Part 1 · How engines work from the very first step</h3><span class="pill accent-cyan">First principles</span></div>
+      <div class="eng-grid-3" id="engPrinciples"></div>
+      <div style="margin-top:14px">
+        <h4 class="proj-h4">Why fuel flies so far vs. why batteries win for DIY</h4>
+        <div class="eng-sim-bar" style="margin-bottom:8px">
+          <div class="seg" role="group" aria-label="Energy view">
+            <button class="seg-btn" type="button" data-eng-energy="eff" aria-pressed="true">Usable shaft energy (after efficiency)</button>
+            <button class="seg-btn" type="button" data-eng-energy="raw" aria-pressed="false">Raw stored energy (MJ/kg)</button>
+          </div>
+        </div>
+        <div class="eng-bars" id="engEnergyBars"></div>
+      </div>
+    </section>
+
+    <!-- Interactive Animated Cutaways -->
+    <section class="dz-card proj-card" id="cutaways">
+      <div class="dz-card-head"><h3>Interactive cutaways · watch every moving piece</h3><span class="pill accent-emerald">Live physics</span></div>
+      <div class="eng-sim-grid">
+        <!-- Piston Cutaway -->
+        <div class="eng-sim-box">
+          <div class="eng-sim-bar">
+            <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Piston Engine Cutaway</b>
+            <span class="spacer"></span>
+            <div class="seg" role="group" aria-label="Piston cycle type">
+              <button class="seg-btn" type="button" data-pcycle="4t" aria-pressed="true">4-Stroke</button>
+              <button class="seg-btn" type="button" data-pcycle="2t" aria-pressed="false">2-Stroke</button>
+              <button class="seg-btn" type="button" data-pcycle="diesel" aria-pressed="false">Model Diesel</button>
+            </div>
+          </div>
+          <svg id="engPistonSvg" viewBox="0 0 360 360" role="img" aria-label="Animated piston engine cutaway"></svg>
+          <div class="eng-phase-readout">
+            <b id="engPPhase">Intake</b>
+            <span class="eng-mono" id="engPAngle">0° · TDC</span>
+          </div>
+          <p class="eng-phase-desc" id="engPDesc"></p>
+          <div class="eng-sim-bar">
+            <button class="btn sm primary" type="button" id="engPPlay">Pause</button>
+            <button class="btn sm" type="button" data-pstep="0">Intake</button>
+            <button class="btn sm" type="button" data-pstep="1">Compress</button>
+            <button class="btn sm" type="button" data-pstep="2">Power</button>
+            <button class="btn sm" type="button" data-pstep="3">Exhaust</button>
+          </div>
+          <div class="eng-slider-row">
+            <label for="engPAngleSlider">Crank</label>
+            <input id="engPAngleSlider" type="range" min="0" max="719" value="0">
+            <span class="eng-mono" id="engPSpeedLbl">Slow-mo</span>
+          </div>
+          <div class="eng-slider-row">
+            <label for="engPSpeed">Speed</label>
+            <input id="engPSpeed" type="range" min="15" max="240" value="85">
+            <span class="eng-mono" id="engPSpeedVal">85°/s</span>
+          </div>
+        </div>
+
+        <!-- BLDC Cutaway -->
+        <div class="eng-sim-box">
+          <div class="eng-sim-bar">
+            <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Brushless Outrunner (12N14P)</b>
+            <span class="spacer"></span>
+            <button class="btn sm" type="button" id="engMDir">Dir: CW</button>
+          </div>
+          <svg id="engMotorSvg" viewBox="0 0 360 360" role="img" aria-label="Animated 12-slot 14-pole brushless outrunner motor"></svg>
+          <div class="eng-phase-readout">
+            <b id="engMPhase">Step 1 · U+ V−</b>
+            <span class="eng-mono" id="engMAngle">0° mech</span>
+          </div>
+          <p class="eng-phase-desc" id="engMDesc"></p>
+          <div class="eng-sim-bar">
+            <button class="btn sm primary" type="button" id="engMPlay">Pause</button>
+            <button class="btn sm" type="button" id="engMStep">Next step (1/6)</button>
+            <span class="spacer"></span>
+            <span class="eng-tag y">U · Amber</span>
+            <span class="eng-tag g">V · Green</span>
+            <span class="eng-tag b">W · Cyan</span>
+          </div>
+          <div class="eng-slider-row">
+            <label for="engMSpeed">Speed</label>
+            <input id="engMSpeed" type="range" min="10" max="180" value="45">
+            <span class="eng-mono" id="engMSpeedVal">45°/s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Propeller airfoil diagram -->
+      <div class="eng-sim-box" style="margin-top:12px">
+        <div class="eng-sim-bar">
+          <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Propeller Blade Section · Rotating Wing</b>
+          <span class="spacer"></span>
+          <span class="eng-mono" id="engPropReadout">α = 8.0°</span>
+        </div>
+        <div class="eng-grid-2" style="align-items:center">
+          <svg id="engPropSvg" viewBox="0 0 420 190" role="img" aria-label="Propeller blade airfoil angle of attack and thrust diagram"></svg>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <p class="hint" style="margin:0">Every slice of a spinning propeller moves sideways (<b>ωr</b>) while the plane moves forward (<b>V</b>). Their sum is the relative wind hitting the blade. The blade's angle minus the wind angle is its <b>angle of attack (α)</b> — keep α around 4–12° for strong lift (thrust) without stalling.</p>
+            <div class="eng-slider-row">
+              <label for="engPropPitch">Blade angle</label>
+              <input id="engPropPitch" type="range" min="6" max="42" value="22">
+              <span class="eng-mono" id="engPropPitchVal">22°</span>
+            </div>
+            <div class="eng-slider-row">
+              <label for="engPropV">Forward speed</label>
+              <input id="engPropV" type="range" min="0" max="30" value="10">
+              <span class="eng-mono" id="engPropVVal">10 m/s</span>
+            </div>
+            <div id="engPropState" class="eng-done-box"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Engine Types Compare -->
+    <section class="dz-card proj-card" id="compare">
+      <div class="dz-card-head"><h3>Which engine family fits your goal?</h3><span class="pill">Honest comparison</span></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table" id="engCompareTable"></table>
+      </div>
+    </section>
+
+    <!-- Part-by-Part Encyclopedia -->
+    <section class="dz-card proj-card" id="anatomy">
+      <div class="dz-card-head"><h3>Every single part, explained bit by bit</h3><span class="pill" id="engPartCount"></span></div>
+      <div class="proj-parts-bar" id="engPartBar"></div>
+      <div class="eng-parts-grid" id="engPartsGrid"></div>
+    </section>
+
+    <!-- Step-by-Step Build Guide -->
+    <section class="dz-card proj-card" id="build">
+      <div class="dz-card-head"><h3>Part 2 · Step-by-step build ladder (simple → flyable → IC)</h3><span class="pill accent-emerald">4 stages</span></div>
+      <p class="hint" style="margin:0 0 10px">Don't jump straight to machining a combustion engine from scratch. Each stage teaches real physics and mechanics using parts you can actually find, so every stage succeeds.</p>
+      <div class="proj-parts-bar" id="engStageTabs"></div>
+      <div id="engStageView"></div>
+    </section>
+
+    <!-- Substitution Matrix -->
+    <section class="dz-card proj-card" id="subs">
+      <div class="dz-card-head"><h3>What can substitute what? (Scrap &amp; local parts)</h3><span class="pill" id="engSubCount"></span></div>
+      <div class="proj-parts-bar" id="engSubBar"></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table" id="engSubTable"></table>
+      </div>
+    </section>
+
+    <!-- Engineering Calculators -->
+    <section class="dz-card proj-card" id="lab">
+      <div class="dz-card-head"><h3>Design calculators (Addis Ababa air included)</h3><span class="pill accent-cyan">Live math</span></div>
+      <div class="eng-calc-grid">
+        <!-- Piston calc -->
+        <div class="eng-calc">
+          <h4>Piston Engine Estimator</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Bore (mm)<input id="cpBore" type="number" min="5" max="120" step="0.5" value="18"></label>
+            <label class="eng-field">Stroke (mm)<input id="cpStroke" type="number" min="5" max="120" step="0.5" value="16"></label>
+            <label class="eng-field">Cylinders<input id="cpCyl" type="number" min="1" max="8" step="1" value="1"></label>
+            <label class="eng-field">RPM<input id="cpRpm" type="number" min="500" max="25000" step="500" value="10000"></label>
+            <label class="eng-field">Cycle<select id="cpCycle"><option value="2t">2-Stroke</option><option value="4t">4-Stroke</option></select></label>
+            <label class="eng-field">Clearance vol (cc)<input id="cpClear" type="number" min="0.05" max="50" step="0.05" value="0.55"></label>
+            <label class="eng-field">Altitude (m)<input id="cpAlt" type="number" min="0" max="5000" step="50" value="2350"></label>
+            <label class="eng-field">Vol. eff. (%)<input id="cpVe" type="number" min="30" max="110" step="5" value="65"></label>
+          </div>
+          <div class="eng-out-grid" id="cpOut"></div>
+          <p class="hint" style="margin:0;font-size:11.5px">Power estimate is rough naturally aspirated shaft output, derated for thin air at your altitude (Addis Ababa ≈ 2,350 m).</p>
+        </div>
+
+        <!-- BLDC calc -->
+        <div class="eng-calc">
+          <h4>BLDC Motor Rewind Estimator</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Stator dia (mm)<input id="cmDia" type="number" min="10" max="80" step="1" value="22"></label>
+            <label class="eng-field">Stator height (mm)<input id="cmH" type="number" min="4" max="40" step="1" value="12"></label>
+            <label class="eng-field">Turns per tooth<input id="cmTurns" type="number" min="3" max="60" step="1" value="12"></label>
+            <label class="eng-field">Termination<select id="cmTerm"><option value="wye">Wye / Star (Y)</option><option value="delta">Delta (Δ)</option></select></label>
+            <label class="eng-field">Battery cells<select id="cmCells"><option value="2">2S (7.4 V)</option><option value="3" selected>3S (11.1 V)</option><option value="4">4S (14.8 V)</option><option value="6">6S (22.2 V)</option></select></label>
+            <label class="eng-field">Poles (magnets)<select id="cmPoles"><option value="14" selected>14 (12N14P)</option><option value="12">12 (9N12P)</option><option value="10">10 (12N10P)</option></select></label>
+          </div>
+          <div class="eng-out-grid" id="cmOut"></div>
+          <div class="eng-wind-seq" id="cmSeq"></div>
+          <p class="hint" style="margin:0;font-size:11.5px">Kv varies ±15–25% with magnet strength &amp; air gap — treat as a starting target, then measure unloaded RPM on the bench.</p>
+        </div>
+
+        <!-- Prop calc -->
+        <div class="eng-calc">
+          <h4>Static Propeller Thrust</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Diameter (in)<input id="prDia" type="number" min="3" max="40" step="0.5" value="10"></label>
+            <label class="eng-field">Pitch (in)<input id="prPitch" type="number" min="2" max="24" step="0.5" value="4.5"></label>
+            <label class="eng-field">RPM<input id="prRpm" type="number" min="1000" max="30000" step="250" value="8500"></label>
+            <label class="eng-field">Altitude (m)<input id="prAlt" type="number" min="0" max="5000" step="50" value="2350"></label>
+            <label class="eng-field">Prop efficiency (%)<input id="prEff" type="number" min="40" max="85" step="5" value="65"></label>
+            <label class="eng-field">Plane weight (g)<input id="prMass" type="number" min="100" max="15000" step="50" value="1200"></label>
+          </div>
+          <div class="eng-out-grid" id="prOut"></div>
+          <p class="hint" style="margin:0;font-size:11.5px">Uses empirical static model-prop formula scaled by local air density ρ. Verify with a kitchen-scale stand before flying.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clearances -->
+    <section class="dz-card proj-card" id="clearances">
+      <div class="dz-card-head"><h3>Tolerances &amp; clearances that make or break an engine</h3><span class="pill">Real numbers</span></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table" id="engClearTable"></table>
+      </div>
+    </section>
+
+    <!-- Troubleshooting -->
+    <section class="dz-card proj-card proj-trouble-card" id="trouble">
+      <div class="dz-card-head"><h3>Troubleshooting &amp; what breaks first</h3><span class="pill accent-rose" id="engTroubleCount"></span></div>
+      <div class="proj-parts-bar" id="engTroubleBar"></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table trouble-table" id="engTroubleTable"></table>
+      </div>
+    </section>
+
+    <!-- Roadmap -->
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Learning &amp; future engine roadmap</h3><span class="pill accent-emerald" id="engRoadCount"></span></div>
+      <ul class="eng-road" id="engRoad"></ul>
+      <div class="proj-parts-bar" style="margin-top:10px">
+        <span class="hint" style="margin:0">Progress is saved on this device.</span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="engRoadClear" type="button">Untick all</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="eng-modal" id="engModal" hidden role="dialog" aria-modal="true" aria-labelledby="engModalTitle">
+    <div class="eng-modal-card">
+      <h4 id="engModalTitle"></h4>
+      <p id="engModalBody"></p>
+      <button class="btn primary" id="engModalClose" type="button">Close</button>
+    </div>
+  </div>
+
+  <script src="js/settings.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/project-engine-data.js"></script>
+  <script src="js/project-engine.js"></script>
+</body>
+</html>
