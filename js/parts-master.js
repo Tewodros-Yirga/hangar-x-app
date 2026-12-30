@@ -129,6 +129,58 @@ const HX_BOM = (() => {
   ] };
   const PLANEFC = { key: 'pfc', title: 'Plane flight controller and sensors', items: fcItems('c') };
 
+  // ------------------------------------------- LoRa long-range link (lora-link/)
+  const E32 = (id, pid, have, note) => ({ id, pid, name: 'E32-900T20D LoRa module (EBYTE, SX1276, 862–930 MHz, UART)', n: 1, need: 'req', shop: [['lora-e32-transmitter-receiver-module', 1]], have, sch: ['e32*1'], note,
+    ask: 'Exactly E32-900T20D: "900" is the band, "20" the power (20 dBm), "D" the type with pins. An E32-433 can\'t talk to it. Is the antenna in the box?' });
+  const ANT = (id, pid) => ({ id, pid, name: 'Antenna 868/915 MHz with SMA-MALE plug', n: 1, need: 'req', shop: [], local: 'first look in the module\'s box: Vector 4 lists the module with an 862–930 MHz SMA antenna. They sell no separate one, so ask them if yours came without',
+    note: 'Never transmit without it: the power goes back into the module and can damage it. SMA male = a pin in the middle and the thread INSIDE the nut. Not an RP-SMA one, and not a 2.4 GHz Wi-Fi or nRF24 antenna: they look the same.' });
+  const LCAP = (id, pid) => ({ id, pid, name: 'Capacitor 100 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '100 µF']], have: 'Check your box: two are already planned for the nRF24 radios.', sch: ['capacitor:100uF*1'], note: 'Right at the module, across VCC and GND. The long leg is +.' });
+  const LAIR = { key: 'lair', title: 'LoRa: unit in the aircraft (tracker)', items: [
+    E32('la-e32', 'la-e32', 'yes', 'This is the one you have. Never tried yet. It can only talk to a second E32-900, never to an nRF24.'), ANT('la-ant', 'la-ant'),
+    { id: 'la-esp32', pid: 'la-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, aircraft)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], have: 'The one you have is meant for the transmitter. You can borrow it for the bench test.', mass: 10, sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
+    LCAP('la-cap', 'la-cap'),
+    { id: 'la-tap', pid: 'la-tap', name: 'Resistor 1 kΩ (telemetry tap)', n: 1, need: 'req', shop: [['resistor', 1, '1 kΩ']], have: 'yes', sch: ['resistor:1k*1'], note: 'Between the flight controller\'s GPIO 4 and this ESP32\'s GPIO 34. It only listens, so a fault here can\'t stop the normal telemetry.' },
+    LED('la-led', 'la-led', 'LoRa, aircraft', 'yes'),
+  ] };
+  const LGROUND = { key: 'lground', title: 'LoRa: unit on the ground', items: [
+    E32('lg-e32', 'lg-e32', undefined, 'The SECOND one. Without it there is no link at all.'), ANT('lg-ant', 'lg-ant'),
+    { id: 'lg-esp32', pid: 'lg-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, ground)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
+    LCAP('lg-cap', 'lg-cap'),
+    OLED('lg-oled', 'lg-oled', 'LoRa, ground', 'You have two: one is for the transmitter, the other is free until the flight controller is built.'),
+    BUZ('lg-buzzer', 'lg-buzz', 'LoRa, ground', '5 V'), NPN('lg-npn', 'lg-npn', 'LoRa, ground', 'GPIO 27'), LED('lg-led', 'lg-led', 'LoRa, ground', 'yes'),
+  ] };
+  const LRX = { key: 'lrx', title: 'LoRa control link: receiver (later, after the tracker works)', items: [
+    { id: 'lr-unit', pid: 'lr-unit', name: 'The aircraft unit above, with another program and one wire moved', n: 1, need: 'opt', shop: [], local: 'nothing to buy', sch: ['esp32*1', 'e32*1', 'capacitor:100uF*1', 'rgbled*1', 'resistor:330*2'], note: 'It takes the place of the nRF24 receiver. On the flight controller, take the 2 kΩ of the PPM divider out: this receiver already gives 3.3 V.' },
+    BUZ('lr-buzzer', 'lr-buzz', 'LoRa receiver, lost-model alarm', '5 V'), NPN('lr-npn', 'lr-npn', 'LoRa receiver', 'GPIO 27'),
+  ] };
+  const LTX = { key: 'ltx', title: 'LoRa control link: transmitter (later, after the tracker works)', items: [
+    { id: 'lt-tx', pid: 'lt-tx', name: 'Your nRF24 transmitter, finished and calibrated', n: 1, need: 'opt', shop: [], local: 'Project-Q, phase 1',
+      sch: ['esp32*1', 'ams1117*1', 'thumbstick*2', 'switch*2', 'switch3*2', 'rgbled*1', 'resistor:330*2', 'buzzer*1', 'aapack*1', 'resistor:220k*1', 'resistor:100k*5', 'capacitor:100nF*1', 'npn*1', 'resistor:1k*5', 'resistor:470*4'], note: 'Sticks, switches and battery stay as they are. Only the radio is swapped, on the same five pins.' },
+    { id: 'lt-e32', pid: 'lt-e32', name: 'E32, antenna and 100 µF from the ground unit', n: 1, need: 'opt', shop: [], local: 'nothing to buy', sch: ['e32*1', 'capacitor:100uF*1'], note: 'In place of the nRF24, powered by the same 3.3 V adapter board.' },
+  ] };
+
+  // ---------------------------------------------------------- Q400 twin airframe
+  // Its flight controller is the plane's (list pfc): same board, same program, so it is never listed twice.
+  const MOVE = 'The same as the quad\'s: you can move them over instead of buying again.';
+  const Q400 = { key: 'q400', title: 'Q400: airframe, two motors, servos, power', items: [
+    { id: 'q4-foam', pid: 'foamboard', name: 'LIGHT foam board 5 mm (KT board / depron type), 50 × 70 cm sheets', n: 8, need: 'req', shop: [], local: 'stationery, sign or craft shop', mass: 45, ask: 'Weigh a sheet: 50 × 70 cm should be about 90 g or less. Paper-faced board is often heavier, and this plane has no weight to spare.', note: 'The parts need about 1.45 m² (4.2 sheets); 8 sheets leave room for the long pieces and a mistake. The mass is what stays in the plane.' },
+    { id: 'q4-ply', pid: 'q4-ply', name: 'Plywood 3 mm, about 20 × 30 cm (2 firewalls, 4 nacelle ribs, gear ribs, wing seats)', n: 1, need: 'req', shop: [], local: 'hardware or hobby shop', mass: 20 },
+    { id: 'q4-spar', pid: 'q4-spar', name: 'Wing spars: carbon tube 10 mm, 52 cm + 2 × carbon tube 8 mm, 31 cm', n: 1, need: 'req', shop: [], local: 'hobby or kite shop. Instead: a straight 12 mm hardwood dowel in the middle and 8 mm dowels outside', mass: 45, note: 'Sizes are outside / inside 10/8 and 8/6 mm. The bending check is in Project-Q400 → Materials. Bamboo varies from stick to stick: load-test it first.' },
+    { id: 'q4-link', pid: 'pushrods', name: 'Control horns, pushrods, hinge tape, 3 mm bamboo sticks, M4 nylon bolts', n: 1, need: 'req', shop: [], local: 'hobby or hardware shop', mass: 20, note: 'Includes the 25 cm elevator pushrod that runs up inside the fin.' },
+    { id: 'q4-gear', pid: 'gear-tri', name: 'Landing gear: 3 mm spring wire, 4 wheels about 45 mm, 2 nose wheels about 33 mm', n: 1, need: 'req', shop: [], local: 'hobby or hardware shop', mass: 84, note: 'Fixed legs that look like the real ones. Retracts are heavy and not sold at Vector 4: leave them out.' },
+    { id: 'q4-motors', pid: 'q4-motors', name: 'Brushless motors A2212 1000 KV', n: 2, need: 'req', shop: [['brushless-dc-motor', 2]], mass: 56, sch: ['motor*2'], note: MOVE, ask: 'One with a left-hand and one with a right-hand prop nut, or nylon lock nuts for both.' },
+    { id: 'q4-esc', pid: 'q4-escs', name: 'ESC 30 A (HW30A, 2–4S)', n: 2, need: 'req', shop: [['esc-30a', 2]], mass: 25, sch: ['esc*2'], note: MOVE + ' Both the same make, so they start together. Pull the red +5 V wire out of BOTH plugs.' },
+    { id: 'q4-props', pid: 'q4-props', name: 'Propellers 10×4.5: one CW + one CCW', n: 1, need: 'req', shop: [['propeller', 1]], mass: 28, note: MOVE + ' Buy spares. Six-blade or 3-blade props look better but are not sold at Vector 4 and need another thrust test.', ask: 'Does one pack hold both a CW and a CCW propeller?' },
+    { ...LIPO('q4-lipo', 'lipo3s'), name: 'LiPo 3S 11.1 V 3300 mAh, 25C or more', mass: 280, note: 'The quad\'s pack fits. Heavier packs (4000 mAh and more) push the plane over its weight.' },
+    { ...XT('q4-xt60', 'xt60', 'XT60 connectors for the Y-harness'), note: 'One plug for the battery. Behind it the wires split to the two ESCs and the power module.' },
+    { id: 'q4-harness', pid: 'q4-harness', name: 'Silicone wire for the Y-harness: 12–14 AWG trunk, 14–16 AWG branches (about 40 cm each side)', n: 1, need: 'req', shop: [], local: 'electronics or RC shop. A ready-made XT60 Y-cable also works', mass: 30, note: 'Estimate: up to about 15 A per motor and 32 A together at full throttle. Measure with a wattmeter or clamp meter if you can.' },
+    { id: 'q4-pm', pid: 'pm', name: 'Power module 5.3 V / 3 A (the only 5 V supply in the plane)', n: 1, need: 'req', shop: [['power-module', 1]], mass: 20, sch: ['powermod*1'], note: MOVE + ' Feeds the flight controller, the receiver and all five servos.', ask: 'Which connectors does it have (XT60)?' },
+    { id: 'q4-servocap', pid: 'c-servocap', name: 'Capacitor 470–1000 µF across the servo 5 V line', n: 1, need: 'opt', shop: [['electrolytic-capacitor', 1, '470 µF 25 V']], note: 'Five servos moving at once pull the 5 V down for a moment: this fills the dip.' },
+    { id: 'q4-servos', pid: 'q4-servos', name: 'Micro servos 9 g (SG90): 2 ailerons, elevator, rudder, nose wheel', n: 5, need: 'req', shop: [['servo-motor-sg90', 5]], alt: [['MG90S (metal gears, for the nose wheel)', 'mg90s-servo-motor']], mass: 9, sch: ['servo*5'] },
+    { id: 'q4-ylead', pid: 'q4-ylead', name: 'Servo Y-leads: ailerons, and rudder + nose wheel; about 3 m of servo wire', n: 1, need: 'req', shop: [], local: 'RC shop, or solder them from servo wire', mass: 5, note: 'The soldered board has a header for each aileron, so only the rudder + nose wheel Y is really needed. The tail servos need about 80 cm of extension each.' },
+    CHARGER('q4-charger', 'charger'), BAG('q4-bag', 'lipobag'),
+  ] };
+
   // ------------------------------------------------------------------ Tools
   const TOOLS = { key: 'tools', title: 'Tools', items: [
     { id: 't-iron', pid: 'iron', name: 'Soldering iron 60 W', n: 1, need: 'tool', shop: [['soldering-iron-60w', 1]], have: 'yes' },
@@ -141,10 +193,11 @@ const HX_BOM = (() => {
     { id: 't-pc', pid: 'pc', name: 'Windows PC with VS Code + PlatformIO (uploads the Nano)', n: 1, need: 'tool', shop: [], have: 'yes', local: '' },
   ] };
 
-  const DEVICES = { tx: TX, rx: RX, shared: SHARED, quad: QUAD, fc: QUADFC, plane: PLANE, pfc: PLANEFC, tools: TOOLS };
-  const PROJECT = { q: ['tx', 'rx', 'shared', 'quad', 'fc', 'tools'], c: ['tx', 'rx', 'shared', 'plane', 'pfc', 'tools'] };
+  const DEVICES = { tx: TX, rx: RX, shared: SHARED, quad: QUAD, fc: QUADFC, plane: PLANE, pfc: PLANEFC, q400: Q400, tools: TOOLS, lair: LAIR, lground: LGROUND, lrx: LRX, ltx: LTX };
+  const PROJECT = { q: ['tx', 'rx', 'shared', 'quad', 'fc', 'tools'], c: ['tx', 'rx', 'shared', 'plane', 'pfc', 'tools'], q400: ['tx', 'rx', 'shared', 'q400', 'pfc', 'tools'], lora: ['lair', 'lground', 'lrx', 'ltx', 'tools'] };
   // schematic -> the lists that must cover it
-  const SCHEMATICS = { hxtx: ['tx'], hxrx: ['rx'], hxfc: ['quad', 'fc'], hxplanefc: ['plane', 'pfc'] };
+  const SCHEMATICS = { hxtx: ['tx'], hxrx: ['rx'], hxfc: ['quad', 'fc'], hxplanefc: ['plane', 'pfc'], hxq400fc: ['q400', 'pfc'],
+    hxlorair: ['lair'], hxloraground: ['lground'], hxlorarx: ['lrx'], hxloratx: ['ltx'] };
 
   const shop = () => (typeof HX_SHOP !== 'undefined' ? HX_SHOP : globalThis.HX_SHOP);
   const url = slug => shop().base + slug + '/';
@@ -170,6 +223,7 @@ const HX_BOM = (() => {
     'lipo-battery-11-1v-3300mah': '3S, 11.1 V, 25C or more', 'imax-b3-lipo-battery-charger': 'balance charger, 2S–3S', 'xt-60-connector': 'male + female pair', 'servo-motor-sg90': '9 g',
     'brushless-motor-2814-1400kv': '2814, 1400 KV, with prop adapter', 'shrink-tube': 'mixed sizes', 'ut33d': 'with diode and beep modes', 'jumper-cap': '2.54 mm', '757-i2c': '3.3 V to 5 V',
     'esp32-expansion-board-30pin': 'for the 30-pin board', 'soldering-flux': '',
+    'lora-e32-transmitter-receiver-module': 'E32-900T20D, 862–930 MHz, with its antenna',
   };
   const VALUE = /^[\d.]+ (k?Ω|[µn]F)/;   // the spec given with the part is its value: 470 Ω, 100 µF...
   // items = parts still to buy; returns [{ key, count, name, spec, must, unit, total, url, stock, uses }]

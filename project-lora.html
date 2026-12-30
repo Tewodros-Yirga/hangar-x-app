@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · LoRa long-range link</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="design-page project-page" data-project="lora">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <span class="dz-name">Hangar-X LoRa build manual</span>
+      <span class="dz-sub">Two E32 radios · find your aircraft from far away · long-range control later</span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="proj" id="projMain">
+    <div class="subnav dz-modes eight proj-modes" role="tablist" aria-label="Design workspace">
+      <a role="tab" href="design.html">3D</a>
+      <a role="tab" href="schematic.html">Schematic</a>
+      <a role="tab" href="sketch.html">Sketch</a>
+      <a role="tab" href="plan.html">Budget</a>
+      <a role="tab" href="project-q.html">Project-Q</a>
+      <a role="tab" href="project-c.html">Project-C</a>
+      <a role="tab" href="project-q400.html">Q400</a>
+      <a role="tab" href="project-lora.html" aria-selected="true">LoRa</a>
+    </div>
+
+    <nav class="proj-toc" aria-label="Manual sections" id="toc">
+      <a href="#overview">Overview</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
+      <span class="spacer"></span>
+      <a class="btn" href="plan.html?example=hxlora">Budget plan</a>
+      <a class="btn" href="schematic.html?example=hxlorair">Edit schematic</a>
+      <button class="btn" id="printBtn" type="button">Print</button>
+    </nav>
+
+    <!-- Overview -->
+    <section class="proj-hero" id="overview">
+      <div>
+        <h1>LoRa <span>long-range link</span>
+          <button type="button" class="info-btn" data-info-title="About this project" data-info-body="LoRa is a radio method that trades speed for range. Two EBYTE E32-900T20D modules make a link of their own, beside the nRF24 that flies the aircraft. First use: a tracker that tells you where the aircraft is, even when it has landed far away. Later, maybe: long-range control. Firmware: lora-link/." aria-label="About this project">i</button>
+        </h1>
+        <ul class="lora-key">
+          <li><b>It takes two.</b> You have one E32. It can't talk to an nRF24: always matched pairs.</li>
+          <li><b>First use: a tracker.</b> The nRF24 keeps flying the aircraft.</li>
+          <li><b>Antenna before power.</b> Sending without one can damage the module.</li>
+          <li><b>Never flown.</b> Tested on the laptop only. <button type="button" class="info-btn" data-info-title="What it is not for" data-info-body="The maker, EBYTE, says these modules are not for uses where a life depends on them. Treat the tracker as help, not as safety equipment. And check the radio rules first: we do not know what is allowed on 868 / 915 MHz in Ethiopia." aria-label="What it is not for">i</button></li>
+        </ul>
+        <div class="proj-progress" id="progress"></div>
+      </div>
+      <div class="kpis proj-kpis" id="kpis"></div>
+    </section>
+
+    <section class="dz-card proj-card">
+      <div class="dz-card-head"><h3>How it fits together</h3><div class="proj-legend" id="legend"></div></div>
+      <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">How the nRF24 control link, the LoRa tracker and the later LoRa control link fit together</title></svg></div>
+    </section>
+
+    <!-- Which radio -->
+    <section class="dz-card proj-card" id="radios">
+      <div class="dz-card-head"><h3>Which radio when</h3><button type="button" class="info-btn" data-info-title="Which radio when" data-info-body="Estimates are marked. The speed of the LoRa link depends on the module and must be measured with the range program (type rate). We have not measured the range of either radio." aria-label="Which radio when">i</button></div>
+      <div class="proj-table-wrap"><table class="proj-table lora-cmp">
+        <thead><tr><th></th><th>nRF24 (you use it now)</th><th>E32 LoRa</th></tr></thead>
+        <tbody>
+          <tr><th>Best for</th><td>Flying: fast sticks</td><td>Finding the aircraft, far away</td></tr>
+          <tr><th>Band</th><td>2.4 GHz</td><td>868 / 915 MHz</td></tr>
+          <tr><th>Packets a second</th><td>100</td><td>Tracker 1 · control about 20–35 <small>estimate, measure it</small></td></tr>
+          <tr><th>Range</th><td>Shorter</td><td>Longer <small>not measured yet</small></td></tr>
+          <tr><th>Disturbed channel</th><td>Hops over 16 channels</td><td>One channel, no hopping</td></tr>
+          <tr><th>Telemetry back</th><td>Yes</td><td>Tracker only</td></tr>
+          <tr><th>Antenna</th><td>2.4 GHz</td><td>868 / 915 MHz, SMA male</td></tr>
+          <tr><th>Talks to the other?</th><td colspan="2">Never. nRF24 to nRF24, E32 to E32.</td></tr>
+        </tbody></table></div>
+    </section>
+
+    <!-- Antenna -->
+    <section class="dz-card proj-card" id="antenna">
+      <div class="dz-card-head"><h3>Antenna</h3><button type="button" class="info-btn" data-info-title="Antenna rules" data-info-body="The module has a gold SMA-K socket (female). It needs an SMA-MALE antenna for 868 / 915 MHz: a pin in the middle and the thread inside the nut. RP-SMA has the pin and hole swapped, and 2.4 GHz Wi-Fi antennas are the wrong length. The shop listing says an 862–930 MHz antenna is included with the module: look in the box, or ask." aria-label="Antenna rules">i</button></div>
+      <div class="lora-ant">
+        <div>
+          <p class="lora-lead">No antenna yet? A straight wire works for tests on the table.</p>
+          <p class="hint">Short distance only, 10 dBm, away from metal. It stands in the middle hole of the socket and must not touch the outside. For flying: a real antenna.</p>
+        </div>
+        <form class="lora-calc" onsubmit="return false" aria-label="Wire length calculator">
+          <label for="antMhz">Frequency, MHz</label>
+          <div class="lora-row"><input id="antMhz" type="number" min="862" max="930" step="0.1" value="868" inputmode="decimal"><div class="seg" role="group" aria-label="Common frequencies"><button class="seg-btn" type="button" data-ant-mhz="868">868</button><button class="seg-btn" type="button" data-ant-mhz="915">915</button></div></div>
+          <label for="antVf">Velocity factor <button type="button" class="info-btn" data-info-title="Velocity factor" data-info-body="A wave runs a little slower along a real wire than through empty space, and the free end makes the wire act a bit longer. So you cut it about 5 % shorter: factor 0.95, a rule of thumb. Cut it slightly long, then trim." aria-label="Velocity factor">i</button></label>
+          <select id="antVf"><option value="0.95">0.95 · normal thin wire</option><option value="1">1.00 · no correction</option></select>
+          <output id="antOut" for="antMhz antVf"></output>
+          <span class="hint" id="antHow"></span>
+        </form>
+      </div>
+    </section>
+
+    <!-- Parts -->
+    <section class="dz-card proj-card" id="parts">
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="Two small units: one in the aircraft, one on the ground. The parts for the control link are later and need almost nothing new." aria-label="Parts info">i</button></div>
+      <div class="proj-parts-bar" id="partsBar"></div>
+      <div id="partsList"></div>
+      <p class="proj-total" id="partsTotal"></p>
+    </section>
+
+    <!-- Buying -->
+    <section class="dz-card proj-card" id="buy">
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. The second E32 and the antennas come first. Every part links to its Vector 4 page." aria-label="Buying info">i</button></div>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <p class="proj-total" id="buyChecked"></p>
+      <div id="buyList"></div>
+    </section>
+
+    <section class="dz-card proj-card" id="steps">
+      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Phase 0 comes before any power. Keep the props OFF in phase 3." aria-label="Build steps info">i</button></div>
+      <div class="proj-parts-bar" id="stepsBar"></div>
+      <div id="stepsList"></div>
+    </section>
+
+    <!-- Wiring -->
+    <section class="dz-card proj-card" id="wiring">
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="The E32 uses the five pins of the nRF24 on the transmitter board (4, 5, 18, 19, 23), so sticks, switches, light, buzzer and screen keep their pins. One radio per board. All grounds joined. The module's signals are 3.3 V, like the ESP32." aria-label="Wiring info">i</button></div>
+      <div class="proj-two">
+        <div class="proj-figure">
+          <h4 class="proj-h4">Power for each unit</h4>
+          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: aircraft unit from the aircraft 5 V, ground unit from USB, transmitter module from the 3.3 V adapter board</title></svg></div>
+        </div>
+        <div class="proj-figure">
+          <h4 class="proj-h4">E32 pins</h4>
+          <svg id="motorMap" viewBox="0 0 320 300" role="img" aria-labelledby="motTitle"><title id="motTitle">E32 module from above: M0 to GPIO 4, M1 to 5, RXD to 23, TXD to 19, AUX to 18, VCC to 5 V, GND to GND</title></svg>
+        </div>
+      </div>
+      <div id="wiringTables"></div>
+    </section>
+
+    <!-- Schematics -->
+    <section class="dz-card proj-card" id="schematics">
+      <div class="dz-card-head"><h3>Schematics</h3><button type="button" class="info-btn" data-info-title="Schematics" data-info-body="Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below each sheet." aria-label="Schematics info">i</button></div>
+      <div class="proj-wirekey" id="wireKey"></div>
+      <div class="proj-sheets">
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-tracker-air.svg" data-title="1 · Tracker, in the aircraft"><img src="project-lora/schematic-tracker-air.svg" alt="Tracker, in the aircraft schematic"><span>1 · Tracker, in the aircraft</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-tracker-air">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-tracker-air">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-tracker-air">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-tracker-ground.svg" data-title="2 · Tracker, on the ground"><img src="project-lora/schematic-tracker-ground.svg" alt="Tracker, on the ground schematic"><span>2 · Tracker, on the ground</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-tracker-ground">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-tracker-ground">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-tracker-ground">PDF</button></div>
+        </div>
+      </div>
+      <h4 class="proj-alt-head">Later: long-range control <small>bench only, never flown</small></h4>
+      <div class="proj-sheets">
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-control-receiver.svg" data-title="3 · Control receiver"><img src="project-lora/schematic-control-receiver.svg" alt="Control receiver schematic"><span>3 · Control receiver</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-control-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-control-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-control-receiver">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-control-transmitter.svg" data-title="4 · Control transmitter"><img src="project-lora/schematic-control-transmitter.svg" alt="Control transmitter schematic"><span>4 · Control transmitter</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-control-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-control-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-control-transmitter">PDF</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D -->
+    <section class="dz-card proj-card" id="model">
+      <div class="dz-card-head"><h3>3D</h3>
+        <div class="seg" hidden></div>
+      </div>
+      <div class="proj-3d-tools">
+        <div class="seg" role="group" aria-label="View"><button class="seg-btn" data-view="iso" type="button">3D</button><button class="seg-btn" data-view="top" type="button">Top</button><button class="seg-btn" data-view="front" type="button">Front</button><button class="seg-btn" data-view="behind" type="button">Behind</button></div>
+        <button class="seg-btn on" id="helpersBtn" type="button" title="Name tags">Labels</button>
+        <button class="seg-btn" id="xrayBtn" type="button" hidden>X-ray</button>
+      </div>
+      <div class="proj-3d">
+        <div class="proj-3d-view" id="view3d"><p class="hint" id="view3dNote">Loading the 3D view…</p></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="dz-card proj-card proj-settings-card" id="settings">
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Frequency, pair number and power are typed in the serial monitor (115200) and stay saved in the ESP32. They must be the same on both boards. They can't be changed while armed." aria-label="Settings info">i</button></div>
+      <div class="proj-parts-bar" id="settingsBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
+    </section>
+
+    <!-- Trouble -->
+    <section class="dz-card proj-card proj-trouble-card" id="trouble">
+      <div class="dz-card-head"><h3>Troubleshooting</h3><span class="pill accent-rose" id="troubleCount"></span></div>
+      <div class="proj-parts-bar" id="troubleBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table trouble-table" id="troubleTable"></table></div>
+    </section>
+
+    <!-- Status -->
+    <section class="proj-devices" id="status"></section>
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Roadmap</h3><span class="pill accent-emerald" id="roadCount"></span></div>
+      <ol class="proj-road" id="road"></ol>
+    </section>
+  </main>
+
+  <div class="sheet-viewer" id="sheetViewer" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
+    <div class="sv-bar"><b id="svTitle"></b><span class="spacer"></span>
+      <button class="btn" id="svDlSvg" type="button">SVG</button><button class="btn" id="svDlPng" type="button">PNG</button><button class="btn" id="svPrint" type="button">PDF</button>
+      <button class="btn" id="svOut" type="button" aria-label="Zoom out">−</button><button class="btn" id="svFit" type="button">Fit</button><button class="btn" id="svIn" type="button" aria-label="Zoom in">+</button>
+      <button class="btn primary" id="svClose" type="button">Close</button></div>
+    <div class="sv-stage" id="svStage"><div class="sv-page" id="svPage"></div></div>
+  </div>
+
+  <script src="js/settings.js"></script>
+  <script src="js/ui.js"></script>
+<script src="js/fx.js"></script>
+  <script src="js/anim.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/shop-prices.js"></script>
+  <script src="js/parts-master.js"></script>
+  <script src="js/project-data.js"></script>
+  <script src="js/project-lora-data.js"></script>
+  <script src="js/lora-antenna.js"></script>
+  <script src="js/project-parts-art.js"></script>
+  <script src="js/build-steps.js"></script>
+  <script src="js/project.js"></script>
+  <script src="js/project-buy.js"></script>
+  <script type="module" src="js/project-3d.js"></script>
+</body>
+</html>

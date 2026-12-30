@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Dash 8 Q400</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+<style>.proj-two>*{min-width:0}summary .pill{white-space:nowrap}@media(max-width:600px){.project-page summary{gap:8px}summary .ph-name{min-width:0;flex:1;letter-spacing:.2px}}.q4-weights{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.q4-num td:last-child,.q4-num th:last-child{text-align:right;width:70px}#materials .proj-table{min-width:0}@media(max-width:600px){.q4-weights{grid-template-columns:1fr}#materials .proj-table td,#materials .proj-table th{padding:7px 8px}}</style>
+</head>
+<body class="design-page project-page" data-project="q400">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="dz-title">
+      <span class="dz-name">Hangar-X Dash 8 Q400 build manual</span>
+      <span class="dz-sub">1:20 twin · two motors · 5 servos · the same radio and flight controller: everything in one place</span>
+    </div>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="design.html" class="active" aria-current="page">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="proj" id="projMain">
+    <div class="subnav dz-modes eight proj-modes" role="tablist" aria-label="Design workspace">
+      <a role="tab" href="design.html">3D</a>
+      <a role="tab" href="schematic.html">Schematic</a>
+      <a role="tab" href="sketch.html">Sketch</a>
+      <a role="tab" href="plan.html">Budget</a>
+      <a role="tab" href="project-q.html">Project-Q</a>
+      <a role="tab" href="project-c.html">Project-C</a>
+      <a role="tab" href="project-q400.html" aria-selected="true">Q400</a>
+      <a role="tab" href="project-lora.html">LoRa</a>
+    </div>
+
+    <nav class="proj-toc" aria-label="Manual sections" id="toc">
+      <a href="#overview">Overview</a><a href="#materials">Materials</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
+      <span class="spacer"></span>
+      <a class="btn" href="fly.html?aircraft=3">Fly in the Sim</a>
+      <a class="btn" href="sketch.html?template=q400-body">1:1 Cut Plans</a>
+      <a class="btn" href="plan.html?example=hxq400">Budget plan</a>
+      <button class="btn" id="printBtn" type="button">Print</button>
+    </nav>
+
+    <!-- Overview -->
+    <section class="proj-hero" id="overview">
+      <span class="anim proj-hero-anim" data-anim="circuit" aria-hidden="true"></span>
+      <div>
+        <h1>Hangar-X Dash 8 Q400 <span>1:20 twin</span>
+          <button type="button" class="info-btn" data-info-title="About the Q400" data-info-body="A foam-board model of the Dash 8 Q400 at 1:20: 142 cm span, 164 cm long, high wing, T-tail, two long nacelles with the main gear in them. The two motors, ESCs, propellers and the battery are the same as the quad's, and the flight controller, receiver and transmitter are the same as the Cessna's. The wing is wider than true scale (0.21 m² instead of 0.16 m²) so that it can fly slowly enough. The landing gear is fixed." aria-label="About the Q400">i</button>
+        </h1>
+        <p><b>Your second plane, not your first.</b> It is heavier for its wing than the Cessna (57 against 43 g/dm²), flies faster and has two motors to look after.
+          <button type="button" class="info-btn" data-info-title="Why not first?" data-info-body="Higher wing loading means a higher landing speed: our estimate for the stall is about 9 m/s at sea level and 10 m/s at Addis Ababa's height. A long body and heavy engines far out make it turn slowly and answer late. And if one motor stops, the other one swings the nose: you must throttle back at once. Learn on the Cessna, then practice this plane in the Sim." aria-label="Why not first">i</button></p>
+        <div class="proj-actions" style="margin:12px 0">
+          <a class="btn primary" href="fly.html?aircraft=3">Fly in the Sim</a>
+          <a class="btn" href="sketch.html?template=q400-body">Nose + Tube (1:1)</a>
+          <a class="btn" href="sketch.html?template=q400-aft">Tail Cone</a>
+          <a class="btn" href="sketch.html?template=q400-wing">Wing &amp; Ribs</a>
+          <a class="btn" href="sketch.html?template=q400-tail">T-Tail &amp; Nacelles</a>
+        </div>
+        <div class="proj-progress" id="progress"></div>
+      </div>
+      <div class="kpis proj-kpis" id="kpis"></div>
+    </section>
+
+    <section class="dz-card proj-card">
+      <div class="dz-card-head"><h3>How it fits together</h3><div class="proj-legend" id="legend"></div></div>
+      <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">How the transmitter, receiver, flight controller, two ESCs with motors and five servos connect</title></svg></div>
+    </section>
+
+    <!-- Materials -->
+    <section class="dz-card proj-card" id="materials">
+      <div class="dz-card-head"><h3>Weight and materials</h3><span class="pill">estimates: weigh yours</span></div>
+      <h4 class="proj-h4">Weight budget: 1.2 kg, stop at 1.4 kg <button type="button" class="info-btn" data-info-title="Weight budget" data-info-body="Targets, not measurements. The foam parts together may weigh 439 g with glue and tape. The plans need 1.45 m² of board, so about 250 g/m² for the board leaves about 75 g for glue and tape. At 1.2 kg the wing carries 57 g/dm², at 1.4 kg 67 g/dm²: the stall speed goes from about 9.8 to 10.6 m/s at Addis Ababa (estimate, lift coefficient 1.2 assumed). Above that, landings get too fast and the motors have too little to spare." aria-label="Weight budget">i</button></h4>
+      <div class="q4-weights"><div class="proj-table-wrap"><table class="proj-table q4-num"><thead><tr><th>Part</th><th>g</th></tr></thead><tbody><tr><td>Fuselage</td><td>190</td></tr><tr><td>Wing (foam)</td><td>150</td></tr><tr><td>Wing spars</td><td>45</td></tr><tr><td>2 nacelles</td><td>44</td></tr><tr><td>2 firewalls (plywood)</td><td>16</td></tr><tr><td>Tail with fin</td><td>55</td></tr><tr><td>Main gear, 2 legs</td><td>60</td></tr><tr><td>Nose gear</td><td>24</td></tr></tbody></table></div><div class="proj-table-wrap"><table class="proj-table q4-num"><thead><tr><th>Part</th><th>g</th></tr></thead><tbody><tr><td>2 motors</td><td>112</td></tr><tr><td>2 ESCs</td><td>50</td></tr><tr><td>2 propellers</td><td>28</td></tr><tr><td>Battery 3S 3300</td><td>280</td></tr><tr><td>Power module</td><td>20</td></tr><tr><td>Battery wires</td><td>30</td></tr><tr><td>5 servos</td><td>45</td></tr><tr><td>Flight controller, receiver, radio, GPS</td><td>55</td></tr><tr><td><b>Ready to fly</b></td><td><b>1204</b></td></tr></tbody></table></div></div>
+      <h4 class="proj-h4">Board <button type="button" class="info-btn" data-info-title="How to read this table" data-info-body="1.45 m² of board is in the plane (measured from the cut plans). Total = 1204 g + 1.45 m² × (your board − 250 g/m²). The weights per square meter of the last three rows are assumptions: sheets differ a lot, so weigh one. Weight in grams ÷ area in square meters: a 50 × 70 cm sheet is 0.35 m²." aria-label="How to read this table">i</button></h4>
+      <div class="proj-table-wrap"><table class="proj-table"><thead><tr><th>Material</th><th>g/m²</th><th>Plane weighs</th><th>Verdict</th></tr></thead><tbody><tr><td><b>KT board / depron type, 5 mm</b></td><td>≤ 250</td><td>about 1.2 kg</td><td><b>Use this.</b> A 50 × 70 cm sheet: 90 g or less</td></tr><tr><td>Any 5 mm board</td><td>385</td><td>1.4 kg</td><td>The limit</td></tr><tr><td>Paper-faced foam board</td><td>about 450</td><td>about 1.5 kg</td><td>Too heavy. Peel the paper off the inside, or use it for formers only</td></tr><tr><td>Cardboard, single wall + packing tape</td><td>about 475</td><td>about 1.5 kg</td><td>Too heavy for the whole plane</td></tr><tr><td>Cardboard for the center tube only</td><td>about 475</td><td>about 1.26 kg</td><td>Works: strong and cheap. Tape both sides against damp</td></tr></tbody></table></div>
+      <h4 class="proj-h4">Wing spar at 3 g <button type="button" class="info-btn" data-info-title="How the spar was checked" data-info-body="A tight turn or a gust can load the wing with about 3 times the weight. Each half then carries 3 × 1.2 kg × 9.81 ÷ 2 = 17.7 N, acting 318 mm from the middle: bending moment 5.6 N·m in the middle, 2.0 N·m where the outer spar starts. Stress = moment ÷ section modulus (π/32 × (D⁴ − d⁴)/D). Assumed breaking stress: carbon tube 600 MPa, hardwood 90 MPa, bamboo 100 MPa. We want at least twice the need. The foam skin helps, but it is not counted. Thin tubes crush before they break, so the ribs must hold them tightly." aria-label="How the spar was checked">i</button></h4>
+      <div class="proj-table-wrap"><table class="proj-table"><thead><tr><th>Middle spar, 520 mm</th><th>Stress at 3 g</th><th>Reserve</th><th>Verdict</th></tr></thead><tbody><tr><td><b>Carbon tube 10/8 mm</b></td><td>97 MPa</td><td>6 ×</td><td><b>Best:</b> stiff and light (about 23 g)</td></tr><tr><td>Carbon tube 8/6 mm</td><td>163 MPa</td><td>3.7 ×</td><td>Strong enough, bends more</td></tr><tr><td>Hardwood dowel 12 mm, straight grain</td><td>33 MPa</td><td>2.7 ×</td><td>Good and easy to find (about 41 g)</td></tr><tr><td>Hardwood dowel 10 mm</td><td>57 MPa</td><td>1.6 ×</td><td>Too little reserve</td></tr><tr><td>Bamboo, about 10 mm</td><td>57 MPa</td><td>1.8 ×</td><td>Only after the load test: every stick differs</td></tr></tbody></table></div>
+      <p class="hint">Outer spars: 8 mm carbon tube (59 MPa) or 8 mm hardwood dowel (40 MPa). Firewalls, nacelle ribs, gear ribs and wing seats: 3 mm plywood, never foam. Whatever you use, do the wing load test (step 4.5).</p>
+    </section>
+
+    <!-- Parts -->
+    <section class="dz-card proj-card" id="parts">
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="Organized by subsystem. Every part shows its real hardware look beside its schematic symbol and pins. The motors, ESCs, propellers, battery and power module are the quad's: you can move them over. The flight controller, receiver and transmitter are the same as on the Cessna." aria-label="Parts info">i</button></div>
+      <div class="proj-parts-bar" id="partsBar"></div>
+      <div id="partsList"></div>
+      <p class="proj-total" id="partsTotal"></p>
+    </section>
+
+    <!-- Buying -->
+    <section class="dz-card proj-card" id="buy">
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. Tick what you can move over from the quad or the Cessna too. The flight controller has its own section because it is the Cessna's: don't buy it twice. Parts with a price link to their Vector 4 page; the others are local." aria-label="Buying info">i</button></div>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <p class="proj-total" id="buyChecked"></p>
+      <div id="buyList"></div>
+    </section>
+
+    <section class="dz-card proj-card" id="steps">
+      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Keep both propellers OFF until phase 8 (one thrust test in step 7.8 is the only exception). Phase 7 has the checks that only a twin needs." aria-label="Build steps info">i</button></div>
+      <div class="proj-parts-bar" id="stepsBar"></div>
+      <div id="stepsList"></div>
+    </section>
+
+    <!-- Wiring -->
+    <section class="dz-card proj-card" id="wiring">
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="All grounds are joined. One power module (5.3 V / 3 A) feeds the flight controller, the receiver and all five servos. The red +5 V wire of BOTH ESCs is pulled out of its plug and insulated: two 5 V supplies must never be joined. Only on the bench, without a power module, exactly one ESC may give the 5 V (2 A). There is no version without a flight controller for this plane." aria-label="Wiring info">i</button></div>
+      <div class="proj-two">
+        <div class="proj-figure">
+          <h4 class="proj-h4">Power: one battery, two motors, one 5 V supply</h4>
+          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: LiPo 3S, XT60, Y-harness to the left and right ESC and to the power module, which feeds the flight controller, the receiver and five servos</title></svg></div>
+        </div>
+        <div class="proj-figure">
+          <h4 class="proj-h4">Motors, controls and balance point</h4>
+          <svg id="motorMap" viewBox="0 0 320 300" role="img" aria-labelledby="motTitle"><title id="motTitle">Top view of the Q400: left motor GPIO 27 clockwise, right motor GPIO 19 counter-clockwise, ailerons GPIO 25, elevator GPIO 26, rudder and nose wheel GPIO 23, balance point at 27 %</title></svg>
+        </div>
+      </div>
+      <div id="wiringTables"></div>
+    </section>
+
+    <!-- Schematics -->
+    <section class="dz-card proj-card" id="schematics">
+      <div class="dz-card-head"><h3>Schematics</h3><button type="button" class="info-btn" data-info-title="Schematics" data-info-body="Tap a sheet to open it full screen (pinch or scroll to zoom, drag to move), or download SVG / PNG / PDF copies below each sheet." aria-label="Schematics info">i</button></div>
+      <div class="proj-wirekey" id="wireKey"></div>
+      <div class="proj-sheets">
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-q400/schematic-flight-controller.svg" data-title="1 · Flight controller, 2 ESCs &amp; servos"><img src="project-q400/schematic-flight-controller.svg" alt="Q400 flight controller schematic"><span>1 · Flight controller, 2 ESCs &amp; servos</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-flight-controller.svg" data-dl-fmt="svg" data-dl-name="hangarx-q400-fc">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-flight-controller.svg" data-dl-fmt="png" data-dl-name="hangarx-q400-fc">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-flight-controller.svg" data-dl-fmt="pdf" data-dl-name="hangarx-q400-fc">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-q400/schematic-transmitter.svg" data-title="2 · Transmitter (same as every aircraft)"><img src="project-q400/schematic-transmitter.svg" alt="Transmitter schematic"><span>2 · Transmitter (same as every aircraft)</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-transmitter">PDF</button></div>
+        </div>
+        <div class="proj-sheet-card">
+          <button class="proj-sheet" type="button" data-sheet="project-q400/schematic-receiver.svg" data-title="3 · Receiver (same as every aircraft)"><img src="project-q400/schematic-receiver.svg" alt="Receiver schematic"><span>3 · Receiver (same as every aircraft)</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-q400/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-receiver">PDF</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D -->
+    <section class="dz-card proj-card" id="model">
+      <div class="dz-card-head"><h3>3D</h3>
+        <div class="seg" role="group" aria-label="Model">
+          <button class="seg-btn on" data-model="hxq400" type="button">Q400</button>
+          <button class="seg-btn" data-model="hxtx" type="button">Transmitter</button>
+        </div>
+      </div>
+      <div class="proj-3d-tools">
+        <div class="seg" role="group" aria-label="View"><button class="seg-btn" data-view="iso" type="button">3D</button><button class="seg-btn" data-view="top" type="button">Top</button><button class="seg-btn" data-view="front" type="button">Front</button><button class="seg-btn" data-view="behind" type="button">Behind</button></div>
+        <button class="seg-btn on" id="helpersBtn" type="button" title="Control channels and CG mark">Labels</button>
+        <button class="seg-btn" id="xrayBtn" type="button" title="See through the foam fuselage and wing to the battery, ESCs, boards and servos inside">X-ray</button>
+      </div>
+      <div class="proj-3d">
+        <div class="proj-3d-view" id="view3d"><p class="hint" id="view3dNote">Loading the 3D view…</p></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="dz-card proj-card proj-settings-card" id="settings">
+      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Values that depend on this airframe. Type preset q400 once: it sets the ones marked (preset). Radio settings: change, rebuild, and upload the transmitter (tx), receiver (rx_ppm) and flight controller (fc) together. Flight controller settings marked set NAME VALUE need no upload: type them in its serial menu." aria-label="Settings info">i</button></div>
+      <div class="proj-parts-bar" id="settingsBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
+    </section>
+
+    <!-- Trouble -->
+    <section class="dz-card proj-card proj-trouble-card" id="trouble">
+      <div class="dz-card-head"><h3>Troubleshooting</h3><span class="pill accent-rose" id="troubleCount"></span></div>
+      <div class="proj-parts-bar" id="troubleBar"></div>
+      <div class="proj-table-wrap"><table class="proj-table trouble-table" id="troubleTable"></table></div>
+    </section>
+
+    <!-- Status -->
+    <section class="proj-devices" id="status"></section>
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Roadmap</h3><span class="pill accent-emerald" id="roadCount"></span></div>
+      <ol class="proj-road" id="road"></ol>
+    </section>
+  </main>
+
+  <div class="sheet-viewer" id="sheetViewer" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
+    <div class="sv-bar"><b id="svTitle"></b><span class="spacer"></span>
+      <button class="btn" id="svDlSvg" type="button">SVG</button><button class="btn" id="svDlPng" type="button">PNG</button><button class="btn" id="svPrint" type="button">PDF</button>
+      <button class="btn" id="svOut" type="button" aria-label="Zoom out">−</button><button class="btn" id="svFit" type="button">Fit</button><button class="btn" id="svIn" type="button" aria-label="Zoom in">+</button>
+      <button class="btn primary" id="svClose" type="button">Close</button></div>
+    <div class="sv-stage" id="svStage"><div class="sv-page" id="svPage"></div></div>
+  </div>
+
+  <script src="js/settings.js"></script>
+  <script src="js/ui.js"></script>
+<script src="js/fx.js"></script>
+  <script src="js/anim.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/shop-prices.js"></script>
+  <script src="js/parts-master.js"></script>
+  <script src="js/project-data.js"></script>
+  <script src="js/project-q400-data.js"></script>
+  <script src="js/project-parts-art.js"></script>
+  <script src="js/build-steps.js"></script>
+  <script src="js/project.js"></script>
+  <script src="js/project-buy.js"></script>
+  <script type="module" src="js/project-3d.js"></script>
+</body>
+</html>

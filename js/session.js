@@ -14,7 +14,7 @@
   const T = Math.max(1, rows[rows.length - 1].t);    // duration in ms (t starts at 0; never 0, it divides)
   const SET = Settings.get();
   // (the Sim saves every aircraft as 'quad': its planes are known by their name)
-  const isPlane = s => s.source === 'plane' || (s.source === 'quad' && /(plane|cessna|da-?40).*\(sim\)$/i.test(s.aircraft || ''));
+  const isPlane = s => s.source === 'plane' || (s.source === 'quad' && /(plane|cessna|da-?40|q-?400).*\(sim\)$/i.test(s.aircraft || ''));
   const isQuad = s => !isPlane(s) && (s.source === 'quad' || (s.source !== 'phone' && SET.aircraftType === 'Quadcopter'));
   const quad = isQuad(session);
   const gpsSpeed = ['phone', 'quad', 'plane'].includes(session.source);   // ground speed, no airspeed sensor; height may go below the start

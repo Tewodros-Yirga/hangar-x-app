@@ -69,6 +69,23 @@ const HX_PART_ART = (() => {
       <rect x="66" y="14" width="10" height="42" fill="#cbd5e1"/><text x="71" y="40" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="700">−</text>
       <text x="52" y="38" text-anchor="middle" fill="#e2e8f0" font-size="8.5" font-weight="700">${v}</text>`;
 
+  // EBYTE E32 LoRa module: 7 pins on the left, gold antenna plug on the right
+  function e32Real() {
+    return `<rect x="14" y="22" width="76" height="42" rx="2.5" fill="#17468f" stroke="#5b8ad6" stroke-width="1"/>
+      ${hdr(19, 26.5, 7, 0, 5.5, 1.5)}${['M0', 'M1', 'RXD', 'TXD', 'AUX', 'VCC', 'GND'].map((n, i) => `<text x="23" y="${28.2 + i * 5.5}" fill="#fff" font-size="4.3" font-family="ui-monospace,monospace">${n}</text>`).join('')}
+      <rect x="36" y="26" width="48" height="34" rx="1.5" fill="#c3c8cf" stroke="#747b86" stroke-width="0.8"/>
+      <text x="60" y="41" text-anchor="middle" fill="#23272e" font-size="6.6" font-weight="700">E32-900T20D</text><text x="60" y="50" text-anchor="middle" fill="#3a414d" font-size="5">862–930 MHz</text>
+      <rect x="88" y="36" width="6" height="14" fill="#d4ad52" stroke="#6c5220" stroke-width="0.7"/><rect x="94" y="38" width="15" height="10" fill="#d4ad52" stroke="#6c5220" stroke-width="0.7"/>
+      ${[97, 100, 103, 106].map(x => `<line x1="${x}" y1="38" x2="${x}" y2="48" stroke="#8a6a28" stroke-width="0.8"/>`).join('')}`;
+  }
+  function smaAntReal() {
+    return `<rect x="12" y="34" width="13" height="16" fill="#d4ad52" stroke="#6c5220" stroke-width="0.8"/><line x1="16" y1="34" x2="16" y2="50" stroke="#8a6a28"/><line x1="21" y1="34" x2="21" y2="50" stroke="#8a6a28"/>
+      <rect x="25" y="35" width="13" height="14" rx="2" fill="#23252b" stroke="#64748b" stroke-width="0.8"/><path d="M38 36 L106 38.5 a3.5 3.5 0 0 1 0 7 L38 48 z" fill="#1b1d22" stroke="#64748b" stroke-width="0.8"/>
+      <line x1="7" y1="42" x2="12" y2="42" stroke="#e2b94e" stroke-width="2"/><text x="64" y="26" text-anchor="middle" fill="#ffd27a" font-size="7.5" font-weight="700">868 / 915 MHz</text><text x="60" y="64" text-anchor="middle" fill="#9fb0c8" font-size="6.6">SMA male: pin in the middle</text>`;
+  }
+  const e32Sch = () => schBox('#0f281f', '#34d399', '#6ee7b7', 'E32 LoRa', ['M0 M1', 'RXD', 'TXD'], ['AUX', 'VCC 5V', 'GND'], 'AIR / RX / GROUND');
+  const antSch = () => `<path d="M60 66 V30 M60 42 L44 20 M60 42 L76 20 M44 20 H76" fill="none" stroke="#f1ab15" stroke-width="2.2" stroke-linecap="round"/><text x="60" y="78" text-anchor="middle" fill="#9fb0c8" font-size="7.5">SMA MALE → E32</text>`;
+
   const REAL = {
     frame: () => `<path d="M28 18 L92 66" stroke="#f1ab15" stroke-width="5.5" stroke-linecap="round"/>
       <path d="M92 18 L28 66" stroke="#f1ab15" stroke-width="5.5" stroke-linecap="round"/>
@@ -352,6 +369,16 @@ const HX_PART_ART = (() => {
     flux: () => `<rect x="34" y="26" width="52" height="36" rx="6" fill="#c2410c" stroke="#fdba74"/><rect x="31" y="20" width="58" height="11" rx="4" fill="#94a3b8"/><text x="60" y="51" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">FLUX</text>`,
     glue: () => `<path d="M22 24 H78 L98 32 L78 40 H54 L46 70 H30 L36 40 H22 Z" fill="#f1ab15" stroke="#fde68a"/><rect x="98" y="29" width="10" height="6" fill="#94a3b8"/><rect x="6" y="28" width="18" height="8" fill="#e2e8f0"/>`,
     'pfc-buzz': () => REAL['fc-buzz'](),
+    // LoRa link
+    'la-e32': e32Real, 'lg-e32': e32Real, 'lt-e32': e32Real, 'la-ant': smaAntReal, 'lg-ant': smaAntReal,
+    'la-esp': esp32Real, 'lg-esp': esp32Real, 'lr-unit': e32Real, 'la-cap': () => elcoReal('100µF'), 'lg-cap': () => elcoReal('100µF'), 'la-tap': () => axialResReal(15, 28, '#7a4a21', '#111', '#c0392b', '1 kΩ'),
+    'la-led': rgbLedReal, 'lg-led': rgbLedReal, 'lg-oled': () => oledReal('312 m  NE', 'age 1s  98%'), 'lg-buzz': () => buzzReal(), 'lr-buzz': () => buzzReal(), 'lg-npn': () => REAL['tx-npn'](), 'lr-npn': () => REAL['tx-npn'](), 'lt-tx': () => REAL.case(),
+    // Q400 twin
+    'q4-motors': () => REAL.motors(), 'q4-escs': () => REAL.escs(), 'q4-props': () => REAL.props(), 'q4-servos': () => REAL.servos(),
+    'q4-ply': () => `<rect x="12" y="12" width="96" height="60" rx="2" fill="#c8a26a" stroke="#e7cfa3"/><path d="M12 26 C40 20 70 34 108 24 M12 44 C44 38 76 52 108 42 M12 60 C40 54 80 66 108 58" fill="none" stroke="#a37f49"/><rect x="24" y="24" width="30" height="30" fill="none" stroke="#17191d" stroke-dasharray="3 2"/><circle cx="39" cy="39" r="4" fill="none" stroke="#17191d"/><rect x="66" y="24" width="30" height="30" fill="none" stroke="#17191d" stroke-dasharray="3 2"/><circle cx="81" cy="39" r="4" fill="none" stroke="#17191d"/>`,
+    'q4-spar': () => `<path d="M12 24 H108" stroke="#2b2f36" stroke-width="9" stroke-linecap="round"/><path d="M12 22 H108" stroke="#64748b" stroke-width="1.5"/><path d="M12 46 H66 M54 64 H108" stroke="#2b2f36" stroke-width="6.5" stroke-linecap="round"/><circle cx="108" cy="24" r="3" fill="#0b0c0f" stroke="#94a3b8"/>`,
+    'q4-harness': () => `<rect x="10" y="32" width="18" height="20" rx="2" fill="#f1ab15" stroke="#fde68a"/><path d="M28 38 H58 L98 20 M58 38 L98 56" fill="none" stroke="#ef4444" stroke-width="4"/><path d="M28 46 H54 L94 28 M54 46 L94 64" fill="none" stroke="#0b0c0f" stroke-width="4"/>`,
+    'q4-ylead': () => `<path d="M16 42 H54 L86 24 M54 42 L86 60" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/><rect x="8" y="36" width="12" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="18" width="12" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/><rect x="86" y="54" width="12" height="12" rx="1" fill="#181b22" stroke="#cbd5e1"/>`,
   };
 
   // ---------------- Schematic symbol + pinout helpers ----------------
@@ -516,6 +543,19 @@ const HX_PART_ART = (() => {
     flux: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'FLUX', ['PAD'], ['WIRE'], 'BEFORE SOLDER'),
     glue: () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'HOT GLUE', ['STICK WIRES'], ['RADIO'], 'STRAIN RELIEF'),
     'pfc-buzz': () => SCH['fc-buzz'](),
+    // LoRa link
+    'la-e32': e32Sch, 'lg-e32': e32Sch, 'lt-e32': e32Sch, 'la-ant': antSch, 'lg-ant': antSch,
+    'la-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 AIR', ['34 TAP', '21/22 LED', 'VIN 5V'], ['4/5 M0 M1', '18 AUX', '19/23 UART']), 'lg-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 GROUND', ['14/15 OLED', '21/22 LED', '27 BUZ'], ['4/5 M0 M1', '18 AUX', '19/23 UART']),
+    'lr-unit': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 + E32', ['VIN 5V', 'GND'], ['25 PPM →'], 'FC GPIO 34, NO 2k'), 'la-cap': () => schCap('100 µF', true, 'E32 VCC / GND'), 'lg-cap': () => schCap('100 µF', true, 'E32 VCC / GND'), 'la-tap': () => schRes('1 kΩ', 'FC GPIO 4 → GPIO 34'),
+    'la-led': () => SCH['tx-led'](), 'lg-led': () => SCH['tx-led'](), 'lg-oled': () => SCH['tx-oled'](), 'lg-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ 5 V'], ['− Q1 C'], 'GPIO27 VIA NPN'), 'lr-buzz': () => SCH['lg-buzz'](), 'lg-npn': () => npnSch('GPIO27'), 'lr-npn': () => npnSch('GPIO27'), 'lt-tx': () => SCH['tx-esp'](),
+    'q4-motors': () => schBox('#261f10', '#f1ab15', '#ffd27a', '2 × A2212', ['A', 'B', 'C'], ['LEFT CW', 'RIGHT CCW'], 'SEEN FROM BEHIND'),
+    'q4-escs': () => schBox('#2b1714', '#f87171', '#fca5a5', '2 × ESC 30A', ['27 LEFT', '19 RIGHT', 'GND'], ['BAT+/−', 'A B C'], 'RED +5V OUT'),
+    'q4-props': () => schBox('#261f10', '#f1ab15', '#ffd27a', '10×4.5', ['LEFT: CW'], ['RIGHT: CCW'], 'BALANCE FIRST'),
+    'q4-servos': () => schBox('#12223a', '#4da3ff', '#84c5ff', '5 × 9g SERVO', ['25 AIL ×2', '26 ELE', '23 RUD', '23 NOSE'], ['+ 5.3V', '− GND']),
+    'q4-ply': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', '3 MM PLYWOOD', ['FIREWALLS', 'RIBS'], ['GEAR', 'SEATS'], 'SEE CUT PLANS'),
+    'q4-spar': () => schBox('#1e222b', '#94a3b8', '#e2e8f0', 'WING SPARS', ['52 CM ×1'], ['31 CM ×2'], '10 MM + 8 MM'),
+    'q4-harness': () => schBox('#2b1714', '#f87171', '#fca5a5', 'Y-HARNESS', ['XT60'], ['LEFT ESC', 'RIGHT ESC', '5V MODULE'], '12–16 AWG'),
+    'q4-ylead': () => schBox('#13252a', '#60a5fa', '#93c5fd', 'SERVO Y', ['GPIO 23'], ['RUDDER', 'NOSE WHEEL'], '+ AILERONS (25)'),
   };
 
   function svgWrap(inner) {

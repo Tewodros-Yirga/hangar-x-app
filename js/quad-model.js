@@ -752,3 +752,5 @@ const buildCessna = (opts = {}) => buildPlane('cessna', opts);
 const buildDa40 = (opts = {}) => buildPlane('da40', opts);
 
 export { buildQuad, buildCessna, buildDa40, COL };
+// building blocks for the other aircraft (js/q400-model.js)
+export { newModel, add, mat, piece, slab, roundedRect, mountPart, decal, textSprite, nacaAirfoil, loftRings, densifyStations, fuseRing, ogiveSpinnerGeo, buildPropBladeGeo, wingHalfGeo, horizTailGeo, vertFinGeo };

@@ -8,7 +8,7 @@ const WX = 58, WZ0 = -8, WZ1 = 17;               // the piece of plan view on th
 const YEL = '#f1ab15', INK = '#1a1c20', WHITE = '#f3f4f6';
 
 // Lay the canvas over a mesh. Each triangle belongs to one side, so writing reads the right way round on both.
-function project(geo, pick) {
+export function project(geo, pick) {
   const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, uv = new Float32Array(P.count * 2);
   if (g !== geo) geo.dispose();
   for (let t = 0; t + 2 < P.count; t += 3) {
@@ -24,11 +24,11 @@ const TOP = (x, y, z) => [(WX - x) / (2 * WX), 0.5 + planV(z)], UNDER = (x, y, z
 export const bodySkin = geo => project(geo, x => (x > 0 ? LEFT : RIGHT));
 export const wingSkin = geo => project(geo, (x, ny) => (ny > 0 ? TOP : UNDER));
 
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function texture(c, srgb) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.shared = true; return t; }
+export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+export function texture(c, srgb) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.shared = true; return t; }
 
 // Smooth closed outline through [z, y] points; a point with a third value is a sharp corner.
-function outline(g, X, Y, pts) {
+export function outline(g, X, Y, pts) {
   const n = pts.length, at = i => pts[(i + n) % n], mid = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   g.beginPath();
   for (let i = 0; i < n; i++) {

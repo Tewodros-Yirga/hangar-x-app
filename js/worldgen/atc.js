@@ -14,7 +14,7 @@ export function createAtc(THREE, L, tower) {
   let say = 0, call = 'HX172', t = 0, entered = false, rested = false;   // rested: switched off since it parked
   const msg = (from, s) => { if (A.text === s) return; A.from = from; A.text = s; A.n++; say = t; };
   function stop() { tower.drop('you'); A.on = false; A.st = 'off'; A.text = ''; A.cleared = false; A.show = false; entered = rested = false; say = -1e9; greens.visible = false; }
-  function start(kind, inHangar) { stop(); A.reset?.(); call = kind === 2 ? 'HX40' : 'HX172'; A.on = true; A.st = inHangar ? 'gate' : 'runway'; if (!inHangar) { tower.ask('you', ['rwy1'], null); A.cleared = true; entered = true; msg('Tower', `${call}, runway 36 left, cleared for take-off.`); } }
+  function start(kind, inHangar) { stop(); A.reset?.(); call = ['HX', 'HX172', 'HX40', 'HX400'][kind] || 'HX172'; A.on = true; A.st = inHangar ? 'gate' : 'runway'; if (!inHangar) { tower.ask('you', ['rwy1'], null); A.cleared = true; entered = true; msg('Tower', `${call}, runway 36 left, cleared for take-off.`); } }
   // the page put you in the air, lined up: you already have your clearance
   function final() { if (!A.on) return; A.st = 'air'; A.cleared = true; entered = rested = false; msg('Tower', `${call}, runway 36 left, cleared to land.`); }
   // p: { x, y, z, v (m/s over the ground), vs, onGround, armed }

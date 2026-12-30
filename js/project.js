@@ -15,11 +15,13 @@
   };
   const chip = s => `<span class="st ${STATUS[s].cls}"><span aria-hidden="true">${STATUS[s].icon}</span> ${STATUS[s].label}</span>`;
 
-  const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
-  const isC = PID === 'c';
+  const PID = document.body?.dataset?.project || 'q';
+  const D = HX_PROJECTS[PID] || HX_PROJECT;
+  const page = D.page || null;            // newer projects bring their own cards, drawings and lists (js/project-<name>-data.js)
+  const isC = PID === 'c', wing = isC || !!page?.wing;
 
   // ---------- Content ----------
-  const DEVICES = isC ? [
+  const DEVICES = page ? page.DEVICES : isC ? [
     { name: 'Transmitter (same as Project-Q)', sub: 'ESP32 + nRF24L01 · rc-link-new, target tx · one transmitter for every aircraft', links: [['3D model', 'design.html?example=hxtx'], ['Schematic', 'schematic.html?example=hxtx']],
       features: [
         ['sim',  'Shared link settings and 21-byte packet (8 channels, link ID, counter, CRC)'],
@@ -116,7 +118,7 @@
       ] },
   ];
 
-  const ROAD = isC ? [
+  const ROAD = page ? page.ROAD : isC ? [
     ['sim',  '10 Dec', 'RC link rewritten', 'Shared packet, failsafe, calibration, arm switch, 8 PWM outputs (target rx_pwm)'],
     ['done', '16 Dec', 'Frequency hopping', '16-channel hop: a new channel every packet'],
     ['done', '21 Dec', 'Project-C Cessna manual, schematics & 3D', 'Foam-board Cessna 172 & DA-40 3D, ESC-BEC + servo schematics, checklist'],
@@ -137,7 +139,7 @@
   ];
 
   // ---------- Ticks (saved on this device) ----------
-  const KEY = isC ? 'hangarx.project.c' : 'hangarx.project';
+  const KEY = PID === 'q' ? 'hangarx.project' : `hangarx.project.${PID}`;
   let ticks = {};
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -146,7 +148,6 @@
   } catch { ticks = {}; }
   const saveTicks = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: ticks })); } catch {} };
   const OWNED_VER = '2026-12-29', OWNED_KEY = KEY + '.owned';   // parts already bought: ticked once, then yours to change
-  const D = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]) || HX_PROJECT;
   // Alternatives are shown but never counted in progress or totals.
   const allParts = D.PARTS.flatMap(g => g.items), allSteps = D.STEPS.flatMap(p => p.steps);
   const mainParts = allParts.filter(p => p[4] !== 'alt'), mainSteps = D.STEPS.filter(p => !p.alt).flatMap(p => p.steps);
@@ -165,7 +166,7 @@
     $('kpis').innerHTML = [
       ['Parts ticked', `${partsDone} / ${mainParts.length}`, 'saved on this device'],
       ['Build steps done', `${stepsDone} / ${mainSteps.length}`, 'from software to first flights'],
-      ['Firmware', '3 / 3', `${featureCount('sim')} features tested on the laptop`],
+      ['Firmware', page?.firmware || '3 / 3', `${featureCount('sim')} features tested on the laptop`],
       ['Hardware', partsDone ? 'started' : 'not yet', 'nothing flown yet'],
     ].map(([l, v, sub]) => `<div class="kpi"><span class="kpi-label">${l}</span><span class="kpi-value">${v}</span><span class="kpi-sub">${sub}</span></div>`).join('');
     const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
@@ -321,6 +322,7 @@
   const fileScope = f => /flash/i.test(f) ? 'flash' : /setup menu/i.test(f) ? 'menu' : /rc_link|rc_hop|platformio/i.test(f) ? 'link' : /TX \/ RX/i.test(f) ? 'all' : /TX/i.test(f) ? 'tx' : /Airframe/i.test(f) ? 'menu' : 'fc';
   let settingFilter = 'all';
   const matchSetting = r => settingFilter === 'all' ? true
+    : page?.settingTabs ? page.settingTabs.some(t => t[0] === settingFilter && t[2].test(r[0]))
     : settingFilter === 'fc' ? /^(FC config|FC \(flash\))/.test(r[0])
     : settingFilter === 'menu' ? /setup menu/i.test(r[0])
     : settingFilter === 'air' ? /^(Airframe|platformio)/.test(r[0])
@@ -329,7 +331,7 @@
     const rows = D.SETTINGS.filter(matchSetting);
     if ($('settingsCount')) $('settingsCount').textContent = `${rows.length} / ${D.SETTINGS.length} settings`;
     if ($('settingsBar')) {
-      const sopts = isC
+      const sopts = page?.settingTabs ? [['all', `All (${D.SETTINGS.length})`], ...page.settingTabs] : wing || page
         ? [['all', `All (${D.SETTINGS.length})`], ['link', 'RC link & TX'], ['air', 'Airframe & PWM']]
         : [['all', `All (${D.SETTINGS.length})`], ['fc', 'FC firmware'], ['menu', 'FC setup CLI'], ['link', 'RC link & TX']];
       $('settingsBar').innerHTML = `<div class="seg" role="group" aria-label="Filter settings">${sopts.map(([k, l]) =>
@@ -341,12 +343,13 @@
   }
   renderSettings();
 
-  const troubleCat = ([p, c, f]) => {
+  const troubleCat = ([p, c, f, own]) => {               // own = the row names its tab itself (page.troubleTabs)
+    if (own && page?.troubleTabs) return page.troubleTabs.find(t => t[0] === own);
     const t = `${p} ${c} ${f}`.toLowerCase();
     if (/nrf24|link %|receiver alarm|band scan|channel \(0|radio re-set/.test(t)) return ['radio', 'Radio & link'];
     if (/arm|stick fault|gyro calibration|motors kept running/.test(t)) return ['arm', 'Arming & safety'];
-    if (/motor|servo|aileron|elevator|rudder|prop|cg|tail-heavy|drift|wobbled|esc signal/.test(t)) return ['flight', isC ? 'Servos & flight' : 'Motors & flight'];
-    if (/imu|battery|status light|gps|compass|barometer|mode|bec/.test(t)) return ['sensor', isC ? 'Power & BEC' : 'Sensors & power'];
+    if (/motor|servo|aileron|elevator|rudder|prop|cg|tail-heavy|drift|wobbled|esc signal/.test(t)) return ['flight', wing ? 'Servos & flight' : 'Motors & flight'];
+    if (/imu|battery|status light|gps|compass|barometer|mode|bec/.test(t)) return ['sensor', wing ? 'Power & BEC' : 'Sensors & power'];
     return ['app', 'App & USB'];
   };
   let troubleFilter = 'all', troubleQuery = '';
@@ -370,7 +373,7 @@
     });
   }
   if ($('troubleBar')) {
-    const topts = [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', isC ? 'Servos & flight' : 'Motors & flight'], ['sensor', isC ? 'Power & BEC' : 'Sensors & power'], ['app', 'App & USB']];
+    const topts = page?.troubleTabs ? [['all', `All (${D.TROUBLE.length})`], ...page.troubleTabs] : [['all', `All (${D.TROUBLE.length})`], ['radio', 'Radio & link'], ['arm', 'Arming & safety'], ['flight', wing ? 'Servos & flight' : 'Motors & flight'], ['sensor', wing ? 'Power & BEC' : 'Sensors & power'], ['app', 'App & USB']];
     $('troubleBar').innerHTML = `<div class="seg" role="group" aria-label="Filter troubleshooting">${topts.map(([k, l]) =>
       `<button class="seg-btn" type="button" data-tfilter="${k}" aria-pressed="${troubleFilter === k}">${esc(l)}</button>`).join('')}</div>
       <div class="search-wrap trouble-search"><input type="search" id="troubleSearch" placeholder="Search symptom, pin, error…" aria-label="Filter troubleshooting"></div>`;
@@ -436,7 +439,8 @@
   const mk = el(defs, 'marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
   el(mk, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead' });
 
-  if (isC) {
+  if (page) page.system(svg, { node, arrow, el });
+  else if (isC) {
     // The same transmitter and receiver as the quad; the plane's flight controller sits between them and the servos.
     const app = node(svg, 360, 14, 220, 84, 'Companion app', ['Live instruments, telemetry, Sim'], 'sim', { tag: 'TX (Bluetooth)' });
     const tx  = node(svg, 10, 142, 215, 134, 'Transmitter', ['ESP32 + nRF24 PA+LNA (adapter)', 'Same TX for every aircraft', 'MODE: Manual/Level/Cruise', '4×AA (4.8–6 V) → VIN'], 'sim');
@@ -484,7 +488,8 @@
   const mdefs = el(mm, 'defs', {});
   const m2 = el(mdefs, 'marker', { id: 'arrowM', viewBox: '0 0 10 10', refX: 6, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
   el(m2, 'path', { d: 'M0,0 L10,5 L0,10 z', class: 'dg-arrowhead yellow' });
-  if (isC) {
+  if (page) page.map(mm, el);
+  else if (isC) {
     // Top view of Cessna: wing, fuselage, prop, tail, CG mark and PWM channels
     el(mm, 'text', { x: 160, y: 18, class: 'mm-label', 'text-anchor': 'middle' }, 'NOSE / PROP (ESC: GPIO 27)');
     el(mm, 'line', { x1: 120, y1: 32, x2: 200, y2: 32, stroke: '#f1ab15', 'stroke-width': 4, 'stroke-linecap': 'round' });
@@ -528,6 +533,7 @@
     };
     const wire = (pts, cls) => el(pv, 'polyline', { points: pts.map(p => p.join(',')).join(' '), class: `pw-wire ${cls}` });
     const tag = (x, y, t, cls = '') => el(pv, 'text', { x, y, class: `pw-tag ${cls}` }, t);
+    if (page) { page.power(pv, { box, wire, tag, el }); return; }
     if (isC) {
       wire([[140, 72], [178, 72]], 'hi'); wire([[246, 72], [290, 72]], 'hi');
       wire([[460, 56], [560, 56]], 'motor'); wire([[460, 72], [560, 72]], 'motor'); wire([[460, 88], [560, 88]], 'motor');

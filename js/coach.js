@@ -8,7 +8,7 @@
 // on this device (localStorage hx.drills, landings in hx.landings).
 //
 // The page passes a context: { $, toast, aircraft(), heading0(), setWind(v, fromDeg, gust),
-//   setTime(id), cutLink(on), power(), select(kind), modeStab() }.
+//   setTime(id), cutLink(on), engine('left' | 'right' | null = both run), power(), select(kind), modeStab() }.
 
 const STORE_L = 'hx.landings', STORE_D = 'hx.drills';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -22,6 +22,8 @@ export const DRILLS = [
     setup: c => { c.setWind(4, (c.heading0() + 90) % 360, 1); }, pass: rep => rep.score >= 70 },
   { id: 'deadstick', craft: 'plane', name: 'Engine-out landing', goal: 'Climb to 40 m, close the throttle and keep it closed: glide back and land on the runway. Score 60+, no power below 40 m.',
     setup: c => { c.setWind(1.5, c.heading0(), 0); }, pass: (rep, d) => rep.score >= 60 && d.armedHigh && !d.powerAfter },
+  { id: 'oneeng', craft: 'twin', name: 'One engine out', final: true, goal: 'You start on final. A few seconds later one motor stops (left or right). Add power for the other one, hold the runway with roll and rudder, and land. Score 60+.',
+    setup: c => { c.setWind(0, 270, 0); }, pass: rep => rep.score >= 60 },
   { id: 'hover', craft: 'quad', name: 'Hover box', goal: 'Stabilize mode, 3 m/s wind: hold within 1 m of the pad center at 2-4 m height for 20 s.',
     setup: c => { c.setWind(3, 270, 0.5); c.modeStab(); }, pass: () => false },
   { id: 'rth', craft: 'quad', name: 'Link-loss check', goal: 'Fly out about 40 m, then the radio link is cut. Hands off: it must come home and land within 5 m of home, no crash.',
@@ -94,7 +96,7 @@ export function createCoach(ctx) {
     const kind = ctx.aircraft(), plane = kind > 0;
     ul.innerHTML = '';
     for (const d of DRILLS) {
-      if (d.craft === 'plane' && !plane || d.craft === 'quad' && plane) continue;
+      if (d.craft === 'plane' && !plane || d.craft === 'quad' && plane || d.craft === 'twin' && kind !== 3) continue;
       const li = document.createElement('li'), b = S.best[`${d.id}.${kind}`];
       li.innerHTML = `<button type="button" class="${S.drill?.id === d.id ? 'on' : ''}"><b></b><span></span><em>${b != null ? `best ${b}` : 'not tried'}</em></button>`;
       li.querySelector('b').textContent = d.name; li.querySelector('span').textContent = d.goal;
@@ -106,6 +108,7 @@ export function createCoach(ctx) {
   }
   async function start(d) {
     if (S.drill?.id === 'rth' && d.id !== 'rth') ctx.cutLink(false);
+    if (S.drill?.id === 'oneeng') ctx.engine(null);
     S.drill = d; S.d = newRun(); S.hoverT = 0;
     d.setup(ctx);                                    // (first: the final approach is flown for the wind that will be there)
     await ctx.power(!!d.final && ctx.aircraft() > 0);
@@ -115,6 +118,7 @@ export function createCoach(ctx) {
   function finish(passed, text) {
     const d = S.drill; if (!d) return '';
     if (d.id === 'rth') ctx.cutLink(false);
+    if (d.id === 'oneeng') ctx.engine(null);
     if (passed) ctx.toast(`✓ ${d.name}: done`, 4000);
     S.drill = null; renderDrills();
     return `${d.name}: ${passed ? 'passed ✓' : 'not yet'}${text ? ` · ${text}` : ''}`;
@@ -123,7 +127,7 @@ export function createCoach(ctx) {
   return {
     render: renderDrills,
     fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; S.d = newRun(); S.hoverT = 0; const el = $('landReport'); if (el) el.hidden = true; },       // powered up again: not a landing
-    stopDrill() { S.drill = null; ctx.cutLink(false); renderDrills(); },
+    stopDrill() { if (S.drill?.id === 'oneeng') ctx.engine(null); S.drill = null; ctx.cutLink(false); renderDrills(); },
     // every UI tick: st = sim state, extra = { x, z (world m), thr (0..1), vRef, halfWidth, heading0 }
     update(st, ex) {
       if (!st) return;
@@ -138,6 +142,10 @@ export function createCoach(ctx) {
         if (d.id === 'deadstick') { if (st.height > 40) S.d.armedHigh = true; if (S.d.armedHigh && st.height < 40 && ex.thr > 0.08) S.d.powerAfter = true; }
         if (d.id === 'rth') {
           if (!S.d.cut && st.armed && air && homeDist() > (plane ? 100 : 40) && (!plane || st.height > 15)) { S.d.cut = true; ctx.cutLink(true); ctx.toast('Radio link cut: hands off', 3000); }
+        }
+        if (d.id === 'oneeng' && !S.d.cut && st.armed && air) {
+          S.d.air = (S.d.air || 0) + Math.max(0, ex.dt || 0);
+          if (S.d.air > 3) { S.d.cut = true; const side = Math.random() < 0.5 ? 'left' : 'right'; ctx.engine(side); ctx.toast(`The ${side} motor stopped`, 3500); }
         }
         if (d.id === 'hover') {
           const inBox = Math.hypot(px, pz) <= 1 && st.height >= 2 && st.height <= 4 && st.armed;

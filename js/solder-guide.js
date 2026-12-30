@@ -199,27 +199,29 @@ function fcBoard(gap) {
   };
 }
 // Plane flight controller (plane-new, target fc): same ESP32 board, servo + ESC headers. The ESC's BEC powers everything.
-function planeFcBoard(gap) {
-  const ESP = 'ESP32 flight controller', RX = 'Receiver: same as the quad (rx_ppm)', GPS = 'GPS NEO-6M (optional)', ESC = 'ESC 30A';
-  const sv = [['Left aileron (9g)', 'left aileron'], ['Right aileron (9g)', 'right aileron'], ['Elevator (9g)', 'elevator'], ['Rudder + nose wheel (9g)', 'rudder']];
+// twin = the Q400: both ESC red wires stay out, 5 V comes in on J10, the right ESC gets its own header J9 (GPIO 19).
+function planeFcBoard(gap, twin = false) {
+  const ESP = 'ESP32 flight controller', RX = 'Receiver: same as the quad (rx_ppm)', GPS = 'GPS NEO-6M (optional)', ESC = twin ? 'Left ESC 30A' : 'ESC 30A', ESC_R = 'Right ESC 30A', PM = 'Power module / 5V BEC', XT = twin ? 'XT60 + Y' : 'XT60';
+  const sv = [['Left aileron (9g)', 'left aileron'], ['Right aileron (9g)', 'right aileron'], ['Elevator (9g)', 'elevator'], [twin ? 'Rudder (9g)' : 'Rudder + nose wheel (9g)', 'rudder']];
   return {
-    key: 'pfc', title: 'Plane flight controller', template: 'hxplanefc', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'plane-new, target fc',
+    key: 'pfc', title: twin ? 'Q400 flight controller' : 'Plane flight controller', template: twin ? 'hxq400fc' : 'hxplanefc', cols: 24, rows: 30, size: '7 × 9 cm (24 × 30 holes)', firmware: 'plane-new, target fc',
     parts: [
       res('R1', 'B2', 'F2'), res('R2', 'B4', 'F4'), res('R3', 'B6', 'F6'), res('R4', 'B8', 'F8'), res('R5', 'B10', 'F10'), res('R6', 'B12', 'F12'), res('R7', 'H5', 'L5'),
       ceramic('C1', 'H8', 'I8'), npn('Q1', 'H11'), rgb('Status light', 'H3'),
-      header('J7', 'Battery sense', 'W5', [['BAT+', ['XT60', 'out+']]]),
+      header('J7', 'Battery sense', 'W5', [['BAT+', [XT, 'out+']]]),
       header('J1', 'Receiver', 'W7', [['PPM', [RX, 'PPM']], ['5V', [RX, '5V']], ['GND', [RX, 'GND']], ['TLM', [RX, 'TLM']]]),
       header('J8', 'GPS', 'W12', [['VCC', [GPS, 'VCC']], ['RX', [GPS, 'RX']], ['TX', [GPS, 'TX']], ['GND', [GPS, 'GND']]]),
       ...sv.map(([l, n], i) => header(`J${2 + i}`, n, `${'NPRT'[i]}26`, [['S', [l, 'SIG']], ['+', [l, '+']], ['−', [l, '-']]])),
-      header('J6', 'ESC (power in)', 'V26', [['S', [ESC, 'SIG']], ['+', [ESC, '5V']], ['−', [ESC, 'GND']]]),
+      header('J6', twin ? 'left ESC' : 'ESC (power in)', 'V26', [['S', [ESC, 'SIG']], ['+', twin ? null : [ESC, '5V']], ['−', [ESC, 'GND']]]),
+      ...(twin ? [header('J9', 'right ESC', 'W19', [['S', [ESC_R, 'SIG']], ['+', null], ['−', [ESC_R, 'GND']]]), header('J10', 'Power in (5 V)', 'W2', [['5V', [PM, '5V']], ['GND', [PM, 'GND']]])] : []),
       esp32(ESP, 'B16', gap),
       socket('U3', 'MPU-6500/6050 (required)', 'IMU', 'mpu', 'N8', ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'], ['XDA', 'XCL', 'INT']),
       socket('U4', 'BMP280 (optional)', 'barometer', 'bmp', 'N17', ['VCC', 'GND', 'SCL', 'SDA', 'CSB', 'SDO']),
       buzzer('Buzzer (optional)', 'N3', 'Q3'),
     ],
-    elsewhere: ['LiPo 3S 11.1V', 'XT60', ESC, 'M'],
+    elsewhere: twin ? ['LiPo 3S 11.1V', XT, PM, ESC, ESC_R, 'ML', 'MR', 'Nose wheel (9g)'] : ['LiPo 3S 11.1V', XT, ESC, 'M'],
     off: [
-      { id: 'bs', label: 'XT60', model: 'plug', names: ['out+'], caption: 'from battery + (after the XT60)', at: [64, -24], name: 'Battery sense wire',
+      { id: 'bs', label: XT, model: 'plug', names: ['out+'], caption: 'from battery + (after the XT60)', at: [64, -24], name: 'Battery sense wire',
         wires: [['out+', ['J7', 'BAT+'], 'red']] },
       { id: 'rxc', label: RX, model: 'plug', names: ['PPM', '5V', 'GND', 'TLM'], caption: 'to the receiver board', at: [64, -6], name: 'Cable to the receiver',
         wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
@@ -227,8 +229,10 @@ function planeFcBoard(gap) {
         wires: [['VCC', ['J8', 'VCC'], 'red'], ['RX', ['J8', 'RX'], 'blue'], ['TX', ['J8', 'TX'], 'blue'], ['GND', ['J8', 'GND'], 'black']] },
       ...sv.map(([l, n], i) => ({ id: `sv${i}`, label: l, model: 'servo', names: ['SIG', '+', '-'], at: [-14 + i * 18, 66], name: `${n[0].toUpperCase() + n.slice(1)} servo`,
         wires: [['SIG', [`J${2 + i}`, 'S'], 'white'], ['+', [`J${2 + i}`, '+'], 'red'], ['-', [`J${2 + i}`, '−'], 'black']] })),
-      { id: 'esc', label: ESC, model: 'servo', names: ['SIG', '5V', 'GND'], at: [58, 66], name: 'ESC signal + BEC lead',
-        wires: [['SIG', ['J6', 'S'], 'white'], ['5V', ['J6', '+'], 'red'], ['GND', ['J6', '−'], 'black']] },
+      ...(twin ? [[ESC, 'J6', 'Left', 'esc', [58, 66]], [ESC_R, 'J9', 'Right', 'escR', [76, 48]]].map(([l, j, side, id, at]) => ({ id, label: l, model: 'servo', names: ['SIG', '5V', 'GND'], at, name: `${side} ESC signal lead`, noRed: true,
+        wires: [['SIG', [j, 'S'], 'white'], ['GND', [j, '−'], 'black']] })).concat([{ id: 'pm', label: PM, model: 'plug', names: ['5V', 'GND'], caption: 'from the power module', at: [64, -42], name: 'Power module 5 V lead',
+        wires: [['5V', ['J10', '5V'], 'red'], ['GND', ['J10', 'GND'], 'black']] }]) : [{ id: 'esc', label: ESC, model: 'servo', names: ['SIG', '5V', 'GND'], at: [58, 66], name: 'ESC signal + BEC lead',
+        wires: [['SIG', ['J6', 'S'], 'white'], ['5V', ['J6', '+'], 'red'], ['GND', ['J6', '−'], 'black']] }]),
     ],
     plug: { module: 'ESP32 DevKit', usb: 'the board edge past row 30' },
   };
@@ -495,9 +499,9 @@ function makeSteps(board, A, gap) {
       : o.model === 'finger' ? 'No sensor? Leave J7 empty. The names here are the <b>sensor\'s own</b>: its TX goes to GPIO 34, its RX to GPIO 2 (the board already crosses them). <b>Follow the label, not the wire colors:</b> they differ between makers. A bigger sensor may have 6 wires: leave the two touch wires (WAKEUP / TOUCH and its 3.3 V) unconnected and insulated. If its label says 5 V only, it won\'t answer on this 3.3 V pin: nothing breaks, ask before moving its supply.'
       : o.model === 'rc522' ? 'No reader? Leave J8 empty. J8 has the <b>same order as the reader\'s own 8 pins</b>, so an 8-wire female-to-female cable goes straight across; IRQ stays empty. <b>3.3 V only: 5 V kills this board.</b> Keep the cable short (10 cm or less): it shares the radio\'s data wires. If the transmitter ever won\'t start with the reader plugged in, unplug J8: its SDA wire must not be pulled up to 3.3 V on GPIO 12.'
       : o.model === 'aa' ? 'Red lead (+) goes to the power switch, black (−) straight to J5 GND. Leave the batteries OUT for now.'
-      : o.model === 'servo' && o.noRed ? '<b>Pull the red (+5 V) wire out of the ESC\'s plug</b> (lift the little tab with a pin) and tape it back: four ESCs feeding 5 V together would fight each other. The board gets its 5 V from the power module.'
+      : o.model === 'servo' && o.noRed ? '<b>Pull the red (+5 V) wire out of the ESC\'s plug</b> (lift the little tab with a pin) and tape it back: ESCs feeding 5 V together would fight each other. The board gets its 5 V from the power module.'
       : o.model === 'servo' && o.label === 'ESC 30A' ? 'The ESC\'s plug brings the <b>5 V from its BEC</b>: it powers the ESP32, receiver and all servos. The 30 A ESC sold at Vector 4 gives only <b>2 A</b>: fine on the bench, little for 4 servos in flight. Safer: a separate 5 V / 3 A supply on J6 + and −, and then <b>take the ESC\'s red wire out of its plug</b> (never join two supplies). Brown/black wire = − every time.'
-      : o.model === 'servo' ? 'Servo plug: brown/black = −, red = +, orange/yellow/white = signal. Both ailerons can share one header with a Y-lead instead.'
+      : o.model === 'servo' ? 'Servo plug: brown/black = −, red = +, orange/yellow/white = signal. Both ailerons can share one header with a Y-lead instead.' + (o.label === 'Rudder (9g)' ? ' The nose wheel servo shares this header through a <b>Y-lead</b>.' : '')
       : o.model === 'gps' ? (board.key === 'fc' ? 'GPS on its mast, arrow to the front. Compass wires (SDA/SCL) go to J8 too: they use their own I²C bus (GPIO 18/19), so a broken mast cable can\'t stop the IMU.' : 'GPS on top of the fuselage with a clear view of the sky.')
       : o.model === 'plug' && o.id === 'rxc' ? 'A 4-wire cable between this board\'s J1 and the receiver board\'s J1, pin for pin: PPM, 5V, GND, TLM.'
       : o.model === 'plug' && o.id === 'bs' ? `One thin wire from battery + (${board.key === 'fc' ? 'the PDB\'s pad' : 'after the XT60'}) to J7. Add a small fuse or keep it short and well insulated: it\'s the full battery voltage.`
@@ -1345,7 +1349,7 @@ function bbModuleFor(part, G, gap) {
 
 // ---------------------------------------------------------------- the guide UI
 let ui = null;
-// craft: the aircraft the receiver goes into ('quad', 'cessna' or 'da40')
+// craft: the aircraft the receiver goes into ('quad', 'cessna', 'da40' or 'q400')
 export function openSolderGuide(which = 'tx', craft = 'quad') {
   if (!ui) ui = createUi();
   ui.show(which, craft);
@@ -1390,7 +1394,7 @@ function createUi() {
   $('sgStage').appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d1016);
   scene.fog = new THREE.Fog(0x0d1016, 400, 900);
-  const camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
+  const camera = new THREE.PerspectiveCamera(38, 1, 1, 7000);
   scene.add(new THREE.HemisphereLight(0xf3f6ff, 0x2a3040, 1.3));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(60, 160, 90); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 500 }); sun.shadow.bias = -0.0005; scene.add(sun);
@@ -1402,7 +1406,8 @@ function createUi() {
 
   let board, A, G, steps, idx = 0, boardKey = 'tx', espGap = loadState().espGap || 9, led = loadState().led === 'ca' ? 'ca' : 'cc', finished = false;
   let mode = loadState().mode === 'bb' ? 'bb' : 'pb', bbMode = false;
-  const progKey = () => (bbMode ? `bb-${boardKey}` : boardKey);
+  const twinFc = () => boardKey === 'pfc' && craft === 'q400';
+  const progKey = () => (bbMode ? `bb-${boardKey}` : twinFc() ? 'pfc-q400' : boardKey);
   const OFF_PHASES = ['Harness', 'Finish', 'Off-board', 'Check', 'Test'];
   let world = null, boardGroup = null, partObjs = new Map(), wireObjs = [], offObjs = new Map(), harness = [], modules = [], marks = null, flip = 0, flipTo = 0;
 
@@ -1411,7 +1416,7 @@ function createUi() {
     if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); }); }
     bbMode = mode === 'bb' && (boardKey === 'tx' || boardKey === 'rx');
     if (bbMode) { board = withLed(boardKey === 'tx' ? bbTxBoard(espGap) : bbRxBoard(), led); A = bbAnalyse(board); G = bbGeom(); }
-    else { board = withLed(normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap) : rxBoard()), led); A = analyse(board); G = boardGeom(board); }
+    else { board = withLed(normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap, twinFc()) : rxBoard()), led); A = analyse(board); G = boardGeom(board); }
     board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
     dropMount();
     steps = bbMode ? makeBbSteps(board, A) : [...makeSteps(board, A, espGap), ...mountSteps(boardKey, mountCraft())];
@@ -1540,7 +1545,7 @@ function createUi() {
 
   // ---------- the last chapter: into the case, onto the frame, into the plane
   let craft = 'quad', mount = null, anim = null;
-  const mountCraft = () => (boardKey === 'tx' ? 'tx' : boardKey === 'fc' ? 'quad' : boardKey === 'pfc' ? (craft === 'da40' ? 'da40' : 'cessna') : craft);
+  const mountCraft = () => (boardKey === 'tx' ? 'tx' : boardKey === 'fc' ? 'quad' : boardKey === 'pfc' ? (craft === 'da40' || craft === 'q400' ? craft : 'cessna') : craft);
   function dropMount() {
     if (!mount) return;
     scene.remove(mount.root); anim = null;
@@ -1710,6 +1715,7 @@ function createUi() {
     marks.children.forEach(m => { if (m.geometry?.type === 'RingGeometry') { const s = 1 + pulse * 0.35; m.scale.set(s, s, s); } });
     if (renderer.getContext?.()?.isContextLost?.()) return;
     controls.update();
+    if (mount?.root.visible) { const d = camera.position.distanceTo(controls.target); scene.fog.near = Math.max(900, d * 1.5); scene.fog.far = Math.max(2600, d * 3); }   // a 1.6 m plane is seen from far away
     renderer.render(scene, camera);
   }
   function resize() {
@@ -1834,7 +1840,7 @@ function createUi() {
 // For tests: analyse every board without any 3D
 export function checkLayouts(gap = 9, led = 'cc') {
   const row = (name, A) => ({ board: name, problems: A.problems, wires: A.links.length, connections: A.connections });
-  return [...[txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap)].map(b => row(b.key, analyse(withLed(normBoard(b), led)))),
+  return [...[txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap), planeFcBoard(gap, true)].map(b => row(b.template === 'hxq400fc' ? 'pfc-q400' : b.key, analyse(withLed(normBoard(b), led)))),
     ...[bbTxBoard(gap), bbRxBoard()].map(b => row(`bb-${b.key}`, bbAnalyse(withLed(b, led))))];
 }
 
@@ -1864,4 +1870,4 @@ export function ownMaterials(root) {
   root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); });
   return root;
 }
-export { WIRE_COLOURS, tube, textSprite, canvasTex };
+export { WIRE_COLOURS, tube, textSprite, canvasTex, espModule };

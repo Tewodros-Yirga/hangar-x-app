@@ -317,6 +317,14 @@ const HX_PROJECTS = (() => {
     TROUBLE: C_TROUBLE,
   };
 
-  return { q: Q, c: C };
+  // Newer projects live in their own file (js/project-lora-data.js, js/project-q400-data.js): it adds
+  // HX_PROJECTS.<id> = { id, PARTS: ids.map(HX_PROJECTS.groupOf), STEPS, WIRING, SETTINGS, TROUBLE, page: {...} }.
+  // page = { DEVICES, ROAD, wing, firmware, crafts: [[3D key, short name]], craftTitle, buy: [{ title, keys }],
+  //          system(svg, { node, arrow, el }), map(svg, el), power(svg, { box, wire, tag, el }) }   (see js/project.js)
+  // Optional: models: file with its own 3D models, firstModel: [3D key, name], settingTabs: [[key, label, regex on the file]],
+  //          troubleTabs: [[key, label]] (key = 4th field of a TROUBLE row)
+  const out = { q: Q, c: C };
+  Object.defineProperty(out, 'groupOf', { value: groupOf });
+  return out;
 })();
 const HX_PROJECT = HX_PROJECTS.q;

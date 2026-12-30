@@ -6,12 +6,16 @@ import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { buildTransmitter, buildCraft } from './assembly.js';
 
 const $ = id => document.getElementById(id);
-const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
+const PID = document.body?.dataset?.project || 'q', page = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]?.page) || {};
+// The models beside the transmitter: [builder key, short name]
+const CRAFTS = page.crafts || (PID === 'c' ? [['hxc172', 'C172'], ['hxda40', 'DA-40']] : [['hxquad', 'Quad']]);
+// A project with models of its own names their file: MODELS = { key: { title, build, iso, view } }
+const OWN = page.models ? (await import(page.models)).MODELS : {}, FIRST = page.firstModel || ['hxtx', 'Transmitter'];
 const host = $('view3d');
 if (!host) throw new Error('missing #view3d');
 
 const VIEWS = { iso: [-0.75, 0.8, -1.25], top: [0.001, 1, -0.02], front: [0, 0.3, 1], behind: [0, 0.5, -1] };
-let xray = false, helpers = true, craftKey = PID === 'c' ? 'hxc172' : 'hxquad';
+let xray = false, helpers = true, craftKey = CRAFTS[0][0];
 
 // Build the 2-up side-by-side preview grid (50% TX, 50% Aircraft) inside #model
 const modelSec = host.closest('.proj-card');
@@ -22,14 +26,14 @@ if (oldSeg) oldSeg.hidden = true;
 
 host.className = 'p3d-grid';
 host.innerHTML = `
-  <button type="button" class="p3d-card" data-inspect="hxtx" aria-label="Inspect Transmitter in 3D">
-    <div class="p3d-head"><b>Transmitter</b><span class="p3d-tag">Inspect ⤢</span></div>
+  <button type="button" class="p3d-card" data-inspect="${FIRST[0]}" aria-label="Inspect ${FIRST[1]} in 3D">
+    <div class="p3d-head"><b>${FIRST[1]}</b><span class="p3d-tag">Inspect ⤢</span></div>
     <div class="p3d-thumb" id="thumbTx"><span class="hint">Rendering…</span></div>
   </button>
   <div class="p3d-card p3d-card-wrap">
     <div class="p3d-head">
-      <b>${PID === 'c' ? 'Aircraft' : 'Quadcopter'}</b>
-      ${PID === 'c' ? `<div class="p3d-mini-seg"><button type="button" class="on" data-pick-craft="hxc172">C172</button><button type="button" data-pick-craft="hxda40">DA-40</button></div>` : ''}
+      <b>${page.craftTitle || (PID === 'c' ? 'Aircraft' : 'Quadcopter')}</b>
+      ${CRAFTS.length > 1 ? `<div class="p3d-mini-seg">${CRAFTS.map(([k, l], i) => `<button type="button"${i ? '' : ' class="on"'} data-pick-craft="${k}">${l}</button>`).join('')}</div>` : ''}
       <button type="button" class="p3d-tag" data-inspect-craft="1">Inspect ⤢</button>
     </div>
     <button type="button" class="p3d-thumb" id="thumbCraft" data-inspect-craft="1" aria-label="Inspect aircraft in 3D"><span class="hint">Rendering…</span></button>
@@ -109,8 +113,8 @@ let model = null, activeKey = null, baseParts = [], selectedPart = null, origEmi
 // Two-level explode: nothing selected = the whole model comes apart into its parts;
 // a part selected = that part comes apart into its pieces and everything else fades back.
 let globalAmt = 0, subAmt = 0, dimmed = [], tween = 0;
-const CRAFT = { hxquad: 'quad', hxc172: 'cessna', hxda40: 'da40' };
-const buildModel = (k, opts) => (k === 'hxtx' ? buildTransmitter(opts) : buildCraft(CRAFT[k], opts));
+const CRAFT = { hxquad: 'quad', hxc172: 'cessna', hxda40: 'da40', hxq400: 'q400' };
+const buildModel = (k, opts) => (OWN[k] ? OWN[k].build(opts) : k === 'hxtx' ? buildTransmitter(opts) : buildCraft(CRAFT[k], opts));
 
 // Where each part goes when the model is fully apart: cm, first match wins. Layers in the
 // order you'd really take it to pieces, so nothing crosses or hides behind another part.
@@ -133,9 +137,17 @@ const APART = {
     [/^Receiver/, [0, 16.5, 5], 'Receiver'], [/^4 ×/, [0, 24, -24], 'Servos + push rods'], [/^ESC/, [0, 15, 16], 'ESC'], [/^Motor/, [0, 0, 14], 'Motor'], [/^Propeller/, [0, 0, 25], 'Propeller + spinner'],
     [/^Tail/, [0, 7, -20], 'Tail'], [/^Landing/, [0, -30, 0], 'Landing gear'], [/^Exterior/, [0, 9, -8], 'Antenna + exhaust'], [/^Fuselage/, [0, 0, 0], 'Fuselage'],
   ],
+  // part names from js/q400-model.js; "left" is +x, "right" is -x
+  hxq400: [
+    [/^Main wing/, [0, 48, 0], 'Wing'], [/^Wing spar/, [0, 38, 0], 'Spar tubes'], [/^GPS/, [0, 26, 6], 'GPS'], [/^Flight/, [0, 26, 0], 'Flight controller'], [/^Receiver/, [0, 26, 12], 'Receiver'], [/^Radio/, [0, 26, -14], 'Radio'],
+    [/^Battery 3S/, [0, 20, 14], 'Battery'], [/^Power module/, [0, 20, 6], 'Power module'], [/^Battery wires/, [0, 14, 8], 'Y-harness'], [/^5 ×/, [0, 30, -4], '5 servos'],
+    ...['left', 'right'].flatMap(s => { const k = s === 'left' ? 1 : -1; return [[new RegExp(`^Propeller, ${s}`), [k * 8, 0, 34], `Propeller, ${s}`], [new RegExp(`^Motor, ${s}`), [k * 8, 0, 24], `Motor, ${s}`],
+      [new RegExp(`^Firewall, ${s}`), [k * 8, 0, 17], 'Firewall'], [new RegExp(`^ESC 30 A, ${s}`), [k * 8, 13, 12], `ESC, ${s}`], [new RegExp(`^Nacelle, ${s}`), [k * 8, 0, 4], 'Nacelle'], [new RegExp(`^Main gear, ${s}`), [k * 8, -16, 0], 'Main gear']]; }),
+    [/^Nose gear/, [0, -16, 6], 'Nose gear'], [/^T-tail/, [0, 14, -16], 'T-tail'], [/^Fuselage/, [0, 0, 0], 'Fuselage'],
+  ],
 };
 // best angle for the pulled-apart view (from straight up, and round the vertical)
-const APART_VIEW = { hxtx: { phi: 1.22, th: 0.42 }, hxquad: { phi: 1.24, th: -2.55 }, hxc172: { phi: 1.24, th: 0.86 }, hxda40: { phi: 1.22, th: 0.86 } };
+const APART_VIEW = { hxtx: { phi: 1.22, th: 0.42 }, hxquad: { phi: 1.24, th: -2.55 }, hxc172: { phi: 1.24, th: 0.86 }, hxda40: { phi: 1.22, th: 0.86 }, hxq400: { phi: 1.2, th: 0.86 } };
 function apartOf(k, obj) {
   if (obj.userData.apart) return { off: obj.userData.apart, tag: obj.userData.tag };
   for (const [re, off, tag] of APART[k] || []) { const m = re.exec(obj.userData.partName); if (m) return { off: typeof off === 'function' ? off(m[1]) : off, tag }; }
@@ -218,7 +230,7 @@ function animateExplode(b) {
   cancelAnimationFrame(tween);
   const a = selectedPart ? subAmt : globalAmt, t0 = performance.now(), whole = !selectedPart && controls;
   const sph = whole ? new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)) : null, from = sph && { phi: sph.phi, th: sph.theta };
-  const to = sph && (b > 0.5 ? { ...APART_VIEW[activeKey] } : (() => { const q = new THREE.Spherical().setFromVector3(isoOf(activeKey)); return { phi: q.phi, th: q.theta }; })());
+  const to = sph && (b > 0.5 ? { ...(OWN[activeKey]?.view || APART_VIEW[activeKey]) } : (() => { const q = new THREE.Spherical().setFromVector3(isoOf(activeKey)); return { phi: q.phi, th: q.theta }; })());
   if (to) { while (to.th - from.th > Math.PI) to.th -= 2 * Math.PI; while (to.th - from.th < -Math.PI) to.th += 2 * Math.PI; }
   const step = now => {
     const k = Math.min(1, (now - t0) / 900), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -394,7 +406,7 @@ function loadIntoScene(k, opts = { xray }) {
   buildTags();
 }
 
-const isoOf = k => (k === 'hxtx' ? new THREE.Vector3(0.42, 1.15, 1.1) : k === 'hxquad' ? new THREE.Vector3(...VIEWS.iso) : new THREE.Vector3(0.95, 0.48, 1.05));
+const isoOf = k => (OWN[k] ? OWN[k].iso.clone() : k === 'hxtx' ? new THREE.Vector3(0.42, 1.15, 1.1) : k === 'hxquad' ? new THREE.Vector3(...VIEWS.iso) : new THREE.Vector3(0.95, 0.48, 1.05));
 function renderThumbnail(k, targetId) {
   if (!renderer) return;
   loadIntoScene(k, { xray: false });
@@ -407,7 +419,7 @@ function renderThumbnail(k, targetId) {
 }
 
 function refreshThumbs() {
-  renderThumbnail('hxtx', 'thumbTx');
+  renderThumbnail(FIRST[0], 'thumbTx');
   renderThumbnail(craftKey, 'thumbCraft');
 }
 
@@ -418,11 +430,13 @@ function openInspector(k) {
   const stage = $('p3dStage');
   stage.innerHTML = '';
   stage.appendChild(renderer.domElement);
-  $('p3dTitle').textContent = k === 'hxtx' ? 'Transmitter · 3D Inspector'
+  $('p3dTitle').textContent = OWN[k] ? `${OWN[k].title} · 3D Inspector` : k === 'hxtx' ? 'Transmitter · 3D Inspector'
     : k === 'hxc172' ? 'Cessna 172 · 3D Inspector'
     : k === 'hxda40' ? 'Diamond DA-40 · 3D Inspector'
+    : k === 'hxq400' ? 'Dash 8 Q400 · 3D Inspector'
     : 'F450 Quadcopter · 3D Inspector';
-  $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40');
+  $('p3dSolder').hidden = !!OWN[k];
+  $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40' && k !== 'hxq400');
   $('p3dXray').classList.toggle('on', xray);
     $('p3dSolder').querySelector('span').textContent = k === 'hxtx' ? 'Solder it step by step' : 'Solder its boards step by step';
   if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
@@ -509,8 +523,8 @@ host.addEventListener('click', e => {
     renderThumbnail(craftKey, 'thumbCraft');
     return;
   }
-  const txBtn = e.target.closest('[data-inspect="hxtx"]');
-  if (txBtn) { openInspector('hxtx'); return; }
+  const txBtn = e.target.closest('[data-inspect]');
+  if (txBtn) { openInspector(txBtn.dataset.inspect); return; }
   const crBtn = e.target.closest('[data-inspect-craft]');
   if (crBtn) { openInspector(craftKey); }
 });

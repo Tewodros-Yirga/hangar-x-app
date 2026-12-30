@@ -25,6 +25,7 @@
       <button type="button" class="seg-btn on" data-craft="0">F450 Quad</button>
       <button type="button" class="seg-btn" data-craft="1">Cessna 172</button>
       <button type="button" class="seg-btn" data-craft="2">DA-40</button>
+      <button type="button" class="seg-btn" data-craft="3">Q400</button>
     </div>
     <div class="spacer"></div>
     <div class="phase" id="phase">Starting…</div>
@@ -95,7 +96,7 @@
         <button type="button" id="camMenu" aria-expanded="false" title="Cameras, zoom, full screen, sound and quality">View</button>
         <button type="button" data-cam="pilot" class="on" title="Standing behind the take-off spot, like flying for real">Pilot</button>
         <button type="button" data-cam="chase" title="Following behind the aircraft">Chase</button>
-        <button type="button" data-cam="cockpit" title="Inside cockpit (Cessna/DA-40) or FPV nose camera (Quad)">Cockpit</button>
+        <button type="button" data-cam="cockpit" title="Inside cockpit (planes) or FPV nose camera (Quad)">Cockpit</button>
         <button type="button" data-cam="top" title="From above, north up">Top</button>
         <button type="button" data-cam="walk" title="Walk around on the ground (W/S/A/D or the right pad, drag to look). Tap a part to inspect it.">Walk</button>
         <button type="button" id="camDrag" title="Switch 1-finger drag between looking around (Orbit) and moving the view across the map (Pan)">Orbit</button>
@@ -182,6 +183,7 @@
           <button type="button" data-fscraft="0" class="on">Quad</button>
           <button type="button" data-fscraft="1">C172</button>
           <button type="button" data-fscraft="2">DA-40</button>
+          <button type="button" data-fscraft="3">Q400</button>
         </div>
         <button type="button" id="fsArm" class="fs-arm">ARM: OFF</button>
         <div class="fs-grp fc-only" role="group" aria-label="MODE switch">
@@ -313,6 +315,8 @@
           <button type="button" data-fault="1" class="fc-only" title="The IMU stops answering">IMU fails</button>
           <button type="button" data-motor="weak" class="quad-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
           <button type="button" data-motor="dead" class="quad-only" title="Motor 1 stops in flight">Motor 1 stops</button>
+          <button type="button" data-motor="left" class="twin-only" title="The left motor stops: fly on with the other one">Left engine fails</button>
+          <button type="button" data-motor="right" class="twin-only" title="The right motor stops: fly on with the other one">Right engine fails</button>
           <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
           <button type="button" id="txBreak" class="wide tx-only" title="The throttle pot's 3.3 V wire breaks: the transmitter must spot it and ask the quad to land">TX throttle wire breaks</button>
         </div>
@@ -347,7 +351,7 @@
           <label class="quad-only"><input type="checkbox" id="hwMag" checked> Compass</label>
           <label><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
           <label class="fc-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
-          <label class="wide plane-only"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
+          <label class="wide plane-only no-twin"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
           <label class="wide"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
           <label><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
           <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>

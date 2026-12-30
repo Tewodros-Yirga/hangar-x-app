@@ -74,7 +74,7 @@ export function createSimAudio(ctx) {
   const prev = { onGround: true };
   const T = (p, v, k = 0.06) => p.setTargetAtTime(v, ctx.currentTime, k);
   return {
-    // s: { kind (0 quad, 1/2 plane), outs[4] 0..1, volts, armed, onGround, impact, tas, aoa, stallAoa,
+    // s: { kind (0 quad, 1/2 plane, 3 twin), outs[4] 0..1, volts, armed, onGround, impact, tas, aoa, stallAoa,
     //      dist, panX (-1..1), radialV (m/s, + = away), cockpit, chase, wind, rain }
     update(s) {
       if (s.muted) {
@@ -91,16 +91,16 @@ export function createSimAudio(ctx) {
       T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, Math.max(0, s.dist || 0) * 22), 0.1);
       T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX || 0)), 0.05);
       const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(60, s.radialV || 0)));
-      const plane = s.kind > 0, n = plane ? 1 : 4, revMax = plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
+      const plane = s.kind > 0, n = plane ? (s.kind === 3 ? 2 : 1) : 4, revMax = s.kind === 3 ? 165 : plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
       let total = 0;
       voices.forEach((v, i) => {
         const f = i < n ? Math.max(0, outs[i] || 0) : 0; total += f;
-        const rev = revMax * vk * Math.pow(f, 0.75) * (1 + (i - 1.5) * 0.004);   // slightly different motors beat
-        T(v.bp.frequency, Math.max(10, rev * 2 * dop), 0.05);                     // two blades
+        const rev = revMax * vk * Math.pow(f, 0.75) * (1 + (i - 1.5) * (s.kind === 3 ? 0.009 : 0.004));   // slightly different motors beat
+        T(v.bp.frequency, Math.max(10, rev * (s.kind === 3 ? 1.5 : 2) * dop), 0.05);   // two blades (the twin's bigger propellers: a deeper drone)
         T(v.wh.frequency, Math.max(40, rev * 7 * dop), 0.05);                     // 7 pole pairs
         T(v.sh.frequency, 700 + rev * 9, 0.08);
         const on = f > 0.005 ? 1 : 0;
-        T(v.gBp.gain, on * (plane ? 0.16 : 0.075) * (0.25 + f), 0.06);
+        T(v.gBp.gain, on * (plane ? 0.16 / Math.sqrt(n) : 0.075) * (0.25 + f), 0.06);
         T(v.gWh.gain, on * (plane ? 0.035 : 0.02) * (0.3 + f * 1.4), 0.06);
       });
       const avg = total / n;

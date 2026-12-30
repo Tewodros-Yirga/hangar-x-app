@@ -523,9 +523,17 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   })();
   const runwayMat = new THREE.MeshLambertMaterial({ map: runwayTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
-  function buildRunwayDeck() {
+  // One runway at a time, each as soon as its own ground is known. (All together used to wait for a third runway
+  // 8 km away: you stood ~10 s on the blurred ground picture of a runway before the sharp one appeared.)
+  const rwDone = new Set();
+  function runwayDecks() {
+    if (!W.bIndex || rwDone.size === W.bIndex.runways.length) return;
+    if (!rwDeck) { rwDeck = new THREE.Group(); W.group.add(freeze(rwDeck)); }
+    W.bIndex.runways.forEach((r, i) => { if (rwDone.has(i)) return; const g = buildRunwayDeck([r]); if (g === null) return; rwDone.add(i); if (g) rwDeck.add(g); });
+  }
+  function buildRunwayDeck(runways) {                    // null = its terrain isn't loaded yet, false = nothing to draw
     const pos = [], uv = [], idx = [];
-    for (const r of W.bIndex.runways) {
+    for (const r of runways) {
       const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az);
       if (L < 200 || Math.hypot(ax, az) > 30000) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, w = r.width / 2, steps = Math.max(2, Math.ceil(L / 20)), base = pos.length / 3;
@@ -536,14 +544,14 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         if (s) { const i = base + s * 2; idx.push(i - 2, i, i - 1, i, i + 1, i - 1); }   // wound to face up (front side from above)
       }
     }
-    if (!pos.length) return null;
+    if (!pos.length) return false;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, runwayMat); mesh.receiveShadow = true; mesh.renderOrder = 1;
     const grp = new THREE.Group(); grp.add(mesh);
-    try { runwayMarkings(grp); } catch (e) { console.warn('runway markings', e); }
-    W.group.add(freeze(grp)); return grp;
+    try { runwayMarkings(grp, runways); } catch (e) { console.warn('runway markings', e); }
+    return freeze(grp);
   }
   // ICAO runway markings as real geometry on the deck: threshold "piano keys", the runway number
   // (+ L/R), touchdown-zone bars, aiming-point blocks, 30 m centreline dashes, and tyre rubber in
@@ -559,9 +567,9 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     if (side) { g.save(); g.translate(128, 120); g.scale(1, 1.25); g.fillText(side, 0, 0); g.restore(); } // the letter beyond it
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   }
-  function runwayMarkings(grp) {
+  function runwayMarkings(grp, runways) {
     const M = [], R = [];
-    for (const r of W.bIndex.runways) {
+    for (const r of runways) {
       const [ax, az] = toXZ(r.a[0], r.a[1]), [bx, bz] = toXZ(r.b[0], r.b[1]), L = Math.hypot(bx - ax, bz - az);
       if (L < 200 || Math.hypot(ax, az) > 30000) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, half = r.width / 2;
@@ -1154,6 +1162,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
           apt.build(); loadAptTaxiways(still).catch(() => {});
         }
       }
+      runwayDecks();                                    // (the runway you stand on is sharp from the first picture)
       W.loading = false;
       buildFar(still).catch(() => {});
       W.status = ''; return true;
@@ -1168,6 +1177,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       if (rwLights) { W.group.remove(rwLights); rwLights.geometry.dispose(); rwLights = null; }
       apt && apt.dispose();
       if (rwDeck) { W.group.remove(rwDeck); rwDeck.traverse(o => { o.geometry?.dispose(); if (o.material?.map && o.material !== runwayMat) { o.material.map.dispose(); o.material.dispose(); } }); rwDeck = null; }
+      rwDone.clear();
       for (const c of [...W.chunks.values()]) dropChunk(c);
       if (W.far) { W.group.remove(W.far); W.far.geometry.dispose(); W.far.material.map?.dispose(); W.far.material.dispose(); W.far = null; }
       W.on = false; W.loading = false; W.ready = false; W.group.visible = false; W.bIndex = null; W.region = null; buildQ.length = 0; lastScan = 0; farUni.uCover.value = 0;
@@ -1214,7 +1224,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
         farUni.uCover.value = Math.max(0, cover - ts * 0.2);
         W.ready = cover > 1500;
         if (W.ready && W.bIndex && !rwLights) rwLights = buildRunwayLights();
-        if (W.ready && W.bIndex && !rwDeck) rwDeck = buildRunwayDeck();
+        runwayDecks();
       }
     },
     get ready() { return W.ready; },

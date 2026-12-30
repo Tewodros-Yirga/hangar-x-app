@@ -199,6 +199,43 @@ const CockpitPanel = (() => {
     mfd(ctx, mx + 8, sy + 8, pw - 16, sh - 16, d);
     lcdSheen(ctx, mx + 8, sy + 8, pw - 16, sh - 16);
   }
+  // ----------------------------------------------------------- Dash 8 Q400 ---
+  // Five portrait displays: flight display, map, engines, map, flight display (captain left, first officer right).
+  const Q4 = { w: 206, h: 318, y: 92, x: i => 58 + i * 240 };
+  function q400(ctx, w, h, d) {
+    panelBg(ctx, w, h, '#4a4e55', '#2b2e33');
+    const K = 0.62, vw = Q4.w / K, vh = Q4.h / K;                    // the displays are drawn at a comfortable size, then shrunk
+    for (let i = 0; i < 5; i++) {
+      ctx.save(); ctx.translate(Q4.x(i), Q4.y); ctx.scale(K, K);
+      ctx.fillStyle = '#000'; ctx.fillRect(-8, -8, vw + 16, vh + 16);
+      if (i === 0 || i === 4) pfd(ctx, 0, 0, vw, vh, d, [[21, 45, GRN], [45, 55, Y], [55, 99, RED]]); else if (i === 2) engines(ctx, 0, 0, vw, vh, d); else mfd(ctx, 0, 0, vw, vh, d);
+      lcdSheen(ctx, 0, 0, vw, vh); ctx.restore();
+    }
+    // annunciators above the displays
+    const lamps = [['L ENG', d.armed && d.dead?.[0], RED], ['MASTER', d.failsafe, RED], ['BATT', d.volts > 0 && d.volts < 10.5, Y], [d.armed ? 'ARMED' : 'SAFE', true, d.armed ? GRN : MUTE], ['BRAKE', d.brake > 0.3, Y], ['STALL', d.aoa > 11, RED], ['R ENG', d.armed && d.dead?.[1], RED]];
+    ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lamps.forEach(([t, on, c], i) => { const x = 274 + i * 106; ctx.fillStyle = on ? c : '#15171b'; ctx.fillRect(x, 56, 94, 22); ctx.strokeStyle = '#0b0c0e'; ctx.lineWidth = 2; ctx.strokeRect(x, 56, 94, 22); ctx.fillStyle = on ? '#0b0c0e' : '#4b505a'; ctx.fillText(t, x + 47, 68); });
+    ctx.fillStyle = '#aeb4bd'; ctx.font = `600 12px ${MONO}`; ['CAPT', 'NAV', 'ENGINES', 'NAV', 'F/O'].forEach((t, i) => ctx.fillText(t, Q4.x(i) + Q4.w / 2, Q4.y + Q4.h + 24));
+  }
+  function engines(ctx, x, y, w, h, d) {
+    ctx.fillStyle = '#050a0f'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(x, y, w, 18); ctx.fillStyle = Y; ctx.font = `600 11px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ENGINES', x + w / 2, y + 10);
+    const dial = (cx, cy, r, k, txt, red) => {
+      ctx.lineWidth = 7; ctx.strokeStyle = '#222831'; ctx.beginPath(); ctx.arc(cx, cy, r, rad(140), rad(400)); ctx.stroke();
+      ctx.strokeStyle = k > red ? RED : GRN; ctx.beginPath(); ctx.arc(cx, cy, r, rad(140), rad(140 + 260 * Math.max(0.002, Math.min(1, k)))); ctx.stroke();
+      const a = rad(140 + 260 * Math.max(0, Math.min(1, k))); ctx.strokeStyle = W; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r * 0.35, cy + Math.sin(a) * r * 0.35); ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke();
+      ctx.fillStyle = W; ctx.font = `700 17px ${MONO}`; ctx.fillText(txt, cx, cy + r * 0.62);
+    };
+    const R = d.thrR ?? d.thr, rpm = t => (t > 0.04 ? 600 + t * 9000 : 0), r = w * 0.17;
+    [[0.27, d.thr], [0.73, R]].forEach(([u, t]) => { dial(x + w * u, y + 82, r, t, `${Math.round(t * 100)}`, 1.1); dial(x + w * u, y + 205, r, rpm(t) / 10000, String(Math.round(rpm(t) / 50) * 50), 1.1); });
+    ctx.fillStyle = MUTE; ctx.font = `600 12px ${MONO}`; ctx.fillText('PWR %', x + w / 2, y + 60); ctx.fillText('PROP', x + w / 2, y + 186); ctx.fillText('L', x + w * 0.27, y + 34); ctx.fillText('R', x + w * 0.73, y + 34);
+    const row = (yy, l, v, c = W) => { ctx.textAlign = 'left'; ctx.fillStyle = MUTE; ctx.font = `600 14px ${MONO}`; ctx.fillText(l, x + 18, yy); ctx.textAlign = 'right'; ctx.fillStyle = c; ctx.font = `700 17px ${MONO}`; ctx.fillText(v, x + w - 18, yy); };
+    row(y + 300, 'VOLTS', d.volts ? d.volts.toFixed(1) : '--', d.volts > 0 && d.volts < 10.5 ? Y : GRN); row(y + 328, 'AMPS', (d.amps || 0).toFixed(1)); row(y + 356, 'BATT %', Number.isFinite(d.fuel) && d.fuel >= 0 ? String(Math.round(d.fuel)) : '--', d.fuel < 20 ? RED : GRN);
+    ctx.strokeStyle = '#2b323c'; ctx.lineWidth = 1; ctx.strokeRect(x + 10, y + 280, w - 20, 92);
+    const st = (yy, t, c) => { ctx.textAlign = 'center'; ctx.fillStyle = c; ctx.font = `700 15px ${MONO}`; ctx.fillText(t, x + w / 2, yy); };
+    st(y + 400, d.armed ? 'ARMED' : 'SAFE', d.armed ? GRN : MUTE); if (d.fcMode) st(y + 426, d.fcMode, d.failsafe ? RED : '#67e8f9');
+    st(y + 456, 'GEAR  ▼ ▼ ▼', GRN); if (d.brake > 0.3) st(y + 484, 'BRAKES', Y);
+  }
   function lcdSheen(ctx, x, y, w, h) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     const g = ctx.createLinearGradient(x, y, x + w * 0.65, y + h * 0.55);
@@ -214,7 +251,7 @@ const CockpitPanel = (() => {
     ctx.fillStyle = '#2a2c31';
     for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x - 5, y + h * (0.12 + i * 0.15), 3, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(x + w + 5, y + h * (0.12 + i * 0.15), 3, 0, Math.PI * 2); ctx.fill(); }
   }
-  function pfd(ctx, x, y, w, h, d) {
+  function pfd(ctx, x, y, w, h, d, bands = [[14, 40, GRN], [40, 52, Y], [52, 99, RED]]) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     // full-screen horizon
     const cx = x + w / 2, cy = y + h * 0.44, ppd = h / 50;
@@ -249,7 +286,7 @@ const CockpitPanel = (() => {
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + w * 0.12, cy + h * 0.06); ctx.lineTo(cx + w * 0.05, cy + h * 0.06); ctx.closePath(); ctx.fill(); ctx.stroke();
     // speed and altitude tapes (+ GS and AGL boxes below)
     const gsKt = Math.round((d.gs ?? d.tas) * 1.944), aglFt = Math.round((d.agl ?? d.alt) * 3.281);
-    tapeBox(ctx, x + 6, cy, w * 0.15, h * 0.56, d.tas * 1.944, 5, 'KT', [[14, 40, GRN], [40, 52, Y], [52, 99, RED]]);
+    tapeBox(ctx, x + 6, cy, w * 0.15, h * 0.56, d.tas * 1.944, 5, 'KT', bands);
     ctx.fillStyle = 'rgba(0,0,0,.78)'; ctx.fillRect(x + 6, cy + h * 0.28 + 14, w * 0.15, 13);
     ctx.fillStyle = '#67e8f9'; ctx.font = `700 8px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText(`GS ${gsKt}`, x + 6 + w * 0.075, cy + h * 0.28 + 20.5);
     tapeBox(ctx, x + w - 9 - w * 0.17, cy, w * 0.17, h * 0.56, d.alt * 3.281, 20, 'FT');
@@ -405,7 +442,7 @@ const CockpitPanel = (() => {
     flat = !!size;
     const fin = v => Number.isFinite(v) ? v : 0;
     const safe = { ...d, tas: fin(d.tas), alt: fin(d.alt), vs: fin(d.vs), pitch: fin(d.pitch), roll: fin(d.roll), hdg: fin(d.hdg), rpm: fin(d.rpm), volts: fin(d.volts), amps: fin(d.amps), thr: fin(d.thr), aoa: fin(d.aoa), turn: fin(d.turn), slip: fin(d.slip), east: fin(d.east), north: fin(d.north) };
-    if (kind === 2) da40(ctx, cw, ch, safe); else c172(ctx, cw, ch, safe);
+    if (kind === 3) q400(ctx, cw, ch, safe); else if (kind === 2) da40(ctx, cw, ch, safe); else c172(ctx, cw, ch, safe);
   }
-  return { draw };
+  return { draw, Q4 };
 })();

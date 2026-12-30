@@ -21,11 +21,11 @@ class FcSim {
     soc: 47, amps: 48, mah: 49, thrNow: 50, rcThr: 51, homeLat: 52, homeLon: 53, lat0: 54, lon0: 55,
     tlmFlags: 56, tlmFrames: 57, windN: 58, windE: 59, gyroMoved: 60, baroFitted: 61, magFitted: 62, gpsFitted: 63,
     rxQuality: 64, rxFailsafe: 65, rxLedRed: 66, rxLedGreen: 67, rxBuzzer: 68, txAckPct: 69, rxChannel: 70, radioLoss: 71,
-    aircraft: 72, tas: 73, aoa: 74, planeHomeM: 75, fuel: 76,
+    aircraft: 72, tas: 73, aoa: 74, planeHomeM: 75, fuel: 76, escR: 77, brake: 78,   // (escR: the right motor of a twin; esc3 is its left one)
   };
   static KEYS = Object.keys(FcSim.S);
   static DEC = new TextDecoder();
-  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, BATTERY: 20, RADIO_LOSS: 30 };
+  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, MOTOR2: 11, BATTERY: 20, RADIO_LOSS: 30 };
   static LINK = { OK: 0, LOST: 1, NO_PPM: 2 };
 
   static async load(url = FcSim.URL) {
@@ -45,7 +45,7 @@ class FcSim {
 
   // opts: { baro, gps, compass, battery (sensing), mpu6050, lat, lon, heading, soc, seed,
   //         realTx (the real transmitter firmware), txCalibrated, txOled,
-  //         planeFc (Cessna/DA-40: the plane flight controller between receiver and servos) }
+  //         planeFc (Cessna/DA-40/Q400: the plane flight controller between receiver and servos) }
   static async create(opts = {}) {
     let sim = null;
     const tx = opts.realTx ? await TxSim.create(() => sim.x, opts) : null;
@@ -79,6 +79,7 @@ class FcSim {
   crash() { if (this.x.hx_crash) this.x.hx_crash(); }
   place(p) { if (!this.x.hx_place) return false; this.x.hx_place(p.north, p.east, p.up, p.vN, p.vE, p.vUp, p.yaw, p.pitch); return true; }   // put it in the air (after arming)
   air(on, elevM = 0) { if (this.x.hx_air) this.x.hx_air(on ? 1 : 0, elevM); }   // real air: density at the field's elevation, wind gradient, ground effect, vertical gusts
+  brake(v) { this.x.hx_brake?.(v); }                     // wheel brakes 0..1 (the full-size aircraft has them, the RC model doesn't)
   fault(id, v) { this.x.hx_fault(id, v); }
   key(text) { for (const ch of text) this.x.hx_key(ch.charCodeAt(0)); }
 
@@ -92,7 +93,7 @@ class FcSim {
   landResult() { return this.cstr(this.x.hx_land_result()); }
 
   state(out = {}) {
-    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 77);
+    const a = new Float64Array(this.x.memory.buffer, this.x.hx_state(), 79);
     const keys = FcSim.KEYS, idx = FcSim.S;
     for (let i = 0; i < keys.length; i++) out[keys[i]] = a[idx[keys[i]]];
     return out;

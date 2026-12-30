@@ -1,6 +1,6 @@
 // Written by tools/update-shop.mjs from the live shop. Don't edit by hand.
 // slug: [name, price in Br, in stock online]
-globalThis.HX_SHOP = { checked: '2026-12-29', base: 'https://vector4engineering.com/product/', items: {
+globalThis.HX_SHOP = { checked: '2026-12-30', base: 'https://vector4engineering.com/product/', items: {
   "0-96-inch-oled-module": ["0.96 Inch OLED Module",950,0],
   "1-3-inch-oled": ["1.3 inch OLED",1750,0],
   "1n5819-schottky-diode": ["1N5819 Schottky Diode",15,1],
@@ -37,6 +37,7 @@ globalThis.HX_SHOP = { checked: '2026-12-29', base: 'https://vector4engineering.
   "lipo-battery-11-1v-4000mah": ["Lipo Battery 11.1V 4000mAh",28500,0],
   "lipo-battery-11-1v-5200mah": ["Lipo Battery 11.1V 5200mAh",24500,0],
   "lipo-battery-3-7v-1200mah": ["LiPo Battery 3.7V 1200mAh",1200,0],
+  "lora-e32-transmitter-receiver-module": ["LoRa E32 Transmitter Receiver Module",2500,0],
   "mastech-my68-autorange-digital-multimeter": ["MASTECH MY68 Autorange Digital Multimeter",6000,1],
   "mg90s-servo-motor": ["MG90S Servo Motor",950,1],
   "mini-breadboard": ["Mini Breadboard",500,1],

@@ -99,6 +99,7 @@ export const LIBRARY = {
   hc06: B('Wireless', 'HC-06 Bluetooth', { left: ['VCC','GND','TXD','RXD'] }, { label: 'HC-06 Bluetooth' }),
   esp01: B('Wireless', 'ESP-01 WiFi (ESP8266)', { left: ['GND','GPIO2','GPIO0','RXD'], right: ['TXD','CH_PD','RST','VCC'] }, { label: 'ESP-01 WiFi' }),
   nrf24: B('Wireless', 'nRF24L01 2.4 GHz radio', { left: ['GND','VCC','CE','CSN','SCK','MOSI','MISO','IRQ'] }, { label: 'nRF24L01' }),
+  e32: B('Wireless', 'EBYTE E32 LoRa radio (UART, 868/915 MHz)', { left: ['M0','M1','RXD','TXD','AUX','VCC','GND'] }, { label: 'E32-900T20D' }),
   hc12: B('Wireless', 'HC-12 433 MHz radio', { left: ['VCC','GND','RXD','TXD','SET'] }, { label: 'HC-12' }),
 
   // ================= RC & flight =================
@@ -646,16 +647,114 @@ function hxRxPlane() {
             'Status light (A3 green, A4 red, 330 ohm) and lost-model alarm buzzer (A2) are optional. Uploaded from Windows PC.'] };
 }
 
+// ---- LoRa link (firmware lora-link): the E32 sits on the nRF24's five pins on every board ----
+const e32Wires = (e, esp, cap, sup, supPin, gnd, gndPin) => [
+  W(e, 'M0', esp, '4'), W(e, 'M1', esp, '5'), W(e, 'RXD', esp, '23', 'data'), W(e, 'TXD', esp, '19', 'data'), W(e, 'AUX', esp, '18'),
+  W(e, 'VCC', sup, supPin, 'power'), W(e, 'GND', gnd, gndPin, 'ground'), W(cap, '1', e, 'VCC', 'power'), W(cap, '2', e, 'GND', 'ground')];
+const LORA_NOTES = ['PROTOTYPE, not flown. Fit the antenna BEFORE power: sending without one can destroy the module. It needs an SMA MALE 868/915 MHz antenna.',
+  'Pins: M0 4, M1 5, E32 RXD <- 23, E32 TXD -> 19, AUX -> 18. C1 100uF right at the module. E32 VCC 2.3-5.5 V, signals 3.3 V.'];
+function loraSheet(label, title, page, extra, notes) {
+  const esp = P('esp32', 62, 32, { label }), e = P('e32', 102, 34), cap = P('capacitor', 100, 26, { label: 'C1', value: '100uF' });
+  const sl = P('rgbled', 118, 62, { label: 'Status light' }), rr = P('resistor', 100, 62, { label: 'R3', value: '330' }), rg = P('resistor', 100, 66, { label: 'R4', value: '330' });
+  const parts = [esp, e, cap, sl, rr, rg];
+  const wires = [...e32Wires(e, esp, cap, esp, 'VIN', esp, 'GND_2'),
+    W(esp, '21', rr, '1'), W(rr, '2', sl, 'R'), W(esp, '22', rg, '1'), W(rg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND_2', 'ground')];
+  extra(parts, wires, esp);
+  return { parts, wires, meta: { project: 'Hangar-X LoRa link', title, author: 'Tewodros', page }, notes: [...LORA_NOTES, ...notes] };
+}
+const hxLoraAir = () => loraSheet('ESP32 tracker (aircraft)', 'Tracker, in the aircraft', 'Page 1 of 4', (parts, wires, esp) => {
+  const fc = P('custom', 16, 38, { label: 'Flight controller', note: 'TLM = GPIO 4', left: '', right: 'TLM, 5V, GND' }), r = P('resistor', 46, 32, { label: 'R1', value: '1k' });
+  parts.push(fc, r); wires.push(W(fc, 'TLM', r, '1', 'data'), W(r, '2', esp, '34', 'data'), W(fc, '5V', esp, 'VIN', 'power'), W(fc, 'GND', esp, 'GND', 'ground'));
+}, ['Firmware: lora-link, env track_air. TLM joins the flight controller\'s GPIO 4 on ITS side of the receiver\'s diode D1. R1 + input-only pin 34: it can only listen.',
+    'No Hangar-X flight controller? env track_air_gps: GPS TX -> 16, GPS RX -> 17, VCC 3V3 or 5 V as printed on it, GND.']);
+const hxLoraGround = () => loraSheet('ESP32 ground unit', 'Tracker, on the ground', 'Page 2 of 4', (parts, wires, esp) => {
+  const oled = P('oled', 26, 72, { label: 'OLED' }), buz = P('buzzer', 16, 46, { label: 'Buzzer' }, 180);
+  parts.push(oled, buz);
+  wires.push(W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'), ...buzzerDriver(parts, buz, esp, '27', esp, '3V3', esp, 'GND'));
+}, ['Firmware: lora-link, env track_ground. Power: USB (laptop or power bank): the 5 V then comes out of the VIN pin.']);
+const hxLoraRx = () => loraSheet('ESP32 LoRa receiver', 'Control receiver', 'Page 3 of 4', (parts, wires, esp) => {
+  const fc = P('custom', 14, 30, { label: 'Flight controller', note: 'PPM = GPIO 34', left: '', right: 'PPM, 5V, GND' }), buz = P('buzzer', 16, 56, { label: 'Buzzer' }, 180);
+  parts.push(fc, buz);
+  wires.push(W(esp, '25', fc, 'PPM'), W(fc, '5V', esp, 'VIN', 'power'), W(fc, 'GND', esp, 'GND', 'ground'), ...buzzerDriver(parts, buz, esp, '27', esp, 'VIN', esp, 'GND'));
+}, ['Firmware: lora-link, env ctl_rx. PPM leaves at 3.3 V: take the 2k resistor (R2) OUT of the flight-controller board, or its GPIO 34 gets only 2.2 V.',
+    'Back to the 5 V Nano receiver: put that 2k back first. No telemetry comes back on this link.']);
+// The transmitter keeps everything except the radio (and the tag reader, which shares the radio's wires)
+function hxLoraTx() {
+  const t = hxTx(), nrf = t.parts.find(p => p.kind === 'nrf24'), esp = t.parts.find(p => p.kind === 'esp32'), adp = t.parts.find(p => p.kind === 'ams1117'), cap = t.parts.find(p => p.props.value === '100uF');
+  const gone = new Set(t.parts.filter(p => ['nrf24', 'rc522', 'finger', 'oled'].includes(p.kind) || p === cap).map(p => p.id));
+  const e = P('e32', 112, 36); cap.x = 116; cap.y = 31; adp.props.label = 'nRF adapter: 3.3 V for the E32';
+  t.parts = [...t.parts.filter(p => !gone.has(p.id)), e, cap];
+  t.wires = [...t.wires.filter(w => !gone.has(w.a.part) && !gone.has(w.b.part)), ...e32Wires(e, esp, cap, adp, 'VOUT', esp, 'GND_2')];
+  t.meta = { project: 'Hangar-X LoRa link', title: 'Control transmitter', author: 'Tewodros', page: 'Page 4 of 4' };
+  t.notes = [...LORA_NOTES, 'Firmware: lora-link, env ctl_tx. The nRF24 transmitter with its radio unplugged; sticks, switches and their calibration stay as they are.',
+    'E32 power: from the nRF24 adapter\'s 3.3 V socket pin. NOT from the 4xAA pack: fresh cells give over 6 V, the E32 takes 5.5 V at most.', 'The screen, fingerprint sensor and tag reader are not used by this program (unplug the tag reader: it shares the radio pins).'];
+  return t;
+}
+
+// Project Q400 (Dash 8, twin): the plane flight controller with a second ESC on GPIO 19 and a separate 5 V supply
+function hxQ400Fc() {
+  const esp = P('esp32', 56, 32, { label: 'ESP32 flight controller' }, 180);
+  const mpu = P('mpu6050', 22, 50, { label: 'MPU-6500/6050 (required)' });
+  const baro = P('bmp280', 22, 62, { label: 'BMP280 (optional)' });
+  const gps = P('gps', 22, 26, { label: 'GPS NEO-6M (optional)' }, 180);
+  const rx = P('custom', 30, 76, { label: 'Receiver: same as the quad (rx_ppm)', left: '', right: 'PPM, 5V, GND, TLM' });
+  const rp1 = P('resistor', 64, 77, { label: 'R1', value: '1k' }), rp2 = P('resistor', 73, 82, { label: 'R2', value: '2k' }, 90);
+  const rb1 = P('resistor', 100, 79, { label: 'R3', value: '33k' }), rb2 = P('resistor', 113, 82, { label: 'R4', value: '10k' }, 90);
+  const cbat = P('capacitor', 92, 85, { label: 'C1', value: '100nF' });
+  const buz = P('buzzer', 2, 40, { label: 'Buzzer (optional)' }, 180);
+  const sl = P('rgbled', 2, 70, { label: 'Status light' }, 180), slr = P('resistor', 20, 70, { label: 'R5', value: '330' }), slg = P('resistor', 20, 77, { label: 'R6', value: '330' });
+  const bat = P('lipo', 54, 4, { label: 'LiPo 3S 11.1V', note: '3300 mAh, 25C+' });
+  const conn = P('xt60', 86, 4, { label: 'XT60 + Y' });
+  const pm = P('powermod', 60, 14, { label: 'Power module / 5V BEC' });
+  const escL = P('esc', 112, 6, { label: 'Left ESC 30A', note: 'red 5V wire OUT' }), escR = P('esc', 112, 24, { label: 'Right ESC 30A', note: 'red 5V wire OUT' });
+  const motL = P('motor', 138, 8, { label: 'ML', spin: 'cw' }), motR = P('motor', 138, 26, { label: 'MR', spin: 'ccw' });
+  const ailL = P('servo', 94, 42, { label: 'Left aileron (9g)' }), ailR = P('servo', 94, 53, { label: 'Right aileron (9g)' }), ele = P('servo', 94, 64, { label: 'Elevator (9g)' });
+  const rud = P('servo', 124, 42, { label: 'Rudder (9g)' }), nose = P('servo', 124, 53, { label: 'Nose wheel (9g)' });
+  const parts = [esp, mpu, baro, gps, rx, rp1, rp2, rb1, rb2, cbat, buz, sl, slr, slg, bat, conn, pm, escL, escR, motL, motR, ailL, ailR, ele, rud, nose];
+  const wires = [
+    W(bat, '+', conn, 'in+', 'power', 'high'), W(bat, '-', conn, 'in-', 'ground', 'high'),
+    W(conn, 'out+', pm, 'BAT+', 'power'), W(conn, 'out-', pm, 'BAT-', 'ground'),
+    ...[[escL, motL, '27'], [escR, motR, '19']].flatMap(([e, m, pin]) => [
+      W(conn, 'out+', e, '+', 'power', 'high'), W(conn, 'out-', e, '-', 'ground', 'high'),
+      W(e, 'A', m, 'A', 'motor', 'high'), W(e, 'B', m, 'B', 'motor', 'high'), W(e, 'C', m, 'C', 'motor', 'high'),
+      W(esp, pin, e, 'SIG'), W(e, 'GND', esp, 'GND', 'ground')]),
+    W(pm, '5V', esp, 'VIN', 'power'), W(pm, 'GND', esp, 'GND', 'ground'),
+    W(esp, '25', ailL, 'SIG'), W(esp, '25', ailR, 'SIG'), W(esp, '26', ele, 'SIG'), W(esp, '23', rud, 'SIG'), W(esp, '23', nose, 'SIG'),
+    ...[ailL, ailR, ele, rud, nose].flatMap(sv => [W(pm, '5V', sv, '+', 'power'), W(sv, '-', esp, 'GND', 'ground')]),
+    W(mpu, 'VCC', esp, '3V3', 'power'), W(mpu, 'GND', esp, 'GND_2', 'ground'), W(mpu, 'SDA', esp, '21', 'sda'), W(mpu, 'SCL', esp, '22', 'scl'),
+    W(mpu, 'AD0', esp, 'GND_2', 'ground'),
+    W(baro, 'VCC', esp, '3V3', 'power'), W(baro, 'GND', esp, 'GND_2', 'ground'), W(baro, 'SDA', esp, '21', 'sda'), W(baro, 'SCL', esp, '22', 'scl'),
+    W(baro, 'CSB', esp, '3V3', 'power'), W(baro, 'SDO', esp, 'GND_2', 'ground'),
+    W(gps, 'VCC', pm, '5V', 'power'), W(gps, 'GND', esp, 'GND_2', 'ground'), W(gps, 'TX', esp, '16', 'data'), W(gps, 'RX', esp, '17', 'data'),
+    W(rx, 'PPM', rp1, '1'), W(rp1, '2', esp, '34'), W(rp2, '1', esp, '34'), W(rp2, '2', rx, 'GND', 'ground'),
+    W(rx, '5V', pm, '5V', 'power'), W(rx, 'GND', esp, 'GND', 'ground'), W(esp, '4', rx, 'TLM', 'data'),
+    W(conn, 'out+', rb1, '1', 'sense'), W(rb1, '2', esp, '35', 'sense'), W(rb2, '1', esp, '35', 'sense'), W(rb2, '2', esp, 'GND', 'ground'),
+    W(cbat, '1', esp, '35', 'sense'), W(cbat, '2', esp, 'GND', 'ground'),
+    ...buzzerDriver(parts, buz, esp, '13', pm, '5V', esp, 'GND_2'),
+    W(esp, '32', slr, '2'), W(slr, '1', sl, 'R'), W(esp, '33', slg, '2'), W(slg, '1', sl, 'G'), W(sl, 'GND', esp, 'GND', 'ground'),
+  ];
+  return { parts, wires, meta: { project: 'Hangar-X Dash 8 Q400', title: 'Flight controller (twin)', author: 'Tewodros', page: 'Page 1 of 3' },
+    notes: ['Firmware: plane-new, target fc, setting twin = 1. Receiver + transmitter: the SAME as every aircraft (pages 2-3).',
+            'GPIO27 LEFT ESC, GPIO19 RIGHT ESC (same throttle). GPIO25 both ailerons, 26 elevator, 23 rudder + nose wheel (Y-leads).',
+            '5 V comes ONLY from the power module: pull the red wire out of BOTH ESC plugs and insulate it. Never join two 5 V supplies.',
+            'Seen from behind: left prop clockwise, right prop counter-clockwise. Wrong way: swap two of the three motor wires.',
+            'R1/R2 drop PPM 5 V->3.3 V. R3/R4 + C1 = 3S monitor on GPIO35. GPIO4 -> receiver RX0 through the diode on the receiver board.'] };
+}
 export const SCHEMATIC_TEMPLATES = {
   ymfc: { label: 'YMFC-AL quadcopter (your old schematic)', build: ymfc },
   handheld: { label: 'ESP32 handheld attitude indicator', build: handheld },
   rcplane: { label: 'RC plane (receiver, ESC, servos)', build: rcPlane },
   hxfc: { label: 'Hangar-X quad: ESP32 flight controller', build: () => labelNets(hxFc(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['powermod', '5V']]]) },
   hxplanefc: { label: 'Hangar-X plane: ESP32 flight controller, ESC & servos', build: () => labelNets(hxPlaneFc(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esc', '5V']]]) },
+  hxq400fc: { label: 'Hangar-X Q400 twin: ESP32 flight controller, 2 ESCs & servos', build: () => labelNets(hxQ400Fc(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['powermod', '5V']]]) },
   hxplane: { label: 'Hangar-X plane without a flight controller (receiver to servos)', build: () => labelNets(hxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: () => labelNets(hxTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
   hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: () => labelNets(hxRx(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: () => labelNets(hxRxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
+  hxlorair: { label: 'LoRa tracker: in the aircraft (ESP32 + E32)', build: () => labelNets(hxLoraAir(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
+  hxloraground: { label: 'LoRa tracker: on the ground (ESP32 + E32)', build: () => labelNets(hxLoraGround(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
+  hxlorarx: { label: 'LoRa control: receiver (ESP32 + E32)', build: () => labelNets(hxLoraRx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
+  hxloratx: { label: 'LoRa control: transmitter (ESP32 + E32)', build: () => labelNets(hxLoraTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

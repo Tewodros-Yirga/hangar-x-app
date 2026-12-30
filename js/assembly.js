@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { offModel, boardAssembly, ownMaterials, WIRE_COLOURS, tube, canvasTex } from './solder-guide.js';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
+import { buildQ400 } from './q400-model.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const M = (color, r = 0.6, m = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, ...extra });
@@ -208,7 +209,7 @@ function craftBoards(kind) {
 }
 export function buildCraft(kind, opts = {}) {
   const boards = craftBoards(kind); Object.values(boards).forEach(b => b && ownMaterials(b));
-  return (kind === 'quad' ? buildQuad : kind === 'da40' ? buildDa40 : buildCessna)({ ...opts, boards });
+  return (kind === 'quad' ? buildQuad : kind === 'da40' ? buildDa40 : kind === 'q400' ? buildQ400 : buildCessna)({ ...opts, boards });
 }
 
 // ------------------------------------------------------ the guide's last chapter ---
@@ -290,7 +291,7 @@ function craftMount(kind) {
 const T_ALL = TX_ITEMS.map(i => i.id);
 export function mountSteps(kind, craft) {
   if (kind === 'tx') return txSteps();
-  return kind === 'rx' ? rxSteps(craft) : kind === 'fc' ? fcSteps() : pfcSteps();
+  return kind === 'rx' ? rxSteps(craft) : kind === 'fc' ? fcSteps() : craft === 'q400' ? twinSteps() : pfcSteps();
 }
 function txSteps() {
   const P = 'Into the case', S = [], have = ['tray', 'lid'];
@@ -352,8 +353,8 @@ const craftStep = (P, o) => ({ phase: P, view: 'top', title: o.title, text: o.te
 const Q = { frame: ['Landing gear', 'F450 bottom plate', 'F450 arm'], top: ['F450 top plate'], power: ['Motor', 'ESC', 'Power module'] };
 const RXN = 'Receiver', RAD = 'Radio', FCN = 'Flight controller';
 function rxSteps(craft) {
-  const plane = craft === 'cessna' || craft === 'da40', P = plane ? 'Into the plane' : 'Onto the frame';
-  const base = plane ? ['Fuselage', 'Landing gear', 'Motor'] : [...Q.frame, ...Q.power], st = o => craftStep(P, o);
+  const plane = craft !== 'quad', twin = craft === 'q400', P = plane ? 'Into the plane' : 'Onto the frame';
+  const base = twin ? ['Fuselage', 'Nose gear'] : plane ? ['Fuselage', 'Landing gear', 'Motor'] : [...Q.frame, ...Q.power], st = o => craftStep(P, o);
   return [
     st({ title: 'Protect the board', ids: [RXN], focus: [RXN], text: 'Trim every leg on the copper side to 1–2 mm. Then cover that side with <b>Kapton or insulating tape</b> and stick two layers of soft foam tape on it: against shorts and against vibration.<br><br>A dab of hot glue on the 470 µF capacitor and on each plug keeps them from shaking loose. Write your <b>model number</b> on the board.', done: 'No bare joint can touch the frame.' }),
     st({ title: plane ? 'Receiver in the fuselage' : 'Receiver between the plates', ids: [...base, RXN], focus: [RXN], drop: [RXN],
@@ -363,7 +364,7 @@ function rxSteps(craft) {
     st({ title: 'Cable to the flight controller', ids: plane ? [...base, RXN, RAD, FCN] : [...base, ...Q.top, RXN, RAD, FCN], focus: [RXN, FCN],
       text: 'The 4-wire cable, pin for pin: PPM, 5V, GND, TLM. Hold it with a zip tie at both ends so a hard landing can\'t pull a plug out.<br><br><b>Unplug TLM</b> each time you upload to the Nano.', done: 'Receiver light on when the flight controller has power.' }),
     st({ title: 'Finished: lost-link test, props off', ids: 'all', focus: ['Fuselage', 'F450'],
-      text: `<b>Propellers off.</b> Transmitter on: green light. Transmitter off: within a second the light turns red and the alarm sounds.${plane ? ' The motor must stay still.' : ''}<br><br>Then walk 30 paces away with the transmitter: the screen must keep a good link.`, done: 'The alarm sounds when the link is lost and stops when it\'s back.' }),
+      text: `<b>Propellers off.</b> Transmitter on: green light. Transmitter off: within a second the light turns red and the alarm sounds.${plane ? (twin ? ' Both motors must stay still.' : ' The motor must stay still.') : ''}<br><br>Then walk 30 paces away with the transmitter: the screen must keep a good link.`, done: 'The alarm sounds when the link is lost and stops when it\'s back.' }),
   ];
 }
 function fcSteps() {
@@ -387,6 +388,20 @@ function pfcSteps() {
     st({ title: 'Servos, ESC and GPS', ids: [...base, FCN, RXN, RAD, '4 ×', 'ESC', 'GPS'], focus: ['4 ×', 'ESC', 'GPS'], drop: ['ESC', 'GPS'], text: 'Servo plugs onto the board: signal (orange/white) to S, brown/black to −. Route servo leads along one wall, ESC wires along the <b>other</b>.<br><br>GPS on top or under the canopy, flat side up, nothing metal above it.', done: 'No lead can jam a servo arm or a push rod.' }),
     st({ title: 'Battery and balance', ids: [...base, FCN, RXN, RAD, '4 ×', 'ESC', 'GPS', 'Battery', 'Main wing', 'Tail'], focus: ['Battery'], drop: ['Battery'], text: 'Battery on its own shelf above the boards with Velcro and a strap: it must not be able to land on them.<br><br>Put the wing on and lift the plane with two fingertips under the wing, about <b>a quarter to a third</b> back from its front edge. It should hang level or slightly nose down. Slide the battery until it does, then mark the place.', done: 'Balanced, and the battery can\'t slide.' }),
     st({ title: 'Finished: setup with the propeller off', ids: 'all', focus: ['Fuselage', 'Main wing'], text: '<b>Propeller off.</b> In the setup menu: <b>s</b> (sensors), <b>o</b> (mounting), hold BOOT 2–5 s with the plane level, <b>t</b> (each surface moves the right way).<br><br>In Level, tilt the plane right: the <b>right aileron must go down</b>. The app walks you through it: <b>Settings → Bench → First power-up</b>.', done: 'Every surface moves the right way.' }),
+  ];
+}
+// The Q400: two of everything in the wing, one of everything in the fuselage
+function twinSteps() {
+  const base = ['Fuselage', 'Nose gear'], wing = ['Wing spar', 'Main wing'], eng = ['Nacelle', 'Firewall', 'Motor', 'ESC', 'Main gear'], st = o => craftStep('Into the plane', o);
+  return [
+    st({ title: 'Protect the board', ids: [FCN], focus: [FCN], text: 'Trim the legs on the copper side to 1–2 mm and cover it with insulating tape. A dab of hot glue on the IMU and barometer <b>boards</b> (not the chips) and on the capacitor. Open-cell foam over the barometer.', done: 'Nothing on the board moves when you shake it.' }),
+    st({ title: 'Flight controller at the balance point', ids: [...base, FCN], focus: [FCN], drop: [FCN], text: 'On the fuselage floor under the wing, about 70 cm from the nose, flat, on thick foam tape under all four corners. USB port where a cable can reach it with the wing off.<br><br>Any way round works: setup command <b>o</b> measures the mounting. After that it must never move.', done: 'Flat, firm, and level with the wing.' }),
+    st({ title: 'Receiver and radio', ids: [...base, FCN, RXN, RAD], focus: [RXN, RAD], drop: [RXN, RAD], text: 'Both on foam tape behind the flight controller, antenna up through the top behind the wing. Keep them <b>5 cm or more from the thick battery wires</b>: with two motors those carry twice the current.', done: 'The antenna stands free above the fuselage.' }),
+    st({ title: 'Power module: the only 5 V supply', ids: [...base, FCN, RXN, RAD, 'Power module', 'Battery wires'], focus: ['Power module', 'Battery wires'], drop: ['Power module', 'Battery wires'], text: 'One 5 V supply of <b>3 A or more</b> feeds the board, the receiver and all five servos.<br><br><b>Both ESC red wires stay out of their plugs</b>, each wrapped in tape. Two supplies joined together fight each other and can fail in the air.<br><br>The Y-harness splits the battery to the two ESCs: same length on both sides, thick wire, soldered joints.', done: 'With the battery in, the multimeter shows about 5 V on the board, and no ESC red wire touches anything.' }),
+    st({ title: 'Engines in the wing', ids: [...base, FCN, RXN, RAD, 'Power module', 'Battery wires', ...wing, ...eng], focus: ['Motor', 'ESC'], drop: ['Nacelle', 'Firewall', 'Motor', 'ESC'], text: 'Each motor on its own <b>3 mm plywood firewall</b>, ESC behind it in the nacelle with an air hole in front and one behind.<br><br><b>Left ESC to the left header (GPIO 27), right ESC to the right header (GPIO 19).</b> "Left" is your left when you sit in the plane. If these two are swapped, the automatic rudder makes an engine failure worse, not better.', done: 'Write L and R on the plugs. Pull each firewall hard: nothing gives.' }),
+    st({ title: 'Servos and GPS', ids: [...base, FCN, RXN, RAD, 'Power module', 'Battery wires', ...wing, ...eng, '5 ×', 'GPS', 'T-tail'], focus: ['5 ×', 'GPS', 'T-tail'], drop: ['GPS'], text: 'Aileron servos in the wing, elevator and rudder servos in the tail cone, one servo for the nose wheel. The <b>nose wheel shares the rudder header</b> through a Y-lead. If it steers the wrong way, move its push rod to the other side of the servo arm.<br><br>Servo leads along one wall, battery wires along the other. GPS under the top skin, flat side up.', done: 'No lead can jam a servo arm or a push rod.' }),
+    st({ title: 'Battery and balance', ids: 'all', focus: ['Battery 3S'], drop: ['Battery 3S'], text: 'Battery in the fuselage just ahead of the wing, its middle about <b>54–58 cm from the nose</b>, with Velcro and a strap.<br><br>Lift the plane with two fingertips under the wing, about <b>a quarter</b> back from its front edge. It should hang level or slightly nose down. Slide the battery until it does, then mark the place.<br><br><b>Weigh it.</b> The plan is 1.2 kg. Above 1.4 kg, don\'t fly it: take weight out first.<br><br>With one motor stopped it comes down slowly at Addis\'s height, even at 1.2 kg. That buys you time to land, not to fly home.', done: 'Balanced, weighed, and the battery can\'t slide.' }),
+    st({ title: 'Finished: setup with both propellers off', ids: 'all', focus: ['Fuselage', 'Main wing', 'Nacelle'], text: '<b>Both propellers off.</b> In the setup menu, in this order:<ul class="sg-list"><li><b>preset q400</b>: tells it there are two motors</li><li><b>s</b>: sensors</li><li><b>o</b>: mounting, then hold BOOT 2–5 s with the plane level</li><li><b>t</b>: each surface moves the right way</li><li><b>e</b>: both ESCs learn the throttle range together</li><li><b>m</b>: one motor at a time, left first. Check the side and the turning direction</li></ul>Wrong direction? Swap any two of that motor\'s three wires.<br><br>Propellers go on last: one normal, one reverse, printed side to the front.', done: 'Left is left, right is right, and every surface moves the right way.' }),
   ];
 }
 export { TX_ITEMS };

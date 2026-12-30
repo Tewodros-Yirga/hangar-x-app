@@ -77,9 +77,15 @@ const Settings = (() => {
     p.current = id; localStorage.setItem(PKEY, JSON.stringify({ ...readProfiles(), current: id }));
     const s = { ...get(), ...to.values }; localStorage.setItem(KEY, JSON.stringify(s)); apply(s);
   }
-  function newProfile(name) {
+  // Starting values for the Hangar-X builds (placeholders: weigh and measure your own)
+  const PRESETS = {
+    q400: { aircraftType: 'Dash 8 Q400 style', customType: '', wingspanCm: 142, weightG: 1200, motor: '2 × 2212 1000KV', prop: '10x4.5, one CW and one CCW',
+      notes: 'Twin (plane-new, preset q400)', cells: 3, capacityMah: 3300, lowCellV: 3.5, vs: 17, vcruise: 31, vne: 50 },
+    quad: { aircraftType: 'Quadcopter', customType: '', wingspanCm: 45, weightG: 1020, motor: '2212 1000KV', prop: '10x4.5', notes: 'F450 + ESP32 flight controller', cells: 3, capacityMah: 3300, lowCellV: 3.5 },
+  };
+  function newProfile(name, preset) {
     const p = readProfiles(), id = `a${Date.now().toString(36)}`;
-    p.list.push({ id, values: { ...pick(get()), aircraftName: name } }); localStorage.setItem(PKEY, JSON.stringify(p));
+    p.list.push({ id, values: { ...pick(get()), ...(PRESETS[preset] || {}), aircraftName: name } }); localStorage.setItem(PKEY, JSON.stringify(p));
     switchProfile(id);
   }
   function deleteProfile(id) {

@@ -4,7 +4,7 @@
 // are saved per device in localStorage 'hangarx.buying' (in the Full backup too).
 (() => {
   'use strict';
-  const PID = document.body?.dataset?.project === 'c' ? 'c' : 'q';
+  const PID = document.body?.dataset?.project || 'q';
   // Sections made from the master parts list (js/parts-master.js); prices and stock from js/shop-prices.js
   const D = HX_BOM.DEVICES;
   const row = it => ({ id: it.id, name: (it.n > 1 ? `${it.n} × ` : '') + it.name, price: HX_BOM.price(it), links: HX_BOM.links(it), own: it.have === 'yes', src: it,
@@ -12,7 +12,9 @@
     note: [it.note, it.local && `Where: ${it.local}.`, it.have && it.have !== 'yes' && `You: ${it.have}`, it.ask && `At the shop: ${it.ask}`].filter(Boolean).join(' ') });
   const req = key => ({ title: `${D[key].title}: required`, required: true, items: D[key].items.filter(i => i.need === 'req').map(row) });
   const opt = (title, keys) => ({ title, required: false, items: keys.flatMap(k => D[k].items.filter(i => i.need === 'opt').map(row)) });
-  const ACTIVE_LIST = [
+  const mine = (typeof HX_PROJECTS !== 'undefined' && HX_PROJECTS[PID]?.page?.buy) || null;   // [{ title, keys }] of a newer project
+  const ACTIVE_LIST = mine ? mine.map(({ title, keys }, i) => ({ title, n: i + 1, groups: [...keys.filter(k => D[k].items.some(x => x.need !== 'opt')).map(k => D[k].items.every(x => x.need === 'tool') ? { title: D[k].title, required: true, items: D[k].items.map(row) } : req(k)),
+    ...(keys.some(k => D[k].items.some(x => x.need === 'opt')) ? [opt('Optional (each adds a feature)', keys)] : [])] })) : [
     { title: 'Radio link: transmitter + receiver', n: 1, groups: [req('tx'), req('rx'), req('shared'), opt('Optional (it works without them)', ['tx', 'rx', 'shared'])] },
     PID === 'c'
       ? { title: 'Cessna 172 / DA-40', n: 2, groups: [req('plane'), req('pfc'), opt('Optional (each adds a feature)', ['plane', 'pfc'])] }
@@ -20,7 +22,7 @@
     { title: 'Tools', n: 3, groups: [{ title: 'Tools', required: true, items: D.tools.items.map(row) }] },
   ];
 
-  const KEY = PID === 'c' ? 'hangarx.buying.c' : 'hangarx.buying';
+  const KEY = PID === 'q' ? 'hangarx.buying' : `hangarx.buying.${PID}`;
   const parseTicks = raw => {
     try {
       const v = JSON.parse(raw || '{}');

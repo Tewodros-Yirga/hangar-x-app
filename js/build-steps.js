@@ -19,8 +19,15 @@
     'project-c/schematic-receiver.svg': 'hxrx',
     'project-c/schematic-no-fc-servos.svg': 'hxplane',
     'project-c/schematic-receiver-pwm.svg': 'hxrxplane',
+    'project-lora/schematic-tracker-air.svg': 'hxlorair',
+    'project-lora/schematic-tracker-ground.svg': 'hxloraground',
+    'project-lora/schematic-control-receiver.svg': 'hxlorarx',
+    'project-lora/schematic-control-transmitter.svg': 'hxloratx',
+    'project-q400/schematic-flight-controller.svg': 'hxq400fc',
+    'project-q400/schematic-transmitter.svg': 'hxtx',
+    'project-q400/schematic-receiver.svg': 'hxrx',
   };
-  const keyFor = url => SHEETS[String(url).replace(/^.*?(project-[qc]\/[^?#]+).*$/, '$1')];
+  const keyFor = url => SHEETS[String(url).replace(/^.*?(project-[a-z0-9]+\/[^?#]+).*$/, '$1')];
   let lib = null;
   const loadLib = () => lib || (lib = import('./schematic-parts.js'));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

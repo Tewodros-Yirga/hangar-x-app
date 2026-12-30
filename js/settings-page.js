@@ -18,7 +18,7 @@
     },
     async type() {
       const s = S();
-      const opts = ['Cessna 172 style', 'Diamond DA-40 style', 'Quadcopter', 'Other'].map(x => ({ value: x, label: x }));
+      const opts = ['Cessna 172 style', 'Diamond DA-40 style', 'Dash 8 Q400 style', 'Quadcopter', 'Other'].map(x => ({ value: x, label: x }));
       const v = await UI.prompt({ title: 'Aircraft type', fields: [
         { key: 'type', label: 'Type', type: 'segmented', value: s.aircraftType, options: opts },
         { key: 'custom', label: 'Describe it', type: 'text', value: s.customType, maxlength: 40,
@@ -230,8 +230,9 @@
     const pb = el('div', 'btn-row');
     const nb = el('button', 'btn', '+ New aircraft'); nb.type = 'button';
     nb.onclick = async () => {
-      const v = await UI.prompt({ title: 'New aircraft', message: 'Starts as a copy of the one in use; then change what differs.', fields: [{ key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40 }], validate: v => !v.name && 'Enter a name' });
-      if (v) { Settings.newProfile(v.name); render(); UI.toast(`${v.name} added`); }
+      const v = await UI.prompt({ title: 'New aircraft', message: 'Then change what differs.', fields: [{ key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40 },
+        { key: 'from', label: 'Start with', type: 'segmented', value: 'copy', options: [{ value: 'copy', label: 'A copy of this one' }, { value: 'quad', label: 'F450 quad' }, { value: 'q400', label: 'Q400 twin' }] }], validate: v => !v.name && 'Enter a name' });
+      if (v) { Settings.newProfile(v.name, v.from); render(); UI.toast(`${v.name} added`); }
     };
     const db = el('button', 'btn danger', 'Delete this one'); db.type = 'button'; db.hidden = pr.list.length < 2;
     db.onclick = async () => {

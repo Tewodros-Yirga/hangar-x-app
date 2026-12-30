@@ -21,7 +21,7 @@
     return { id: uid('i'), name, cat, qty, price: p, status: 'buy', prio, url: slug ? BOM.url(slug) : '',
       note: slug ? `Vector 4 on ${SHOP.checked}${BOM.inStock(slug) ? '' : ': out of stock'} · check at the counter` : 'Not sold at Vector 4: local shop', ...extra };
   };
-  const CAT = { tx: 'Radio', rx: 'Radio', shared: 'Electronics', quad: 'Power', fc: 'Electronics', plane: 'Airframe', pfc: 'Electronics', tools: 'Tools & charging' };
+  const CAT = { tx: 'Radio', rx: 'Radio', shared: 'Electronics', quad: 'Power', fc: 'Electronics', plane: 'Airframe', pfc: 'Electronics', q400: 'Airframe', tools: 'Tools & charging', lair: 'Radio', lground: 'Radio', lrx: 'Radio', ltx: 'Radio' };
   const catOf = (key, it) => /otor|ESC|ropeller/.test(it.name) ? 'Motors & ESC' : /F450|Foam board|Landing gear|firewall|pushrods/.test(it.name) ? 'Airframe'
     : /charger|safety bag/.test(it.name) ? 'Tools & charging' : /LiPo|XT60|Power module|5 V supply/.test(it.name) ? 'Power' : /servo/i.test(it.name) ? 'Electronics' : CAT[key];
   const fromBom = project => BOM.PROJECT[project].flatMap(key => BOM.DEVICES[key].items.map(it => {
@@ -65,7 +65,9 @@
       I('Breadboard', 'Other', 1, 'breadboard', 2),
     ] },
     hxquad: { label: 'Hangar-X quad + DIY radio (ESP32)', items: () => fromBom('q') },
+    hxlora: { label: 'LoRa long-range link (2 × E32, tracker first)', items: () => fromBom('lora') },
     hxcessna: { label: 'Hangar-X Cessna 172 / DA-40 + flight controller + DIY radio', items: () => fromBom('c') },
+    hxq400: { label: 'Hangar-X Dash 8 Q400 (twin) + flight controller + DIY radio', items: () => fromBom('q400') },
     blank: { label: 'Blank list', items: () => [] },
   };
 
