@@ -45,10 +45,16 @@
     <nav class="proj-toc" id="toc" aria-label="Aircraft lab sections">
       <a href="#overview">Overview</a>
       <a href="#plane3d">Airplane</a>
+      <a href="#build3d">Build it</a>
+      <a href="#parts3d">Every part</a>
+      <a href="#workshop3d">Workshop</a>
+      <a href="#tunnel3d">Wind tunnel</a>
       <a href="#engine3d">Engine</a>
       <a href="#wing3d">Wing</a>
       <a href="#systems">Systems</a>
       <a href="#lab">Numbers</a>
+      <a href="#videos">Videos</a>
+      <a href="#roadmap">Your road</a>
       <a href="#safety">Safety</a>
       <a href="#library">Library</a>
       <span class="spacer"></span>
@@ -58,8 +64,8 @@
     <section class="proj-hero" id="overview">
       <div>
         <h1>Aircraft <span>Lab</span></h1>
-        <p>How a full-size light airplane works. Take one apart, watch the engine run, break a system and see what the pilot sees.</p>
-        <p class="eng-learn"><b>For learning, not for building.</b> Real airplanes that carry people need approved plans, an inspector and the aviation authority. Many figures here are typical values, not design values.</p>
+        <p>Everything about a real 1 to 5 seat airplane: every part, how it works, and how people build one at home.</p>
+        <p class="eng-learn"><b>Dream big, go in steps.</b> This page teaches you how. It is not a building plan: an airplane that carries people needs proven plans, an inspector and the aviation authority. <a href="#roadmap">See your road</a></p>
         <div class="proj-progress" id="engProgress"></div>
       </div>
       <div class="kpis proj-kpis" id="engKpis"></div>
@@ -100,6 +106,59 @@
         <label class="eng-field"><span>Pedals: left / right</span><input id="p3dYaw" type="range" min="-100" max="100" value="0"></label>
         <label class="eng-field"><span>Flaps <b id="p3dFlapV"></b></span><input id="p3dFlap" type="range" min="0" max="30" step="10" value="0"></label>
       </div>
+    </section>
+
+    <section class="dz-card proj-card" id="build3d">
+      <div class="dz-card-head"><h3>Watch it being built</h3><button class="btn sm eng-tog" type="button" id="bdXray" aria-pressed="false">See through the skin</button></div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas tall" id="bd3d" role="img" aria-label="3D airplane that is put together step by step"><p class="hint eng-3d-fail">Loading the workshop…</p></div>
+      </div>
+      <div class="l3-legend" id="bdLegend"></div>
+      <div class="bd-bar"><button class="btn sm" type="button" id="bdPrev" aria-label="Previous step">‹ Back</button><button class="btn primary" type="button" id="bdPlay" aria-pressed="false">Play</button><button class="btn sm" type="button" id="bdNext" aria-label="Next step">Next ›</button><input id="bdSeek" type="range" min="0" value="0" aria-label="Move through the build"></div>
+      <div class="bd-card" aria-live="polite">
+        <div><span class="eng-mono" id="bdNo"></span><h4 id="bdName"></h4><p id="bdWhat"></p><button class="btn sm" type="button" id="bdPart">See this part work</button></div>
+        <div><b>How it is joined</b><p id="bdHow"></p></div>
+        <div class="bd-chk"><b>Check before you go on</b><p id="bdChk"></p></div>
+      </div>
+    </section>
+
+    <section class="dz-card proj-card" id="parts3d">
+      <div class="dz-card-head"><h3>Every part, working</h3><span class="pill" id="ptCount"></span></div>
+      <div class="pt-grid">
+        <div class="pt-list" id="ptList" role="group" aria-label="Parts of the airplane"></div>
+        <div class="pt-main">
+          <div class="eng-3d-wrap">
+            <div class="eng-3d-canvas" id="pt3d" role="img" aria-label="3D model of the chosen part"><p class="hint eng-3d-fail">Loading the part…</p></div>
+            <div class="pt-bar"><button class="btn sm" type="button" id="ptPrev" aria-label="Previous part">‹</button><span class="eng-mono" id="ptPos"></span><button class="btn sm" type="button" id="ptNext" aria-label="Next part">›</button><button class="btn sm eng-tog" type="button" id="ptNames" aria-pressed="true">Names</button></div>
+          </div>
+          <div class="l3-legend" id="ptLegend"></div>
+          <div class="eng-3d-ctrl">
+            <label class="eng-field"><span id="ptMoveN"></span><input id="ptMove" type="range" min="0" max="100" value="0"></label>
+            <label class="eng-field"><span>Take it apart</span><input id="ptApart" type="range" min="0" max="100" value="0"></label>
+          </div>
+          <div class="pt-card"><h4 id="ptName"></h4><p class="eng-learn" id="ptCap"></p><div class="eng-chips" id="ptFacts"></div><p class="eng-cap" id="ptText" aria-live="polite"></p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dz-card proj-card" id="workshop3d">
+      <div class="dz-card-head"><h3>How the joints are made</h3><div class="seg" id="wsTabs" role="group" aria-label="Technique"></div></div>
+      <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="ws3d" role="img" aria-label="3D animation of a workshop technique"><p class="hint eng-3d-fail">Loading the workshop…</p></div><b class="ws-read" id="wsRead"></b></div>
+      <div class="l3-legend" id="wsLegend"></div>
+      <div class="bd-bar"><button class="btn primary" type="button" id="wsPlay">Pause</button><input id="wsSeek" type="range" min="0" max="1000" value="0" aria-label="Move through the technique"></div>
+      <p class="ws-cap" id="wsCap" aria-live="polite"></p>
+      <p class="eng-cap eng-learn"><b>Try it:</b> <span id="wsTip"></span> <button class="eng-link" type="button" id="wsPart">Where it is used</button></p>
+    </section>
+
+    <section class="dz-card proj-card" id="tunnel3d">
+      <div class="dz-card-head"><h3>Wind tunnel</h3><span class="wt-state" id="wtS" aria-live="polite"></span></div>
+      <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="wt3d" role="img" aria-label="Air flowing around a wing"><p class="hint eng-3d-fail">Starting the fan…</p></div></div>
+      <div class="eng-3d-ctrl eng-row3">
+        <label class="eng-field"><span>Wing angle <b id="wtA"></b></span><input id="wtAng" type="range" min="-4" max="20" value="5"></label>
+        <label class="eng-field"><span>Air speed <b id="wtV"></b></span><input id="wtSpd" type="range" min="60" max="240" step="5" value="160"></label>
+        <div class="eng-field"><span>The wing carries about</span><b class="wt-big" id="wtL"></b></div>
+      </div>
+      <p class="eng-cap">Blue on the wing = suction, red = pressure. Blue dots move faster, orange dots slower. The flow is calculated for a perfect fluid; the stall picture is simplified, and the kilograms are an estimate for a Cessna-size wing at sea level.</p>
     </section>
 
     <div class="eng-grid-2">
@@ -216,6 +275,21 @@
     </section>
 
     <!-- Safety -->
+    <section class="dz-card proj-card" id="videos">
+      <div class="dz-card-head"><h3>See it done for real</h3><div class="seg" id="engVidTabs" role="group" aria-label="Video topic"></div></div>
+      <div class="vids" id="engVideos"></div>
+    </section>
+
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Your road to a real airplane</h3><span class="pill" id="engRoadCount"></span></div>
+      <ul class="eng-road" id="engRoad"></ul>
+      <div class="proj-parts-bar" style="margin-top:10px">
+        <span class="hint" style="margin:0">Progress is saved on this device.</span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="engRoadClear" type="button">Untick all</button>
+      </div>
+    </section>
+
     <section class="dz-card proj-card eng-safety" id="safety">
       <div class="dz-card-head"><h3>Before anyone flies in one</h3></div>
       <div class="eng-safety-grid" id="engSafety"></div>
@@ -331,20 +405,7 @@
       <div class="proj-table-wrap"><table class="proj-table trouble-table" id="engTroubleTable"></table></div>
     </section>
     <!-- Curated Video Study Library -->
-    <section class="dz-card proj-card" id="videos">
-      <div class="dz-card-head"><h3>Videos to look for</h3><span class="pill">Needs internet</span></div>
-      <div class="eng-videos" id="engVideos"></div>
-    </section>
     <!-- Roadmap -->
-    <section class="dz-card proj-card proj-road-card" id="roadmap">
-      <div class="dz-card-head"><h3>Learning path</h3><span class="pill" id="engRoadCount"></span></div>
-      <ul class="eng-road" id="engRoad"></ul>
-      <div class="proj-parts-bar" style="margin-top:10px">
-        <span class="hint" style="margin:0">Progress is saved on this device.</span>
-        <span class="spacer"></span>
-        <button class="btn sm" id="engRoadClear" type="button">Untick all</button>
-      </div>
-    </section>
     </div>
   </main>
 
@@ -361,5 +422,8 @@
   <script src="js/project-engine-data.js"></script>
   <script src="js/project-engine.js"></script>
   <script type="module" src="js/aircraft-3d.js"></script>
+  <script type="module" src="js/build-3d.js"></script>
+  <script type="module" src="js/parts-view.js"></script>
+  <script type="module" src="js/workshop-3d.js"></script>
 </body>
 </html>

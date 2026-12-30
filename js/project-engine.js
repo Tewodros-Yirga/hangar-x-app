@@ -73,9 +73,7 @@
     $('engRoadCount').textContent = `${done} / ${tot}`;
   }
   function renderRoadmap() {
-    $('engRoad').innerHTML = D.ROADMAP.map(([id, text]) =>
-      `<li><label><input type="checkbox" data-road="${id}"${ticks[id] ? ' checked' : ''}><span>${esc(text)}</span></label></li>`
-    ).join('');
+    $('engRoad').innerHTML = D.ROAD.map(([t, why, L, href, link], i) => `<li class="road-step"><b class="road-n">${i + 1}</b><h4>${t}</h4><p>${why}</p>${L.map(([id, text]) => `<label><input type="checkbox" data-road="${id}"${ticks[id] ? ' checked' : ''}><span>${esc(text)}</span></label>`).join('')}<a class="btn sm" href="${href}">${link}</a></li>`).join('');
     $('engRoad').querySelectorAll('input[data-road]').forEach(cb => cb.onchange = () => {
       ticks[cb.dataset.road] = cb.checked; saveTicks(); renderSummary();
     });
@@ -280,6 +278,7 @@
   // ---------- Part-by-Part Encyclopedia ----------
   let partFam = 'all', partQ = '';
   const FAM = { fuselage: 'Fuselage', wing: 'Wing', tail: 'Tail', controls: 'Controls', gear: 'Gear', engine: 'Engine', fuel: 'Fuel', elec: 'Avionics', safety: 'Safety' };
+  D.FAM = FAM;   // parts-view.js shows the same names
   const FTAG = { fuselage: 'y', wing: 'b', tail: 'p', controls: 'g', gear: 'o', engine: 'r', fuel: 'y', elec: 'b', safety: 'g' };
   $('engPartBar').innerHTML = `
     <div class="seg" role="group" aria-label="Filter system">
@@ -529,30 +528,34 @@
   $('engAltStat')?.addEventListener('click', () => { altStat = !altStat; $('engAltStat').setAttribute('aria-pressed', String(altStat)); drawPitot(); });
 
   // ---------- Curated Video Study Cards ----------
-  const VIDEOS = [
-    { cat: '3D Cutaway', t: 'How a Cessna 172 Works (Full 3D Cutaway)', sub: 'Joyplanes — full internal look at engine, fuel injection, structure & flight controls.', q: 'How a Cessna 172 Works 3D cutaway Joyplanes' },
-    { cat: 'Aero Engine', t: 'Lycoming O-360 Moving Cutaway & Animation', sub: 'Real moving cutaway at Oshkosh + 4-stroke horizontally opposed animation.', q: 'Lycoming O-360 moving cutaway animation' },
-    { cat: 'Avionics', t: 'Pitot-Static System & Blockages', sub: 'FlightInsight — ram air, static ports, altimeter, airspeed & icing failures.', q: 'FlightInsight pitot static system errors blockage' },
-    { cat: 'Wing Structure', t: 'Aluminum Wing Spars, Ribs & Solid Riveting', sub: 'See how Van\'s RV / Zenair CH 750 builders rivet 6061-T6 & 2024-T3 wings.', q: 'Zenair CH 750 Vans RV wing spar ribs solid riveting build' },
-    { cat: 'Controls', t: 'Flight Controls, Cables & Turnbuckles Rigging', sub: 'Real stainless 7×19 cables, pulleys, bellcranks & safety wiring explained.', q: 'aircraft flight control cables pulleys turnbuckle safety wire rigging' },
-    { cat: 'Balance', t: 'Weight & Balance + CG Envelope Explained', sub: 'Visual walkthrough of forward/aft CG limits, arm × weight, and stall/spin risk.', q: 'aircraft weight and balance CG envelope explained visual' },
-  ];
-  const vHost = $('engVideos');
-  if (vHost) vHost.innerHTML = VIDEOS.map(v => `
-    <a class="eng-vid" href="https://www.youtube.com/results?search_query=${encodeURIComponent(v.q)}" target="_blank" rel="noopener">
-      <div class="eng-vid-top"><span class="eng-tag b">${esc(v.cat)}</span><span class="eng-play" aria-hidden="true">▶</span></div>
-      <b>${esc(v.t)}</b>
-      <span>${esc(v.sub)}</span>
-      <small>Open on YouTube ↗</small>
-    </a>`).join('');
+  // [YouTube id, title, channel]. Nothing is loaded from YouTube until a video is tapped.
+  const VIDEOS = {
+    'Whole builds': [['TmeHkt6moa8', "Van's RV-8A, full build in time-lapse", 'MacedonRV8or'], ['qfUikuSd694', 'Building your own airplane in three minutes', 'random geek'], ['QSLk0IX1Hd4', 'From garage to sky: RV-7A', 'All Things That Fly'], ['olghgsJ2kGY', 'Building my new airplane: the fuselage', 'Jonas Marcinko'], ['QqgxhWH3pqA', "Mike's RV-7, first flight", 'Mike Hillger']],
+    'Hand skills': [['1hB3rIECtxM', 'Installing solid aircraft rivets', 'Riveteer'], ['dXNYpE4I6Zo', 'Working with solid rivets', 'HomebuiltHELP'], ['YfNlxuQfCuk', 'Welding workshop', 'EAA'], ['tQ4Om7JnLEQ', 'Making control cable ends', 'Bryce Builds It All'], ['LHvKKgGwxyY', 'Safety wire on a turnbuckle', 'Bryce Builds It All'], ['JJax6pqlEoI', 'Building composites without a mold, part 1', 'Fibre Glast']],
+    Engine: [['I4pVFfpmgbs', 'How an aircraft engine works', 'Before Takeoff'], ['t63PfAKzJiI', 'O-360 engine cut open and moving', 'Blaircraft'], ['3lA_ZrKoWZ0', 'Inside the cylinder and piston', 'FLY8MA'], ['sSRI0BLckGg', 'How magnetos work', 'Bryce Builds It All'], ['QcxLottMghg', 'How a constant-speed propeller works', 'FlightInsight'], ['uitfdIkmWio', 'Propeller and governor in 3D', 'AvNerd VR']],
+    'Wing and air': [['hNOyRTWL8rE', 'Smoke flow over a wing', 'NASA Video'], ['IIHFkp1aAOI', 'Wind tunnel smoke over a wing', 'OkraJoe'], ['y6DwIIDGMDM', 'Cessna 172 wing assembly', 'Select Aviation College'], ['wCRTfakMrtg', 'Wing test to the ultimate load', 'SAM Aircraft'], ['BBeTSSfe_3Q', 'Testing a piece of wing spar', 'Bob Kuykendall']],
+  };
+  const vHost = $('engVideos'), vTabs = $('engVidTabs'), cats = Object.keys(VIDEOS);
+  const vShow = c => {
+    vTabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vcat === c)));
+    vHost.innerHTML = VIDEOS[c].map(([id, t, by], i) => `<article class="vid"><button type="button" class="vid-pic v${i % 3}" data-vid="${id}" aria-label="Play: ${esc(t)}"><span aria-hidden="true">▶</span></button><b>${esc(t)}</b><small>${esc(by)} · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">YouTube ↗</a></small></article>`).join('');
+  };
+  vTabs.innerHTML = cats.map(c => `<button type="button" class="seg-btn" data-vcat="${c}">${c}</button>`).join('');
+  vTabs.onclick = e => { const b = e.target.closest('[data-vcat]'); if (b) vShow(b.dataset.vcat); };
+  vHost.onclick = e => {
+    const b = e.target.closest('[data-vid]'); if (!b) return;
+    if (!navigator.onLine) { UI.toast('Videos need the internet.'); return; }
+    const f = document.createElement('iframe'); f.className = 'vid-pic'; f.src = `https://www.youtube-nocookie.com/embed/${b.dataset.vid}?autoplay=1&rel=0`; f.title = b.getAttribute('aria-label').slice(6); f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; b.replaceWith(f);
+  };
+  vShow(cats[0]);
 
   // ---------- Library: the long parts of the page open as side panels ----------
   const LIB = [
     ['principles', '∑', 'Six rules of flight', 'Lift, load, balance, altitude'], ['interactive', '◐', 'Controls, engine cycle, stall', 'Move them and watch'],
-    ['anatomy', '◈', 'Every part', 'What it does, how it fails'], ['gallery', '▣', 'Drawings', 'Four illustrations'],
+    ['anatomy', '◈', 'All parts as text', 'Search 43 parts'], ['gallery', '▣', 'Drawings', 'Four illustrations'],
     ['classes', '✈', 'Airplanes and engines', 'One seat to twin'], ['build', '▸', 'How one is made', 'Six stages, overview'],
     ['subs', '⇄', 'Right and wrong materials', 'And why'], ['clearances', '⌖', 'Limits and checks', 'Typical figures'],
-    ['trouble', '⚡', 'When something goes wrong', 'Signs and first actions'], ['videos', '▶', 'Videos to look for', 'YouTube searches'], ['roadmap', '◇', 'Learning path', 'Tick as you go'],
+    ['trouble', '⚡', 'When something goes wrong', 'Signs and first actions'],
   ];
   const stash = $('engStash'), hub = $('library');
   hub.innerHTML = LIB.map(([id, ico, t, d]) => `<button type="button" class="hub-card" data-open-drawer="${id}"><span class="hub-ico" aria-hidden="true">${ico}</span><span class="hub-txt"><b>${t}</b><small>${d}</small></span></button>`).join('');
@@ -579,9 +582,8 @@
     else if (e.key === 'Tab') { const f = [...back.querySelectorAll('button, a[href], input, select, summary, [tabindex="0"]')].filter(x => x.offsetParent), a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
   document.addEventListener('click', e => {
-    const d = e.target.closest('[data-open-drawer]'), f = e.target.closest('[data-open-family]');
+    const d = e.target.closest('[data-open-drawer]');
     if (d) openDrawer(d.dataset.openDrawer, d);
-    if (f) { partFam = f.dataset.openFamily; partQ = ''; $('engPartSearch').value = ''; document.querySelectorAll('[data-pfam]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pfam === partFam))); renderParts(true); openDrawer('anatomy', f); }
   });
   const byHash = () => { const id = location.hash.slice(1); if (LIB.some(x => x[0] === id)) openDrawer(id); };
   addEventListener('hashchange', byHash);

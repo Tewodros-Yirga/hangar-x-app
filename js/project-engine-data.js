@@ -347,18 +347,15 @@ const HX_ENGINE_DATA = (() => {
   ];
 
   // Tickable aspiration roadmap (saved in localStorage)
-  const ROADMAP = [
-    ['a1', 'Take both airplanes apart and tap every part'],
-    ['a2', 'Understand the 4 forces, +3.8g/−1.52g load factor, flutter & CG envelope'],
-    ['a3', 'Compare the takeoff at sea level and in Addis'],
-    ['a4', 'Try the controls, engine cycle and stall trainers'],
-    ['a5', 'Load the Cessna so that it is just out of balance, then fix it'],
-    ['a6', 'Practice building a riveted aluminum coupon or TIG-welding practice joint'],
-    ['a7', 'Build a non-flying wood/foam cockpit mockup to feel real ergonomics & visibility'],
-    ['a8', 'Visit a local hangar/maintenance shop or flight school to see real aircraft internals'],
-    ['a9', 'Research ECAA rules & proven 1–2 seat experimental plans/kits (e.g. CH 750 / RV-12)'],
-    ['a10', 'Complete real ground/flight training before ever flying a passenger-carrying homebuilt'],
+  // The road to a first airplane of your own. Each stage: [title, why, [[id, task]...], link, link text]
+  const ROAD = [
+    ['Learn', 'You are here. Free, and it never stops being useful.', [['a1', 'Take both airplanes apart and tap every part'], ['b1', 'Look at all 43 working parts'], ['a4', 'Try the controls, the engine and a stall in the wind tunnel'], ['a5', 'Load the Cessna so that it is just out of balance, then fix it'], ['a3', 'Compare the takeoff at sea level and in Addis']], '#parts3d', 'Every part'],
+    ['Build it small', 'The RC Cessna has the same spar, ribs, balance and controls. A mistake costs foam, not a life.', [['b2', 'Build the RC plane'], ['b3', 'Load-test its wing upside down'], ['b4', 'Fly it well, in wind too']], 'project-c.html', 'RC Cessna'],
+    ['Train your hands', 'Metal work is a skill, like playing an instrument.', [['a6', 'Rivet or weld practice joints, then break them and look inside'], ['b5', 'Take a small lawn-mower or motorcycle engine apart and make it run again'], ['a7', 'Build a cockpit from wood and foam and sit in it']], '#workshop3d', 'Workshop'],
+    ['Meet real airplanes', 'Mechanics and pilots will show you things no screen can.', [['a8', 'Visit a maintenance hangar or a flight school'], ['a10', 'Start flight training'], ['a9', 'Ask the Ethiopian Civil Aviation Authority what the rules are for a home-built airplane']], '#videos', 'Watch builders'],
+    ['Build a proven one', 'A 1 or 2 seat kit or plan that many people have already built and flown. You still build everything yourself.', [['b6', 'Choose a proven kit or plan'], ['b7', 'Find an experienced builder or inspector who checks every stage'], ['b8', 'Use a certified or well-proven engine']], '#build3d', 'The 25 steps'],
+    ['Your own design', 'Last, and only after all the others. Your own engine first runs on a test stand for a long time, never first in the air.', [['b9', 'Have an aircraft engineer check the numbers'], ['b10', 'Load-test the real wing'], ['b11', 'A test pilot makes the first flight, alone']], '#tunnel3d', 'Wind tunnel'],
   ];
-
-  return { GALLERY, CLASSES, FIRST_PRINCIPLES, POWERPLANTS, ENERGY_SOURCES, PARTS, STAGES, SUBS, CLEARANCES, TROUBLE, SAFETY, ROADMAP };
+  const ROADMAP = ROAD.flatMap(r => r[2]);
+  return { GALLERY, CLASSES, FIRST_PRINCIPLES, POWERPLANTS, ENERGY_SOURCES, PARTS, STAGES, SUBS, CLEARANCES, TROUBLE, SAFETY, ROADMAP, ROAD };
 })();
