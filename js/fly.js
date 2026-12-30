@@ -2418,7 +2418,9 @@ function doingText() {
     return `<b>Airborne (${aircraft === 2 ? 'DA-40' : 'Cessna 172'})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;
   }
   if (!st.armed) return st.crashed ? '' : `Disarmed · throttle at the bottom, then the ARM switch${st.gpsFitted ? ' · for Return home, wait ~5 s after power-up (GPS saves home at arming)' : ''}`;
-  if (st.landing) return `<b>Automatic</b> · ${QuadSource.PHASES[st.phase] || 'landing'} · your sticks are ignored${st.linkLost ? '' : ' (AUX Off or MODE gives control back)'}`;
+  // AUX off and link fine, but it still lands: it waits for the throttle stick (handBack() in the FC)
+  if (st.landing && st.phase === 8 && !st.linkLost && tx.aux < 1300 && tx.arm >= 1500 && tx.thr < 1500) return '<b>Raise the throttle to the middle to take over</b> · until then it keeps landing, and you can steer';
+  if (st.landing) return `<b>Automatic</b> · ${QuadSource.PHASES[st.phase] || 'landing'} · ${(st.phase === 8 || st.phase === 2) && !st.linkLost ? 'the throttle is automatic, you can steer' : 'your sticks are ignored'}${st.linkLost ? '' : ' (AUX Off or MODE gives control back)'}`;
   const need = st.modeWanted === 2 && st.mode < 2 ? 'Pos hold needs GPS fix + compass + barometer' : st.modeWanted >= 1 && st.mode === 0 ? 'Alt hold needs the barometer' : '';
   if (st.mode === 0) return `<b>Stabilise</b> · the throttle is yours (green line = hover); it levels itself but drifts with the wind${need ? ` · ${need}` : ''}`;
   if (!st.altOn) return `<b>${MODES[st.mode]}</b> · waiting: bring the throttle stick to the middle to hold the height`;
