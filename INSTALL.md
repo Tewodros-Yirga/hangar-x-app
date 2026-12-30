@@ -129,6 +129,9 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 The public site is a copy of `companion-app/`, published from the private Hangar-X repository with `tools/publish-app.sh`. See `tools/PUBLISHING.md` there.
 
+## First power-up guide
+**Settings → Bench (USB) → First power-up**: takes new boards from "uploaded" to "ready for the arm test", one step at a time (stick calibration, directions, switches, binding, sensors, mounting, level, lost link). The boards answer over USB, so a step is ticked only when it really works. It never spins a motor. Your progress is saved in this browser.
+
 ## Uploading firmware from the app
 Chrome or Edge on a computer: **Settings → Bench (USB) → Upload firmware**. No VS Code needed, and the Arduino Nano works from a Mac too.
 

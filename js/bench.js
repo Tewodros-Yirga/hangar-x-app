@@ -84,7 +84,7 @@
   // The port only closes once both streams have let go of it: end them, wait, then close.
   async function disconnect() {
     const l = link; if (!l) return;
-    link = null; busy = true; lineBuf = ''; showState();
+    link = null; who = null; busy = true; lineBuf = ''; showState();
     if (capture) { clearTimeout(capture.timer); const c = capture; capture = null; c.reject(new Error('disconnected')); }
     const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
     await within(l.reader.cancel(), 1000);
@@ -205,7 +205,9 @@
   // The flight controller's CSV -> a flight-log recording (Sessions.fromBlackbox).
   const blackboxToSession = (csv, cells) => Sessions.fromBlackbox(csv, cells);
   window.__benchTest = { blackboxToSession };
-  window.Bench = { ask, send, connect, disconnect, linked: () => !!link, supported: 'serial' in navigator };
+  window.Bench = { ask, send, who: () => who,
+    quiet: line => { if (link) link.writer.write(line + '\n').catch(() => {}); },      // (not shown in the terminal: the guide polls)
+    connect, disconnect, linked: () => !!link, supported: 'serial' in navigator };
   async function fetchBlackbox() {
     const text = await ask('b', /\(\d+ rows, \d+ s\)|No flight recorded|unavailable|older firmware/, 30000);
     const i = text.indexOf('t_s,roll,');

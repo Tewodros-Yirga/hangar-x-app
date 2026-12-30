@@ -2446,3 +2446,18 @@ button.up-item { cursor: pointer; } button.up-item:hover, .up-item.on { border-c
 .up-ok { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; } .up-ok input { accent-color: var(--y); width: 18px; height: 18px; flex: none; }
 .up-bar { height: 10px; border-radius: 5px; background: #000; border: 1px solid #444; overflow: hidden; } .up-bar[hidden] { display: none; } .up-bar i { display: block; height: 100%; width: 0; background: var(--y); transition: width .2s; }
 .up-body .btn:disabled, .pt-grid .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* First power-up guide */
+.modal:has(.fp) { width: min(880px, 96vw); max-width: none; }
+.fp { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 18px; }
+.fp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; } .fp-head .seg { flex: 0 1 220px; } .fp-count { color: #b4b8c0; font-size: 13px; } .fp-head .fp-bar { flex: 1 0 100%; }
+.fp-card { padding: 16px; border: 1px solid var(--line); border-left: 3px solid var(--y); border-radius: 10px; background: #12141a; display: grid; gap: 10px; align-content: start; min-height: 330px; }
+.fp-card p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; } .fp-card h3 { margin: 0; font-size: 20px; } .fp-kick { color: var(--y); font: 700 12px var(--mono); }
+.fp-say:empty, .fp-hint:empty, .fp-sticks:empty, .fp-card .btn-row:empty { display: none; }
+.fp-say { padding: 10px 12px; border-radius: 8px; background: #0b0c0f; border: 1px solid var(--line); } .fp-say.do { background: rgba(241,171,21,.14); border-color: var(--y); font-size: 17px; font-weight: 600; } .fp-say.good { color: #7ee787; border-color: #2e7d43; } .fp-say.bad { color: #ff8a80; border-color: #b3413a; }
+.fp-hint { font-size: 14px; color: #d6d9de; min-height: 1.4em; }
+.fp-sticks { display: flex; gap: 14px; } .fp-sticks svg { width: 120px; height: 120px; } .fp-sticks rect { fill: #0b0c0f; stroke: #555; } .fp-sticks path { stroke: #33363d; } .fp-sticks .dot { fill: #fff; } .fp-sticks .goal { fill: none; stroke: var(--y); stroke-width: 3; }
+.fp-list { list-style: none; margin: 0; padding: 0; font-size: 13.5px; } .fp-g { margin: 10px 0 4px; color: #b4b8c0; font: 700 11px var(--mono); } .fp-g:first-child { margin-top: 0; }
+.fp-item { display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: #d6d9de; font: inherit; text-align: left; cursor: pointer; } .fp-item:hover { background: #1a1d24; } .fp-item.on { border-color: var(--y); color: #fff; }
+.fp-item i { flex: 0 0 18px; height: 18px; border: 1px solid #666; border-radius: 50%; font: 700 11px/16px sans-serif; text-align: center; } .fp-item.done i { background: var(--y); border-color: var(--y); color: #000; }
+@media (max-width: 700px) { .fp { grid-template-columns: minmax(0, 1fr); } .fp-card { min-height: 0; } }

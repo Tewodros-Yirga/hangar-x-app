@@ -76,7 +76,7 @@ window.Uploader = (() => {
   }
 
   function open(first) {
-    if (document.querySelector('.up-body')) return;
+    if (document.querySelector('.up-body')) return Promise.resolve();
     let body, api;
     const line = (text, cls = '') => el('p', 'up-line ' + cls, text);
     const fail = e => { if (body.isConnected) { api.setError(e.message || String(e)); } else UI.toast(e.message || String(e), 5000); };
@@ -144,6 +144,7 @@ window.Uploader = (() => {
           await (p.chip === 'esp32' ? flashEsp(port, p, ui) : AvrUpload.flash(port, p.parts[0].data, ui));
           fill.style.width = '100%'; msg.textContent = 'Written and checked. Starting it…';
           const after = await whoIs(port, p.chip, 5000).catch(() => null);
+          if (after && after.id === p.id && after.version === p.commit) dispatchEvent(new CustomEvent('hx-uploaded', { detail: after }));      // (the first power-up guide ticks it)
           msg.textContent = after && after.id === p.id && after.version === p.commit ? `Done. The ${NAMES[p.id]} started the new program, version ${after.version}.`
             : p.hello ? 'Written and checked, but the board didn\'t report in. Press its EN (RESET) button. If nothing happens, upload again.'
               : 'Written and checked. (This older file can\'t report that it started.)';
@@ -157,10 +158,10 @@ window.Uploader = (() => {
       };
     }
 
-    UI.modal({ title: 'Upload firmware', side: 'center',
+    return UI.modal({ title: 'Upload firmware', side: 'center',
       build(a) { api = a; body = el('div', 'up-body'); a.body.append(body); choose(); if (first) take(first); },
       buttons: [{ label: 'Close', onClick: a => { if (busy) UI.toast('Uploading: keep this open and the cable in'); else a.close(null); } }] });
   }
   const btn = document.getElementById('bUpload'); if (btn) btn.onclick = () => open();
-  return { open, parse, readHello, PROTOCOL };
+  return { open, parse, readHello, PROTOCOL, busy: () => busy };
 })();
