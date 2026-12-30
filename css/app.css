@@ -2608,3 +2608,29 @@ body.no-att .legend:not(.motor-legend):not(.health-legend) span:nth-child(-n+2) 
 .find-pos { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .find-arrow { transition: none; } }
 .pfd.no-att.is-stale .noatt { display: none; }
+/* ---------- Range test ---------- */
+.rt { display: flex; flex-direction: column; gap: 8px; }
+.rt > .find-m, .rt > .rt-q, .rt > .find-way { text-align: center; }
+.rt-q { font: 700 28px/1 Rajdhani, system-ui, sans-serif; color: var(--y); }
+.rt-q.low { color: #ff6b6b; }
+.rt-how { margin: 0; padding-left: 20px; line-height: 1.5; }
+.rt-warn { margin: 0; color: var(--y); font-weight: 600; }
+.rt-h { margin: 8px 0 0; font-size: 13px; color: var(--mute); font-weight: 600; }
+.rt-verdict { margin: 0; line-height: 1.45; }
+.rt-plot { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid #555; }
+.rt-bar { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
+.rt-bar:hover, .rt-bar:focus-visible { background: rgba(255,255,255,.08); outline: 0; }
+.rt-bar i { width: 100%; max-width: 26px; background: var(--y); border-radius: 4px 4px 0 0; }
+.rt-bar i.low { background: repeating-linear-gradient(45deg, #ff6b6b 0 4px, #a83c3c 4px 8px); }
+.rt-line { position: absolute; left: 0; right: 0; bottom: 90%; border-top: 1px dashed #888; pointer-events: none; }
+.rt-axis { display: flex; justify-content: space-between; color: var(--mute); font: 11px var(--mono); margin-top: 3px; }
+.rt-read { font-size: 13px; margin-top: 4px; min-height: 1.4em; }
+.rt-old { margin: 0; padding-left: 18px; font-size: 13px; color: #cfcfcf; }
+/* ---------- Flight log totals ---------- */
+#logTotals { margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }
+.log-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.log-kpis > div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.log-kpis small { display: block; color: var(--mute); font-size: 11px; }
+.log-kpis b { font: 700 24px/1.2 Rajdhani, system-ui, sans-serif; }
+#logTotals .seg { align-self: flex-start; }
+.modal .btn:disabled { opacity: .4; cursor: default; }

@@ -242,7 +242,7 @@ const HX_PROJECTS = (() => {
     ] },
     { phase: '6 · Simulator hardware check & field range walk', steps: [
       ['c6-0', 'Fly the Sim with your real TX/RX over USB (PROPS OFF)', ['Open Sim → choose Cessna 172 or DA-40 → under Real radio (USB test), plug in your flashed Nano RX (Connect RX · 38400) with TX running on batteries.', 'Verify every stick, switch, runway takeoff roll, climb and TX failsafe works over the real RF air link before putting a prop on.'], 'Physical TX & RX fly the simulated plane smoothly over real RF.'],
-      ['c6-1', 'Ground range test', ['Set plane tail-safe on the ground (or props off), switch TX ON and walk 50–100+ m away.', 'Check TX screen / serial status (`link 9x %`) and Bluetooth telemetry in Live → Quad/TX (`HangarX-TX` shows TX battery & RX link %).'], 'Link stays rock-solid across your field.'],
+      ['c6-1', 'Ground range test', ['Set plane tail-safe on the ground (or props off), switch TX ON and walk 50–100+ m away.', 'With the phone: Live → Range test measures the link for every distance and keeps the result.', 'Check TX screen / serial status (`link 9x %`) and Bluetooth telemetry in Live → Quad/TX (`HangarX-TX` shows TX battery & RX link %).'], 'Link stays rock-solid across your field.'],
       ['c6-2', 'Pre-flight control walk-around', ['Install propeller tightly with adapter/spinner nut, check balanced.', 'Confirm CG mark (~29% MAC), hatch latch, antenna clear, 3S battery >= 11.8 V and TX 4×AA >= 5.2 V.'], ''],
     ] },
     { phase: '7 · First flights (calm morning, wide grass field)', steps: [

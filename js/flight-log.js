@@ -6,7 +6,22 @@ const FlightLog = (() => {
     { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const dist = m => { const v = Number.isFinite(m) ? m : 0; return v >= 1000 ? `${(v / 1000).toFixed(2)} km` : `${Math.round(v)} m`; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let el = {}, onChange = () => {};
+  let el = {}, onChange = () => {}, show = 'all';
+  // A real aircraft: over the radio, the tracker, or its own flight recorder. (The Sim saves as quad/plane too, marked.)
+  const isReal = s => ['quad', 'plane', 'tracker'].includes(s.source) && !s.sim && !/\(sim\)$/i.test(s.aircraft || '');
+  const long = ms => { const min = Math.round(ms / 60000); return min < 1 ? `${Math.round(ms / 1000)} s` : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`; };
+  // What the real aircraft have done so far, and a filter when there is something to filter.
+  function totals(list, sums, u) {
+    let top = document.getElementById('logTotals');
+    if (!top) { top = document.createElement('div'); top.id = 'logTotals'; el.list.before(top); }
+    const real = list.filter(isReal);
+    top.hidden = !real.length; if (!real.length) { show = 'all'; top.textContent = ''; return; }
+    if (real.length === list.length) show = 'all';
+    let ms = 0, far = 0, high = 0; for (const s of real) { const m = sums.get(s); ms += m.duration; far = Math.max(far, m.maxDist); high = Math.max(high, m.maxAlt); }
+    top.innerHTML = `<div class="log-kpis"><div><small>Real flights</small><b>${real.length}</b></div><div><small>Recorded time</small><b>${long(ms)}</b></div><div><small>Farthest</small><b>${dist(far)}</b></div><div><small>Highest</small><b>${Math.round(u.alt(high))} ${u.altShort}</b></div></div>`
+      + (real.length < list.length ? `<div class="seg" role="group" aria-label="Which flights">${[['all', 'All'], ['real', 'Real aircraft'], ['sim', 'Simulator and phone']].map(([k, t]) => `<button type="button" class="seg-btn" data-show="${k}" aria-pressed="${k === show}">${t}</button>`).join('')}</div>` : '');
+    top.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { show = b.dataset.show; render(); });
+  }
 
   async function render() {
     const u = U();
@@ -15,8 +30,10 @@ const FlightLog = (() => {
     catch (e) { el.list.innerHTML = ''; el.empty.hidden = false; const h2 = el.empty.querySelector('h2'); if (h2) h2.textContent = `Can't open flight storage: ${e.message}`; return; }
     el.count.textContent = list.length ? `${list.length} flight${list.length > 1 ? 's' : ''}` : '';
     el.empty.hidden = list.length > 0;
-    el.list.innerHTML = list.map(s => {
-      const m = Sessions.summary(s);
+    const sums = new Map(list.map(s => [s, Sessions.summary(s)]));
+    totals(list, sums, u);
+    el.list.innerHTML = list.filter(s => show === 'all' || isReal(s) === (show === 'real')).map(s => {
+      const m = sums.get(s);
       return `
         <article class="session">
           <div class="s-top">
@@ -30,7 +47,7 @@ const FlightLog = (() => {
             <div><small>Max alt</small><b>${Math.round(u.alt(m.maxAlt))}<i>${u.altShort}</i></b></div>
             <div><small>Max speed</small><b>${Math.round(u.speed(m.maxSpd))}<i>${u.speedShort}</i></b></div>
             <div><small>Max range</small><b>${dist(m.maxDist)}</b></div>
-            <div><small>Battery</small><b>${Math.round(m.batteryUsed)}<i>%</i></b></div>
+            <div><small>Battery</small><b>${m.batteryUsed == null ? '--' : Math.round(m.batteryUsed) + '<i>%</i>'}</b></div>
           </div>
           <div class="s-actions">
             <a class="btn primary" href="session.html?id=${encodeURIComponent(s.id)}">Open</a>

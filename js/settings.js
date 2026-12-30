@@ -31,6 +31,7 @@ const Settings = (() => {
     // Scoring
     strictness: 'normal',    // 'lenient' | 'normal' | 'strict'
     // Alerts
+    autoRec: true,           // Live: record by itself while the real aircraft is armed
     voice: true,             // speak warnings (battery, link, landing...) on the Live screen
     // Display
     units: 'aviation',       // 'aviation' (kt, ft, ft/min) or 'metric' (km/h, m, m/s)

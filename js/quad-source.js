@@ -175,6 +175,7 @@ class QuadSource {
       lon: (fc & F.GPS_FIX) ? g.lon || 0 : 0,
       homeM: (fc & F.HOME) ? g.home ?? null : null,           // the flight controller's own home distance
       fcFlags: fc,
+      armed: fresh && armed,
       fresh,
       phase: phaseText,
       event: fresh ? (evText ?? '') : '',
@@ -213,7 +214,7 @@ class QuadSource {
       t: Date.now(), tracker: true, roll: null, pitch: null, heading: null, vs: null,      // not in the message: never shown
       airspeed: source ? (g.gs || 0) * 1.94384 : null, speedType: 'GS', altitude: source ? dv.getInt16(12, true) / 10 * 3.28084 : null,
       battery: perCell == null ? null : Math.max(0, Math.min(100, (perCell - 3.3) / 0.9 * 100)), fuel: null, voltage: battV > 0 ? battV : null,
-      sats: dv.getUint8(3), acc: null, rssi: null, linkq: lost ? 0 : dv.getUint8(1), radioLost: lost, fresh,
+      sats: dv.getUint8(3), acc: null, rssi: null, linkq: lost ? 0 : dv.getUint8(1), radioLost: lost, fresh, armed: armed && fresh,
       lat: fix && fresh ? lat : 0, lon: fix && fresh ? lon : 0, homeM: g.home ?? null,
       last: known ? { lat, lon, ageS: since + fixAge, atLeast: fixAge === 255 } : null,    // where it was last seen, also without signal
       phase: lost ? 'No signal' : !source ? 'No flight data' : armed ? (QuadSource.SHORT[phase] || 'Flying') : 'Disarmed',

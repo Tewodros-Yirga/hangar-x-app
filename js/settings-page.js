@@ -288,6 +288,11 @@
     hint(c, 'Effects: the moving aviation backdrop. Auto keeps it full on a computer and light on a phone (for speed). Light is calmer and much faster; Off removes it. The simulator has its own Graphics setting.');
     root.appendChild(c);
 
+    c = card('Automatic recording');
+    segmented(c, null, s.autoRec, [{ value: true, label: 'On' }, { value: false, label: 'Off' }], v => save({ autoRec: v }));
+    hint(c, 'The Live screen records every flight of the real aircraft by itself: from arming until 5 seconds after disarming. Armed for less than 10 seconds is not kept. REC still works by hand.');
+    root.appendChild(c);
+
     c = card('Spoken alerts');
     segmented(c, null, s.voice, [{ value: true, label: 'On' }, { value: false, label: 'Off' }], v => save({ voice: v }));
     hint(c, 'The Live screen says warnings out loud (low battery, link lost, returning home, landing, won\'t arm...), so you can keep your eyes on the aircraft. Uses the phone\'s own voice.');

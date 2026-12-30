@@ -16,6 +16,7 @@
       if (f.last) Finder.seen({ ...f.last, altFt: f.fresh ? f.altitude : null, name: SET.aircraftName });
       else if (f.fresh && Sessions.hasFix(f)) Finder.seen({ lat: f.lat, lon: f.lon, altFt: f.altitude, name: SET.aircraftName });
     }
+    autoRec(f); if (kind === 'quad') RangeTest.frame(f);
     if (f.fresh === false) return;           // the link is down: old values, not a flight path
     if (rec.on) record(f);
     trackGps(f);
@@ -65,6 +66,7 @@
   // Sessions are saved in the browser via Sessions (js/sessions.js)
   // and every few seconds while recording, so a locked phone or a closed page loses little.
   const AUTOSAVE_MS = 5000;
+  let saving = null;                         // the save that is running
   const rec = { on: false, start: 0, frames: [], lastKept: 0, savedAt: 0, plane: false, tracker: false };
   const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   function record(f) {
@@ -84,7 +86,7 @@
     const session = { id: rec.start, start: rec.start, end: Date.now(),
                       aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: rec.tracker ? 'tracker' : kind === 'quad' && rec.plane ? 'plane' : kind,
                       fields: Sessions.FIELDS, frames: rec.frames };
-    return Sessions.add(session).then(() => session);
+    return (saving = Sessions.add(session).then(() => session));
   }
   const saveNow = () => { if (rec.on) saveRec().catch(() => {}); };
   addEventListener('pagehide', saveNow);
@@ -97,10 +99,37 @@
       .then(s => UI.toast(s ? `Flight saved · ${fmtTime(s.end - s.start)} · see Settings → Flight log` : 'Too short to save', 3500))
       .catch(e => UI.toast(`Could not save flight: ${e.message}`, 5000));
   }
+  const showRec = () => { $('rec').classList.add('on'); $('rec').textContent = 'STOP'; };
   $('rec').onclick = () => {
-    if (rec.on) { stopRec(); return; }
-    startRec(); $('rec').classList.add('on'); $('rec').textContent = 'STOP';
+    if (rec.on) { auto.off = auto.armed; stopRec(); return; }        // stopped by hand while armed: stay stopped until the next arming
+    startRec(); showRec();
   };
+  // A real aircraft records itself: from arming until 5 s after disarming (Settings -> Automatic recording).
+  // Link lost: the recording waits (nothing new comes in), and ends after 2 minutes of silence.
+  const auto = { armed: false, off: false, on: false, armedMs: 0, lastArmed: 0, lastFresh: 0 };
+  function autoRec(f) {
+    if (kind !== 'quad' || !SET.autoRec) return;
+    const now = Date.now();
+    if (f.fresh) {
+      auto.lastFresh = now;
+      if (f.armed) {
+        if (auto.on && auto.armed) auto.armedMs += Math.min(1500, now - auto.lastArmed);
+        auto.lastArmed = now;
+        if (!auto.armed && !auto.off && !rec.on) { startRec(); showRec(); auto.on = true; auto.armedMs = 0; UI.toast('Armed: recording'); }
+      } else auto.off = false;
+      auto.armed = f.armed;
+    }
+    if (auto.on && !rec.on) auto.on = false;                         // stopped by hand
+    if (auto.on && ((f.fresh && !f.armed && now - auto.lastArmed > 5000) || now - auto.lastFresh > 120000)) endAuto();
+  }
+  function endAuto() {
+    auto.on = false; auto.armed = false;
+    if (auto.armedMs >= 10000) { stopRec(); return; }
+    const id = rec.start; rec.on = false; rec.frames = [];           // a short arming test on the bench: not a flight
+    $('rec').classList.remove('on'); $('rec').textContent = 'REC'; keepAwake();
+    Promise.resolve(saving).then(() => Sessions.remove(id)).catch(() => {});
+    UI.toast('Armed under 10 s: not kept');
+  }
 
   // ---------- Screen stays on while recording or showing a real aircraft ----------
   let wake = null, wakeBusy = false;
@@ -122,6 +151,8 @@
   async function useSource(next) {
     const gen = ++srcGen;
     if (rec.on) stopRec();
+    Object.assign(auto, { armed: false, off: false, on: false });
+    RangeTest.sourceChanged(next);
     if (source) source.stop();
     source = null; frame = null; resetGps();
     if (next === 'phone') {
@@ -173,6 +204,7 @@
   $('srcQuad').onclick = () => kind !== 'quad' && useSource('quad');
   if (typeof QuadSource !== 'undefined' && !QuadSource.supported()) $('srcQuad').title = 'Needs Web Bluetooth: Chrome on Android, Windows, Mac or Linux';
 
+  $('rangeTest').onclick = e => RangeTest.open(e.currentTarget, kind === 'quad');
   $('findMe').onclick = e => Finder.open(e.currentTarget);
 
   // Simulator buttons
@@ -257,7 +289,7 @@
     let link = 'searching';
     if (frame) link = silent || (isQuad && f.radioLost) ? 'lost' : (stale || age > (isTrk ? 1300 : 300) || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
     badge.className = 'badge ' + link;
-    badge.textContent = { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
+    badge.textContent = innerWidth <= 520 ? { searching: 'Wait', live: 'Live', weak: 'Weak', lost: 'Lost' }[link] : { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
                           live: isPhone ? 'Live · phone' : isTrk ? 'Live · tracker' : isQuad ? (f.plane ? 'Live · plane' : 'Live · quad') : 'Live · sim',
                           weak: 'Weak signal', lost: isPhone ? 'Sensors stopped' : 'Signal lost' }[link];
 

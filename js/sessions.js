@@ -73,7 +73,7 @@ const Sessions = (() => {
     return {
       duration: Math.max(0, Number.isFinite(session.end) && Number.isFinite(session.start) ? session.end - session.start : 0),
       maxAlt, maxSpd, maxDist,
-      batteryUsed: Math.max(0, (first.battery ?? 0) - (last.battery ?? 0)),
+      batteryUsed: Number.isFinite(first.battery) && Number.isFinite(last.battery) ? Math.max(0, first.battery - last.battery) : null,   // null = not measured
       points: r.length,
     };
   }
