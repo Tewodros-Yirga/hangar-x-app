@@ -6,7 +6,7 @@
 const Callouts = (() => {
   const ok = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const MODE_WORDS = {
-    'Flying': 'Stabilise', 'Alt hold': 'Altitude hold', 'Pos hold': 'Position hold', 'RTH': 'Returning home', 'FS glide': 'Motor off, gliding down',
+    'Flying': 'Stabilize', 'Alt hold': 'Altitude hold', 'Pos hold': 'Position hold', 'RTH': 'Returning home', 'FS glide': 'Motor off, gliding down',
     'Auto-land': 'Link lost, landing', 'Battery land': 'Battery critical, landing', 'RTH · climb': 'Returning home',
     'RTH · fly home': 'Returning home', 'RTH · hover': 'Returning home', 'RTH · land': 'Landing at home', 'Land now': 'Landing now',
     'IMU FAILED': 'I M U failed, motors stopped', 'Alt hold (n/a)': 'Altitude hold',

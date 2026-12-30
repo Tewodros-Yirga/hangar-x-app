@@ -22,7 +22,7 @@ export const DRILLS = [
     setup: c => { c.setWind(4, (c.heading0() + 90) % 360, 1); }, pass: rep => rep.score >= 70 },
   { id: 'deadstick', craft: 'plane', name: 'Engine-out landing', goal: 'Climb to 40 m, close the throttle and keep it closed: glide back and land on the runway. Score 60+, no power below 40 m.',
     setup: c => { c.setWind(1.5, c.heading0(), 0); }, pass: (rep, d) => rep.score >= 60 && d.armedHigh && !d.powerAfter },
-  { id: 'hover', craft: 'quad', name: 'Hover box', goal: 'Stabilise mode, 3 m/s wind: hold within 1 m of the pad centre at 2-4 m height for 20 s.',
+  { id: 'hover', craft: 'quad', name: 'Hover box', goal: 'Stabilize mode, 3 m/s wind: hold within 1 m of the pad center at 2-4 m height for 20 s.',
     setup: c => { c.setWind(3, 270, 0.5); c.modeStab(); }, pass: () => false },
   { id: 'rth', craft: 'quad', name: 'Link-loss check', goal: 'Fly out about 40 m, then the radio link is cut. Hands off: it must come home and land within 5 m of home, no crash.',
     setup: c => { c.setWind(2, 270, 0.5); }, pass: rep => rep.homeDist != null && rep.homeDist <= 5 && !rep.crashed },
@@ -65,11 +65,11 @@ export function createCoach(ctx) {
     el.innerHTML = `<div class="lr-head"><b class="lr-grade g-${r.grade}">${r.grade}</b><div><strong>${r.crashed ? 'Crashed' : 'Landing report'}</strong><span>Score ${r.score} / 100 · best ${best}</span></div><button type="button" class="lr-x" aria-label="Close">×</button></div>
       <div class="lr-rows">
         ${row('Sink rate', `${r1(r.sink)} m/s`, r.sink > (plane ? 1.3 : 1))}
-        ${row(plane ? 'Touchdown speed' : 'Drift', `${r1(r.speed)} m/s`, plane ? r.speed > r.vRef * 1.35 : r.speed > 0.8)}
+        ${row(plane ? 'Speed' : 'Drift', `${r1(r.speed)} m/s`, plane ? r.speed > r.vRef * 1.35 : r.speed > 0.8)}
         ${row('Bank', `${r1(Math.abs(r.bank))}°`, Math.abs(r.bank) > 6)}
         ${plane ? row('Crab', `${r1(Math.abs(r.crab))}°`, Math.abs(r.crab) > 8) : ''}
-        ${plane ? row('Off the centre line', `${r1(Math.abs(r.offLine))} m`, Math.abs(r.offLine) > r.halfWidth * 0.5) : row('From the pad centre', `${r1(r.padDist)} m`, r.padDist > 1)}
-        ${plane ? row('Past the threshold', `${r1(r.along)} m`, r.along < 0) : ''}
+        ${plane ? row('Off center line', `${r1(Math.abs(r.offLine))} m`, Math.abs(r.offLine) > r.halfWidth * 0.5) : row('From the pad center', `${r1(r.padDist)} m`, r.padDist > 1)}
+        ${plane ? row('Past threshold', `${r1(r.along)} m`, r.along < 0) : ''}
         ${row('Bounces', `${r.bounces}`, r.bounces > 0)}
       </div>${r.tip ? `<p class="lr-tip">${r.tip}</p>` : ''}${r.drillMsg ? `<p class="lr-drill">${r.drillMsg}</p>` : ''}${ctx.onFinal?.() ? '<button type="button" class="lr-again">Land again</button>' : ''}`;
     el.hidden = false; el.classList.remove('lr-in'); void el.offsetWidth; el.classList.add('lr-in');
@@ -78,12 +78,12 @@ export function createCoach(ctx) {
     clearTimeout(S.reportTimer); S.reportTimer = setTimeout(() => { el.hidden = true; }, 16000);
   }
   function tipFor(r) {
-    if (r.crashed) return r.plane ? 'Keep the wings level and the nose a touch up; arrive slower and lower.' : 'Ease the throttle down slowly in the last metre: a gentle sink, not a drop.';
+    if (r.crashed) return r.plane ? 'Keep the wings level and the nose a touch up; arrive slower and lower.' : 'Ease the throttle down slowly in the last meter: a gentle sink, not a drop.';
     if (r.bounces) return r.plane ? 'Bounced: you touched down too fast. Hold it just off the ground and let the speed bleed off (flare).' : 'Bounced: too much sink at the end. Slow the descent just above the pad.';
-    if (r.sink > (r.plane ? 1.3 : 1)) return 'Firm: flatten the descent in the last couple of metres.';
+    if (r.sink > (r.plane ? 1.3 : 1)) return 'Firm: flatten the descent in the last couple of meters.';
     if (r.plane && r.speed > r.vRef * 1.35) return r.vRef > 10.5 ? 'Fast at high elevation: thin air floats longer — trim slower on final and close throttle earlier.' : 'Too fast on touchdown: bleed speed off on final before flaring.';
     if (r.plane && Math.abs(r.crab) > 8) return 'Crabbed at touchdown: straighten the nose with rudder just before the wheels touch.';
-    if (r.plane && Math.abs(r.offLine) > r.halfWidth * 0.5) return 'Off the centre line: line up earlier on final and make small corrections.';
+    if (r.plane && Math.abs(r.offLine) > r.halfWidth * 0.5) return 'Off the center line: line up earlier on final and make small corrections.';
     if (Math.abs(r.bank) > 6) return 'A wing low at touchdown: level the wings before the flare.';
     return r.score >= 90 ? 'Very nice. Greaser.' : '';
   }
@@ -107,8 +107,8 @@ export function createCoach(ctx) {
   async function start(d) {
     if (S.drill?.id === 'rth' && d.id !== 'rth') ctx.cutLink(false);
     S.drill = d; S.d = newRun(); S.hoverT = 0;
+    d.setup(ctx);                                    // (first: the final approach is flown for the wind that will be there)
     await ctx.power(!!d.final && ctx.aircraft() > 0);
-    d.setup(ctx);
     ctx.toast(`${d.name}: ${d.goal}`, 6000);
     renderDrills();
   }
@@ -122,7 +122,7 @@ export function createCoach(ctx) {
 
   return {
     render: renderDrills,
-    fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; S.d = newRun(); S.hoverT = 0; },       // powered up again: not a landing
+    fresh() { S.air = false; S.last = S.td = null; S.bounces = 0; S.d = newRun(); S.hoverT = 0; const el = $('landReport'); if (el) el.hidden = true; },       // powered up again: not a landing
     stopDrill() { S.drill = null; ctx.cutLink(false); renderDrills(); },
     // every UI tick: st = sim state, extra = { x, z (world m), thr (0..1), vRef, halfWidth, heading0 }
     update(st, ex) {

@@ -94,7 +94,7 @@ const usbRadio = {
     dv.setInt32(14, hasLat ? Math.round(state.lat * 1e7) : 0, true);
     dv.setInt32(18, hasLat ? Math.round(state.lon * 1e7) : 0, true);
     dv.setUint8(22, Math.max(0, Math.min(255, state.sats | 0)));
-    dv.setUint8(23, hasLat ? 9 : 255);
+    dv.setUint8(23, state.fuel >= 0 ? Math.min(100, Math.round(state.fuel)) : 255);   // battery left, %
     dv.setUint16(24, u16(Math.hypot(state.vN || 0, state.vE || 0), 100), true);
     dv.setUint16(26, state.homeM >= 0 ? Math.min(65534, Math.round(state.homeM)) : 65535, true);
     dv.setUint8(28, state.event | 0);
@@ -189,10 +189,10 @@ const usbRadio = {
   tlmOverrideState(live) {
     const p = usbRadio.tlmPreset;
     if (p === 'live') return live || null;
-    const base = { tlmFlags: 0x01 | 0x04, phase: 0, fcRoll: 0, fcPitch: 0, fcHeading: 45, baroH: 12.4, baroVs: 0.8, fcVolts: 11.8, lat: 9.001, lon: 38.751, sats: 12, vN: 5.2, vE: 1.5, homeM: 42, event: 0 };
+    const base = { tlmFlags: 0x01 | 0x04, phase: 0, fcRoll: 0, fcPitch: 0, fcHeading: 45, baroH: 12.4, baroVs: 0.8, fcVolts: 11.8, lat: 9.001, lon: 38.751, sats: 12, vN: 5.2, vE: 1.5, homeM: 42, event: 0, fuel: 72 };
     if (p === 'armed') return { ...base, tlmFlags: 0x01 | 0x04 | 0x10, baroH: 12.4, baroVs: 1.6, fcVolts: 12.2 };
-    if (p === 'low')   return { ...base, tlmFlags: 0x01 | 0x04 | 0x40, fcVolts: 10.35, baroH: 8.2 };
-    if (p === 'crit')  return { ...base, tlmFlags: 0x01 | 0x02 | 0x04 | 0x80, phase: 2, fcVolts: 9.65, baroH: 4.5, baroVs: -0.7, event: 3 };
+    if (p === 'low')   return { ...base, tlmFlags: 0x01 | 0x04 | 0x40, fcVolts: 10.35, fuel: 18, baroH: 8.2 };
+    if (p === 'crit')  return { ...base, tlmFlags: 0x01 | 0x02 | 0x04 | 0x80, phase: 2, fcVolts: 9.65, fuel: 4, baroH: 4.5, baroVs: -0.7, event: 3 };
     if (p === 'gps')   return { ...base, tlmFlags: 0x01 | 0x04 | 0x08 | 0x10 | 0x20, sats: 12, homeM: 42, baroH: 15.0 };
     if (p === 'rth')   return { ...base, tlmFlags: 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20, phase: 4, homeM: 68, baroH: 18.0, event: 1 };
     return live || null;
@@ -329,6 +329,7 @@ function updateSticks(dtS) {
     drawPad($('padL'), autoTaxi.on ? pads.yawX : 0, pads.thrY); drawPad($('padR'), pads.rollX, pads.pitchY);
     return;
   }
+  if (replay.on) return;                              // a recording is flying: the sticks stay where they are
   if (autoTaxi.on) taxiStep(dtS);
   // Keyboard: throttle moves while W/S are held; the others spring back.
   // W/S move the throttle stick gently (bottom to hover ~2.5 s); Shift = fast
@@ -403,6 +404,10 @@ addEventListener('keydown', e => {
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('startPick').hidden || document.body.classList.contains('modal-open') || e.target.closest?.('[role=dialog]')) return;   // a dialog is open: its own keys (Space on a button must not arm)
   const click = sel => { document.querySelector(sel)?.click(); e.preventDefault(); };
+  if (replay.on && cam !== 'walk' && /^(Space|ArrowLeft|ArrowRight)$/.test(e.code)) {   // a replay: play/pause and 5 s steps, like any player
+    if (e.code !== 'Space' || !e.repeat) click(e.code === 'Space' ? '#rpPlay' : e.code === 'ArrowLeft' ? '#rpBack' : '#rpFwd');
+    e.preventDefault(); return;
+  }
   if (e.code === 'Space') { if (!e.repeat) setArm(tx.arm < 1500); e.preventDefault(); return; }
   if (/^Shift/.test(e.code)) { keys.add(e.code); return; }
   if (/^(Key[WASD]|Arrow)/.test(e.code)) { keys.add(e.code); handBack(); e.preventDefault(); if (e.target.blur && e.target !== document.body) e.target.blur(); return; }
@@ -438,7 +443,7 @@ function setFull(on) {
   const b = $('fullBtn'); if (b) { b.textContent = on ? 'Exit full' : 'Full screen'; b.setAttribute('aria-pressed', on); b.blur(); }
   const root = document.documentElement, now = document.fullscreenElement || document.webkitFullscreenElement;
   try { if (on && !now) { const p = (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root); p?.catch?.(() => {}); } else if (!on && now) { const p = (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); p?.catch?.(() => {}); } } catch { /* the view still fills the window */ }
-  if (on) { peek(); UI.toast('Full screen: all controls stay on screen · U hides HUD · G or Esc exits', 2600); }
+  if (on) { peek(); UI.toast(touchDev ? 'Full screen: tap HUD to hide the numbers, Exit to leave' : 'Full screen · U hides the numbers · G or Esc exits', 2600); }
 }
 $('fullBtn').onclick = () => setFull(!document.body.classList.contains('fly-full'));
 function syncFsBar() {
@@ -448,6 +453,7 @@ function syncFsBar() {
   for (const b of document.querySelectorAll('[data-fsaux]')) b.classList.toggle('on', Math.abs(+b.dataset.fsaux - tx.aux) < 200);
   const ml = aircraft > 0 ? (typeof planeFc !== 'undefined' && planeFc ? ['MAN', 'LVL', 'CRS'] : ['MAN', 'MAN', 'MAN']) : ['STB', 'ALT', 'POS'];
   document.querySelectorAll('[data-fsmode]').forEach((b, i) => { b.textContent = ml[i]; });
+  document.querySelector('[data-fsaux="2000"]').textContent = aircraft > 0 ? 'Circle' : 'Land';
 }
 if ($('fsArm')) {
   $('fsArm').onclick = () => { setArm(tx.arm < 1500); syncFsBar(); };
@@ -457,11 +463,13 @@ if ($('fsArm')) {
   for (const b of document.querySelectorAll('[data-fsmode]')) b.onclick = () => { document.querySelector(`[data-mode="${b.dataset.fsmode}"]`)?.click(); syncFsBar(); };
   for (const b of document.querySelectorAll('[data-fsaux]')) b.onclick = () => { document.querySelector(`[data-aux="${b.dataset.fsaux}"]`)?.click(); syncFsBar(); };
 }
+new ResizeObserver(() => { const h = $('fsBar').offsetHeight; if (h) document.body.style.setProperty('--fs-h', `${h}px`); }).observe($('fsBar'));   // the readouts start below the bar, however many rows it takes
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && document.body.classList.contains('fly-full')) setFull(false); });
 addEventListener('pointermove', peek, { passive: true }); addEventListener('pointerdown', peek, { passive: true });
 new MutationObserver(() => { const c = document.body.classList; if (!c.contains('fly-full')) return; c.add('fly-atcnew'); clearTimeout(atcT); atcT = setTimeout(() => c.remove('fly-atcnew'), 7000); }).observe($('atcText'), { childList: true, characterData: true, subtree: true });
 
 function setArm(on, byTaxi = false) {
+  if (on && replay.on) { UI.toast('This is a recording: exit the replay to fly'); return; }
   if (!byTaxi && autoTaxi.on) { stopTaxi(); pads.thrY = -1; }                         // the ARM switch is yours: "Taxi for me" ends and never switches it back on
   tx.arm = on ? 2000 : 1000;
   $('arm').textContent = `ARM switch: ${on ? 'ON' : 'OFF'}`;
@@ -487,7 +495,7 @@ const track = [];
 // The MODE / AUX switches mean different things on the quad and on the plane's FC.
 let planeFc = false;
 const SWITCH_LABELS = {
-  quad: { mode: ['Stabilise', 'Alt hold', 'Pos hold'], aux: ['Off', 'Return home', 'Land now'] },
+  quad: { mode: ['Stabilize', 'Alt hold', 'Pos hold'], aux: ['Off', 'Return home', 'Land now'] },
   plane: { mode: ['Manual', 'Level', 'Cruise'], aux: ['Off', 'Return home', 'Circle'] },
 };
 function syncSwitchLabels() {
@@ -550,6 +558,7 @@ function putOnFinal() {
   return true;
 }
 async function powerUp() {
+  stopReplay(); if (rec.on) stopRec(); setPaused(false);   // every power-up ends a replay, a recording and a pause
   const gen = ++powerGen;
   booting = true;
   supersede?.(); const superseded = new Promise(r => { supersede = r; });
@@ -576,7 +585,7 @@ async function powerUp() {
   for (const b of document.querySelectorAll('.fly-faults button')) b.classList.remove('on');
   applyWind();
   sim.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100);
-  setArm(false); pads.thrY = -1;
+  setArm(false); pads.thrY = -1; seg('aux', document.querySelector('[data-aux="1000"]'));   // (AUX left on Return home or Land refused to arm after a restart)
   planeFc = aircraft > 0 && $('hwPlaneFc').checked;
   syncSwitchLabels();
   if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
@@ -598,16 +607,18 @@ async function powerUp() {
   { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
   if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
   if (onFinal && !finalPossible()) onFinal = false;
-  if (onFinal) { if (putOnFinal()) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); else onFinal = false; }
+  if (onFinal) { if (putOnFinal()) { if (!planeFc) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); } else onFinal = false; }   // (with the flight controller the line at the bottom already says it)
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
+  // on foot, and the aircraft now stands somewhere else (other aircraft, hangar or runway, other field): go there too
+  if (cam === 'walk' && st) nextFrames().then(() => { if (cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) > 60) { walker.placed = false; placeWalker(); } });
 }
 // The same flight again, or (planes in the valley) from the other place: hangar or runway
 function restartFrom(where) {
   onFinal = where === 'final' || !where && onFinal;
   if (where === 'final') { unpowered = false; ckSwitch.bat = true; pilotLock = null; if (cam === 'walk') document.querySelector('[data-cam="chase"]')?.click(); }
   else if (where) { $('hwFrom').value = where; localStorage.setItem('hx.simFrom', where); pilotLock = null; }
-  stopReplay(); if (rec.on) stopRec(); return powerUp();
+  return powerUp();
 }
 function syncRestart() {
   for (const b of document.querySelectorAll('.restart-final')) { b.hidden = aircraft === 0; b.onclick = () => { if (!finalPossible()) { UI.toast('Unplug the USB radio first: its throttle and ARM switch are the real ones', 4000); return; } coach.stopDrill(); restartFrom('final'); }; }
@@ -617,11 +628,12 @@ function syncRestart() {
 $('restart').onclick = () => restartFrom();
 $('bootSkip').onclick = () => { $('hwWorld').checked = false; powerUp(); };
 function worldMsg(text, button, act) { $('worldMsgText').textContent = text; $('worldMsgBtn').textContent = button; $('worldMsgBtn').onclick = () => { $('worldMsg').hidden = true; act(); }; $('worldMsgOk').hidden = noPicture(); $('worldMsgOk').onclick = () => { $('worldMsg').hidden = true; }; $('worldMsg').hidden = false; }   // (Continue: fly with what there is)
-$('power').onclick = () => { stopReplay(); if (rec.on) stopRec(); powerUp(); };
-$('hwSat').onchange = $('hwWorld').onchange = () => { stopReplay(); if (rec.on) stopRec(); satFor = ''; powerUp(); };
-$('hwPlace').onchange = () => { localStorage.setItem('hx.simPlace', $('hwPlace').value); stopReplay(); if (rec.on) stopRec(); if ($('hwPlace').value !== 'field' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
+$('power').onclick = () => powerUp();
+$('hwSat').onchange = $('hwWorld').onchange = () => { satFor = ''; powerUp(); };
+$('hwPlace').onchange = () => { localStorage.setItem('hx.simPlace', $('hwPlace').value); if ($('hwPlace').value !== 'field' && !$('hwWorld').checked) $('hwWorld').checked = true; powerUp(); };
 $('crashReset').onclick = () => restartFrom();
-$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
+function setPaused(on) { paused = on; $('pause').textContent = on ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', on); }
+$('pause').onclick = () => setPaused(!paused);
 $('speed').onclick = () => { speed = speed >= 4 ? 1 : speed * 2; $('speed').textContent = `${speed}×`; };
 
 for (const b of document.querySelectorAll('[data-link]')) b.onclick = () => {
@@ -685,6 +697,7 @@ function resetControls() {
   for (const b of document.querySelectorAll('.fly-faults button.on')) b.classList.remove('on');
   for (const id of [FcSim.FAULT.IMU, FcSim.FAULT.BARO, FcSim.FAULT.COMPASS, FcSim.FAULT.GPS]) sim.fault(id, 0);
   for (let m = 0; m < 4; m++) sim.fault(FcSim.FAULT.MOTOR1 + m, 1);
+  if (sim.tx) sim.tx.broken = 255;                   // (its button was reset, the broken throttle wire was not: the next flight could not arm)
 }
 
 // ----------------------------------------------------------------- record ---
@@ -705,13 +718,13 @@ function stopRec() {
   if (rec.frames.length < 10) { UI.toast('Too short to save'); return; }
   const dur = Math.round((st.t - rec.t0) * 1000);
   const session = { id: rec.start, start: rec.start, end: rec.start + dur, aircraft: `${CRAFT_NAMES[aircraft]} (sim)`,
-                    source: aircraft > 0 ? 'plane' : 'quad', fields: Sessions.FIELDS, frames: rec.frames };
+                    source: aircraft > 0 ? 'plane' : 'quad', fields: Sessions.FIELDS, frames: rec.frames, sim: rec.at };
   Sessions.add(session).then(() => UI.toast('Flight saved · see Settings → Flight log')).catch(e => UI.toast(`Could not save: ${e.message}`));
 }
 $('rec').onclick = () => {
   if (!st) return;
   if (rec.on) { stopRec(); return; }
-  Object.assign(rec, { on: true, start: Date.now(), t0: st.t, frames: [], last: -1 });
+  { const p = wxz(); Object.assign(rec, { on: true, start: Date.now(), t0: st.t, frames: [], last: -1, at: { place: $('hwPlace').value, x: p.x, z: p.z } }); }
   $('rec').classList.add('on'); $('rec').textContent = 'STOP';
 };
 
@@ -964,6 +977,9 @@ for (const [x, z] of [[10, 10], [-10, 10], [10, -10], [-10, -10], [0, 25], [25, 
     t.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); trees.add(t);
   }
 }
+// scenery that never moves: placed once, not worked out again every frame
+for (const g of [trees, fieldPosts]) g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+scene.matrixAutoUpdate = false;
 // Clouds: soft white sprites, high up (they drift with the wind; see updateLife)
 const CLOUDS = []; let cloudMesh = null; const _cm = new THREE.Matrix4();
 {
@@ -1101,7 +1117,7 @@ if (renderer) {
   const sunBall = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1dc).multiplyScalar(40) }));
   sunBall.position.copy(SUN_DIR).multiplyScalar(9); env.add(sunBall);
   const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(env, 0.03).texture; pm.dispose();
+  scene.userData.envRT = pm.fromScene(env, 0.03); scene.environment = scene.userData.envRT.texture; pm.dispose();   // (atmos.js replaces and frees it)
   scene.environmentIntensity = 0.7;
 }
 // The sun in the sky (rides on the sky dome, which follows the camera)
@@ -1297,12 +1313,12 @@ function updateLife(dtS, x, y, z, hdg) {
   blob.material.opacity = 0.42 * k; blob.visible = k > 0.01 && cam !== 'cockpit';
   // lights
   const pw = !unpowered && ckSwitch.bat;
-  for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; const dk = 0.3 + 0.7 * atmos.night; n.userData.hs.material.opacity = 0.9 * dk; n.userData.hs.scale.setScalar(n.userData.halo * dk); }   // by day a small bright dot, at night the full glow
+  for (const n of lights.nav) { n.visible = pw && ckSwitch.nav; const dk = 0.3 + 0.7 * atmos.night; n.userData.hs.material.opacity = 0.9 * dk; n.userData.hs.scale.setScalar(n.userData.halo * (0.3 + 0.16 * atmos.night)); }   // by day a small bright dot, at night a little more glow
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
-  for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; const dk = 0.22 + 0.78 * atmos.night; s.userData.hs.scale.setScalar(s.userData.halo * dk); }
+  for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; const dk = 0.22 + 0.4 * atmos.night; s.userData.hs.scale.setScalar(s.userData.halo * dk); }
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
   if (lights.beacon) { const b = (t % 1.0) < 0.14; const dk = 0.3 + 0.7 * atmos.night; lights.beacon.userData.hs.material.opacity = b ? 0.9 : 0.06; lights.beacon.userData.hs.scale.setScalar((b ? 0.24 : 0.1) * dk); }
-  for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1);
+  for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1); for (const l of lights.leds) l.userData.hs.scale.setScalar(l.userData.halo * 0.6);
   // prop-wash dust / low-water spray
   const overWater = !!atG?.water;
   if (dust.visible && st) {
@@ -1420,13 +1436,14 @@ const fpsEl = document.getElementById('fpsMeter');
 // Cessna 172: grey panel with the six-pack + radios, two yokes, centre windshield post.
 // DA-40: G1000 screens, slim bubble-canopy frame (no centre post), centre stick.
 const CK_EYE = { 1: [2.5, 19.6, 18.5], 2: [2.5, 19.2, 17.0] };
-let ck = null;
+let ck = null, ckTrims = [];                                  // (trims = seats, walls, ceiling: their own fill light is dimmed at night)
 function buildCockpit(kind) {
+  ckTrims = [];
   const [ex, ey, ez] = CK_EYE[kind], g = new THREE.Group();
   // interior surfaces get subtle woven/leather grain + window bounce fill so no wall looks flat plastic
   const trimC = document.createElement('canvas'); trimC.width = trimC.height = 128; { const tg = trimC.getContext('2d'); tg.fillStyle = '#e8e8e8'; tg.fillRect(0, 0, 128, 128); for (let i = 0; i < 2400; i++) { const v = 216 + ((i * 37) % 30); tg.fillStyle = `rgb(${v},${v},${v})`; tg.fillRect((i * 53) & 127, (i * 97) & 127, 2, 2); } }
   const trimTex = new THREE.CanvasTexture(trimC); trimTex.wrapS = trimTex.wrapT = THREE.RepeatWrapping; trimTex.repeat.set(6, 6);
-  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22, ...(o.tex ? { bumpMap: trimTex, bumpScale: 0.015 } : {}) });
+  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22, ...(o.tex ? { bumpMap: trimTex, bumpScale: 0.015 } : {}) }); ckTrims.push(m); return m; };
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
   const rod = (a, b, r, m) => {                          // a cylinder from point a to point b
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
@@ -1897,12 +1914,12 @@ const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 8, P: 5 }, { S: 12, P: 3.2 }, { S:
 const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
 // where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
 const NO_ORG = { x: 0, z: 0 };
-const org = () => aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
+const org = () => replay.on && replay.org ? replay.org : aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
 // planes start parked in their hangar (Power-up: Start from), unless you ask for the runway or fly the RC-size model
 let hangarOrg = null;
 function fromHangar() { return !onFinal && aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar'; }
 // where the pilot stands in the Pilot view: behind the aircraft, or beside the hangar door (model metres)
-function pilotSpot() { if (hangarOrg) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
+function pilotSpot() { if (hangarOrg && !replay.on) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
 // after a crash: pieces, splash, sinking (js/wreck.js); the sim stands still, this shows what happens next
 const wreck = createWreck(THREE, scene); let crashAt = 0, crashInto = '', lastVel = new THREE.Vector3(), testVel = null;
 const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return pavedAt(x, z); };   // hard, swept ground: no dust
@@ -2276,6 +2293,7 @@ function draw3d(dtS) {
   } else { if (wreck.on) wreck.clear(); lastVel.set(-(st.vE || 0), st.vUp || 0, st.vN || 0).multiplyScalar(P); }
   if (wreck.on) { wreck.update(dtS); const w = wreck.pose; if (w) { quad.position.copy(w.op); quad.quaternion.copy(w.oq); } if (cam !== 'walk') { wreck.camera(camera); setFov(55); } }
   atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0, cam === 'cockpit');
+  hemi.intensity = atmos.sky * (inValley() && cam !== 'cockpit' ? 1 + (1.2 + atmos.overcast) * atmos.night : 1);   // the valley has its own moonlight: give the aircraft its share, so it isn't a black shape
   {
     const base = world.on ? { high: [2500, 32000], medium: [1800, 22000], low: [1200, 12000] }[LIFE.q] : [140, 800];
     const [fn, ff] = atmos.fogFor(base[0], base[1]); scene.fog.near = fn; scene.fog.far = ff;
@@ -2291,6 +2309,7 @@ function draw3d(dtS) {
     else { landLight.position.set(0, 0.14, 0.40); landLight.target.position.set(0, -0.35, 10); }
     if (ck?.face) {
       const batOn = ckSwitch.bat && !unpowered, pOn = batOn && ckSwitch.avn;
+      for (const m of ckTrims) m.emissiveIntensity = 0.22 - 0.16 * nk;
       ck.face.emissive.setRGB(1, 0.94 - 0.16 * nk, 0.92 - 0.4 * nk);
       ck.face.emissiveIntensity = batOn ? (pOn ? 0.36 + 0.48 * nk : 0.04) : 0;
       for (const l of ck.litMats || []) {
@@ -2383,7 +2402,7 @@ function draw3d(dtS) {
 }
 
 // ------------------------------------------------------------ instruments ---
-const MODES = ['Stabilise', 'Alt hold', 'Pos hold'];
+const MODES = ['Stabilize', 'Alt hold', 'Pos hold'];
 let lastConsole = '', alertMsg = '';
 function fmtTime(s) { const m = Math.floor(s / 60); return `${String(m).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`; }
 const num = (v, d = 1) => { if (!Number.isFinite(v)) return '--'; const s = v.toFixed(d); return +s === 0 ? (0).toFixed(d) : s; };   // (never "-0.0")
@@ -2395,7 +2414,7 @@ function doingText() {
     if (!planeFc && !st.linkLost) return st.onGround ? `<b>Takeoff roll</b> · right pad gently <b>down</b> near 18 kt` : `<b>Airborne</b> · left pad throttle and rudder, right pad climb and turn`;
   }
   if (touchDev && onFinal && planeFc && st.armed && !st.onGround && !st.crashed && (st.phase === 11 || st.phase === 12)) return st.height > 5 ? '<b>On final</b> · right pad: small moves, runway in the middle' : '<b>Over the runway</b> · left pad down, right pad gently down';
-  if (unpowered) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
+  if (unpowered && !replay.on) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
     if (st.crashed) return '';
@@ -2422,7 +2441,7 @@ function doingText() {
   if (st.landing && st.phase === 8 && !st.linkLost && tx.aux < 1300 && tx.arm >= 1500 && tx.thr < 1500) return '<b>Raise the throttle to the middle to take over</b> · until then it keeps landing, and you can steer';
   if (st.landing) return `<b>Automatic</b> · ${QuadSource.PHASES[st.phase] || 'landing'} · ${(st.phase === 8 || st.phase === 2) && !st.linkLost ? 'the throttle is automatic, you can steer' : 'your sticks are ignored'}${st.linkLost ? '' : ' (AUX Off or MODE gives control back)'}`;
   const need = st.modeWanted === 2 && st.mode < 2 ? 'Pos hold needs GPS fix + compass + barometer' : st.modeWanted >= 1 && st.mode === 0 ? 'Alt hold needs the barometer' : '';
-  if (st.mode === 0) return `<b>Stabilise</b> · the throttle is yours (green line = hover); it levels itself but drifts with the wind${need ? ` · ${need}` : ''}`;
+  if (st.mode === 0) return `<b>Stabilize</b> · the throttle is yours (green line = hover); it levels itself but drifts with the wind${need ? ` · ${need}` : ''}`;
   if (!st.altOn) return `<b>${MODES[st.mode]}</b> · waiting: bring the throttle stick to the middle to hold the height`;
   if (st.mode === 1) return `<b>Alt hold</b> · holding the height · throttle up/down = climb/sink · drifts with the wind${need ? ` · ${need}` : ''}`;
   return st.posActive ? '<b>Pos hold</b> · holding this spot against the wind' : '<b>Pos hold</b> · you are steering · let go of the right stick to stop and hold here';
@@ -2461,7 +2480,7 @@ function updateUi(nowMs = performance.now()) {
   setT('rFuel', Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '');
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
-  const modeTxt = aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
+  const modeTxt = replay.on ? (QuadSource.SHORT[st.phase] || 'Flying') : aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
   setT('rMode', modeTxt);
   if (typeof syncFsBar === 'function') syncFsBar();
   if (Callouts.enabled) {
@@ -2510,7 +2529,7 @@ function updateUi(nowMs = performance.now()) {
   if (aircraft > 0 && planeFc && !st.armed) phase = 'Disarmed';
   if (st.phase === 0 && !(aircraft > 0 && planeFc)) phase = aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? (st.onGround ? 'Takeoff roll' : 'Flying') : 'Ready') : (st.armed ? (st.altOn ? 'Alt hold' : 'Flying') : 'Disarmed');
   setT('phase', st.crashed ? 'Crashed' : phase);
-  setT('badge', !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`);
+  setT('badge', replay.on && !st.linkLost ? 'Replay' : !st.rxOk ? 'No PPM' : st.linkLost ? 'Link lost' : `Link ${Math.round(st.rxQuality)} %`);
   setC('badge', `badge ${!st.rxOk || st.linkLost ? 'lost' : 'live'}`);
   setT('timer', fmtTime(st.t));
 
@@ -2551,7 +2570,7 @@ function updateUi(nowMs = performance.now()) {
   if (nowMs - lastMapAt >= 80) {
     lastMapAt = nowMs;
     Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true });
-    setT('mapHint', st.hasHome ? 'metres from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
+    setT('mapHint', st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
   }
   if (slow) usbRadio.updateBenchUi();
   txUi.update(nowMs, slow);
@@ -2619,8 +2638,8 @@ function cockpitUi(nowMs) {
     const fmtT = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     $('osdTl').textContent = `${num(st.fcVolts, 1)}V  ${Math.round(st.amps || 0)}A`;
     $('osdTr').textContent = `LQ ${Math.round(st.rxQuality)}%${st.linkLost ? ' FAILSAFE' : ''}`;
-    $('osdBl').textContent = `${st.armed ? 'ARMED' : 'DISARMED'} ${fmtT(st.t)}`;
-    $('osdBr').textContent = `${num(st.baroH, 1)}m  ${num(Math.hypot(st.vN, st.vE) * 3.6, 0)}km/h  ${String(Math.round(hdg) % 360).padStart(3, '0')}°`;
+    $('osdBl').textContent = `${st.armed ? $('rMode').textContent.toUpperCase() : 'DISARMED'}  ${fmtT(st.t)}`;
+    $('osdBr').textContent = `${num(st.baroH, 1)}m  ${num(Math.hypot(st.vN, st.vE) * 3.6, 0)}km/h  ${String(Math.round(hdg) % 360).padStart(3, '0')}°${st.homeM >= 0 ? `  ⌂${Math.round(st.homeM)}m` : ''}`;
   }
 }
 
@@ -2899,7 +2918,9 @@ async function startReplay(session) {
   // keep missing positions where they were (a quad blackbox has no GPS: it replays on the spot)
   let n = 0, e = 0;
   for (const r of rows) { if (r.north == null) { r.north = n; r.east = e; } else { n = r.north; e = r.east; } }
-  Object.assign(replay, { on: true, rows, t: 0, dur: rows[rows.length - 1].t, playing: true, i: 0, plane, session });
+  Object.assign(replay, { on: true, rows, t: 0, dur: rows[rows.length - 1].t, playing: true, i: 0, plane, session,
+    // it starts where it was recorded; a real flight, or one from another place, on the runway (never inside the hangar)
+    org: session.sim && session.sim.place === $('hwPlace').value && world.on ? { x: session.sim.x, z: session.sim.z } : plane ? NO_ORG : null });
   track.length = 0; clearTrail();
   $('rpName').textContent = `${session.aircraft || 'Flight'} · ${new Date(session.start).toLocaleString()}`;
   // WHY marks on the timeline: every change of reason code
@@ -2951,7 +2972,7 @@ function replayStep(dtS) {
     phase: A.phase, event: A.event, fcRoll: L(A.roll, B.roll), fcPitch: L(A.pitch, B.pitch), fcHeading: yaw,
     baroH: L(A.height, B.height), baroVs: L(A.vs, B.vs), volts: A.volts || 0, fcVolts: A.volts || 0,
     battLow: A.pct != null && A.pct < 25 ? 1 : 0, battCrit: A.pct != null && A.pct < 10 ? 1 : 0,
-    tas: gs, homeM: Math.hypot(A.north, A.east), hasHome: A.lat ? 1 : 0, crashed: 0, onGround: A.height < 0.15 ? 1 : 0,
+    tas: gs, homeM: Math.hypot(A.north, A.east), hasHome: A.lat ? 1 : 0, crashed: 0, onGround: A.height < 0.15 ? 1 : 0, fuel: A.pct ?? NaN, aoa: NaN,
     linkLost: A.event === 1 ? 1 : 0, rxFailsafe: 0, imuFailed: A.phase === 7 ? 1 : 0, windN: 0, windE: 0,
   });
   if (A.lat) { s.lat = A.lat; s.lon = A.lon; }
@@ -3017,7 +3038,7 @@ function placeWalker(fromCockpit) {
   if (fromCockpit || Math.hypot(walker.x - ax, walker.z - az) > 25 * (VS.S > 1 ? 3 : 1) || !walker.placed) {
     walker.x = ax + sx * d - (-Math.sin(hd)) * 0.6; walker.z = az + sz * d - Math.cos(hd) * 0.6; walker.placed = true;
   }
-  walker.yaw = Math.atan2(-(ax - walker.x), az - walker.z); walker.pitch = -0.45;
+  walker.yaw = Math.atan2(-(ax - walker.x), az - walker.z); walker.pitch = Math.atan2(quad.position.y - (world.on ? world.groundAt(walker.x, walker.z).ground : 0) + 0.1 * VS.S - 1.65, Math.hypot(ax - walker.x, az - walker.z));   // at the aircraft, whatever its size
 }
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(); _ray.layers.enableAll();
 function tapScene(e) {
@@ -3167,6 +3188,7 @@ function frame(now) {
   if (replay.on && !booting) { if (!document.hidden) replayStep(dtS); }
   else if (sim && !booting && !paused && !document.hidden && !unpowered && !noPicture()) {
     let steps = 0;
+    if (st?.crashed) sim.crash();                    // a wreck stays down: with the throttle up it bounced and flew on, and the readouts climbed
     sim.sticks(tx);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
     if (world.on && st) {                            // real ground under the aircraft: terrain or a roof; walls and hillsides = a crash
@@ -3201,8 +3223,8 @@ function frame(now) {
 }
 
 { const p = localStorage.getItem('hx.simPlace'); if (p && [...$('hwPlace').options].some(o => o.value === p)) $('hwPlace').value = p; }
-{ const z = $('hwFrom'); z.value = localStorage.getItem('hx.simFrom') || 'hangar'; z.onchange = () => { onFinal = false; localStorage.setItem('hx.simFrom', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
-{ const z = $('hwSize'); z.value = localStorage.getItem('hx.simSize') || 'full'; z.onchange = () => { localStorage.setItem('hx.simSize', z.value); stopReplay(); if (rec.on) stopRec(); pilotLock = null; powerUp(); }; }
+{ const z = $('hwFrom'); z.value = localStorage.getItem('hx.simFrom') || 'hangar'; z.onchange = () => { onFinal = false; localStorage.setItem('hx.simFrom', z.value); pilotLock = null; powerUp(); }; }
+{ const z = $('hwSize'); z.value = localStorage.getItem('hx.simSize') || 'full'; z.onchange = () => { localStorage.setItem('hx.simSize', z.value); pilotLock = null; powerUp(); }; }
 powerUp().then(async () => {
   if (!new URLSearchParams(location.search).get('replay')) { $('startPick').hidden = false; document.querySelector(`[data-start="${localStorage.getItem('hx.simStart') || 'quick'}"]`)?.focus(); }
   requestAnimationFrame(frame);

@@ -84,9 +84,9 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     try {
       if (sunI > 0.01) { sunG = new THREE.SphereGeometry(0.5, 16, 8); sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color(sunC).multiplyScalar(40 * sunI) }); const b = new THREE.Mesh(sunG, sunM); b.position.copy(sunDir).multiplyScalar(9); env.add(b); }
       pm = new THREE.PMREMGenerator(renderer);
-      const old = scene.environment;
-      scene.environment = pm.fromScene(env, 0.03).texture;
-      old?.dispose?.();
+      // free the whole old render target: disposing only its texture kept ~6 MB on the graphics chip each time (once a minute with "Now")
+      const old = scene.userData.envRT, rt = pm.fromScene(env, 0.03);
+      scene.userData.envRT = rt; scene.environment = rt.texture; old?.dispose();
     } finally {
       pm?.dispose(); sg.dispose(); sMat.dispose(); sunG?.dispose(); sunM?.dispose();
     }
@@ -126,7 +126,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     // moonlight takes over as daylight goes (1 - day, so there is no gap between them), plus the
     // glow of the sky after sunset: dusk used to be darker than midnight
     const dark = 1 - A.day, dusk = sm(-12, -3, e) * dark;
-    hemi.intensity = (0.55 + 0.5 * dusk) * dark * (1 - oc * 0.4) + 1.0 * A.day * (1 - oc * 0.25) + oc * 0.15 * A.day;
+    A.sky = hemi.intensity = (0.55 + 0.5 * dusk) * dark * (1 - oc * 0.4) + 1.0 * A.day * (1 - oc * 0.25) + oc * 0.15 * A.day;
     scene.environmentIntensity = 0.32 + 0.38 * A.day;
     // sun disc + glow, moon, stars
     for (const s of sunSprites) { s.position.copy(sunDir).multiplyScalar(850); s.visible = e > -1.5 && oc < 0.7; s.material.color.copy(sunC); }
@@ -146,8 +146,8 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
 
   const api = {
     get night() { return A.night; }, get day() { return A.day; }, get mist() { return A.mist; }, get rain() { return A.rain; },
-    get overcast() { return A.overcast; }, get sunEl() { return A.el; }, get time() { return A.time; }, get weather() { return A.weather; },
-    set(o) { Object.assign(A, o); A.lastKey = ''; },
+    get sky() { return A.sky; }, get overcast() { return A.overcast; }, get sunEl() { return A.el; }, get time() { return A.time; }, get weather() { return A.weather; },
+    set(o) { Object.assign(A, o); },                   // (update() re-lights when any of it changed)
     // fog distances (the world module decides the base; weather shortens them)
     fogFor(near, far) { const k = 1 - A.mist * 0.85 - A.rain * 0.3; return [near * Math.max(0.08, k), far * Math.max(0.05, k * (1 - A.overcast * 0.25))]; },
     update(dtS, cam, windN = 0, windE = 0, inside = false) {

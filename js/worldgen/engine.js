@@ -26,7 +26,7 @@ import { glowPoints } from './airfield.js';
 const fz = { x: 0, y: 0, z: 1, t: 0 }; let turn = 0;   // how fast the view turns (for the cloud history)
 const hal = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; };
 export function createValley(THREE, { scene, renderer, quality, ultra = () => false, sunDir, weather, sunEl, onError = () => {} }) {
-  const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; scene.add(root);
+  const L = createLooks(THREE), { U } = L, root = new THREE.Group(); root.visible = false; root.matrixAutoUpdate = false; /* never moves: otherwise every one of its ~5,000 still objects is worked out again each frame */ scene.add(root);
   const still = o => { o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; }); return o; };
   const T = { cloud: 1, msaa: -1, steady: 1, shadow: 1, hide: null };   // (measuring: switch parts off)
   let on = false, ready = false, loaded = null, ground = null, map = null, W = [], seq = 0, err = '', stage = '', want = 0;   // stage: what is still being made (shown while you wait); want: the latest enable/disable wins

@@ -2368,7 +2368,7 @@ body.fly-full.fly-clean :is(.fly-hud, .fly-status, .fly-doing, .fly-sticks) { op
 .lr-rows { display: grid; gap: 3px; }
 .lr-rows div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
 .lr-rows span { color: var(--mute); } .lr-rows b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.lr-rows .bad b { color: var(--y); } .lr-rows .bad span::after { content: " ▲"; color: var(--y); font-size: 9px; }
+.lr-rows .bad b { color: var(--y); } .lr-rows .bad span::after { content: "\00a0▲"; color: var(--y); font-size: 9px; }
 .land-now { display: block; width: 100%; text-align: left; margin: 8px 0; padding: 9px 12px; border: 1px solid var(--y); border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; }
 .land-now[hidden] { display: none; }
 .land-now b { display: block; color: var(--y); } .land-now span { font-size: 12px; color: var(--mute); }
@@ -2471,3 +2471,93 @@ button.up-item { cursor: pointer; } button.up-item:hover, .up-item.on { border-c
 .fp-item { display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: #d6d9de; font: inherit; text-align: left; cursor: pointer; } .fp-item:hover { background: #1a1d24; } .fp-item.on { border-color: var(--y); color: #fff; }
 .fp-item i { flex: 0 0 18px; height: 18px; border: 1px solid #666; border-radius: 50%; font: 700 11px/16px sans-serif; text-align: center; } .fp-item.done i { background: var(--y); border-color: var(--y); color: #000; }
 @media (max-width: 700px) { .fp { grid-template-columns: minmax(0, 1fr); } .fp-card { min-height: 0; } }
+
+/* ---------- Sim: where everything floats over the view (kept last so it wins) ----------
+   Checked at 390, 844x390, 820, 1024, 1280 and 1440 px, page and full screen: nothing covers anything else.
+   --ft = room taken at the top by the full-screen bar (its height is measured in fly.js). */
+.fly-view { --ft: 0px; }
+body.fly-full .fly-view { --ft: calc(var(--fs-h, 38px) + 10px); }
+.fly-cam { width: 92px; }
+.fly-cam button { padding: 7px 4px; white-space: nowrap; }
+.fly-zoomrow { display: flex; gap: 4px; align-items: stretch; }
+.fly-zoomrow button { flex: 1 1 0; padding: 7px 0; }
+.fly-zoomrow .fly-zoom { flex: 0 0 34px; min-width: 0; padding: 0; font-size: 10.5px; display: grid; place-items: center; align-self: stretch; }
+.fly-read { grid-template-columns: 138px 130px; width: 308px; }
+.fly-read div { white-space: nowrap; }
+.fly-report { right: 114px; } .lr-rows b { white-space: nowrap; }
+.fly-hud { top: calc(12px + var(--ft)); }
+.fly-atc { top: calc(162px + var(--ft)); }
+body.replaying .fly-status { display: none; }   /* a recording has no lights to show */
+/* (centered with left: 50%, they could only use half the width and broke into 3-5 lines on a phone) */
+.fly-doing, body.fly-full .fly-fsbar { width: max-content; }
+.fly-page .ui-toast { width: max-content; max-width: min(560px, calc(100vw - 24px)); }
+body.fly-full .ui-toast { bottom: 86px; }
+/* quad FPV: its on-screen text says it all (the round horizon and the readouts said the same again, underneath it) */
+body.cam-cockpit .fly-hud { display: none; }
+.ck-osd { inset: 0; }
+.ck-osd .tl { left: 18px; top: calc(20px + var(--ft)); } .ck-osd .tr { right: 18px; top: calc(94px + var(--ft)); }
+.ck-osd .bl { left: 18px; bottom: 180px; } .ck-osd .br { right: 18px; bottom: 180px; }
+body.fly-full .fly-fsbar { border-radius: 14px; max-width: calc(100% - 520px); }
+body.fly-full .fly-fps { top: calc(12px + var(--ft)); }
+body.cam-cockpit .fly-doing { max-width: min(560px, calc(100% - 520px)); }
+body.fly-full.cam-cockpit .fly-doing { max-width: min(460px, calc(100% - 330px)); }
+.tx-dash { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.tx-lights { display: flex; align-items: center; gap: 6px; }
+.tx-lights small { margin-right: 6px; }
+.tx-lights .tx-sound { margin-left: auto; }
+.tx-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tx-meta div { padding: 4px 2px; }
+@media (max-height: 760px) and (min-width: 901px) { .fly-cam button { padding-top: 5px; padding-bottom: 5px; } }
+/* narrow laptop windows: one column of numbers, no motor bars, so the lights fit beside them */
+@media (min-width: 901px) and (max-width: 1250px) { body:not(.fly-full) .fly-read { grid-template-columns: 1fr; width: 156px; gap: 4px; } body:not(.fly-full) .fly-motors { display: none; } body:not(.fly-full).cam-cockpit .fly-doing { max-width: calc(100% - 330px); } .fly-status #ledText { display: none; } }
+/* tablets: the same camera column as on a computer */
+@media (min-width: 701px) and (max-width: 900px) {
+  .fly-cam, body.fly-full .fly-cam { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 92px; top: calc(46px + var(--ft)); right: 8px; left: auto; bottom: auto; translate: none; max-width: none; }
+  .fly-status { top: calc(10px + var(--ft)); }
+  .fly-read { grid-template-columns: 132px 120px; width: 276px; padding: 6px 10px; }
+  .fly-doing { top: 154px; max-width: calc(100% - 230px); }
+  body.fly-full .fly-fsbar { max-width: calc(100% - 20px); }
+  body.cam-cockpit .fly-doing { max-width: calc(100% - 300px); }
+}
+/* the camera buttons fold into one 'View' button in the cockpit, on a phone's full screen and on a phone held sideways */
+@media (min-width: 701px) { body.cam-cockpit #camMenu { display: block; } body.cam-cockpit .fly-cam:not(.open) > :not(#camMenu) { display: none; } }
+@media (max-width: 700px) {
+  body.fly-full #camMenu { display: block; } body.fly-full .fly-cam:not(.open) > :not(#camMenu) { display: none; }
+  .fly-cam { width: auto; max-width: calc(100% - 92px); } .fly-cam button { padding: 8px 10px; } .fly-zoomrow { flex-shrink: 0; } .fly-zoomrow button { padding: 8px 12px; }
+  .fly-hud { top: calc(46px + var(--ft)); } body.fly-full .fly-hud { top: calc(10px + var(--ft)); }
+  .fly-read { grid-template-columns: 1.12fr 1fr; width: auto; }
+  body.fly-full .fly-fsbar { max-width: calc(100% - 16px); }
+  body.fly-full .fly-atc { top: calc(110px + var(--ft)); }
+  body.fly-full .fly-cam { overflow: visible; -webkit-mask-image: none; mask-image: none; padding: 0; bottom: 26px; }
+  body.fly-full .fly-cam.open { bottom: 160px; width: calc(100% - 24px); max-width: none; padding: 8px; border-radius: 12px; background: rgba(8,9,12,.82); }
+  body.fly-full .fly-status { top: auto; bottom: 68px; right: 50%; translate: 50% 0; }
+  .ck-osd .tl, .ck-osd .tr { top: calc(56px + var(--ft)); } body.fly-full .ck-osd :is(.tl, .tr) { top: calc(14px + var(--ft)); } .ck-osd .bl, .ck-osd .br { bottom: 154px; }
+  .fly-report { top: 144px; bottom: auto; left: 10px; right: 10px; width: auto; padding: 8px 12px; } .lr-again { margin-top: 6px; } .lr-head { margin-bottom: 4px; }
+  body.fly-full .fly-report { top: calc(112px + var(--ft)); }
+  .fly-view:has(.fly-crash:not([hidden])) .fly-report { display: none; }
+  .fly-view:has(.fly-report:not([hidden])) .fly-doing { display: none; }   /* the report explains the landing: both don't fit */
+}
+@media (max-height: 500px) and (min-width: 701px) {
+  .fly-view { min-height: calc(100vh - 78px); min-height: calc(100svh - 78px); }
+  #camMenu { display: block; } .fly-cam:not(.open) > :not(#camMenu) { display: none; }
+  .fly-cam.open, body.fly-full .fly-cam.open { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; width: min(430px, 60%); padding: 6px; border-radius: 12px; background: rgba(8,9,12,.82); z-index: 8; }
+  .fly-cam.open > button { padding: 7px 10px; } .fly-zoomrow { width: 110px; }
+  .fly-hud canvas { width: 92px; height: 92px; }
+  .ck-osd .bl, .ck-osd .br { bottom: 144px; }
+  .fly-pad { width: 108px; height: 108px; }
+  .fly-doing, body.fly-full .fly-doing { display: block; top: auto !important; bottom: 20px !important; max-width: calc(100% - 290px); }
+  .fly-doing:empty, body.cam-cockpit .fly-doing, body.fly-full.cam-cockpit .fly-doing { display: none; }
+  .fly-atc { top: calc(108px + var(--ft)); padding: 5px 10px; font-size: 12px; }
+  .fly-report, body.fly-full .fly-report { top: calc(8px + var(--ft)); right: 110px; left: auto; width: 330px; z-index: 9; padding: 8px 12px; } .fly-report .lr-rows { grid-template-columns: 1fr 1fr; column-gap: 14px; font-size: 11.5px; }
+  .fly-view:has(.fly-crash:not([hidden])) .fly-report { display: none; }
+  .fly-crash { bottom: 6%; padding: 10px 18px; gap: 6px; }
+  .fly-replay { width: calc(100% - 20px); bottom: 6px; padding: 6px 12px; } .fly-replay .rp-track { margin: 4px 0; }
+}
+
+.fly-doing { text-wrap: balance; }
+body.replaying .fly-doing { display: none; }   /* it lay behind the replay bar */
+/* The Tower's message and the small FC console share the left side of a narrow view */
+@media (min-width: 1251px) and (max-width: 1400px) { body:not(.fly-full):not(.cam-cockpit) .fly-atc { left: 252px; translate: 0 0; width: max-content; max-width: calc(100% - 368px); } }
+@media (min-width: 901px) and (max-width: 1250px) { body:not(.fly-full):not(.cam-cockpit) .fly-atc { top: 192px; left: 14px; translate: 0 0; width: max-content; max-width: calc(100% - 134px); } body:not(.fly-full) .fly-view:has(.fly-atc:not([hidden])) .fly-fc-mini { display: none; } }
+@media (max-width: 900px) { .fly-atc:not([hidden]) ~ .fly-doing { display: none; } }
+@media (max-width: 900px), (max-height: 500px) { .fly-view:has(.fly-report:not([hidden])) .fly-atc { visibility: hidden; } }   /* it lay half behind the report */

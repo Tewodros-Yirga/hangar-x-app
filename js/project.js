@@ -74,7 +74,7 @@
         ['done', 'Sends 100 times a second, checks every acknowledgement'],
         ['sim',  'Stick calibration: hold BOOT 2 s, saved in flash'],
         ['sim',  'Arm switch with power-on and throttle-low check'],
-        ['done', '3-position MODE and AUX switches (Position / Altitude / Stabilise; Return home / off / Land now)'],
+        ['done', '3-position MODE and AUX switches (Position / Altitude / Stabilize; Return home / off / Land now)'],
         ['done', 'Buzzer, RGB status light (GPIO 21/22), optional OLED screen (GPIO 14/15)'],
         ['done', 'Stick expo, broken-wire fault detection (quad: Land now, plane: Return home), band scanner (serial s), radio self-recovery'],
         ['done', 'Frequency hopping: 16 channels, a new one every packet (simulated with drift, losses, jamming, restarts)'],

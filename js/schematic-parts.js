@@ -494,7 +494,7 @@ function hxTx() {
     notes: ['Firmware: rc-link-new, target tx. Sticks: RJ1313T thumbsticks, 2 x 5k pots each, on 3V3 (not 5 V), ADC1 only. BOOT (GPIO0) = calibration (hold 2 s).',
             'Power: 4×AA (4.8–6.0 V) via SW4 feeds ESP32 VIN and the nRF24 adapter board (+ C1 100uF at radio). Switch SW4 OFF when plugging USB.',
             'Switches close to GND. R1/R2 (220k/100k) + C2 (100nF) = 4×AA monitor on GPIO35 (no divider? 10k to GND).',
-            'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Stabilise / Altitude hold; plane Cruise / Manual / Level (unplugged = Stabilise).',
+            'SW2 mode (3-pos) 26 / middle / 13: quad Position hold / Stabilize / Altitude hold; plane Cruise / Manual / Level (unplugged = Stabilize).',
             'SW3 aux (3-pos) 16 / middle / 17: Return home / off / Land now (plane: Circle). Same transmitter for every aircraft.',
             'Every pot: 470 ohm at its GND end, 1k at its 3V3 end, 100k (R6-R9) wiper to GND: a broken stick wire then reads as a stick fault. All 12 needed.'] };
 }
