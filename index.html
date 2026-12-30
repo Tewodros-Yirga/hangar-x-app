@@ -42,6 +42,7 @@
         <div class="vs"><small id="vsUnit">VS ft/min</small><span id="vs">0</span></div>
       </div>
       <canvas id="hdg"></canvas>
+      <div class="noatt"><b>No attitude</b><span>The tracker sends position, height and battery only</span></div>
       <div class="stale"><span>NO DATA</span></div>
     </section>
 
@@ -68,6 +69,7 @@
           <div><small id="satsLabel">Sats</small><b id="sats">--</b></div>
         </div>
         <div class="sub" id="pos">--</div>
+        <button class="btn find-btn" id="findMe" type="button">Find my aircraft</button>
       </div>
       <div class="card" id="cSig">
         <h3>Signal</h3>
@@ -114,6 +116,7 @@
   <script src="js/pwa.js"></script>
   <script src="js/sessions.js"></script>
   <script src="js/callouts.js"></script>
+  <script src="js/find-me.js"></script>
   <script src="js/app.js"></script>
   <script type="module" src="js/twin-3d.js"></script>
 </body>

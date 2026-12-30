@@ -2586,3 +2586,25 @@ body.replaying .fly-doing { display: none; }   /* it lay behind the replay bar *
 .dz-left .dz-modes.eight { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; }
 .dz-left .dz-modes.eight a { min-width: 0; padding: 8px 0; font-size: 9.5px; letter-spacing: 0; text-align: center; white-space: nowrap; }
 @media (max-width: 900px) { .dz-left .dz-modes.eight a { font-size: 12.5px; padding: 9px 0; } }
+
+/* ---------- LoRa tracker on Live: no attitude ---------- */
+.noatt { display: none; grid-column: 2; grid-row: 1; flex-direction: column; gap: 6px; align-items: center; text-align: center; color: #cfcfcf; max-width: 260px; padding: 16px 18px; background: rgba(8,8,8,.85); border: 1px solid #333; border-radius: 10px; }
+.noatt b { color: #fff; font: 700 24px Rajdhani, system-ui, sans-serif; letter-spacing: 1px; }
+.pfd.no-att .noatt { display: flex; }
+.pfd.no-att #ai, .pfd.no-att #hdg { display: none; }
+body.no-att .legend:not(.motor-legend):not(.health-legend) span:nth-child(-n+2) { display: none; }
+/* ---------- Find my aircraft ---------- */
+.find-btn { width: 100%; margin-top: 8px; }
+.find { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.find-dial { position: relative; width: min(56vw, 210px); aspect-ratio: 1; border: 2px solid #3a3a3a; border-radius: 50%; margin: 6px 0 8px; background: radial-gradient(circle, #1c1c1c, #0c0c0c); }
+.find-top { position: absolute; left: 50%; top: -2px; width: 4px; height: 14px; translate: -50% 0; background: #fff; }
+.find-arrow { position: absolute; inset: 18%; transition: transform .25s linear; }
+.find-arrow svg { width: 100%; height: 100%; fill: var(--y); }
+.find-dial.idle .find-arrow { opacity: .15; }
+.find-dial.near { border-color: var(--y); box-shadow: 0 0 24px rgba(241,171,21,.45); }
+.find-m { font: 700 44px/1 Rajdhani, system-ui, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.find-way { font-weight: 600; min-height: 1.4em; }
+.find-info, .find-pos { margin: 0; color: var(--mute); font-size: 13px; }
+.find-pos { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .find-arrow { transition: none; } }
+.pfd.no-att.is-stale .noatt { display: none; }

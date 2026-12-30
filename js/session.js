@@ -15,11 +15,14 @@
   const SET = Settings.get();
   // (the Sim saves every aircraft as 'quad': its planes are known by their name)
   const isPlane = s => s.source === 'plane' || (s.source === 'quad' && /(plane|cessna|da-?40|q-?400).*\(sim\)$/i.test(s.aircraft || ''));
-  const isQuad = s => !isPlane(s) && (s.source === 'quad' || (s.source !== 'phone' && SET.aircraftType === 'Quadcopter'));
+  const isTrk = s => s.source === 'tracker';         // LoRa tracker: position, height and battery, no attitude
+  const isQuad = s => !isPlane(s) && !isTrk(s) && (s.source === 'quad' || (s.source !== 'phone' && SET.aircraftType === 'Quadcopter'));
   const quad = isQuad(session);
-  const gpsSpeed = ['phone', 'quad', 'plane'].includes(session.source);   // ground speed, no airspeed sensor; height may go below the start
+  const gpsSpeed = ['phone', 'quad', 'plane', 'tracker'].includes(session.source);   // ground speed, no airspeed sensor; height may go below the start
   $('card3d').hidden = !quad;                        // the 3D replay is the Hangar-X quad
-  const A = Stability.analyze(rows, { strictness: SET.strictness, quad });
+  const trk = isTrk(session);
+  if (trk) { for (const k of ['scoreCard', 'replay3d', 'devs']) $(k).hidden = true; $('ai').style.visibility = $('hdg').style.visibility = 'hidden'; document.body.classList.add('no-att'); }   // nothing true to show there
+  const A = trk ? null : Stability.analyze(rows, { strictness: SET.strictness, quad });
   const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   // ---------- Header ----------
@@ -123,7 +126,7 @@
   let cmp = null;
   (async () => {
     let all = [];
-    try { all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && Array.isArray(x.frames) && x.frames.length >= 2).sort((a, b) => b.start - a.start); }
+    try { all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && !isTrk(x) && Array.isArray(x.frames) && x.frames.length >= 2).sort((a, b) => b.start - a.start); }
     catch { return; }
     const sel = $('cmp');
     for (const x of all) { const o = document.createElement('option'); o.value = x.id; o.textContent = `${new Date(x.start).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${x.aircraft || ''}`; sel.appendChild(o); }
@@ -177,8 +180,7 @@
         rows.forEach((r, i) => { const y = mid - Math.max(-30, Math.min(30, r[key])) * k; i ? c.lineTo(X(r.t), y) : c.moveTo(X(r.t), y); });
         c.stroke();
       };
-      line('pitch', '#fff', 1.2);
-      line('roll', '#f1ab15', 1.6);
+      if (!trk) { line('pitch', '#fff', 1.2); line('roll', '#f1ab15', 1.6); }
       // The other flight (compare), dashed, on the same time axis from its start
       if (cmp) {
         c.setLineDash([5, 4]);

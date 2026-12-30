@@ -85,6 +85,10 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 **Phone as the aircraft:** in Live, tap **This phone**, allow location, hold the phone upright in landscape, and tap **Set as level**. GPS needs a clear view of the sky.
 
+**The LoRa tracker:** the ground unit shows up as **HangarX-TRK** in the same place (**Aircraft (Bluetooth)**). You get the map, height, battery and signal; it sends no attitude.
+
+**Find my aircraft** (Live, under the map): distance and an arrow to the last place a real aircraft was seen, over the transmitter or the tracker. The position is kept in this browser, also after the signal is gone. Needs location allowed; the arrow follows your phone's compass.
+
 **The real aircraft:** switch on the DIY transmitter (it shows up over Bluetooth as **HangarX-TX**), then in Live tap **Aircraft (Bluetooth)** and pick it. The data travels flight controller → receiver → radio → transmitter → Bluetooth, so it only arrives while the radio link is up.
 - Works in **Chrome on Android, Windows, Mac and Linux** (Web Bluetooth). Not on iPhone/Safari or Firefox.
 - Speed is GPS ground speed (GS), height comes from the quad's barometer, home distance is the quad's own (set when it was armed). Battery % is a rough estimate from the voltage.

@@ -131,19 +131,20 @@ const HX_BOM = (() => {
 
   // ------------------------------------------- LoRa long-range link (lora-link/)
   const E32 = (id, pid, have, note) => ({ id, pid, name: 'E32-900T20D LoRa module (EBYTE, SX1276, 862–930 MHz, UART)', n: 1, need: 'req', shop: [['lora-e32-transmitter-receiver-module', 1]], have, sch: ['e32*1'], note,
-    ask: 'Exactly E32-900T20D: "900" is the band, "20" the power (20 dBm), "D" the type with pins. An E32-433 can\'t talk to it. Is the antenna in the box?' });
-  const ANT = (id, pid) => ({ id, pid, name: 'Antenna 868/915 MHz with SMA-MALE plug', n: 1, need: 'req', shop: [], local: 'first look in the module\'s box: Vector 4 lists the module with an 862–930 MHz SMA antenna. They sell no separate one, so ask them if yours came without',
+    ask: 'Exactly E32-900T20D: "900" is the band, "20" the power (20 dBm), "D" the type with pins. An E32-433 can\'t talk to it.' });
+  const ANT = (id, pid) => ({ id, pid, name: 'Antenna 868/915 MHz with SMA-MALE plug', n: 1, need: 'req', shop: [], local: 'yours came without. Vector 4\'s page says an 862–930 MHz antenna comes with the module, so ask them for it. We saw no separate one in their shop. Other shops: "868 MHz antenna, SMA male"',
+    ask: 'Is it for 868 MHz (863–870)? Is there a pin in the middle of the plug? The short black ones for Wi-Fi are the wrong band.',
     note: 'Never transmit without it: the power goes back into the module and can damage it. SMA male = a pin in the middle and the thread INSIDE the nut. Not an RP-SMA one, and not a 2.4 GHz Wi-Fi or nRF24 antenna: they look the same.' });
   const LCAP = (id, pid) => ({ id, pid, name: 'Capacitor 100 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '100 µF']], have: 'Check your box: two are already planned for the nRF24 radios.', sch: ['capacitor:100uF*1'], note: 'Right at the module, across VCC and GND. The long leg is +.' });
   const LAIR = { key: 'lair', title: 'LoRa: unit in the aircraft (tracker)', items: [
-    E32('la-e32', 'la-e32', 'yes', 'This is the one you have. Never tried yet. It can only talk to a second E32-900, never to an nRF24.'), ANT('la-ant', 'la-ant'),
+    E32('la-e32', 'la-e32', 'yes', 'You have two. Test both with the parts tester: that works without an antenna. They only talk to each other, never to an nRF24.'), ANT('la-ant', 'la-ant'),
     { id: 'la-esp32', pid: 'la-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, aircraft)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], have: 'The one you have is meant for the transmitter. You can borrow it for the bench test.', mass: 10, sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
     LCAP('la-cap', 'la-cap'),
     { id: 'la-tap', pid: 'la-tap', name: 'Resistor 1 kΩ (telemetry tap)', n: 1, need: 'req', shop: [['resistor', 1, '1 kΩ']], have: 'yes', sch: ['resistor:1k*1'], note: 'Between the flight controller\'s GPIO 4 and this ESP32\'s GPIO 34. It only listens, so a fault here can\'t stop the normal telemetry.' },
     LED('la-led', 'la-led', 'LoRa, aircraft', 'yes'),
   ] };
   const LGROUND = { key: 'lground', title: 'LoRa: unit on the ground', items: [
-    E32('lg-e32', 'lg-e32', undefined, 'The SECOND one. Without it there is no link at all.'), ANT('lg-ant', 'lg-ant'),
+    E32('lg-e32', 'lg-e32', 'yes', 'Your second one.'), ANT('lg-ant', 'lg-ant'),
     { id: 'lg-esp32', pid: 'lg-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, ground)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
     LCAP('lg-cap', 'lg-cap'),
     OLED('lg-oled', 'lg-oled', 'LoRa, ground', 'You have two: one is for the transmitter, the other is free until the flight controller is built.'),

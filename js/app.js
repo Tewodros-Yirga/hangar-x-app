@@ -12,6 +12,10 @@
   let frame = null, lastAt = 0;
   const onFrame = f => {
     frame = f; lastAt = performance.now();
+    if (kind === 'quad') {                     // a real aircraft: remember where it was last seen
+      if (f.last) Finder.seen({ ...f.last, altFt: f.fresh ? f.altitude : null, name: SET.aircraftName });
+      else if (f.fresh && Sessions.hasFix(f)) Finder.seen({ lat: f.lat, lon: f.lon, altFt: f.altitude, name: SET.aircraftName });
+    }
     if (f.fresh === false) return;           // the link is down: old values, not a flight path
     if (rec.on) record(f);
     trackGps(f);
@@ -31,7 +35,8 @@
   }
   function trackGps(f) {
     if (!Sessions.hasFix(f)) return;
-    if (!gps.home) gps.home = { lat: f.lat, lon: f.lon };
+    // the aircraft says it is already away from its start: this point is only our origin, not home
+    if (!gps.home) { gps.home = { lat: f.lat, lon: f.lon }; gps.homeTrue = !(f.homeM > 15); }
     gps.pos = toMetres(f);
     gps.posLL = [f.lat, f.lon];
     if (f.t < gps.lastAt || f.t - gps.lastAt >= 500) {                 // add a point twice a second
@@ -60,7 +65,7 @@
   // Sessions are saved in the browser via Sessions (js/sessions.js)
   // and every few seconds while recording, so a locked phone or a closed page loses little.
   const AUTOSAVE_MS = 5000;
-  const rec = { on: false, start: 0, frames: [], lastKept: 0, savedAt: 0, plane: false };
+  const rec = { on: false, start: 0, frames: [], lastKept: 0, savedAt: 0, plane: false, tracker: false };
   const r1 = (x, d = 1) => Number.isFinite(x) ? +x.toFixed(d) : null;
   function record(f) {
     if (f.t >= rec.lastKept && f.t - rec.lastKept < 90) return;           // keep 10 per second (90: a 10 Hz source jitters)
@@ -69,7 +74,7 @@
       r1(f.airspeed), Number.isFinite(f.altitude) ? Math.round(f.altitude) : null, Number.isFinite(f.vs) ? Math.round(f.vs) : null, r1(f.battery),
       f.sats, f.rssi, r1(f.lat, 6), r1(f.lon, 6), f.acc == null ? null : Math.round(f.acc),
       f.phaseCode ?? null, f.eventCode ?? null]);
-    rec.plane = !!f.plane;
+    rec.plane = !!f.plane; rec.tracker = !!f.tracker;
     if (Date.now() - rec.savedAt >= AUTOSAVE_MS) saveRec().catch(() => {});   // (the save at STOP reports problems)
   }
   // Same id every time: each save replaces the one before.
@@ -77,13 +82,13 @@
     rec.savedAt = Date.now();
     if (rec.frames.length < 10) return Promise.resolve(null);
     const session = { id: rec.start, start: rec.start, end: Date.now(),
-                      aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: kind === 'quad' && rec.plane ? 'plane' : kind,
+                      aircraft: kind === 'phone' ? 'Phone' : SET.aircraftName, source: rec.tracker ? 'tracker' : kind === 'quad' && rec.plane ? 'plane' : kind,
                       fields: Sessions.FIELDS, frames: rec.frames };
     return Sessions.add(session).then(() => session);
   }
   const saveNow = () => { if (rec.on) saveRec().catch(() => {}); };
   addEventListener('pagehide', saveNow);
-  function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0, savedAt: Date.now(), plane: false }); keepAwake(); }
+  function startRec() { Object.assign(rec, { on: true, start: Date.now(), frames: [], lastKept: 0, savedAt: Date.now(), plane: false, tracker: false }); keepAwake(); }
   function stopRec() {
     rec.on = false;
     $('rec').classList.remove('on'); $('rec').textContent = 'REC';
@@ -139,12 +144,13 @@
         await q.start(onFrame);                    // shows the browser's Bluetooth chooser
         if (gen !== srcGen) { q.stop(); return; }
         source = q; kind = 'quad';
-        note('Connected to the transmitter (HangarX-TX). Data shows while the radio link to the aircraft is up.');
+        note(q.device.name === QuadSource.TRACKER ? 'Connected to the LoRa tracker (HangarX-TRK): position, height and battery. It doesn\'t send the attitude.'
+          : 'Connected to the transmitter (HangarX-TX). Data shows while the radio link to the aircraft is up.');
       } catch (e) {
         q.stop();                                  // half connected: the transmitter must be free for the next try
         if (gen !== srcGen) return;
         await useSource('sim');
-        note(e && e.name === 'NotFoundError' ? 'No transmitter chosen. Switch the transmitter on, then try again.'
+        note(e && e.name === 'NotFoundError' ? 'Nothing chosen. Switch the transmitter or the tracker on, then try again.'
                                              : `Bluetooth: ${e.message}`, true);
         return;
       }
@@ -166,6 +172,8 @@
   $('srcPhone').onclick = () => kind !== 'phone' && useSource('phone');
   $('srcQuad').onclick = () => kind !== 'quad' && useSource('quad');
   if (typeof QuadSource !== 'undefined' && !QuadSource.supported()) $('srcQuad').title = 'Needs Web Bluetooth: Chrome on Android, Windows, Mac or Linux';
+
+  $('findMe').onclick = e => Finder.open(e.currentTarget);
 
   // Simulator buttons
   $('simBatt').onclick = () => source?.setBattery && source.setBattery(22);
@@ -223,6 +231,7 @@
     const f = frame || { pitch: 0, roll: 0, heading: 0, airspeed: 0, altitude: 0, vs: 0 };
     const isPhone = kind === 'phone';
     const isQuad = kind === 'quad';            // the quad or the plane, over the radio
+    const isTrk = isQuad && !!f.tracker;       // the LoRa tracker: no attitude, heading or climb rate
     const silent = frame && age > STALE_MS;    // nothing arrives at all
     const stale = silent || (isQuad && frame && !f.fresh);   // or only the last values, repeated
     const ground = isPhone || isQuad;          // speed is GPS ground speed: no airspeed bands or stall warnings
@@ -231,24 +240,25 @@
     fit(ai);
     const size = Math.min(ai.width, ai.height);
     Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
-    $('c3d').hidden = !isQuad || !!f.plane;          // the 3D twin is the Hangar-X quad
-    if (isQuad && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
+    $('pfd').classList.toggle('no-att', isTrk);
+    $('c3d').hidden = !isQuad || isTrk || !!f.plane;          // the 3D twin is the Hangar-X quad
+    if (isQuad && !isTrk && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
     drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS }));
     drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: ground ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
-    if (realMap) MapView.update({ homeLL: gps.home && [gps.home.lat, gps.home.lon], posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
+    if (realMap) MapView.update({ homeLL: gps.home && gps.homeTrue ? [gps.home.lat, gps.home.lon] : null, posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
     else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad ? !f.plane : SET.aircraftType === 'Quadcopter' }));
-    $('vs').textContent = U.vsText(f.vs);
+    $('vs').textContent = isTrk ? '--' : U.vsText(f.vs);
     $('vsUnit').textContent = U.vsUnit;
     $('pfd').classList.toggle('is-stale', !!stale);
 
     // Link status
     const badge = $('badge');
     let link = 'searching';
-    if (frame) link = silent || (isQuad && f.radioLost) ? 'lost' : (stale || age > 300 || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
+    if (frame) link = silent || (isQuad && f.radioLost) ? 'lost' : (stale || age > (isTrk ? 1300 : 300) || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
     badge.className = 'badge ' + link;
     badge.textContent = { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
-                          live: isPhone ? 'Live · phone' : isQuad ? (f.plane ? 'Live · plane' : 'Live · quad') : 'Live · sim',
+                          live: isPhone ? 'Live · phone' : isTrk ? 'Live · tracker' : isQuad ? (f.plane ? 'Live · plane' : 'Live · quad') : 'Live · sim',
                           weak: 'Weak signal', lost: isPhone ? 'Sensors stopped' : 'Signal lost' }[link];
 
     if (frame) {
@@ -283,6 +293,7 @@
       $('sats').textContent = satsText;
       $('gpsFix').textContent = fixLabel;
       $('pos').textContent = fixOk ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`
+        : f.last ? `Last seen: ${f.last.lat.toFixed(5)}, ${f.last.lon.toFixed(5)}`
         : (isPhone && source && source.gpsError) ? `GPS: ${source.gpsError}` : 'Waiting for fix…';
       $('cGps').classList.toggle('warn', !fixOk);
       if (isQuad && f.homeM != null && Number.isFinite(f.homeM)) {               // the quad knows its real home (set at arming)
@@ -310,7 +321,7 @@
         $('rssiUnit').textContent = '';
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', !stale));
       }
-      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? 'Transmitter connected, no aircraft' : isQuad && !f.fresh ? 'No telemetry' : `Updated ${Math.round(age)} ms ago`;
+      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? (isTrk ? 'Tracker connected, no aircraft' : 'Transmitter connected, no aircraft') : isQuad && !f.fresh ? 'No telemetry' : `Updated ${Math.round(age)} ms ago`;
       $('cSig').classList.toggle('warn', link === 'weak' || link === 'lost');
       $('phase').textContent = f.phase || '';
 
@@ -332,7 +343,7 @@
       if ($('alertSay').textContent !== said) $('alertSay').textContent = said;
       // Quad: state callouts ("Armed", "Altitude hold", "Home set", "Link lost"...) come from
       // Callouts; only the app's own limit warnings are spoken from the banner.
-      if (isQuad && typeof Callouts !== 'undefined') {
+      if (isQuad && !isTrk && typeof Callouts !== 'undefined') {
         Callouts.enabled = !!SET.voice;
         const fc = f.fcFlags || 0;
         const pc = f.phaseCode ?? 0;

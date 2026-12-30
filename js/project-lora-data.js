@@ -4,9 +4,9 @@
 HX_PROJECTS.lora = (() => {
   const STEPS = [
     { phase: '0 · Before anything sends', steps: [
-      ['l0-1', 'Ask about the rules', ['We don\'t know the rules for 868 and 915 MHz in Ethiopia. Ask the communications regulator which frequency and how much power you may use.', 'The programs send nothing until you have chosen a frequency yourself.'], 'You know which MHz and how many dBm are allowed.'],
-      ['l0-2', 'Find the antenna', ['Look in the module\'s box first: the shop\'s listing says an 862–930 MHz SMA antenna is included. Not there? Ask the shop.', 'It needs an SMA-MALE plug: a pin in the middle, the thread inside the nut. RP-SMA and 2.4 GHz antennas look the same and are wrong.', 'NEVER power a module that may send without its antenna: that can damage it.'], 'One 868/915 MHz antenna per module, screwed on hand-tight.'],
-      ['l0-3', 'Get the second module', ['One module can\'t do anything alone, and it can\'t talk to an nRF24. You need a second E32-900T20D.', 'It was out of stock at Vector 4 (see Buying). Until it comes, one module is enough for step 1.2: does it answer?'], 'Two E32-900T20D modules.'],
+      ['l0-1', 'Choose the frequency', ['Use about 868 MHz, the same on both modules.', 'Stay away from 880–915 and 925–960 MHz. Mobile phones and their masts use those: they would drown your signal, and you would disturb them.', 'Start with 10 dBm (10 mW). It is enough for the table and the first walks.', 'Radio rules normally hold for a whole country, also in an empty field. We found no Ethiopian document for this band, so ask the communications regulator before long range or 20 dBm.'], 'You know which MHz and how many dBm you will type.'],
+      ['l0-2', 'Get two antennas', ['One per module, for 868 MHz (often sold as 868/915). Yours came without; the shop\'s page says one is included, so ask for them.', 'The plug must be SMA-MALE: a pin in the middle, the thread inside the nut. RP-SMA and 2.4 GHz antennas look the same and are wrong.', 'None to be found? A straight wire of about 82 mm in the socket\'s middle works for tests on the table (see Antenna). Not in an aircraft.', 'NEVER let a module send without an antenna: that can damage it.'], 'One 868 MHz antenna per module, screwed on.'],
+      ['l0-3', 'Test both modules (no antenna needed)', ['Put the Parts tester on one ESP32 (Settings → Bench (USB) → Upload firmware).', 'Test parts… → LoRa module: seven wires, then Test. It only reads the module and never sends.', 'Then the second module on the same wires. Look at the labels: both must say E32-900T20D.', 'Don\'t upload the range or tracker programs yet: those do send.'], '"✓ Good" for both modules.'],
     ] },
     { phase: '1 · Two modules on the table', steps: [
       ['l1-1', 'Wire both boards the same way', ['E32 M0 → GPIO 4, M1 → GPIO 5, AUX → GPIO 18, TXD → GPIO 19, RXD → GPIO 23.', 'E32 VCC → VIN (5 V from USB), GND → GND. Not the 3V3 pin: we can\'t show that it is strong enough.', '100 µF right at the module, long leg to VCC.'], 'Seven wires each, checked twice.'],
@@ -17,6 +17,7 @@ HX_PROJECTS.lora = (() => {
     { phase: '2 · Tracker, first real use', steps: [
       ['l2-1', 'Aircraft unit: listen to the flight controller', ['Wire from the flight controller\'s GPIO 4 through 1 kΩ to this ESP32\'s GPIO 34. Join it on the flight controller\'s side of the receiver\'s diode D1.', '5 V and GND from the aircraft\'s 5 V supply.', 'Upload track_air. No Hangar-X flight controller? Use track_air_gps with a GPS on GPIO 16 / 17.'], 'Serial says "data ok". The normal telemetry on the transmitter still works.'],
       ['l2-2', 'Ground unit', ['Same radio wiring. OLED: SDA → GPIO 14, SCL → GPIO 15, VCC → 3V3.', 'Buzzer + → 3V3, − through the NPN transistor on GPIO 27.', 'Upload track_ground, power it from USB (laptop or power bank).'], 'The screen shows height, battery and position, a new one every second.'],
+      ['l2-2b', 'See it on your phone', ['Chrome on Android: Live → Data source → Aircraft (Bluetooth) → HangarX-TRK.', 'The map, height, battery and signal come from the tracker. It sends no attitude, so there is no artificial horizon.', 'Press "Find my aircraft": distance and an arrow to the last known place. It stays saved when the signal is gone.'], 'The arrow points at the aircraft unit when you walk around it outside.'],
       ['l2-3', 'Walk test', ['Someone holds the aircraft unit, you walk away with the ground unit.', 'Note where the link drops below 90 % and where it stops. Try it with the antennas upright, and at 20 dBm only if your rules allow it.'], 'You know its range in your field, measured.'],
       ['l2-4', 'Put it in the aircraft', ['Antenna upright, away from carbon, motors, battery and the nRF24 antenna.', 'Repeat the nRF24 range check with the LoRa unit switched on: the control link must not get worse.', 'First flights stay inside your normal range. The tracker is there to find the aircraft, not to fly further.'], 'nRF24 link % the same with LoRa on and off.'],
     ] },
@@ -93,7 +94,7 @@ HX_PROJECTS.lora = (() => {
   ];
   const ROAD = [
     ['sim', '30 Dec', 'Firmware and tests', 'Own driver for the E32, five programs, 74 checks against a make-believe module on the laptop. All six builds compile. Its timing is a guess from a library\'s description: only real modules can prove it.'],
-    ['hw', '', 'Antenna, second module, rules', 'Look in the box, buy one more, ask the regulator.'],
+    ['hw', '', 'Two antennas', 'You have both modules. Test them now, find 868 MHz antennas.'],
     ['hw', '', 'Two modules on the table', 'range: ping and rate. Your real packets per second.'],
     ['hw', '', 'Tracker walk test, then in the aircraft', 'Beside the nRF24, which keeps flying the aircraft.'],
     ['hw', '', 'Control link on the bench', 'Props off. Decide with measured numbers.'],
