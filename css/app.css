@@ -1255,10 +1255,12 @@ html.daylight body { font-weight: 500; }
 /* the Sim's bar also holds the aircraft buttons: drop the least needed things first, so the tabs always fit
    (Install app is also in Settings, the armed state is also on the transmitter's screen) */
 @media (max-width: 1439px) { .fly-page .topbar .install-btn { display: none; } }
-@media (max-width: 1239px) { .fly-page .topbar .phase { display: none; } }
-@media (max-width: 1099px) { .fly-page .topbar .timer { display: none; } }
-@media (max-width: 979px) { .fly-page .topbar .brand span { display: none; } }
-@media (max-width: 879px) { .fly-page .topbar .fly-craft .seg-btn { padding: 6px; } .fly-page .topbar .tabs a { padding-left: 6px; padding-right: 6px; } }
+@media (max-width: 1265px) { .fly-page .topbar .phase { display: none; } }
+@media (max-width: 1130px) { .fly-page .topbar .timer { display: none; } }
+@media (max-width: 1055px) { .fly-page .topbar .brand span { display: none; } }
+@media (min-width: 701px) and (max-width: 830px) { .fly-page .topbar .badge { min-width: 0; font-size: 0; gap: 0; padding: 7px; } }   /* its light only */
+@media (min-width: 701px) and (max-width: 740px) { .fly-page .topbar { gap: 7px; } .fly-page .topbar .rec { font-size: 0; padding: 0 10px; height: 34px; } .fly-page .topbar .rec::before { font-size: 17px; margin: 0; } }
+@media (max-width: 895px) { .fly-page .topbar .fly-craft .seg-btn { padding: 6px; } .fly-page .topbar .tabs a { padding-left: 6px; padding-right: 6px; } }
 /* phones, Live page: the record button is its dot only (it has a label for screen readers), so Settings fits */
 @media (max-width: 480px) {
   body:not(.fly-page) .topbar .rec { font-size: 0; letter-spacing: 0; gap: 0; padding: 0; width: 38px; min-width: 0 !important; height: 34px; justify-content: center; }

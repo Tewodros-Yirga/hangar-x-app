@@ -1871,7 +1871,6 @@ function loadAircraftModel(kind) {
   document.body.classList.toggle('ac-c172', kind === 1);
   document.body.classList.toggle('ac-da40', kind === 2);
   document.body.classList.toggle('is-twin', kind === 3);
-  landLight.position.set(0, kind === 3 ? 0.05 : 0.14, kind === 3 ? 0.84 : 0.40);
   $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
@@ -2349,7 +2348,7 @@ function draw3d(dtS) {
     // the quad has no landing light: the same lamp is the floodlight of its pad, fading as it flies away
     const atPad = aircraft === 0 && nk > 0.05 ? Math.max(0, 1 - Math.hypot(qSmall.x, qSmall.y, qSmall.z) / 9) : 0;
     if (aircraft === 0) { landLight.position.set(-1.1, 2.2, -1.7); landLight.target.position.set(0, 0, 0); landLight.angle = 0.7; landLight.intensity = 8 * S * nk * atPad; }
-    else { landLight.position.set(0, 0.14, 0.40); landLight.target.position.set(0, -0.35, 10); }
+    else { landLight.position.set(0, twin() ? 0.05 : 0.14, twin() ? 0.84 : 0.40); landLight.target.position.set(0, -0.35, 10); }   // in the nose, ahead of the cockpit
     if (ck?.face) {
       const batOn = ckSwitch.bat && !unpowered, pOn = batOn && ckSwitch.avn;
       for (const m of ckTrims) m.emissiveIntensity = 0.22 - 0.16 * nk;

@@ -122,7 +122,7 @@ export function createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, s
     const sunC = lerpC(THREE, 0xff7a36, 0xfff1dc, sm(2, 25, e));
     sun.color.copy(sunC); sun.intensity = 2.6 * sm(-2, 6, e) * (1 - oc * 0.78);
     sun.castShadow = sun.intensity > 0.25;
-    hemi.color.copy(lerpC(THREE, 0x5a6e9a, 0xeaf2ff, A.day)); hemi.groundColor.copy(lerpC(THREE, 0x0a0d10, 0x3a4a2a, A.day));
+    hemi.color.copy(lerpC(THREE, 0x808a9e, 0xeaf2ff, A.day)); hemi.groundColor.copy(lerpC(THREE, 0x0a0d10, 0x3a4a2a, A.day));
     // moonlight takes over as daylight goes (1 - day, so there is no gap between them), plus the
     // glow of the sky after sunset: dusk used to be darker than midnight
     const dark = 1 - A.day, dusk = sm(-12, -3, e) * dark;
