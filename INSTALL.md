@@ -134,6 +134,9 @@ Chrome or Edge on a computer: **Settings → Bench (USB) → Upload firmware**. 
 
 1. Get the files (`.hxfw`, one per device): GitHub → Hangar-x → Actions → newest "Firmware build" → Artifacts → `hangarx-firmware`, then unzip. Or build them: `node tools/make-firmware.mjs` (not the Nano's on a Mac) and open the app from `http://localhost:8000`.
 2. Choose the file, do what the list says (props off, battery out), tick it, press Upload, and pick the USB port.
-3. Wait for "Done and checked". Saved settings on the board stay.
+3. If the board already runs another Hangar-X program, the app asks before it replaces it.
+4. Wait for "Done. The … started the new program": the board itself reported in. Saved settings stay.
+
+Bench also shows which program and version a connected board runs (or type `version`).
 
 Keep these files to yourself: they contain GPL-licensed library code, which may only be handed on together with the source.

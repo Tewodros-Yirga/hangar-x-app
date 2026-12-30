@@ -28,6 +28,31 @@ window.Uploader = (() => {
     return p;
   }
 
+  const NAMES = { tx: 'transmitter', rx_ppm: 'receiver', rx_pwm: 'receiver without flight controller', 'fc-quad': 'quad flight controller', 'fc-plane': 'plane flight controller', tester: 'parts tester' };
+  const PROTOCOL = 7;                              // RC_PROTOCOL_CURRENT in rc_link.h (tools/check-parts.mjs compares them)
+  // "Hangar-X id=tx protocol=7 version=1a2b3c4": every program says this when it starts (hx_id.h)
+  function readHello(text) {
+    const m = /Hangar-X id=([\w-]+) protocol=(\d+) version=([\w+]+)\s/.exec(text);
+    return m && { id: m[1], name: NAMES[m[1]] || m[1], protocol: +m[2], version: m[3] };
+  }
+  // Restarts the board and listens for that line. null = it said nothing we know (a new or older board).
+  async function whoIs(port, chip, ms) {
+    await port.open({ baudRate: chip === 'esp32' ? 115200 : 38400 });
+    const reader = port.readable.getReader(), dec = new TextDecoder(), sleep = t => new Promise(r => setTimeout(r, t));
+    let text = '', timer;
+    try {
+      const listen = (async () => { for (;;) { const { value, done } = await reader.read(); if (done) return null; text += dec.decode(value, { stream: true }); const h = readHello(text); if (h) return h; } })().catch(() => null);
+      if (chip === 'esp32') {                      // EN low, then let go; BOOT stays high: a normal start
+        await port.setSignals({ dataTerminalReady: false, requestToSend: true }); await sleep(100);
+        text = ''; await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+      } else {
+        await port.setSignals({ dataTerminalReady: false, requestToSend: false }); await sleep(100);
+        text = ''; await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+      }
+      return await Promise.race([listen, new Promise(r => { timer = setTimeout(() => r(null), ms); })]);
+    } finally { clearTimeout(timer); try { await reader.cancel(); } catch { } reader.releaseLock(); try { await port.close(); } catch { } }
+  }
+
   const portBusy = e => /open|locked/i.test(e.message) && /port|serial/i.test(e.message);
 
   async function flashEsp(port, p, { progress, say }) {
@@ -94,6 +119,13 @@ window.Uploader = (() => {
       box.onchange = () => { go.disabled = !box.checked || busy; };
       back.onclick = () => { if (!busy) { api.setError(''); choose(); } };
       row.append(go, back); body.append(bar, msg, row);
+      const sure = question => new Promise(done => {                         // asked in place, before anything is written
+        msg.textContent = question; row.hidden = true;
+        const r = el('div', 'btn-row up-sure'), no = el('button', 'btn primary', 'No, keep it'), yes = el('button', 'btn danger', 'Yes, replace it'); no.type = yes.type = 'button';
+        const end = v => { r.remove(); row.hidden = false; gone.disconnect(); done(v); };
+        no.onclick = () => end(false); yes.onclick = () => end(true); r.append(no, yes); row.after(r); no.focus();
+        const gone = new MutationObserver(() => { if (!body.isConnected) end(false); }); gone.observe(document.body, { childList: true, subtree: true });
+      });
       go.onclick = async () => {
         if (busy) return;
         if (!('serial' in navigator)) return fail(new Error('This browser has no USB serial. Use Chrome or Edge on a computer.'));
@@ -104,15 +136,24 @@ window.Uploader = (() => {
         const ui = { progress: x => { fill.style.width = `${Math.round(Math.min(1, x) * 100)}%`; }, say: t => { msg.textContent = t; } };
         try {
           if (window.Bench && Bench.linked()) await Bench.disconnect();         // the port can only be open once
+          const now = await whoIs(port, p.chip, p.chip === 'esp32' ? 1500 : 3000);
+          if (now && now.id !== p.id && now.id !== 'tester' && !(await sure(`This board is now the ${now.name.toUpperCase()}. Make it the ${NAMES[p.id].toUpperCase()}?`))) {
+            bar.hidden = true; msg.textContent = 'Nothing was changed.'; return;
+          }
+          msg.textContent = now ? `Now on the board: ${now.name}, version ${now.version}. Connecting…` : 'Connecting…';
           await (p.chip === 'esp32' ? flashEsp(port, p, ui) : AvrUpload.flash(port, p.parts[0].data, ui));
-          fill.style.width = '100%'; msg.textContent = `Done and checked. The ${p.name.toLowerCase().replace(/ \(.*/, '')} is running the new program.`;
+          fill.style.width = '100%'; msg.textContent = 'Written and checked. Starting it…';
+          const after = await whoIs(port, p.chip, 5000).catch(() => null);
+          msg.textContent = after && after.id === p.id && after.version === p.commit ? `Done. The ${NAMES[p.id]} started the new program, version ${after.version}.`
+            : p.hello ? 'Written and checked, but the board didn\'t report in. Press its EN (RESET) button. If nothing happens, upload again.'
+              : 'Written and checked. (This older file can\'t report that it started.)';
           go.textContent = 'Upload again';
           if (!body.isConnected) UI.toast(`${p.name}: upload done`, 5000);
         } catch (e) {
           bar.hidden = true; msg.textContent = '';
           fail(portBusy(e) ? new Error('The port is in use. Close the serial monitor in VS Code (or the other tab) and try again') : e);
         }
-        busy = false; removeEventListener('beforeunload', hold); back.disabled = box.disabled = false; go.disabled = !box.checked;
+        finally { busy = false; removeEventListener('beforeunload', hold); back.disabled = box.disabled = false; go.disabled = !box.checked; }
       };
     }
 
@@ -121,5 +162,5 @@ window.Uploader = (() => {
       buttons: [{ label: 'Close', onClick: a => { if (busy) UI.toast('Uploading: keep this open and the cable in'); else a.close(null); } }] });
   }
   const btn = document.getElementById('bUpload'); if (btn) btn.onclick = () => open();
-  return { open, parse };
+  return { open, parse, readHello, PROTOCOL };
 })();

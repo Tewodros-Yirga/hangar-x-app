@@ -10,6 +10,7 @@
   let link = null;                                 // the open board: { port, writer, reader, pipes }
   let busy = false;                                // opening or closing
   let capture = null;
+  let who = null;                                  // what the board said it is (Uploader.readHello)
   let lineBuf = '';                                // { text, until, resolve, timer } while a command waits for its answer
 
   if (!('serial' in navigator)) {
@@ -40,8 +41,14 @@
             const roll = +m[1], pitch = +m[2];
             if (Number.isFinite(roll) && Number.isFinite(pitch)) dispatchEvent(new CustomEvent('bench-attitude', { detail: { roll, pitch, heading: 0 } }));
           }
-          const who = s.match(/Hangar-X (plane )?FC (ready|setup)/);     // the board says which one it is
-          if (who) setBoard(who[1] ? 'plane' : 'quad');
+          const fc = s.match(/Hangar-X (plane )?FC (ready|setup)/);      // the board says which one it is
+          if (fc) setBoard(fc[1] ? 'plane' : 'quad');
+          const hello = window.Uploader && Uploader.readHello(s + '\n');
+          if (hello) {
+            const first = !who; who = hello; showState();
+            if (hello.id === 'fc-quad' || hello.id === 'fc-plane') setBoard(hello.id === 'fc-quad' ? 'quad' : 'plane');
+            if (first && hello.protocol !== Uploader.PROTOCOL) UI.toast(`This board speaks radio language ${hello.protocol}, the newest is ${Uploader.PROTOCOL}. Upload new firmware to all your boards together.`, 9000);
+          }
         }
         if (capture) {
           capture.text += value;
@@ -53,7 +60,7 @@
   }
 
   const showState = () => {
-    $('bState').textContent = link ? 'Connected' : 'Not connected';
+    $('bState').textContent = !link ? 'Not connected' : who ? `Connected: ${who.name}, version ${who.version}` : 'Connected';
     $('bConnect').textContent = link ? 'Disconnect' : 'Connect a board…';
     $('bConnect').disabled = busy;
     dispatchEvent(new Event('bench-state'));
@@ -68,7 +75,8 @@
       const dec = new TextDecoderStream(), enc = new TextEncoderStream();
       const pipes = [port.readable.pipeTo(dec.writable).catch(() => {}), enc.readable.pipeTo(port.writable).catch(() => {})];
       link = { port, reader: dec.readable.getReader(), writer: enc.writable.getWriter(), pipes };
-      readLoop(link);
+      who = null; readLoop(link);
+      const l = link; setTimeout(() => { if (link === l && !who && !capture) l.writer.write('version\n').catch(() => {}); }, 700);   // (it may have started long ago)
       print('[connected: press a button, or type h for help]\n');
     } catch (e) { if (e.name !== 'NotFoundError') UI.toast(`Couldn't connect: ${e.message}`, 4000); }
     busy = false; showState();
