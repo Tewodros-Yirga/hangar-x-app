@@ -19,56 +19,155 @@ export const Q400 = {
 
 // ---------------------------------------------------------------- the skin ---
 const Z0 = -86, Z1 = 82, Y0 = 4, Y1 = 24;
-let skinCache = null;
+let skinCache = null, wingCache = null;
 function bodyTextures() {
   if (skinCache) return skinCache;
   const W = 4096, H = 976, c = canvas(W, H), g = c.getContext('2d'), F = 2, f = canvas(W / F, H / F), q = f.getContext('2d');
-  g.fillStyle = WHITE; g.fillRect(0, 0, W, H); q.fillStyle = 'rgb(0,74,8)'; q.fillRect(0, 0, f.width, f.height);
+  const bC = canvas(W / 2, H / 2), bg = bC.getContext('2d'); bg.fillStyle = '#808080'; bg.fillRect(0, 0, bC.width, bC.height);
+  g.fillStyle = WHITE; g.fillRect(0, 0, W, H); q.fillStyle = 'rgb(0,66,14)'; q.fillRect(0, 0, f.width, f.height);
   for (const left of [true, false]) {
     const s = W / (Z1 - Z0), X = z => (left ? Z1 - z : z - Z0) * s, sy = H / 2 / (Y1 - Y0), Y = y => (left ? 0 : H / 2) + (Y1 - y) * sy;
     g.save(); g.beginPath(); g.rect(0, left ? 0 : H / 2, W, H / 2); g.clip();
+    bg.save(); bg.scale(0.5, 0.5); bg.beginPath(); bg.rect(0, left ? 0 : H / 2, W, H / 2); bg.clip();
     const poly = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([z, y], i) => g[i ? 'lineTo' : 'moveTo'](X(z), Y(y))); g.closePath(); g.fill(); };
-    const line = (z0, y0, z1, y1, a = .3, w = 1.8) => { g.strokeStyle = `rgba(38,44,54,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(X(z0), Y(y0)); g.lineTo(X(z1), Y(y1)); g.stroke(); };
-    // belly gray, then the livery: black tail sweeping forward under a yellow band
+    const line = (z0, y0, z1, y1, a = .34, w = 2.0) => {
+      g.strokeStyle = `rgba(38,44,54,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(X(z0), Y(y0)); g.lineTo(X(z1), Y(y1)); g.stroke();
+      bg.strokeStyle = '#343434'; bg.lineWidth = w * 1.6; bg.beginPath(); bg.moveTo(X(z0), Y(y0)); bg.lineTo(X(z1), Y(y1)); bg.stroke();
+    };
+    // subtle aluminum sheet-to-sheet tone variation along the pressurized barrel
+    const frames = [70, 60, 48, 36, 24, 12, 0, -12, -24, -36, -48];
+    for (let i = 0; i < frames.length - 1; i++) {
+      const x0 = Math.min(X(frames[i]), X(frames[i + 1])), w = Math.abs(X(frames[i]) - X(frames[i + 1]));
+      g.fillStyle = i % 2 ? 'rgba(202,208,218,.06)' : 'rgba(255,255,255,.045)'; g.fillRect(x0, left ? 0 : H / 2, w, H / 2);
+    }
+    // belly gray, plus light runway spray/exhaust weathering toward the gear & aft fuselage
     poly([[82, 8.6], [-34, 8.6], [-60, 12], [-86, 15], [-86, 4], [82, 4]], '#c9ced6');
+    {
+      const gg = g.createLinearGradient(0, Y(9.2), 0, Y(4.2));
+      gg.addColorStop(0, 'rgba(72,64,54,0)'); gg.addColorStop(1, 'rgba(62,56,48,.34)');
+      g.fillStyle = gg; g.fillRect(0, Y(9.2), W, Y(4) - Y(9.2));
+      q.save(); q.scale(1 / F, 1 / F); q.beginPath(); q.rect(0, left ? 0 : H / 2, W, H / 2); q.clip();
+      q.fillStyle = 'rgba(0,122,4,.26)'; q.fillRect(0, Y(8.9), W, Y(4) - Y(8.9));
+      // faint turboprop exhaust soot drift under the wing/nacelle region
+      const sx0 = X(6), sx1 = X(-42), sg = g.createLinearGradient(sx0, 0, sx1, 0);
+      sg.addColorStop(0, 'rgba(28,24,20,.22)'); sg.addColorStop(1, 'rgba(28,24,20,0)');
+      g.fillStyle = sg; g.fillRect(Math.min(sx0, sx1), Y(11.6), Math.abs(sx1 - sx0), 2.4 * sy);
+      q.fillStyle = 'rgba(0,152,2,.32)'; q.fillRect(Math.min(sx0, sx1), Y(11.6), Math.abs(sx1 - sx0), 2.4 * sy);
+      q.restore();
+    }
     const sweep = (d, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(X(-22 + d), Y(4)); g.bezierCurveTo(X(-36 + d), Y(8), X(-46 + d), Y(15), X(-52 + d), Y(24)); g.lineTo(X(-86), Y(24)); g.lineTo(X(-86), Y(4)); g.closePath(); g.fill(); };
     sweep(3.4, YEL); sweep(0, INK);
     // cheat line along the windows' lower edge
     poly([[74, 11.5], [-30, 11.5], [-30, 11.1], [74, 11.1]], YEL);
-    // skin joints
-    for (const z of [70, 60, 48, 36, 24, 12, 0, -12, -24, -36, -48]) line(z, 24, z, 4, .2);
-    line(68, 9.2, -30, 9.2, .16); line(68, 16.4, -40, 16.4, .16);
-    // cabin windows: small, rounded, closely spaced
+    // skin joints & double-row rivet lines
+    for (const z of frames) {
+      line(z, 24, z, 4, .24, 1.9);
+      g.fillStyle = 'rgba(42,48,58,.24)'; bg.fillStyle = '#bababa';
+      for (let y = 5.5; y < 22.5; y += 0.65) for (const o of [-0.36, 0.36]) {
+        g.beginPath(); g.arc(X(z + o), Y(y), 1.4, 0, 7); g.fill();
+        bg.beginPath(); bg.arc(X(z + o), Y(y), 2.0, 0, 7); bg.fill();
+      }
+    }
+    line(68, 9.2, -30, 9.2, .18); line(68, 16.4, -40, 16.4, .18);
+    g.fillStyle = 'rgba(42,48,58,.22)'; bg.fillStyle = '#b4b4b4';
+    for (let z = -38; z < 66; z += 0.9) for (const y of [9.5, 16.1]) {
+      g.beginPath(); g.arc(X(z), Y(y), 1.3, 0, 7); g.fill();
+      bg.beginPath(); bg.arc(X(z), Y(y), 1.8, 0, 7); bg.fill();
+    }
+    // cabin windows: small, rounded, closely spaced, with frame relief on bump
     const glass = (draw, a = '#2d3a48', b = '#5b7186', y0 = 14.6, y1 = 12.6) => {
       const gr = g.createLinearGradient(0, Y(y0), 0, Y(y1)); gr.addColorStop(0, a); gr.addColorStop(1, b); draw(g); g.fillStyle = gr; g.fill(); g.lineWidth = 3; g.strokeStyle = '#8f98a4'; g.stroke();
-      q.save(); q.scale(1 / F, 1 / F); q.beginPath(); q.rect(0, left ? 0 : H / 2, W, H / 2); q.clip(); draw(q); q.fillStyle = 'rgb(0,18,200)'; q.fill(); q.restore();
+      bg.lineWidth = 5; bg.strokeStyle = '#d4d4d4'; draw(bg); bg.stroke(); bg.fillStyle = '#585858'; bg.fill();
+      q.save(); q.scale(1 / F, 1 / F); q.beginPath(); q.rect(0, left ? 0 : H / 2, W, H / 2); q.clip(); draw(q); q.fillStyle = 'rgb(0,12,212)'; q.fill(); q.restore();
     };
     for (let z = 55; z > -36; z -= 3.7) glass(k => { k.beginPath(); k.roundRect(X(z) - .62 * s, Y(14.35), 1.24 * s, 1.75 * sy, .5 * s); });
     // doors: passenger door front left, service door front right, baggage aft
-    const door = (z, w, y0, y1) => { g.strokeStyle = 'rgba(30,36,46,.7)'; g.lineWidth = 3; g.beginPath(); g.roundRect(X(z) - w / 2 * s, Y(y1), w * s, (y1 - y0) * sy, .6 * s); g.stroke(); g.fillStyle = '#8b929d'; g.fillRect(X(z) - .5 * s, Y((y0 + y1) / 2 - .6), 1 * s, .22 * sy); };
+    const door = (z, w, y0, y1) => {
+      g.strokeStyle = 'rgba(30,36,46,.72)'; g.lineWidth = 3.2; g.beginPath(); g.roundRect(X(z) - w / 2 * s, Y(y1), w * s, (y1 - y0) * sy, .6 * s); g.stroke();
+      bg.strokeStyle = '#242424'; bg.lineWidth = 4.5; bg.beginPath(); bg.roundRect(X(z) - w / 2 * s, Y(y1), w * s, (y1 - y0) * sy, .6 * s); bg.stroke();
+      g.fillStyle = '#8b929d'; g.fillRect(X(z) - .5 * s, Y((y0 + y1) / 2 - .6), 1 * s, .22 * sy);
+    };
     door(60.5, 4.2, 7.6, 16.4); door(-30.5, 4.4, 8.6, 16.2);
     // flight deck: two front panes that meet at the centre post, one side pane
     for (const p of [
       [[75.4, 13.2, 0], [73.9, 24, 0], [68.9, 24, 0], [68.7, 16.4], [70.6, 13.9]],
       [[70.1, 13.8], [68.2, 16.5], [65.2, 16.5], [65.4, 14.0]],
     ]) glass(k => outline(k, X, Y, p), '#1d2732', '#4e6377', 17, 13.4);
-    g.fillStyle = 'rgba(20,22,27,.35)'; g.fillRect(Math.min(X(77.2), X(76.9)), Y(24), .3 * s, 20 * sy);            // radome joint
+    g.fillStyle = 'rgba(20,22,27,.42)'; g.fillRect(Math.min(X(77.2), X(76.9)), Y(24), .3 * s, 20 * sy);            // radome joint
+    bg.fillStyle = '#282828'; bg.fillRect(Math.min(X(77.2), X(76.9)), Y(24), .45 * s, 20 * sy);
+    // static port caution circle
+    { const px = X(63.4), py = Y(10.8); g.strokeStyle = 'rgba(185,28,28,.72)'; g.lineWidth = 2.4; g.beginPath(); g.arc(px, py, 9, 0, 7); g.stroke(); g.fillStyle = '#181a1f'; g.beginPath(); g.arc(px, py, 2.8, 0, 7); g.fill(); }
     // writing
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = `800 ${2.5 * sy}px Rajdhani, "Arial Narrow", sans-serif`; g.fillText('HANGAR-X', X(44), Y(17.0));
-    g.fillStyle = '#ffffff'; g.font = `700 ${1.7 * sy}px Rajdhani, sans-serif`; g.fillText('HX400', X(-57.5), Y(16.2));
+    g.font = `700 ${1.7 * sy}px Rajdhani, sans-serif`; g.fillStyle = '#ffffff'; g.fillText('HX400', X(-57.5), Y(16.2));
     g.fillStyle = INK; g.font = `600 ${1.1 * sy}px Rajdhani, sans-serif`; g.fillText('DASH 8 · Q400', X(45), Y(9.7));
-    g.restore();
+    g.restore(); bg.restore();
   }
-  return (skinCache = { map: texture(c, true), fin: texture(f, false) });
+  return (skinCache = { map: texture(c, true), fin: texture(f, false), bump: texture(bC, false) });
 }
-const sv = y => (y - Y0) / (Y1 - Y0) / 2;
+const WX = 73, WZ0 = -8, WZ1 = 18;
+function wingTextures() {
+  if (wingCache) return wingCache;
+  const W = 2048, H = 960, c = canvas(W, H), g = c.getContext('2d'), bC = canvas(W / 2, H / 2), bg = bC.getContext('2d'), f = canvas(W / 2, H / 2), q = f.getContext('2d');
+  const s = W / (2 * WX), sz = H / 2 / (WZ1 - WZ0);
+  g.fillStyle = '#f1f2f5'; g.fillRect(0, 0, W, H); bg.fillStyle = '#808080'; bg.fillRect(0, 0, bC.width, bC.height); q.fillStyle = 'rgb(0,70,12)'; q.fillRect(0, 0, f.width, f.height);
+  for (const top of [true, false]) {
+    const X = x => (top ? WX - x : x + WX) * s, Y = z => (top ? 0 : H / 2) + (WZ1 - z) * sz;
+    const at = (sx, sp, k) => [sx * sp, Q400.le(sp) - Q400.chord(sp) * k];
+    const ln = (p0, p1, a = .28, w = 2) => {
+      g.strokeStyle = `rgba(38,44,54,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(X(p0[0]), Y(p0[1])); g.lineTo(X(p1[0]), Y(p1[1])); g.stroke();
+      bg.strokeStyle = '#363636'; bg.lineWidth = w * 1.4; bg.beginPath(); bg.moveTo(X(p0[0]), Y(p0[1])); bg.lineTo(X(p1[0]), Y(p1[1])); bg.stroke();
+    };
+    g.save(); g.beginPath(); g.rect(0, top ? 0 : H / 2, W, H / 2); g.clip();
+    bg.save(); bg.scale(0.5, 0.5); bg.beginPath(); bg.rect(0, top ? 0 : H / 2, W, H / 2); bg.clip();
+    q.save(); q.scale(0.5, 0.5); q.beginPath(); q.rect(0, top ? 0 : H / 2, W, H / 2); q.clip();
+    if (!top) { g.fillStyle = '#dde1e7'; g.fillRect(0, H / 2, W, H / 2); }
+    for (const sx of [-1, 1]) {
+      // aluminum skin bays & trailing-edge dirt/oil wash
+      const ribs = [8, 18, 26, 36, 46, 56, 66, 70];
+      for (let i = 0; i < ribs.length - 1; i++) {
+        const p0 = at(sx, ribs[i], 0.04), p1 = at(sx, ribs[i + 1], 0.98);
+        g.fillStyle = i % 2 ? 'rgba(202,208,218,.07)' : 'rgba(255,255,255,.03)';
+        g.fillRect(Math.min(X(p0[0]), X(p1[0])), Math.min(Y(p0[1]), Y(p1[1])), Math.abs(X(p1[0]) - X(p0[0])), Math.abs(Y(p1[1]) - Y(p0[1])));
+        ln(at(sx, ribs[i], 0.03), at(sx, ribs[i], 0.99), .22, 1.5);
+      }
+      for (const k of [0.14, 0.34, 0.74]) { let p = at(sx, 8, k); for (let sp = 14; sp <= 70; sp += 6) { const n = at(sx, sp, k); ln(p, n, k > 0.7 ? .52 : .22, k > 0.7 ? 2.6 : 1.6); p = n; } }
+      // rivets along spar lines
+      g.fillStyle = 'rgba(42,48,58,.24)'; bg.fillStyle = '#bababa';
+      for (let sp = 10; sp < 69; sp += 1.0) for (const k of [0.14, 0.34, 0.62]) {
+        const p = at(sx, sp, k); g.beginPath(); g.arc(X(p[0]), Y(p[1]), 1.2, 0, 7); g.fill(); bg.beginPath(); bg.arc(X(p[0]), Y(p[1]), 1.7, 0, 7); bg.fill();
+      }
+      // flap-track grease streaks on the underside + turboprop soot behind nacelle
+      if (!top) for (const sp of [22, 30, 38, 53]) {
+        const p0 = at(sx, sp, 0.56), p1 = at(sx, sp, 0.98), w = sp === 22 ? 2.6 * s : 0.9 * s;
+        const og = g.createLinearGradient(0, Y(p0[1]), 0, Y(p1[1]));
+        og.addColorStop(0, sp === 22 ? 'rgba(32,26,20,.30)' : 'rgba(38,34,28,.22)'); og.addColorStop(1, 'rgba(32,26,20,0)');
+        g.fillStyle = og; g.fillRect(X(p0[0]) - w, Math.min(Y(p0[1]), Y(p1[1])), w * 2, Math.abs(Y(p1[1]) - Y(p0[1])));
+        q.fillStyle = 'rgba(0,152,2,.32)'; q.fillRect(X(p0[0]) - w, Math.min(Y(p0[1]), Y(p1[1])), w * 2, Math.abs(Y(p1[1]) - Y(p0[1])));
+      } else {
+        const fc = at(sx, 36, 0.24); g.fillStyle = '#c9ced6'; g.strokeStyle = 'rgba(30,34,42,.7)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(fc[0]), Y(fc[1]), .65 * s, .65 * sz, 0, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = '#b91c1c'; g.font = `700 ${1.1 * sz}px sans-serif`; g.textAlign = 'center'; g.fillText('JET-A', X(fc[0]), Y(fc[1] - 1.5));
+        const ns = at(sx, 32, 0.68); g.strokeStyle = 'rgba(185,28,28,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(ns[0] - 2.4), Y(ns[1])); g.lineTo(X(ns[0] + 2.4), Y(ns[1])); g.stroke(); g.fillText('NO STEP', X(ns[0]), Y(ns[1] - 1.3));
+      }
+      // yellow tip stripe band
+      g.fillStyle = YEL; const t0 = at(sx, 66.8, 0.01), t1 = at(sx, 69.2, 0.99);
+      g.fillRect(Math.min(X(t0[0]), X(t1[0])), Math.min(Y(t0[1]), Y(t1[1])), Math.abs(X(t1[0]) - X(t0[0])), Math.abs(Y(t1[1]) - Y(t0[1])));
+    }
+    if (!top) { g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${5.2 * sz}px Rajdhani, "Arial Narrow", sans-serif`; g.fillText('HX400', X(44), Y(Q400.le(44) - 6.8)); }
+    g.restore(); bg.restore(); q.restore();
+  }
+  return (wingCache = { map: texture(c, true), bump: texture(bC, false), fin: texture(f, false) });
+}
+const sv = y => (y - Y0) / (Y1 - Y0) / 2, wv = z => (z - WZ0) / (WZ1 - WZ0) / 2;
 const skinUV = geo => project(geo, x => (x > 0 ? (X, y, z) => [(Z1 - z) / (Z1 - Z0), .5 + sv(y)] : (X, y, z) => [(z - Z0) / (Z1 - Z0), sv(y)]));
+const qWingUV = geo => project(geo, (x, ny) => (ny > 0 ? (X, y, z) => [(WX - X) / (2 * WX), .5 + wv(z)] : (X, y, z) => [(X + WX) / (2 * WX), wv(z)]));
 
 // --------------------------------------------------------------- the model ---
 export function buildQ400(opts = {}) {
   const M = newModel(), shell = !!opts.xray, Q = Q400;
   const see = shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {};
-  const sm = (color, r = 0.36, m = 0.05) => mat(color, { r, m, extra: see });
+  const coat = shell ? {} : { clearcoat: 0.68, clearcoatRoughness: 0.18, envMapIntensity: 1.05 };
+  const sm = (color, r = 0.34, m = 0.06) => new THREE.MeshPhysicalMaterial({ color, roughness: r, metalness: m, ...coat, ...see });
   const tag = o => { o.userData.shell = true; if (shell) o.renderOrder = 2; return o; };
   const rod = (p, a, b, r, m, r2 = r) => { const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), o = add(p, new THREE.CylinderGeometry(r2, r, va.distanceTo(vb), 12), m); o.position.copy(va).add(vb).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.sub(va).normalize()); return o; };
   const piv = (p, ctrl, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); g.userData.ctrl = ctrl; p.add(g); return g; };
@@ -77,8 +176,8 @@ export function buildQ400(opts = {}) {
   const { engineX: EX, axisY: AY, propZ: PZ } = Q;
 
   // ---- fuselage: round tube, drooped nose, tail swept up ----
-  const fuse = M.part('Fuselage (foam-board tube, 13.5 cm)', 190), tex = bodyTextures();
-  const bodyM = new THREE.MeshStandardMaterial({ map: tex.map, roughnessMap: tex.fin, metalnessMap: tex.fin, roughness: 1, metalness: 1, ...see });
+  const fuse = M.part('Fuselage (foam-board tube, 13.5 cm)', 190), tex = bodyTextures(), wtex = wingTextures();
+  const bodyM = new THREE.MeshPhysicalMaterial({ map: tex.map, roughnessMap: tex.fin, metalnessMap: tex.fin, bumpMap: tex.bump, bumpScale: 0.11, roughness: 1, metalness: 1, ...coat, ...see });
   const hull = [
     [80.0, 10.6, 0.35, 0.30, 0.35], [79.2, 10.7, 1.80, 1.45, 1.70], [77.0, 10.9, 3.35, 2.70, 3.20], [74.0, 11.2, 4.70, 4.10, 4.60],
     [71.0, 11.6, 5.60, 5.35, 5.50], [67.5, 12.0, 6.30, 6.45, 6.20], [63.0, 12.25, 6.68, 6.72, 6.65], [57.0, 12.3, 6.75, 6.75, 6.75],
@@ -93,11 +192,12 @@ export function buildQ400(opts = {}) {
   add(fuse, new THREE.SphereGeometry(0.4, 14, 10), mat(0xef4444, { r: 0.25, extra: { emissive: 0x7f1d1d } }), 0, 19.05, 28);
 
   // ---- wing ----
-  const wing = M.part('Main wing (142 cm, 0.21 m², spar through the fuselage)', 150), wingM = () => sm(0xf1f2f5, 0.34);
+  const wing = M.part('Main wing (142 cm, 0.21 m², spar through the fuselage)', 150);
+  const wingM = new THREE.MeshPhysicalMaterial({ map: wtex.map, roughnessMap: wtex.fin, metalnessMap: wtex.fin, bumpMap: wtex.bump, bumpScale: 0.085, roughness: 1, metalness: 1, ...coat, ...see });
   const st = s => [s, Q.y(s), Q.le(s), Q.chord(s), 0, afWing];
   const stations = [0, 13, 26, 41, 56, 69].map(st).concat([[70.4, Q.y(70.4) + .05, Q.le(70) - .9, Q.chord(70) * .84, 0, afWing], [71, Q.y(71) + .1, Q.le(71) - 2.4, Q.chord(71) * .5, 0, afWing]]);
   for (const sx of [-1, 1]) {
-    tag(add(wing, wingHalfGeo(stations, sx, true), wingM()));
+    tag(add(wing, qWingUV(wingHalfGeo(stations, sx, true)), wingM));
     add(wing, wingHalfGeo([[0, .02, 0, 0, 0, afWing]].map(() => [27.5, Q.y(27.5) + .03, Q.le(27.5) + .06, 1.5, 0, afTail]).concat([[68.5, Q.y(68.5) + .03, Q.le(68.5) + .05, 1.0, 0, afTail]]), sx, true), mat(0x23262c, { r: 0.7 }));   // de-icing boot
     // flaps (fixed, drawn), aileron (moves)
     for (const [a, b] of [[8.2, 18.2], [26.0, 45.5]]) add(wing, wingHalfGeo([a, b].map(s => [s, Q.y(s) + .02, Q.le(s) - Q.chord(s) * .755, Q.chord(s) * .255, 0, afTail]), sx, true), mat(0xdfe2e8, { r: 0.42 }));

@@ -427,10 +427,11 @@ function buildPlane(kind, opts = {}) {
   const shellM = (color, r = 0.42, m = 0.08) => mat(color, {
     r, m, extra: shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {},
   });
-  // the painted skin (plane-skin.js): windows, doors, stripes, registration
+  // the painted skin (plane-skin.js): windows, doors, panel lines, rivets, weathering & clearcoat reflections
   const skin = planeSkin(isC ? 'cessna' : 'da40'), see = shell ? { transparent: true, opacity: 0.22, depthWrite: false } : {};
-  const bodyM = new THREE.MeshStandardMaterial({ map: skin.body.map, roughnessMap: skin.body.fin, metalnessMap: skin.body.fin, bumpMap: skin.body.bump, bumpScale: 0.08, roughness: 1, metalness: 1, ...see });
-  const wingM = new THREE.MeshStandardMaterial({ map: skin.wing.map, bumpMap: skin.wing.bump, bumpScale: 0.06, roughness: 0.32, metalness: 0.04, ...see });
+  const coat = shell ? {} : { clearcoat: 0.72, clearcoatRoughness: 0.16, envMapIntensity: 1.05 };
+  const bodyM = new THREE.MeshPhysicalMaterial({ map: skin.body.map, roughnessMap: skin.body.fin, metalnessMap: skin.body.fin, bumpMap: skin.body.bump, bumpScale: 0.11, roughness: 1, metalness: 1, ...coat, ...see });
+  const wingM = new THREE.MeshPhysicalMaterial({ map: skin.wing.map, roughnessMap: skin.wing.fin, metalnessMap: skin.wing.fin, bumpMap: skin.wing.bump, bumpScale: 0.085, roughness: 1, metalness: 1, ...coat, ...see });
   const rodAt = (p, a, b, r, m, r2 = r) => { const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), o = add(p, new THREE.CylinderGeometry(r2, r, va.distanceTo(vb), 12), m); o.position.copy(va).add(vb).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize()); return o; };
   const dark = () => mat(0x14171c, { r: 0.75 }), chrome = () => mat(0xc9ced6, { r: 0.18, m: 0.95 });
   // nose: cooling inlets, exhaust pipe, landing light, aerials — the small things that make it an aircraft
