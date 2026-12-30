@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { nacaAirfoil } from './quad-model.js';
 import { $, ALU, CR, CYC, CYL, D2R, DARK, FUEL, PLANES, ROD, STEEL, STROKES, V, YEL, boxer, cycle, insides, mat, mesh, press, rod, sections, slide, stage, still, toggle, whenNear, wire } from './lab3d.js';
+import { buildQ400, buildJet } from './airliners-3d.js';
 
 // ------------------------------------------------------- 1) Whole airplane ---
 const INFO = {
@@ -21,23 +22,56 @@ const INFO = {
   tail: ['Tail', 'The fin and tailplane keep the nose steady. The elevator pitches the nose up and down; the rudder turns it sideways.', 'tail'],
   gear: ['Landing gear', 'Spring legs soften the touchdown. The brakes are on the two main wheels.', 'gear'],
 };
+const INFO_Q400 = {
+  body: ['Pressurized fuselage', 'Long aluminum tube keeping cabin air breathable at 25,000 ft (7.6 km). Holds 78 seats in a 2+2 row layout.', 'fuselage'],
+  wing: ['High straight wing', 'Long straight wing gives strong climb at Addis Ababa (2,350 m) and short runways, while keeping cabin windows clear.', 'wing'],
+  bones: ['Spars and ribs', 'Box spars run all the way through the top of the cabin, carrying both heavy engines and 29 tonnes of takeoff weight.', 'wing'],
+  tank: ['Integral wing fuel tanks', 'Stores ~6,500 L of Jet-A inside the wings, feeding the two turboprop engines right beside them.', 'fuel'],
+  engine: ['2 × PW150A turboprops', 'Each engine is a compact jet core turning a gearbox and a giant propeller — huge thrust per kg of fuel on regional hops!', 'engine'],
+  prop: ['2 × 6-blade props', 'Slow-turning (850–1,020 rpm) wide curved blades stay quiet inside the cabin and pull hard on takeoff & climb.', 'engine'],
+  fire: ['Nacelle firewalls', 'Titanium/stainless firewalls seal each hot engine zone inside the wing nacelles.', 'fuselage'],
+  cabin: ['78-seat pressurized cabin', 'Sound-damped seats with active noise cancellation (ANVS), overhead bins, and a 2-pilot glass flight deck.', 'safety'],
+  lines: ['Hydraulic & control runs', 'Triple-redundant hydraulics and dual mechanical cables run under the cabin floor out to the wings and tall T-tail.', 'controls'],
+  tail: ['Tall T-tail', 'Holds the elevator high above the violent propeller wash — vital when one engine fails on takeoff.', 'tail'],
+  gear: ['Long nacelle landing gear', 'Twin main wheels tuck straight up into the long engine nacelles; twin nose wheels steer on taxi.', 'gear'],
+};
+const INFO_JET = {
+  body: ['Carbon composite fuselage', 'A350 / 787 use lightweight carbon-fiber barrels instead of aluminum: higher cabin humidity, bigger windows, zero rust!', 'fuselage'],
+  wing: ['Swept supercritical wing', 'Swept backward (~32°) for Mach 0.85 cruise! Curved blended winglets cut wingtip drag and save ~4–5% fuel.', 'wing'],
+  bones: ['Composite wing box', 'Carbon-fiber spars and ribs flex noticeably upward in flight — stronger and lighter than metal.', 'wing'],
+  tank: ['Wing + center fuel tanks', 'Stores 126,000–160,000 L of Jet-A — enough to fly 15+ hours nonstop across oceans!', 'fuel'],
+  engine: ['2 × High-bypass turbofans', 'Rolls-Royce Trent XWB / GEnx class: the massive front fan pushes ~85–90% of the air cold around the core (quiet & efficient!).', 'engine'],
+  prop: ['14–22 titanium/carbon fan blades', 'Each spinning front fan swallows over 1 tonne of air every single second!', 'engine'],
+  fire: ['Pylon fire barriers', 'Titanium fire walls & automated fire bottles protect the wing from each under-wing turbofan.', 'fuselage'],
+  cabin: ['Twin-aisle pressurized cabin', '250–350 seats above, massive cargo containers below, air kept at ~6,000 ft comfort altitude at 41,000 ft!', 'safety'],
+  lines: ['Fly-by-wire fiber & hydraulics', 'No heavy cables to the tail: flight computers read pilot side-sticks/yokes and command hydraulic/electric actuators.', 'controls'],
+  tail: ['Swept tail & trimmable stabilizer', 'The entire horizontal stabilizer tilts to trim cruise drag efficiently; triple actuators drive rudder & elevator.', 'tail'],
+  gear: ['Multi-wheel widebody bogies', 'Heavy 4-wheel main bogies spread 250–300 tonnes across the asphalt so the runway doesn\'t crack.', 'gear'],
+};
 function initPlane(host) {
-  const S = stage(host, [62, 34, 78], [0, 15, 2], { min: 14, max: 260 });
-  let kind = 'cessna', model = null, G = {}, ctrl = {}, eng = null, apart = 0, goalApart = 0, xray = false, picked = null, thr = 0.35, th = 0;
+  const S = stage(host, [62, 34, 78], [0, 15, 2], { min: 14, max: 320 });
+  let kind = 'cessna', model = null, G = {}, ctrl = {}, eng = null, custom = null, apart = 0, goalApart = 0, xray = false, picked = null, thr = 0.35, th = 0;
   const inp = { roll: 0, pitch: 0, yaw: 0, flap: 0 };
   const info = $('ac3dPlaneInfo'), chips = $('p3dParts');
+  const getInfo = () => kind === 'q400' ? INFO_Q400 : kind === 'jet' ? INFO_JET : INFO;
 
   function build(k) {
     if (model) { S.scene.remove(model); model.traverse(o => { if (o.isMesh) { o.geometry.dispose(); [].concat(o.material).forEach(m => { if (m.map?.isCanvasTexture && o.geometry.type === 'PlaneGeometry') m.map.dispose(); m.dispose(); }); } }); }
-    kind = k; const P = PLANES[k], src = P.build(); model = new THREE.Group(); G = {}; ctrl = {}; picked = null;
-    // keep only the airplane; the RC electronics stay in Project-C
-    for (const p of src.parts) { const n = /^Fuselage|^Exterior/.test(p.name) ? 'body' : /^Main wing/.test(p.name) ? 'wing' : /tail surfaces/i.test(p.name) ? 'tail' : /^Landing gear/.test(p.name) ? 'gear' : /^Propeller/.test(p.name) ? 'prop' : null; if (n) { (G[n] ||= new THREE.Group()).add(p.g); model.add(G[n]); } }
-    for (const p of ['wing', 'tail', 'gear', 'prop', 'body']) G[p].traverse(o => { if (o.userData.ctrl) ctrl[o.userData.ctrl] = o; });
-    // the flaps are fixed on the RC model: hang them on their hinge here
-    const W = sections(P), [fs] = P.flap, fl = [];
-    G.wing.traverse(o => { if (o.isMesh && o.material.color.getHex() === 0xe6e8ee) fl.push(o); });
-    ctrl.flaps = fl.map(o => { const q = W.at(fs), h = new THREE.Group(); o.geometry.computeBoundingBox(); h.position.set(0, q.y, o.geometry.boundingBox.max.z - 0.2); o.parent.add(h); h.attach(o); return h; });
-    eng = insides(P, model, G);
+    kind = k; model = null; G = {}; ctrl = {}; picked = null; custom = null;
+    if (k === 'q400' || k === 'jet') {
+      custom = k === 'q400' ? buildQ400() : buildJet();
+      model = custom.model; G = custom.G; ctrl = custom.ctrl; eng = custom.eng;
+    } else {
+      const P = PLANES[k], src = P.build(); model = new THREE.Group();
+      // keep only the airplane; the RC electronics stay in Project-C
+      for (const p of src.parts) { const n = /^Fuselage|^Exterior/.test(p.name) ? 'body' : /^Main wing/.test(p.name) ? 'wing' : /tail surfaces/i.test(p.name) ? 'tail' : /^Landing gear/.test(p.name) ? 'gear' : /^Propeller/.test(p.name) ? 'prop' : null; if (n) { (G[n] ||= new THREE.Group()).add(p.g); model.add(G[n]); } }
+      for (const p of ['wing', 'tail', 'gear', 'prop', 'body']) G[p].traverse(o => { if (o.userData.ctrl) ctrl[o.userData.ctrl] = o; });
+      // the flaps are fixed on the RC model: hang them on their hinge here
+      const W = sections(P), [fs] = P.flap, fl = [];
+      G.wing.traverse(o => { if (o.isMesh && o.material.color.getHex() === 0xe6e8ee) fl.push(o); });
+      ctrl.flaps = fl.map(o => { const q = W.at(fs), h = new THREE.Group(); o.geometry.computeBoundingBox(); h.position.set(0, q.y, o.geometry.boundingBox.max.z - 0.2); o.parent.add(h); h.attach(o); return h; });
+      eng = insides(P, model, G);
+    }
     const seenM = new Map();                                    // own copy of every material, so parts can fade and glow alone
     for (const [n, g] of Object.entries(G)) g.traverse(o => {
       if (o.isSprite) o.visible = false;
@@ -45,13 +79,17 @@ function initPlane(host) {
       const key = n + o.material.uuid; if (!seenM.has(key)) { const m = o.material.clone(); m.userData.o = m.opacity; m.userData.t = m.transparent; m.userData.d = m.depthWrite; seenM.set(key, m); } o.material = seenM.get(key);
     });
     S.scene.add(model);
-    chips.innerHTML = Object.keys(INFO).map(n => `<button type="button" class="eng-chip" data-piece="${n}" aria-pressed="false">${INFO[n][0]}</button>`).join('');
+    const curInfo = getInfo();
+    chips.innerHTML = Object.keys(curInfo).map(n => `<button type="button" class="eng-chip" data-piece="${n}" aria-pressed="false">${curInfo[n][0]}</button>`).join('');
     chips.querySelectorAll('button').forEach(b => { b.onclick = () => pick(picked === b.dataset.piece ? null : b.dataset.piece); });
+    if (custom) S.look(goalApart > 0.5 ? custom.maxExplodeCam : custom.cam, custom.target);
     paint(); show();
   }
   const DIR = { prop: [0, 0, 30], engine: [0, 0, 17], fire: [0, 0, 7], tail: [0, 3, -17], cabin: [0, 0, 0], lines: [0, -7, 0] };
   function show() {
-    const U = PLANES[kind].up; for (const n of Object.keys(INFO)) { const d = DIR[n] || [0, U[n] ?? 0, 0]; G[n].position.set(d[0] * apart, d[1] * apart, d[2] * apart); }
+    const U = custom ? custom.up : PLANES[kind].up;
+    const D = custom ? custom.dir : DIR;
+    for (const n of Object.keys(INFO)) { const d = D[n] || [0, U[n] ?? 0, 0]; G[n].position.set(d[0] * apart, d[1] * apart, d[2] * apart); }
     // body: it lifts off the cabin, and the wing goes further out of its way
     G.body.position.y = U.body * apart * (kind === 'cessna' ? 1.05 : 1);
   }
@@ -66,8 +104,8 @@ function initPlane(host) {
   }
   function pick(n) {
     picked = n; paint(); S.controls.autoRotate = false; $('p3dOrbit').setAttribute('aria-pressed', 'false');
-    if (!n) { info.textContent = 'Tap a part to see what it does.'; return; }
-    const [name, text, fam] = INFO[n];
+    if (!n) { info.textContent = custom ? custom.label : 'Tap a part to see what it does.'; return; }
+    const [name, text, fam] = getInfo()[n];
     info.innerHTML = `<b>${name}</b> ${text} <button type="button" class="eng-link" data-open-family="${fam}">More about these parts</button>`;
   }
   // a tap (not a drag) picks a part
@@ -81,7 +119,7 @@ function initPlane(host) {
   });
   S.controls.addEventListener('start', () => { S.controls.autoRotate = false; $('p3dOrbit').setAttribute('aria-pressed', 'false'); });
 
-  document.querySelectorAll('[data-p3d]').forEach(b => { b.onclick = () => { press('[data-p3d]', b); build(b.dataset.p3d); info.textContent = 'Tap a part to see what it does.'; if (goalApart > 0.5) S.look([88, 50, 112], [0, kind === 'cessna' ? 17 : 9, 0]); }; });
+  document.querySelectorAll('[data-p3d]').forEach(b => { b.onclick = () => { press('[data-p3d]', b); build(b.dataset.p3d); info.textContent = custom ? custom.label : 'Tap a part to see what it does.'; if (!custom) S.look(goalApart > 0.5 ? [88, 50, 112] : [62, 34, 78], [0, kind === 'cessna' ? 17 : 9, 0]); }; });
   slide('p3dExplode', v => { goalApart = v / 100; $('p3dExplodeV').textContent = `${v} %`; $('p3dApart').textContent = v > 50 ? 'Put it together' : 'Take it apart'; });
   slide('p3dThr', v => { thr = v / 100; $('p3dThrV').textContent = `${v} %`; });
   for (const k of ['Roll', 'Pitch', 'Yaw']) slide('p3d' + k, v => { inp[k.toLowerCase()] = v / 100; });
@@ -89,7 +127,7 @@ function initPlane(host) {
   toggle($('p3dXray'), on => { xray = on; paint(); });
   S.controls.autoRotate = !still; $('p3dOrbit').setAttribute('aria-pressed', String(!still));
   $('p3dOrbit').onclick = () => { S.controls.autoRotate = !S.controls.autoRotate; $('p3dOrbit').setAttribute('aria-pressed', String(S.controls.autoRotate)); };
-  $('p3dApart').onclick = () => { const i = $('p3dExplode'); i.value = +i.value > 50 ? 0 : 100; i.oninput(); if (+i.value) S.look([88, 50, 112], [0, kind === 'cessna' ? 17 : 9, 0]); else S.look([62, 34, 78], [0, 15, 2]); };
+  $('p3dApart').onclick = () => { const i = $('p3dExplode'); i.value = +i.value > 50 ? 0 : 100; i.oninput(); if (custom) S.look(+i.value ? custom.maxExplodeCam : custom.cam, custom.target); else if (+i.value) S.look([88, 50, 112], [0, kind === 'cessna' ? 17 : 9, 0]); else S.look([62, 34, 78], [0, 15, 2]); };
   const VIEWS = { hero: [[62, 34, 78], [0, 15, 2]], engine: [[20, 21, 50], [0, 14.5, 27], 1], cabin: [[21, 28, 2], [0, 13, 12], 1], wing: [[42, 48, 34], [22, 15, 6], 1], tail: [[24, 26, -66], [0, 17, -34]], gear: [[27, 6, 36], [0, 7, 14]], top: [[0, 150, 1], [0, 15, 0]] };
   document.querySelectorAll('[data-p3dcam]').forEach(b => { b.onclick = () => {
     const [c, t, x] = VIEWS[b.dataset.p3dcam]; S.controls.autoRotate = false; $('p3dOrbit').setAttribute('aria-pressed', 'false');
@@ -104,7 +142,9 @@ function initPlane(host) {
     ctrl.ailR.rotation.x = soft.roll * 0.35; ctrl.ailL.rotation.x = -soft.roll * 0.35;
     ctrl.ele.rotation.x = soft.pitch * 0.42; ctrl.rud.rotation.y = soft.yaw * 0.42; ctrl.nose.rotation.y = -soft.yaw * 0.35;
     for (const f of ctrl.flaps) f.rotation.x = -soft.flap * D2R;
-    th = (th + dt * thr * 16) % CYC; ctrl.prop.rotation.z = th; eng.update(th);
+    th = (th + dt * thr * 16) % CYC;
+    if (ctrl.props) ctrl.props.forEach(p => { p.rotation.z = th; }); else ctrl.prop.rotation.z = th;
+    eng.update(th);
   });
   window.__lab = { plane: { S, get G() { return G; }, ctrl: () => ctrl, pick, soft } };
 }

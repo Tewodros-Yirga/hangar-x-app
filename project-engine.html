@@ -51,7 +51,9 @@
       <a href="#workshop3d">Workshop</a>
       <a href="#tunnel3d">Wind tunnel</a>
       <a href="#engine3d">Engine</a>
+      <a href="#jet3d">Turbine</a>
       <a href="#wing3d">Wing</a>
+      <a href="#compareAir">Compare</a>
       <a href="#systems">Systems</a>
       <a href="#lab">Numbers</a>
       <a href="#videos">Videos</a>
@@ -65,7 +67,7 @@
     <section class="proj-hero" id="overview">
       <div>
         <h1>Aircraft <span>Lab</span></h1>
-        <p>Everything about a real 1 to 5 seat airplane: every part, how it works, and how people build one at home.</p>
+        <p>From a 4-seat Cessna 172 and DA-40, to the <b>Dash 8 Q400</b> regional turboprop, up to modern <b>A350 / 787</b> widebody jets — see every part move in 3D.</p>
         <p class="eng-learn"><b>Dream big, go in steps.</b> This page teaches you how. It is not a building plan: an airplane that carries people needs proven plans, an inspector and the aviation authority. <a href="#roadmap">See your road</a></p>
         <div class="proj-progress" id="engProgress"></div>
       </div>
@@ -78,6 +80,8 @@
         <div class="seg" role="group" aria-label="Airplane">
           <button class="seg-btn" type="button" data-p3d="cessna" aria-pressed="true">Cessna 172</button>
           <button class="seg-btn" type="button" data-p3d="da40" aria-pressed="false">DA-40</button>
+          <button class="seg-btn" type="button" data-p3d="q400" aria-pressed="false">Dash 8 Q400</button>
+          <button class="seg-btn" type="button" data-p3d="jet" aria-pressed="false">A350 / 787</button>
         </div>
       </div>
       <div class="eng-3d-wrap">
@@ -215,6 +219,51 @@
         <p class="eng-cap">The yellow front spar carries the bending. The round nose skin and spar form a closed tube that stops the wing from twisting. Blue is the fuel tank.</p>
       </section>
     </div>
+
+    <!-- 3D TURBOFAN (A350/787) <-> TURBOPROP (Q400) CUTAWAY -->
+    <section class="dz-card proj-card" id="jet3d">
+      <div class="dz-card-head">
+        <h3>Inside a turbine: Q400 &amp; modern jets</h3>
+        <div class="seg" role="group" aria-label="Turbine type">
+          <button class="seg-btn" type="button" data-jtmode="fan" aria-pressed="true">Turbofan (A350 / 787)</button>
+          <button class="seg-btn" type="button" data-jtmode="prop" aria-pressed="false">Turboprop (Q400)</button>
+        </div>
+        <button class="btn sm eng-tog" type="button" id="jtSolid" aria-pressed="false">Close it up</button>
+      </div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas" id="ac3dJet" role="img" aria-label="3D cutaway of a high-bypass turbofan and turboprop engine"><p class="hint eng-3d-fail">Loading the turbine…</p></div>
+        <div class="eng-3d-info" id="jtCap" aria-live="polite">High-bypass turbofan (A350 / 787): ~85–90% of thrust comes from the huge blue bypass fan pushing cold air around the hot core!</div>
+      </div>
+      <div class="eng-3d-ctrl" style="grid-template-columns:auto 1fr 1fr;align-items:center">
+        <button class="btn sm primary" type="button" id="jtPlay">Pause</button>
+        <label class="eng-field"><span>Throttle <b id="jtThrV"></b></span><input id="jtThr" type="range" min="10" max="100" value="55"></label>
+        <label class="eng-field"><span>Pull stages apart <b id="jtExpV"></b></span><input id="jtExp" type="range" min="0" max="100" value="0"></label>
+      </div>
+      <p class="eng-cap"><b>Suck → Squeeze → Bang → Blow — continuously.</b> Cyan inner shaft (<b>N1</b>) drives the fan or propeller. Gold outer shaft (<b>N2</b>) spins faster inside the hot core. Blue dots = cold bypass air; orange dots = hot exhaust.</p>
+    </section>
+
+    <!-- 4-AIRCRAFT CLEAR COMPARISON -->
+    <section class="dz-card proj-card" id="compareAir">
+      <div class="dz-card-head"><h3>How all four airplanes compare</h3><span class="pill">Piston → Turboprop → Jet</span></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table">
+          <thead><tr><th></th><th>Cessna 172</th><th>Diamond DA-40</th><th>Dash 8 Q400</th><th>A350 / 787 Jet</th></tr></thead>
+          <tbody>
+            <tr><th>Seats</th><td>4</td><td>4</td><td>78</td><td>250–350</td></tr>
+            <tr><th>Typical max weight</th><td>1.16 tonnes</td><td>1.28 tonnes</td><td>29.6 tonnes</td><td>250–316 tonnes</td></tr>
+            <tr><th>Engines</th><td>1 × 4-cyl piston (180 hp)</td><td>1 × aero-diesel / piston (168–180 hp)</td><td>2 × turboprop (5,071 shp ea.)</td><td>2 × high-bypass turbofan</td></tr>
+            <tr><th>Fuel</th><td>Avgas 100LL</td><td>Jet-A / Diesel (NG) or Avgas</td><td>Jet-A / Kerosene</td><td>Jet-A / Kerosene</td></tr>
+            <tr><th>Cruise speed</th><td>~226 km/h</td><td>~245–265 km/h</td><td>~667 km/h</td><td>~900–945 km/h (Mach 0.85)</td></tr>
+            <tr><th>Cruise height</th><td>~8,000–12,000 ft</td><td>~10,000–14,000 ft</td><td>25,000 ft (pressurized)</td><td>37,000–43,000 ft (pressurized)</td></tr>
+            <tr><th>Range</th><td>~1,100 km</td><td>~1,300 km</td><td>~2,000 km</td><td>~14,000–16,000 km</td></tr>
+            <tr><th>Structure</th><td>Riveted aluminum</td><td>Fiberglass &amp; carbon fiber</td><td>Aluminum pressurized tube</td><td>Carbon-fiber composite barrel</td></tr>
+            <tr><th>Flight controls</th><td>Steel cables &amp; pulleys</td><td>Pushrods &amp; cables</td><td>Hydraulics + dual cables</td><td>Fly-by-wire computers</td></tr>
+            <tr><th>Wing shape</th><td>High straight + strut</td><td>Low straight, long span</td><td>High straight + T-tail</td><td>Swept back + curved winglet</td></tr>
+            <tr><th>Addis Ababa (2,350 m)</th><td>NA piston loses ~25% power</td><td>Turbo diesel keeps power!</td><td>Strong climb on short strips</td><td>Needs long runway (Bole)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <!-- 3 ANIMATED INTERACTIVE SYSTEM SIMULATORS -->
     <section class="dz-card proj-card" id="systems">
