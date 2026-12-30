@@ -291,7 +291,7 @@ const HX_PROJECTS = (() => {
     ['Plane FC (set NAME VALUE)', 'roll_p / pitch_p', '12 / 14', 'Self-levelling strength. Wobbles in Level: lower; lazy: raise. Tuned in the simulator: check on the first flights.'],
     ['Plane FC', 'pitch_trim', '3°', 'Nose-up angle with the sticks centered in Level. Plane slowly climbs: lower it; sinks: raise it.'],
     ['Plane FC', 'rev_ail / rev_ele / rev_rud', '0', 'Set by the surface check (setup t). In Level, tilt right: the RIGHT aileron must go DOWN.'],
-    ['Plane FC', 'rth_alt_m / circle_r / cruise_thr', '30 m / 35 m / 1620 us', 'Return-home height, circle size and the throttle for automatic flight.'],
+    ['Plane FC', 'rth_alt_m / circle_r / cruise_thr', '30 m / 35 m / 1620 us', 'Return-home height, circle size and the throttle for automatic flight. Type sea-level values: the barometer adds what thin air needs (in Addis about 16 % more throttle and a 25 % wider circle).'],
   ];
 
   const C_TROUBLE = [

@@ -2,6 +2,7 @@
 // and a wind tunnel with calculated airflow.
 import * as THREE from 'three';
 import { $, V, MAT as M, YEL, mat, glow, mesh, box, cyl, ring, ball, bar, pipe, pc, plateShape, ext, bolt, arrow, puff, profile, bendable, labels, frame, dispose, stage, whenNear, still } from './lab3d.js';
+import { EJOBS } from './engine-jobs-3d.js';
 
 const P = Math.PI, G = () => new THREE.Group(), cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), seg = (v, a, b) => { const k = cl((v - a) / (b - a)); return k * k * (3 - 2 * k); }, lerp = (a, b, k) => a + (b - a) * k;
 const two = { side: THREE.DoubleSide }, skin = mat(0xd6dae0, { m: 0.8, r: 0.32, x: two });
@@ -46,15 +47,20 @@ const JOBS = [
     set(v) { const k = cl((v - 0.08) / 0.67), n = k * bags.length, d = k * 0.03, y = x => -d * x * x; B(p => { p.y += y(p.x); }); bags.forEach((o, i) => { const u = cl(n - i), q = o.userData; o.visible = u > 0; o.position.set(q.x + (q.y % 2) * 0.3, 0.42 + q.y * 0.34 + y(q.x) + (1 - u) * 2, 0); o.rotation.z = 0; }); } }; } },
 ];
 
+// "Learn: …" buttons elsewhere on the page: scroll here; the viewer opens the job once it is loaded.
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-ws-open]'); if (!b) return; $('workshop3d').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); let n = 0; const t = setInterval(() => { if (window.__lab?.ws) { window.__lab.ws.open(b.dataset.wsOpen); clearInterval(t); } else if (n++ > 60) clearInterval(t); }, 100); });
+
 whenNear('ws3d', host => {
   const S = stage(host, [4, 4, 8], [0, 0, 0], { min: 1, max: 60, wide: 1.3 }), L = labels(host, S, $('wsLegend')); let cur = null, job = null, v = 0, play = !still, t = 0, wait = 0, capN = -1;
-  $('wsTabs').innerHTML = JOBS.map(j => `<button class="seg-btn" type="button" data-ws="${j.id}" aria-pressed="false">${j.name}</button>`).join('');
+  const ALL = [...JOBS, ...EJOBS], tabs = grp => { $('wsTabs').innerHTML = (grp === 'engine' ? EJOBS : JOBS).map(j => `<button class="seg-btn" type="button" data-ws="${j.id}" aria-pressed="false">${j.name}</button>`).join(''); document.querySelectorAll('[data-wsg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.wsg === grp)); };
+  const open = id => { tabs(EJOBS.some(j => j.id === id) ? 'engine' : 'airframe'); show(id); setPlay(!still); };
+  document.querySelectorAll('[data-wsg]').forEach(b => { b.onclick = () => open((b.dataset.wsg === 'engine' ? EJOBS : JOBS)[0].id); }); tabs('airframe');
   const say = () => { let n = 0; cur.cap.forEach(([a], i) => { if (v >= a) n = i; }); if (n !== capN) { capN = n; $('wsCap').innerHTML = `<b>${n + 1} / ${cur.cap.length}</b> ${cur.cap[n][1]}`; } $('wsRead').textContent = cur.read ? cur.read(v) : ''; };
-  const show = id => { job = JOBS.find(j => j.id === id); if (cur) { S.scene.remove(cur.g); dispose(cur.g); } cur = job.make(); S.scene.add(cur.g); v = still ? 0.6 : 0; capN = -1; cur.set(job.fv ?? 0.97, 0); frame(S, cur.g, cur.dir, true, job.pad || 1); cur.set(v, 0); L.set(cur.lab); $('wsTip').textContent = job.tip; $('wsPart').dataset.openPart = job.part; document.querySelectorAll('[data-ws]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ws === id)); say(); };
+  const show = id => { job = ALL.find(j => j.id === id); if (cur) { S.scene.remove(cur.g); dispose(cur.g); } cur = job.make(); S.scene.add(cur.g); v = still ? 0.6 : 0; capN = -1; cur.set(job.fv ?? 0.97, 0); frame(S, cur.g, cur.dir, true, job.pad || 1); cur.set(v, 0); L.set(cur.lab); $('wsTip').textContent = job.tip; $('wsPart').dataset.openPart = job.part; document.querySelectorAll('[data-ws]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ws === id)); say(); };
   $('wsTabs').onclick = e => { const b = e.target.closest('[data-ws]'); if (b) { show(b.dataset.ws); setPlay(!still); } }; const setPlay = p => { play = p; $('wsPlay').textContent = p ? 'Pause' : 'Play'; }; $('wsPlay').onclick = () => { if (v >= 1) v = 0; setPlay(!play); }; $('wsSeek').oninput = e => { setPlay(false); v = e.target.value / 1000; cur.set(v, t); say(); };
   show('rivet'); setPlay(play);
   S.run(dt => { t += dt; if (play) { if (v >= 1) { wait += dt; if (wait > 2.5) { v = 0; wait = 0; } } else v = Math.min(1, v + dt / 17); $('wsSeek').value = v * 1000; say(); } cur.set(v, t); L.tick(); });
-  (window.__lab ||= {}).ws = { show, set: x => { setPlay(false); v = x; cur.set(v, t); say(); } };
+  (window.__lab ||= {}).ws = { open, show, set: x => { setPlay(false); v = x; cur.set(v, t); say(); } };
 });
 
 // ------------------------------------------------------------------ Wind tunnel ---

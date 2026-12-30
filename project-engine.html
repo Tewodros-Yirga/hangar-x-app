@@ -46,6 +46,7 @@
       <a href="#overview">Overview</a>
       <a href="#plane3d">Airplane</a>
       <a href="#build3d">Build it</a>
+      <a href="#ebuild3d">Build an engine</a>
       <a href="#parts3d">Every part</a>
       <a href="#workshop3d">Workshop</a>
       <a href="#tunnel3d">Wind tunnel</a>
@@ -122,6 +123,30 @@
       </div>
     </section>
 
+    <section class="dz-card proj-card" id="ebuild3d">
+      <div class="dz-card-head"><h3>Build an engine</h3><button class="btn sm eng-tog" type="button" id="ebXray" aria-pressed="false">See inside</button></div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas tall" id="eb3d" role="img" aria-label="3D airplane engine that is put together step by step and then started on a test stand"><p class="hint eng-3d-fail">Loading the engine shop…</p></div>
+        <b class="ws-read" id="ebRead"></b>
+      </div>
+      <div class="l3-legend" id="ebLegend"></div>
+      <div class="bd-bar"><button class="btn sm" type="button" id="ebPrev" aria-label="Previous step">‹ Back</button><button class="btn primary" type="button" id="ebPlay" aria-pressed="false">Play</button><button class="btn sm" type="button" id="ebNext" aria-label="Next step">Next ›</button><input id="ebSeek" type="range" min="0" value="0" aria-label="Move through the engine build"></div>
+      <div class="bd-card eb-card" aria-live="polite">
+        <div><span class="eng-mono" id="ebNo"></span><h4 id="ebName"></h4><p id="ebWhat"></p></div>
+        <div><b>How it goes in</b><p id="ebHow"></p></div>
+        <div class="bd-chk"><b>Check before you go on</b><p id="ebChk"></p></div>
+        <div><b>Can you make it yourself?</b><p><span class="eb-v" id="ebMake"></span></p><p id="ebMakeT"></p></div>
+      </div>
+      <p class="eng-cap eng-learn">This shows the order and the ideas, for an engine like the one in a Cessna 172. Torque, gaps and oil pressure are different for every engine: take them only from its own manual.</p>
+      <h4 class="eb-h">Your road to your own engine</h4>
+      <ol class="eng-road eb-road">
+        <li class="road-step"><b class="road-n">1</b><h4>Take one apart</h4><p>A broken lawn-mower or motorcycle engine. Take it apart, name every part, and make it run again.</p><button class="btn sm" type="button" data-ws-open="valve">Learn: valve seat</button></li>
+        <li class="road-step"><b class="road-n">2</b><h4>Make a small one</h4><p>One cylinder, as big as your fist. Cast and turn it yourself. If it breaks, it breaks on the bench.</p><button class="btn sm" type="button" data-ws-open="cast">Learn: casting</button></li>
+        <li class="road-step"><b class="road-n">3</b><h4>Assemble a proven kit</h4><p>Some airplane engines based on the old Volkswagen are sold as a kit with a manual, for the builder to put together.</p><button class="btn sm" type="button" data-ws-open="gap">Learn: oil gap</button></li>
+        <li class="road-step"><b class="road-n">4</b><h4>Your own design</h4><p>With bought crankshaft, bearings, bolts and ignition. It lives on the test stand for a long time. Only an engineer’s check and many hours can take it off.</p><button class="btn sm" type="button" data-eb-step="18">See the test stand</button></li>
+      </ol>
+    </section>
+
     <section class="dz-card proj-card" id="parts3d">
       <div class="dz-card-head"><h3>Every part, working</h3><span class="pill" id="ptCount"></span></div>
       <div class="pt-grid">
@@ -142,7 +167,7 @@
     </section>
 
     <section class="dz-card proj-card" id="workshop3d">
-      <div class="dz-card-head"><h3>How the joints are made</h3><div class="seg" id="wsTabs" role="group" aria-label="Technique"></div></div>
+      <div class="dz-card-head"><h3>How it is made</h3><div class="seg" role="group" aria-label="Workshop"><button class="seg-btn" type="button" data-wsg="airframe" aria-pressed="true">Airplane</button><button class="seg-btn" type="button" data-wsg="engine" aria-pressed="false">Engine</button></div><div class="seg" id="wsTabs" role="group" aria-label="Technique"></div></div>
       <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="ws3d" role="img" aria-label="3D animation of a workshop technique"><p class="hint eng-3d-fail">Loading the workshop…</p></div><b class="ws-read" id="wsRead"></b></div>
       <div class="l3-legend" id="wsLegend"></div>
       <div class="bd-bar"><button class="btn primary" type="button" id="wsPlay">Pause</button><input id="wsSeek" type="range" min="0" max="1000" value="0" aria-label="Move through the technique"></div>
@@ -423,6 +448,7 @@
   <script src="js/project-engine.js"></script>
   <script type="module" src="js/aircraft-3d.js"></script>
   <script type="module" src="js/build-3d.js"></script>
+  <script type="module" src="js/engine-build-3d.js"></script>
   <script type="module" src="js/parts-view.js"></script>
   <script type="module" src="js/workshop-3d.js"></script>
 </body>
