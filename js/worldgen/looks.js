@@ -71,6 +71,7 @@ export function createLooks(THREE) {
   const terrain = patch(new THREE.MeshLambertMaterial({ color: 0xffffff }), 'terrain', {
     vPars: 'attribute float wet; varying float vWet; varying vec3 vNW;', vNorm: 'vNW=objectNormal;', vBody: 'vWet=wet;',
     fPars: /* glsl */`varying float vWet; varying vec3 vNW; uniform sampler2D uA,uB; uniform mediump sampler2DArray uG; vec3 gN; float gRel;
+      uniform vec2 uWind;
       float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float ih(ivec2 p){ uint h=uint(p.x)*374761393u+uint(p.y)*668265263u; h=(h^(h>>13))*1274126177u; return float((h^(h>>16))&1023u)/1024.; }
       vec4 mat4s(float l, vec2 uv, vec2 gx, vec2 gy, float d){ if(d>3400.) return vec4(.5); float k=smoothstep(60.,500.,d); vec4 a=d<900.?textureGrad(uG,vec3(uv,l),gx,gy):vec4(.5), b=textureGrad(uG,vec3(uv.yx*.137+.31,l),gx.yx*.137,gy.yx*.137); vec4 c=mix(a,b,.35+.45*k); if(d<70.){ vec4 f=textureGrad(uG,vec3(uv*5.3,l),gx*5.3,gy*5.3); c+=(f-.5)*.75*(1.-smoothstep(25.,70.,d)); } return mix(c,vec4(.5),smoothstep(2200.,3400.,d)); }`,
@@ -87,7 +88,7 @@ export function createLooks(THREE) {
       // the airfield: short striped grass beside the runways, longer meadow grass between them, bare earth at the edges
       if(abs(xz.x-70.)<470.&&abs(xz.y-840.)<1220.){ float a0=abs(xz.x), a1=abs(xz.x+250.), a2=abs(xz.x-170.), in1=step(-150.,xz.y)*step(xz.y,1780.), e=mix(200.,min(min(a0-17.5,a1-14.),a2-11.5),in1), cut=1.-smoothstep(30.,31.5,e+(w3.a-.5)*1.5);
         float band=step(.5,fract(xz.x/15.)), along=step(.5,fract(xz.y/120.)); vec3 sh=vec3(.135,.205,.055)*(g.rgb*1.3+.4)*mix(.90,1.14,band)*mix(.97,1.04,along)*(.88+.25*w2.a), lg=mix(vec3(.155,.200,.062),vec3(.235,.235,.090),smoothstep(.36,.74,w2.g*.6+w3.b*.4))*(g.rgb*1.6+.2)*(.70+.6*w3.a);
-        float bl=smoothstep(.55,.70,w2.b*.6+w1.a*.4); if(D<900.){ float fd=texture2D(uWx,xz/3.1).a*texture2D(uWx,xz.yx/1.2+.2).a; lg=mix(lg,w2.r<.5?vec3(.72,.56,.08):vec3(.66,.64,.62),bl*smoothstep(.31,.42,fd)*.8*(1.-smoothstep(150.,900.,D))); }
+        float bl=smoothstep(.55,.70,w2.b*.6+w1.a*.4); if(D<900.){ float fd=texture2D(uWx,xz/3.1).a*texture2D(uWx,xz.yx/1.2+.2).a; lg=mix(lg,w2.r<.5?vec3(.72,.56,.08):vec3(.66,.64,.62),bl*smoothstep(.33,.44,fd)*.6*(1.-smoothstep(150.,900.,D))); }
         grass=mix(lg,sh,cut); grass=mix(grass,vec3(.20,.165,.105)*(g.rgb+.5),smoothstep(1.6,.1,e+w3.r*1.4)*.65*step(-3.,e)); }
       // farmland: patchwork fields, each with its own crop and direction of the rows
       if(farm>.02){ vec2 f=mat2(.955,-.296,.296,.955)*xz; float row=floor(f.y/118.); f.x+=ih(ivec2(row,3))*170.; vec2 S=vec2(150.+90.*ih(ivec2(row,9)),118.); vec2 id=vec2(floor(f.x/S.x),row), e=abs(fract(f/S)-.5)*S; float r=ih(ivec2(id)), r2=ih(ivec2(id)+ivec2(57,91)), ed=min(S.x*.5-e.x,S.y*.5-e.y)+(w3.a-.5)*3.;
@@ -122,6 +123,13 @@ export function createLooks(THREE) {
       // shore: damp sand and pebbles, dark under water
       float sh=1.-smoothstep(.4,2.6,vWet+(w3.a-.5)*1.6); float sea=smoothstep(-6900.,-7300.,xz.y)*step(xz.y,-6900.); sh=max(sh,sea*(1.-smoothstep(3.3,4.6,vWet+(w3.a-.5)*1.4))*(1.-smoothstep(.06,.16,sl))); vec3 sand=mix(mix(vec3(.33,.28,.19),vec3(.22,.2,.165),w3.r),mix(vec3(.66,.55,.38),vec3(.56,.46,.31),w3.r),sea)*(gr.rgb*mix(1.1,.5,sea)+mix(.45,.72,sea)); c=mix(c,sand*mix(.5,1.,smoothstep(-.1,.7,vWet)),sh);
       if(D<150.&&kr<.9){ float d1=texture2D(uWx,xz/1.7).a-.5, d2=texture2D(uWx,xz.yx/.49).a-.5; c*=1.+(d1*.55+d2*.75*(1.-smoothstep(20.,80.,D)))*(1.-smoothstep(60.,150.,D))*(1.-kr)*(1.-.9*pvK); }
+      // grass: grain in three sizes, one for each distance (so it is never a blurry carpet), and close by
+      // standing tufts: three layers of blades, looked at along the view, light at the tips and dark at the roots
+      float gw=(1.-smoothstep(.0,.25,kr))*(1.-smoothstep(.3,.6,forest))*(1.-pvK)*(1.-snow)*(1.-sh)*(1.-.75*farm)*smoothstep(.0,.03,c.g-c.r*.93);
+      if(gw>.02&&D<2600.){ float mx=max(length(X),length(Y)); c*=1.+gw*((texture2D(uWx,xz/2.1).a-.5)*1.1*(1.-smoothstep(50.,160.,D))+(texture2D(uWx,xz.yx/8.7+.3).a-.5)*1.3*smoothstep(12.,70.,D)*(1.-smoothstep(300.,900.,D))+(texture2D(uWx,xz/37.+.6).g-.5)*.8*smoothstep(90.,300.,D)*(1.-smoothstep(1300.,2600.,D)));
+        float nw=gw*(1.-smoothstep(.022,.085,mx)); if(nw>.02){ vec3 V=(vWP-cameraPosition)/D; vec2 st=-V.xz/max(-V.y,.10); float H=.075+.09*w3.a, hit=0., lt=.62; vec3 tc=vec3(.92,1.,.85); vec2 wp=(texture2D(uWx,xz/2.3).rg-.5)*.34+(texture2D(uWx,xz.yx/.61).gb-.5)*.09;
+          for(int i=2;i>=0;i--){ float h=(float(i)+.6)*.33; float ra=float(i)*1.9+.55, rc=cos(ra), rs=sin(ra); vec2 p=mat2(rc,-rs,rs,rc)*(xz+wp+st*h*H+uWind*.012*h*h*sin(uTime*1.7+xz.x*.6+xz.y*.4))/vec2(.040,.055); ivec2 id=ivec2(floor(p)); float r=ih(id), r2=ih(id+ivec2(37,91)); vec2 e=fract(p)-.5-(vec2(r,fract(r*7.3+r2))-.5)*.62; float al=r*6.28; e=vec2(e.x*cos(al)+e.y*sin(al),(e.y*cos(al)-e.x*sin(al))*1.7); if(r2*1.2>h&&length(e)<.56*(1.12-h)){ hit=1.; lt=.68+.68*h+.16*(r-.5); tc=mix(vec3(.82,1.06,.72),vec3(1.16,1.08,.80),r*r2*1.7); break; } }
+          c*=mix(vec3(1.),lt*tc*1.2,nw); } }
       c*=1.-uWet*.35; float cv=cr1*.6+cr2*.4; gRel=mix(mix(g.a*.10,rk.a*1.5,kr),cv*9.*smoothstep(400.,1500.,D),forest*(1.-kr)*smoothstep(400.,900.,D)); gRel=mix(gRel,pvR,step(.5,pvK)); diffuseColor.rgb=c; }`,
     fNorm: /* glsl */`{ vec3 p=vWP-cameraPosition, dx=dFdx(p), dy=dFdy(p); float hx=dFdx(gRel), hy=dFdy(gRel); vec3 r1=cross(dy,gN), r2=cross(gN,dx); float dt=dot(dx,r1); vec3 gd=sign(dt)*(hx*r1+hy*r2); float k=length(gd); gd*=min(1.,abs(dt)*1.1/max(k,1e-9)); normal=normalize((viewMatrix*vec4(normalize(max(abs(dt),1e-9)*gN-gd),0.)).xyz); }` });
   // --- trees: instanced; every tree its own size, turn, tint, and sway ---
@@ -247,7 +255,7 @@ export function createLooks(THREE) {
   // --- roads: lanes are drawn from metres, so paint stays sharp at any distance ---
   const road = patch(new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), 'road', { pull: .003,
     vPars: 'attribute vec3 rd; varying vec3 vR;', vBody: 'vR=rd;', fPars: 'varying vec3 vR; float ln(float x,float c,float w){ float f=fwidth(x)*.8+.001; return (1.-smoothstep(w*.5,w*.5+f,abs(x-c)))*min(1.,w/f); }',
-    fCol: /* glsl */`{ float u=vR.x, s=vR.y, k=vR.z, D=distance(vWP,cameraPosition); float n=texture2D(uWx,vWP.xz/43.).r, n2=texture2D(uWx,vWP.xz/2.3).a; vec3 a=mix(vec3(.075,.077,.081),vec3(.120,.119,.115),n)*(.8+.4*n2); if(D<90.) a*=1.+(texture2D(uWx,vWP.xz/.83).a-.5)*.9*(1.-smoothstep(25.,90.,D)); float p=0., A=abs(u); vec3 pc=vec3(.72,.72,.69); float d1=step(fract(s/12.),.33);
+    fCol: /* glsl */`{ float u=vR.x, s=vR.y, k=vR.z, D=distance(vWP,cameraPosition); float n=texture2D(uWx,vWP.xz/43.).r, n2=texture2D(uWx,vWP.xz/2.3).a; vec3 a=mix(vec3(.075,.077,.081),vec3(.120,.119,.115),n)*(.8+.4*n2); a*=1.+(texture2D(uWx,vWP.xz/1.9).a-.5)*.9*(1.-smoothstep(40.,130.,D))+(texture2D(uWx,vWP.zx/8.3+.3).a-.5)*1.*smoothstep(8.,60.,D)*(1.-smoothstep(260.,700.,D)); float p=0., A=abs(u); vec3 pc=vec3(.72,.72,.69); float d1=step(fract(s/12.),.33);
       float city=1.-smoothstep(1300.,1500.,distance(vWP.xz,vec2(1150.,4450.)));
       if(k>11.5){ a*=.95; }                                          // the middle of a junction: plain asphalt
       else if(k>10.5){ p=step(.5,fract(u/1.1))*step(.12,s)*step(s,.88)*(.8+.3*n2); }   // zebra crossing

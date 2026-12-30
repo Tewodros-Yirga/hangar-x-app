@@ -1450,13 +1450,43 @@ const fpsEl = document.getElementById('fpsMeter');
 // DA-40: G1000 screens, slim bubble-canopy frame (no centre post), centre stick.
 const CK_EYE = { 1: [2.5, 19.6, 18.5], 2: [2.5, 19.2, 17.0], 3: [2.6, 16.9, 62.0] };
 let ck = null, ckTrims = [];                                  // (trims = seats, walls, ceiling: their own fill light is dimmed at night)
+// Cockpit surfaces up close: woven cloth on the light trim, grained vinyl on the dark plastics, fine
+// brush marks on metal. One small noise picture, laid on from the part's own shape: sharp when you lean in.
+let ckNoise = null;
+function ckGrain(m, col, o) {
+  const c = new THREE.Color(col), kind = (o.m ?? 0) > 0.55 ? 2 : c.r * 0.3 + c.g * 0.6 + c.b * 0.1 > 0.2 ? 0 : 1;
+  if ((o.r ?? 0.85) < 0.6 && kind < 2) return;           // knobs, bezels, switches: smooth
+  if (!ckNoise) {                                        // smooth noise that repeats every 256 pixels
+    const N = 256, d = new Uint8Array(N * N * 4), G = 64, r = [0, 1, 2, 3].map(() => Float32Array.from({ length: G * G }, Math.random));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = 0; k < 4; k++) {
+      const u = x / 4, v = y / 4, a = u | 0, b = v | 0, sm = t => t * t * (3 - 2 * t), fx = sm(u - a), fy = sm(v - b), g = (p, q) => r[k][(q % G) * G + p % G];
+      d[(y * N + x) * 4 + k] = 255 * ((g(a, b) * (1 - fx) + g(a + 1, b) * fx) * (1 - fy) + (g(a, b + 1) * (1 - fx) + g(a + 1, b + 1) * fx) * fy);
+    }
+    ckNoise = new THREE.DataTexture(d, N, N); ckNoise.wrapS = ckNoise.wrapT = THREE.RepeatWrapping; ckNoise.magFilter = THREE.LinearFilter; ckNoise.minFilter = THREE.LinearMipmapLinearFilter; ckNoise.generateMipmaps = true; ckNoise.anisotropy = 4; ckNoise.needsUpdate = true;
+  }
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uCk = { value: ckNoise };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCk, vCkN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCk = position; vCkN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uCk; varying vec3 vCk, vCkN; float ckH = 0., ckB = .5;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 q = vCk, n = abs(vCkN); vec2 u = n.y > max(n.x, n.z) ? q.xz : n.x > n.z ? q.zy : q.xy; float px = max(length(dFdx(q)), length(dFdy(q)));
+  ckB = textureLod(uCk, u * .045, 0.).r * .6 + textureLod(uCk, u * .11 + .3, 0.).g * .4;
+  ${kind === 0 ? `float a = 1. - smoothstep(.005, .016, px); vec2 w = u * 118.; float over = step(.5, fract((floor(w.x / 3.14159) + floor(w.y / 3.14159)) * .5)); ckH = (over > .5 ? abs(sin(w.x)) : abs(sin(w.y))) * a; diffuseColor.rgb *= (.90 + .16 * ckB) * (1. + (ckH - .6 * a) * .10);`
+    : kind === 1 ? `float a = 1. - smoothstep(.008, .026, px); vec2 t = vec2(textureLod(uCk, u * .6, 0.).b, textureLod(uCk, u * 1.23 + .4, 0.).a); vec2 r = 1. - abs(t * 2. - 1.); ckH = (1. - r.x * r.x * .7 - r.y * r.y * .3) * a; diffuseColor.rgb *= (.86 + .26 * ckB) * (1. + (ckH - .55 * a) * .16);`
+    : `diffuseColor.rgb *= (.92 + .14 * ckB) * (1. + (texture2D(uCk, u * vec2(1.4, .1)).b - .5) * .16);`} }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (ckB - .5) * .16 - ckH * .06, .05, 1.);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${kind < 2 ? `{ vec3 p = -vViewPosition, dx = dFdx(p), dy = dFdy(p); float h = ckH * ${kind ? '.0020' : '.0009'}, hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float dt = dot(dx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (hx * r1 + hy * r2) * float(gl_FrontFacing ? 1 : -1)); }` : ''}`);
+  };
+  m.customProgramCacheKey = () => 'ckGrain' + kind;
+}
 function buildCockpit(kind) {
   ckTrims = [];
   const [ex, ey, ez] = CK_EYE[kind], g = new THREE.Group();
   // interior surfaces get subtle woven/leather grain + window bounce fill so no wall looks flat plastic
   const trimC = document.createElement('canvas'); trimC.width = trimC.height = 128; { const tg = trimC.getContext('2d'); tg.fillStyle = '#e8e8e8'; tg.fillRect(0, 0, 128, 128); for (let i = 0; i < 2400; i++) { const v = 216 + ((i * 37) % 30); tg.fillStyle = `rgb(${v},${v},${v})`; tg.fillRect((i * 53) & 127, (i * 97) & 127, 2, 2); } }
   const trimTex = new THREE.CanvasTexture(trimC); trimTex.wrapS = trimTex.wrapT = THREE.RepeatWrapping; trimTex.repeat.set(6, 6);
-  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22, ...(o.tex ? { bumpMap: trimTex, bumpScale: 0.015 } : {}) }); ckTrims.push(m); return m; };
+  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: o.m ?? 0.05, side: o.side ?? THREE.FrontSide, emissive: c, emissiveIntensity: 0.22, ...(o.tex ? { bumpMap: trimTex, bumpScale: 0.015 } : {}) }); ckGrain(m, c, o); ckTrims.push(m); return m; };
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); parent.add(o); return o; };
   const rod = (a, b, r, m) => {                          // a cylinder from point a to point b
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
