@@ -1590,15 +1590,25 @@ a.tally-name:hover { color: var(--y); }
 .p3d-thumb { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; background: #161c28; border: 0; padding: 0; cursor: pointer; overflow: hidden; }
 .p3d-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-.p3d-modal { position: fixed; inset: 0; z-index: 3500; background: #0d111a; display: flex; flex-direction: column; }
+.p3d-modal { position: fixed; inset: 0; z-index: 3500; background: #101114; display: flex; flex-direction: column; }
 .p3d-mbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: rgba(16,20,30,.96); border-bottom: 1px solid rgba(241,171,21,.45); }
 .p3d-mbar b { font: 700 18px var(--display); letter-spacing: 1px; color: var(--y); text-transform: uppercase; }
-.p3d-exp { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--display); letter-spacing: .8px; text-transform: uppercase; color: #cfd3da; }
-.p3d-exp input { width: 100px; accent-color: var(--y); }
-.p3d-exp em { font: 700 11px var(--mono); font-style: normal; color: var(--y); min-width: 34px; text-align: right; }
-.p3d-hint { position: fixed; left: 16px; bottom: 16px; z-index: 3505; pointer-events: none; padding: 6px 12px; border-radius: 999px; background: rgba(11,14,22,.72); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.10); font: 500 11px var(--mono); color: #aab2c4; }
-.p3d-hint b { color: var(--y); }
-@media (max-width: 720px) { .p3d-hint { display: none; } }
+/* pulled-apart view: one control at the bottom, name tags with lines to the parts */
+.p3d-dock { position: absolute; left: 50%; translate: -50% 0; bottom: 18px; z-index: 3506; display: flex; align-items: center; gap: 14px; padding: 9px 16px 9px 10px; border-radius: 12px; background: rgba(12,13,16,.9); border: 1px solid rgba(241,171,21,.45); box-shadow: 0 10px 34px rgba(0,0,0,.5); max-width: calc(100vw - 20px); }
+.p3d-dock .btn { min-width: 150px; justify-content: center; white-space: nowrap; }
+.p3d-dock input { width: clamp(90px, 20vw, 260px); accent-color: var(--y); }
+.p3d-tip { font: 500 13px system-ui, sans-serif; color: rgba(255,255,255,.65); white-space: nowrap; }
+.p3d-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3503; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.p3d-lines polyline { fill: none; stroke: rgba(241,171,21,.55); stroke-width: 1.2; }
+.p3d-lines circle { fill: var(--y); }
+.p3d-tags { position: absolute; inset: 0; z-index: 3504; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .3s; }
+.p3d-tags.on, .p3d-lines.on { opacity: 1; visibility: visible; }
+.p3d-tagname { position: absolute; left: 0; top: 0; height: 24px; padding: 0 9px; border-radius: 5px; border: 1px solid rgba(241,171,21,.5); background: rgba(12,13,16,.92); color: #fff; font: 600 13px var(--display, system-ui); letter-spacing: .3px; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.p3d-tagname:hover { background: var(--y); color: #111; }
+@media (max-width: 720px) {
+  .p3d-mbar { gap: 8px; padding: 8px 10px; } .p3d-mbar > b { order: -2; flex: 1; font-size: 15px; } #p3dClose { order: -1; } .p3d-mbar .spacer { display: none; } .p3d-mbar .seg-btn { padding-inline: 9px; }
+  .p3d-part-card { width: max-content; max-width: calc(100vw - 20px); border-radius: 12px; }
+  .p3d-tip { display: none; } .p3d-tagname { height: 19px; font-size: 10.5px; padding: 0 5px; } .p3d-lines circle { r: 2; } }
 
 /* ---------- Aviation HUD Motion, Transitions & Surface Polish (hx-v65) ---------- */
 @keyframes hxPageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -1749,7 +1759,7 @@ body.tab-hidden *, body.tab-hidden *::before, body.tab-hidden *::after {
 }
 .p3d-stage { flex: 1; position: relative; overflow: hidden; }
 .p3d-stage canvas { width: 100% !important; height: 100% !important; display: block; }
-.p3d-part-card { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3510; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 999px; background: rgba(12,15,22,.94); backdrop-filter: blur(12px); border: 1px solid var(--y); color: #fff; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
+.p3d-part-card { position: fixed; left: 50%; bottom: 88px; translate: -50% 0; z-index: 3510; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 999px; background: rgba(12,15,22,.94); backdrop-filter: blur(12px); border: 1px solid var(--y); color: #fff; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
 .p3d-part-card b { font: 700 15px var(--display); color: var(--y); }
 .p3d-part-card span { font: 600 12px var(--mono); color: #cfd3da; }
 

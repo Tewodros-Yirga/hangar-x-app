@@ -31,7 +31,7 @@
 .sg-donewhen:empty { display: none; }
 .sg-esp { margin-top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font: 13px system-ui, sans-serif; }
 .sg-esp[hidden] { display: none; }
-.sg-nav { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.sg-nav { display: flex; gap: 8px; margin: 6px -16px -12px; padding: 8px 16px 12px; align-items: center; position: sticky; bottom: -12px; background: #0a0c10; }
 .sg-nav .sg-steps-btn { margin-right: auto; margin-left: auto; }
 .sg-listpanel { position: absolute; left: 16px; top: 64px; bottom: 16px; width: min(320px, calc(100vw - 32px)); overflow: auto; padding: 8px; border-radius: 12px;
   background: rgba(8,10,14,.95); border: 1px solid rgba(241,171,21,.4); z-index: 2; }
@@ -44,12 +44,16 @@
 .sg-lp-step.done span::before { content: '✓ '; color: #f1ab15; }
 .sg-lp-step.on { background: rgba(241,171,21,.16); color: #fff; outline: 1px solid rgba(241,171,21,.6); }
 /* the button in the 3D inspector's top bar */
-.p3d-solder { margin-inline: auto; border-color: #f1ab15 !important; color: #111 !important; background: linear-gradient(180deg, #ffc23d, #f1ab15) !important; font-weight: 700; box-shadow: 0 0 14px rgba(241,171,21,.35); }
+.p3d-solder { border-color: #f1ab15 !important; color: #111 !important; background: linear-gradient(180deg, #ffc23d, #f1ab15) !important; font-weight: 700; box-shadow: 0 0 14px rgba(241,171,21,.35); }
 .p3d-solder:hover { box-shadow: 0 0 22px rgba(241,171,21,.6); }
 @media (max-width: 640px) {
   .sg-card { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 50vh; padding: 12px; }
+  .sg-nav { margin-inline: -12px; padding-inline: 12px; }
   .sg-card h3 { font-size: 17px; }
-  .sg-check { order: 9; width: 100%; }
+  .sg-bar { gap: 7px; padding: 8px 10px; } .sg-bar .spacer { display: none; }
+  .sg-title { order: -3; flex: 1; } #sgClose { order: -1; } #sgDone { order: -2; }
+  .sg-check:has(.ok) { display: none; } .sg-check { order: 9; width: 100%; }
+  .sg-bar .seg-btn { padding: 6px 9px; }
   .sg-title { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .sg-card { animation: none; } .sg-progress i { transition: none; } }

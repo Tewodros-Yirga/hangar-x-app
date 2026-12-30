@@ -1,6 +1,6 @@
-// quad-model.js — the detailed three.js models of the Hangar-X F450 quad and the DIY
-// transmitter (named, weighed parts). Used by the build manual (project-3d.js) and
-// the 3D flight replay (replay-3d.js).
+// quad-model.js — the detailed three.js models of the Hangar-X F450 quad and the planes
+// (named, weighed parts). Used by the build manual (project-3d.js, assembly.js: with the
+// real boards of the soldering guide), the Sim and the 3D twin. The transmitter: assembly.js.
 // Units: cm. Axes: nose = +z, up = +y, so the quad's RIGHT is -x (same as the 3D tab).
 // Motor numbering (YMFC, as everywhere): 1 front-right CCW, 2 rear-right CW,
 // 3 rear-left CCW, 4 front-left CW. Weights are typical: weigh your own parts.
@@ -36,6 +36,12 @@ function roundedRect(w, d, r) {                     // a rounded rectangle Shape
 }
 // Name a mesh so the 3D inspector can say what it is when a part is taken apart
 const piece = (m, name) => { m.userData.pieceName = name; return m; };
+// A finished board or module (built in mm by solder-guide.js) as a part: pos in cm, turned about y
+function mountPart(M, name, mass, obj, x, y, z, ry = 0) {
+  const g = M.part(name, mass); g.scale.setScalar(0.1); g.position.set(x, y, z); g.rotation.y = ry;
+  while (obj.children.length) g.add(obj.children[0]);
+  return g;
+}
 function circlePath(cx, cy, r) { const p = new THREE.Path(); p.absarc(cx, cy, r, 0, Math.PI * 2, true); return p; }
 // Extrude a shape drawn in plan view (x, z) upwards by h; bottom at y = 0.
 function slab(shape, h, bevel = 0) {
@@ -82,7 +88,7 @@ function buildQuad(opts = {}) {
   }
 
   // Frame: PCB bottom plate (power distribution), top plate, four tapered arms
-  const frame = M.part('F450 frame: plates + 4 arms', 282);
+  const frame = M.part('F450 bottom plate (power board)', 40);
   const bot = roundedRect(12.5, 12.5, 2.2);
   bot.holes.push(circlePath(0, 0, 1.6), circlePath(3.4, 0, 0.9), circlePath(-3.4, 0, 0.9), circlePath(0, 3.4, 0.9), circlePath(0, -3.4, 0.9));
   add(frame, slab(bot, 0.16), mat(COL.pcbGreen, { r: 0.45 }), 0, yBot - 0.16, 0);
@@ -92,13 +98,14 @@ function buildQuad(opts = {}) {
     add(frame, new THREE.BoxGeometry(0.9, 0.04, 0.55), padM, dx * (3.9 + k * 0.9), yBot + 0.01, dz * (3.9 - k * 0.9), 0, Math.atan2(dx, dz), 0);
   add(frame, new THREE.BoxGeometry(1.4, 0.04, 0.7), padM, 0.9, yBot + 0.01, -5.2);
   add(frame, new THREE.BoxGeometry(1.4, 0.04, 0.7), padM, -0.9, yBot + 0.01, -5.2);
+  const topP = M.part('F450 top plate', 26);
   const top = roundedRect(11, 11, 2);
   top.holes.push(circlePath(0, 0, 2.2), circlePath(2.9, 2.9, 0.8), circlePath(-2.9, 2.9, 0.8), circlePath(2.9, -2.9, 0.8), circlePath(-2.9, -2.9, 0.8));
-  add(frame, slab(top, 0.2), mat(COL.char, { r: 0.5 }), 0, yTop, 0);
+  add(topP, slab(top, 0.2), mat(COL.char, { r: 0.5 }), 0, yTop, 0);
 
   // Arms: wide at the body, narrower towards the round motor mount, lightening holes.
   const armShape = (() => {
-    const s = new THREE.Shape(), r0 = 3.8, r1 = R, w0 = 1.9, w1 = 1.15, pad = 1.75;
+    const s = new THREE.Shape(), r0 = 4.4, r1 = R, w0 = 1.9, w1 = 1.15, pad = 1.75;
     s.moveTo(r0, -w0); s.lineTo(r1 - 1.2, -w1); s.absarc(r1, 0, pad, Math.PI + 0.75, Math.PI - 0.75 + 2 * Math.PI, false);
     s.lineTo(r1 - 1.2, w1); s.lineTo(r0, w0); s.lineTo(r0, -w0);
     for (const [cx, r] of [[8.5, 0.95], [12.2, 0.8], [15.6, 0.65]]) s.holes.push(circlePath(cx, 0, r));
@@ -108,9 +115,9 @@ function buildQuad(opts = {}) {
   })();
   const armGeo = slab(armShape, armH, 0.12);
   const MOTORS = [[1, 'front-right', -1, 1, 'ccw'], [2, 'rear-right', -1, -1, 'cw'], [3, 'rear-left', 1, -1, 'ccw'], [4, 'front-left', 1, 1, 'cw']];
-  for (const [n, , dx, dz] of MOTORS) {
+  for (const [n, where, dx, dz] of MOTORS) {
     const front = dz > 0, phi = Math.atan2(-dz, dx);          // rotate +x onto the arm direction
-    const arm = add(frame, armGeo, mat(front ? COL.yellow : COL.black, { r: 0.6 }), 0, yBot, 0);
+    const arm = add(M.part(`F450 arm ${n} (${where})`, 54), armGeo, mat(front ? COL.yellow : COL.black, { r: 0.6 }), 0, yBot, 0);
     arm.rotation.y = phi;
     arm.userData.arm = n;
   }
@@ -181,9 +188,18 @@ function buildQuad(opts = {}) {
   add(pm, new THREE.BoxGeometry(2.4, 0.9, 3.0), mat(COL.pcbBlue, { r: 0.4 }), 0, yBot - 0.7, -7.3);
   add(pm, new THREE.BoxGeometry(1.6, 0.8, 1.2), mat(COL.yellow, { r: 0.5 }), 0, yBot - 2.0, -11.3);
 
-  // Flight controller on the top plate: perfboard, ESP32 DevKit, MPU-6050 at the centre
-  const fc = M.part('Flight controller: ESP32 on perfboard', 18);
   const yT = yTop + 0.2;
+  if (opts.boards) {                                            // the real boards, where the guide mounts them
+    const B = opts.boards;
+    const fcB = mountPart(M, 'Flight controller board (ESP32, IMU, barometer, buzzer, light)', 55, B.fc, 0, yT + 1.08, 1.2);
+    for (const x of [-30, 30]) for (const z of [-37, 37]) piece(add(fcB, new THREE.CylinderGeometry(2.4, 2.4, 10, 10), mat(0xf2f2ee, { r: 0.6 }), x, -5.8, z), '10 mm nylon standoff on foam');
+    mountPart(M, 'Receiver board (Arduino Nano), between the plates', 30, B.rx, 0, yBot + 0.38, 0);
+    mountPart(M, 'Radio (nRF24 PA+LNA + adapter)', 22, B.radio, -4.8, yT + 0.1, 2.2);
+    mountPart(M, 'OLED 0.96" I²C (optional)', 4, B.oled, 4.8, yT + 0.1, 1.2, -Math.PI / 2);
+  }
+  // Flight controller on the top plate: perfboard, ESP32 DevKit, MPU-6050 at the centre
+  if (!opts.boards) {
+  const fc = M.part('Flight controller: ESP32 on perfboard', 18);
   for (const [x, z] of [[2.6, 2.6], [-2.6, 2.6], [2.6, -2.6], [-2.6, -2.6]])
     piece(add(fc, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 10), mat(COL.metal, { m: 0.9, r: 0.3 }), x, yT + 0.45, z), 'M3 nylon standoff (soft mount)');
   piece(add(fc, new THREE.BoxGeometry(6.2, 0.16, 6.2), mat(0x3d5a3a, { r: 0.6 }), 0, yT + 0.95, 0), 'Perfboard (wiring + headers)');
@@ -217,7 +233,7 @@ function buildQuad(opts = {}) {
   piece(add(rx, new THREE.BoxGeometry(1.8, 0.18, 4.3), mat(0x2675bd, { r: 0.4 }), -3.8, yT + 0.12, -0.6), 'Arduino Nano (receiver firmware, PPM out on D2)');
   piece(add(rx, new THREE.BoxGeometry(1.5, 0.15, 2.9), mat(0x28593d, { r: 0.45 }), -3.8, yT + 0.12, 3.0), 'nRF24L01 radio module');
   piece(add(rx, new THREE.CylinderGeometry(0.22, 0.28, 6, 12), mat(COL.black, { r: 0.4 }), -4.5, yT + 3.2, 3.7, -0.25, 0, 0.35), '2.4 GHz antenna');
-  
+  }
 
   // GPS + compass on a folding mast at the back
   const gps = M.part('GPS M8N + compass on mast', 30);
@@ -230,129 +246,6 @@ function buildQuad(opts = {}) {
   const nose = textSprite('FRONT ▲', { w: 300, fg: '#ffffff' }); nose.position.set(0, yTop + 1.2, 16.5); nose.scale.set(6.4, 2.1, 1); nose.userData.helper = true; M.root.add(nose);
   return M;
 }
-
-// --------------------------------------------------------- Transmitter ---
-// Lying on a table, face up; the near side (+z) is where your hands are.
-function buildTransmitter(opts = {}) {
-  const M = newModel(), H = 3.4;
-  // Plan view outline: body with two grips towards you. k scales it (k < 1 = the inner wall line).
-  const outline = (t, k = 1) => {
-    const P = (x, z) => [x * k, z * k + (1 - k) * 1.0];
-    const nx = k < 1 ? 5.4 : 4.4, gx = k < 1 ? 6.2 : 5.6, gz = k < 1 ? 6.9 : 7.6;   // the inner line keeps clear of the notch (it crossed the outer one there)
-    t.moveTo(...P(-8.5, -5.2)); t.lineTo(...P(8.5, -5.2)); t.quadraticCurveTo(...P(10.2, -5.2), ...P(10.2, -3.2));
-    t.lineTo(...P(10.2, 3.4)); t.quadraticCurveTo(...P(10.2, 6.6), ...P(7.6, 7.2)); t.quadraticCurveTo(...P(gx, gz), ...P(nx, 5.8));
-    t.lineTo(...P(-nx, 5.8)); t.quadraticCurveTo(...P(-gx, gz), ...P(-7.6, 7.2)); t.quadraticCurveTo(...P(-10.2, 6.6), ...P(-10.2, 3.4));
-    t.lineTo(...P(-10.2, -3.2)); t.quadraticCurveTo(...P(-10.2, -5.2), ...P(-8.5, -5.2));
-    return t;
-  };
-  const shell = outline(new THREE.Shape());
-  const ring = () => { const r = outline(new THREE.Shape()); r.holes.push(outline(new THREE.Path(), 0.9)); return r; };
-  const caseM = mat(0x3b4354, { r: 0.48 }), yJoin = 1.9;
-  // The case is two halves, like the real one: a tray holding the electronics and a lid carrying the controls.
-  // Explode lifts the lid (and everything mounted on it) straight up, so you can see inside.
-  const lift = g => { g.userData.explode = { dir: [0, 1, 0], mul: 1.7 }; return g; };
-  const tray = M.part('Case bottom (tray)', 70);
-  tray.userData.explode = { dir: [0, -1, 0], mul: 0.25 };
-  add(tray, slab(shell, 0.4, 0.2), caseM, 0, 0, 0);
-  add(tray, slab(ring(), yJoin - 0.4), caseM, 0, 0.4, 0);
-  const body = lift(M.part('Case top (lid with the controls)', 50));
-  add(body, slab(ring(), H - yJoin), caseM, 0, yJoin, 0);
-  add(body, slab(shell, 0.5, 0.1), caseM, 0, H, 0);
-  const face = roundedRect(15.8, 8.4, 1.6);
-  add(body, slab(face, 0.14), mat(0x4e586d, { r: 0.4 }), 0, H + 0.6, -0.4);
-  const logo = decal('HANGAR-X', 5.4, 1.1); logo.position.set(0, H + 0.76, -3.6); body.add(logo);
-
-  // Sticks: RJ1313T-55JB 5 kΩ thumbsticks (what's in the schematic and the parts list), Mode 2.
-  // The pilot holds it from +z, so -x is the pilot's LEFT: throttle/yaw left, roll/pitch right.
-  const yF = H + 0.74;
-  for (const [sx, name] of [[-1, 'Left thumbstick: throttle / yaw (GPIO 33 / 32)'], [1, 'Right thumbstick: roll / pitch (GPIO 36 / 39)']]) {
-    const g = lift(M.part(name, 6));
-    const cx = sx * 5.0, cz = 0.4;
-    add(g, new THREE.CylinderGeometry(1.55, 1.55, 0.06, 40), mat(0x161a22, { r: 0.8 }), cx, yF - 0.02, cz);                 // opening in the lid
-    add(g, new THREE.BoxGeometry(2.0, 0.55, 2.0), mat(0x2a2f38, { r: 0.6 }), cx, yF + 0.2, cz);                              // the module's housing
-    add(g, new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x3a404b, { r: 0.5 }), cx, yF + 0.45, cz);   // gimbal dome
-    add(g, new THREE.CylinderGeometry(0.22, 0.25, 0.7, 12), mat(0x2a2f38, { r: 0.5 }), cx, yF + 1.1, cz);                    // short stem
-    add(g, new THREE.CylinderGeometry(1.05, 0.95, 0.42, 32), mat(0x1d2129, { r: 0.85 }), cx, yF + 1.55, cz);                 // rubber thumb cap
-    add(g, new THREE.TorusGeometry(0.98, 0.06, 8, 32), mat(COL.yellow, { r: 0.4 }), cx, yF + 1.76, cz, Math.PI / 2, 0, 0);
-  }
-
-  // Toggle switches on the far shoulders
-  for (const [x, name, cap] of [[7.2, 'Arm switch', COL.red], [-7.2, 'Mode switch (3-pos)', COL.white], [-5.6, 'Aux switch (3-pos)', COL.yellow]]) {
-    const s = lift(M.part(name, 3));
-    add(s, new THREE.CylinderGeometry(0.45, 0.45, 0.25, 6), mat(COL.metal, { r: 0.3, m: 0.9 }), x, H + 0.72, -4.2);
-    add(s, new THREE.CylinderGeometry(0.12, 0.16, 1.5, 10), mat(COL.metal, { r: 0.2, m: 1 }), x, H + 1.5, -4.45, -0.35, 0, 0);
-    add(s, new THREE.SphereGeometry(0.25, 14, 10), mat(cap, { r: 0.4 }), x, H + 2.2, -4.72);
-  }
-
-  // Antenna at the back right (as the pilot holds it)
-  const ant = lift(M.part('nRF24 PA+LNA antenna', 8));
-  add(ant, new THREE.BoxGeometry(1.3, 1.1, 1.1), mat(COL.char, { r: 0.45 }), 8.6, H + 0.9, -4.6);
-  const stick = new THREE.Group(); stick.position.set(8.6, H + 1.3, -4.6); stick.rotation.set(-0.35, 0, -0.18); ant.add(stick);
-  add(stick, new THREE.CylinderGeometry(0.33, 0.42, 9.5, 16), mat(0x2f3644, { r: 0.38 }), 0, 4.8, 0);
-  add(stick, new THREE.CylinderGeometry(0.36, 0.36, 0.3, 16), mat(COL.yellow, { r: 0.4 }), 0, 9.4, 0);
-  
-
-  // Power slider, status LED, speaker grille (buzzer), optional OLED screen
-  const pw = lift(M.part('Power switch', 2));
-  add(pw, new THREE.BoxGeometry(2.0, 0.08, 0.7), mat(0x222834), 0, yF + 0.0, 2.6);
-  add(pw, new THREE.BoxGeometry(0.7, 0.35, 0.5), mat(COL.yellow, { r: 0.4 }), -0.4, yF + 0.17, 2.6);
-  const led = lift(M.part('Status light (RGB: red GPIO 21, green GPIO 22)', 1));
-  add(led, new THREE.SphereGeometry(0.22, 14, 10), mat(0x34d36a, { r: 0.3, extra: { emissive: 0x1a9c45 } }), 1.6, yF + 0.1, 2.6);
-  const bz = lift(M.part('Buzzer (GPIO 27, through an NPN)', 1));
-  for (let i = 0; i < 4; i++) add(bz, new THREE.BoxGeometry(1.6, 0.05, 0.12), mat(0x222834), 0, yF + 0.02, -2.5 + i * 0.32);
-  const txOled = lift(M.part('OLED 0.96" I²C (optional)', 3));
-  add(txOled, new THREE.BoxGeometry(2.9, 0.14, 2.2), mat(COL.pcbBlue, { r: 0.4 }), 0, yF + 0.08, 0.2);
-  add(txOled, new THREE.BoxGeometry(2.6, 0.10, 1.5), mat(0x162033, { r: 0.25 }), 0, yF + 0.18, 0.2);
-  const tscr = decal('TX 99%  RX 99%', 2.4, 1.2, { fg: '#7ee6ff', bg: '#091420', font: 'bold 64px ui-monospace, monospace' });
-  tscr.position.set(0, yF + 0.24, 0.2); txOled.add(tscr);
-
-  // Fingerprint sensor (pilot lock) and tag reader (aircraft tags): both optional, both on the lid
-  const fin = lift(M.part('Fingerprint sensor: pilot lock (GPIO 34 / 2, optional)', 20));
-  piece(add(fin, new THREE.BoxGeometry(4.4, 1.3, 2.0), mat(0x1b1d22, { r: 0.55 }), 0, H - 0.1, 4.7), 'Fingerprint sensor body (under the lid)');
-  piece(add(fin, new THREE.BoxGeometry(2.0, 0.12, 1.8), mat(COL.metal, { r: 0.3, m: 0.9 }), 0, H + 0.7, 4.7), 'Metal rim');
-  piece(add(fin, new THREE.BoxGeometry(1.6, 0.1, 1.45), mat(0x0c1a2b, { r: 0.12, extra: { emissive: 0x0b3a5c } }), 0, H + 0.76, 4.7), 'Glass: touch here to unlock');
-  const tagR = lift(M.part('Tag reader RC522: aircraft tags (GPIO 12, inside, under the logo)', 9));
-  tagR.userData.explode = { dir: [0, 1, 0], mul: 1.3 };
-  piece(add(tagR, new THREE.BoxGeometry(6.0, 0.16, 4.0), mat(COL.pcbBlue, { r: 0.45 }), 0, H - 0.25, -2.7), 'RC522 board');
-  const loops = [3.4, 3.16, 2.92].map(w => {                           // the antenna loop faces the lid
-    const sq = roundedRect(w, w, 0.2); sq.holes.push(new THREE.Path(roundedRect(w - 0.14, w - 0.14, 0.15).getPoints())); return sq;
-  });
-  piece(add(tagR, slab(loops, 0.04), mat(COL.gold, { m: 0.8, r: 0.3 }), -0.9, H - 0.17, -2.7), 'Antenna loop: hold the tag over it');
-  piece(add(tagR, new THREE.BoxGeometry(0.5, 0.12, 0.5), mat(COL.black, { r: 0.5 }), 1.7, H - 0.12, -2.7), 'MFRC522 chip');
-  piece(add(tagR, new THREE.BoxGeometry(0.25, 0.6, 2.0), mat(COL.gold, { m: 0.8, r: 0.3 }), 2.75, H - 0.55, -2.7), '8 pins (IRQ not used)');
-
-  // Inside the tray: ESP32 DevKit, radio on its 3.3 V adapter, 4×AA holder, wiring.
-  // Each piece is named, so a part taken apart (Explode with it selected) says what you're looking at.
-  const yIn = 0.4;
-  const esp = M.part('ESP32 DevKit (inside)', 10);
-  esp.userData.explode = { dir: [0, 1, 0], mul: 0.9 };
-  piece(add(esp, new THREE.BoxGeometry(5.2, 0.16, 2.8), mat(COL.pcbBlack, { r: 0.5 }), 2.6, yIn + 1.1, -2.6), 'ESP32 DevKit board');
-  piece(add(esp, new THREE.BoxGeometry(1.8, 0.32, 1.6), mat(COL.metal, { r: 0.3, m: 0.9 }), 3.9, yIn + 1.35, -2.6), 'ESP32-WROOM module (shield can)');
-  piece(add(esp, new THREE.BoxGeometry(0.6, 0.05, 1.6), mat(COL.gold, { m: 0.8, r: 0.3 }), 5.0, yIn + 1.22, -2.6), 'PCB antenna (Bluetooth to the app)');
-  piece(add(esp, new THREE.BoxGeometry(0.8, 0.3, 0.9), mat(COL.metal, { r: 0.3, m: 0.9 }), 0.15, yIn + 1.33, -2.6), 'USB port (upload + bench test)');
-  for (const z of [-3.85, -1.35]) piece(add(esp, new THREE.BoxGeometry(4.8, 0.85, 0.25), mat(COL.black, { r: 0.6 }), 2.6, yIn + 0.6, z), 'Pin headers (2 × 15)');
-  const rad = M.part('nRF24 PA+LNA + 3.3 V adapter (inside)', 8);
-  rad.userData.explode = { dir: [0, 1, 0], mul: 1.15 };
-  piece(add(rad, new THREE.BoxGeometry(2.6, 0.16, 2.4), mat(COL.pcbBlack, { r: 0.5 }), -6.6, yIn + 0.9, -2.8), 'nRF adapter board (3.3 V regulator)');
-  piece(add(rad, new THREE.BoxGeometry(0.7, 0.25, 0.5), mat(COL.black, { r: 0.5 }), -6.0, yIn + 1.08, -2.0), 'AMS1117 3.3 V regulator');
-  piece(add(rad, new THREE.CylinderGeometry(0.35, 0.35, 0.7, 16), mat(0x1d2330, { r: 0.4 }), -7.5, yIn + 1.33, -1.9), 'C1 100 µF capacitor');
-  piece(add(rad, new THREE.BoxGeometry(1.6, 0.14, 4.0), mat(COL.pcbGreen, { r: 0.45 }), -6.6, yIn + 1.1, -3.4), 'nRF24L01 PA+LNA module');
-  piece(add(rad, new THREE.BoxGeometry(0.9, 0.2, 1.1), mat(COL.metal, { r: 0.3, m: 0.9 }), -6.6, yIn + 1.27, -3.2), 'PA+LNA amplifier (shield)');
-  piece(add(rad, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 12), mat(COL.gold, { m: 0.8, r: 0.3 }), -7.6, yIn + 1.2, -4.6, Math.PI / 2, 0, 0), 'SMA antenna connector');
-  const bat = M.part('4×AA battery holder (inside, 4.8–6 V)', 95);
-  bat.userData.explode = { dir: [0, 1, 0], mul: 0.45 };
-  piece(add(bat, new THREE.BoxGeometry(5.6, 0.25, 6.0), mat(0x1b1f27, { r: 0.7 }), 0, yIn + 0.12, 2.5), 'Battery holder (4×AA, series)');
-  for (let i = 0; i < 4; i++) {
-    const z = 0.35 + i * 1.45;
-    piece(add(bat, new THREE.CylinderGeometry(0.7, 0.7, 4.9, 24), mat(i % 2 ? 0x2f6b3f : 0x2a5f87, { r: 0.35, m: 0.3 }), 0, yIn + 0.95, z, 0, 0, Math.PI / 2), `AA cell ${i + 1}`);
-    piece(add(bat, new THREE.CylinderGeometry(0.3, 0.3, 0.15, 14), mat(COL.metal, { r: 0.25, m: 0.95 }), (i % 2 ? -1 : 1) * 2.5, yIn + 0.95, z, 0, 0, Math.PI / 2), 'Cell + terminal');
-  }
-  const wire = pts => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 24, 0.09, 8);
-  piece(add(bat, wire([[2.6, yIn + 0.5, 0.3], [3.2, yIn + 1.6, -0.4], [2.0, yIn + 1.5, -1.3]]), mat(COL.red, { r: 0.5 })), 'Battery + to power switch / VIN');
-  piece(add(bat, wire([[2.8, yIn + 0.5, 0.5], [3.6, yIn + 1.4, -0.4], [2.6, yIn + 1.3, -1.3]]), mat(0x15181e, { r: 0.5 })), 'Battery − to GND');
-  return M;
-}
-
 
 // ----------------------------------------------- Cessna 172 & DA-40 planes ---
 // Detailed aerospace lofted 3D models for Project-C (plane flight controller + the same rc-link-new rx_ppm receiver).
@@ -780,10 +673,10 @@ function buildPlane(kind, opts = {}) {
   const esc = M.part('ESC 30A (5 V BEC -> flight controller, receiver, GPS & servos)', 28);
   add(esc, new THREE.BoxGeometry(2.6, 1.0, 5.0), mat(0x2b5fc0, { r: 0.35 }), 0, yThrust - 1.6, 25.5);
   add(esc, new THREE.CylinderGeometry(0.18, 0.18, 6, 8), mat(COL.red), 0.7, yThrust - 1.4, 20.5, Math.PI / 2, 0, 0);
-  const bat = M.part('Battery 3S 2200 mAh (placed at ~29% MAC CG)', 185);
-  add(bat, slab(roundedRect(3.5, 10.6, 0.45), 2.5, 0.12), mat(COL.yellow, { r: 0.45 }), 0, yThrust - 2.2, 12.0);
+  const bat = M.part('Battery 3S 2200 mAh (placed at ~29% MAC CG)', 185), batUp = opts.boards ? (isC ? 0.6 : 2.6) : 0;
+  add(bat, slab(roundedRect(3.5, 10.6, 0.45), 2.5, 0.12), mat(COL.yellow, { r: 0.45 }), 0, yThrust - 2.2 + batUp, 12.0);
   const bLbl = decal('3S 2200', 3.2, 2.2, { fg: '#16171b', font: 'bold 110px Rajdhani, sans-serif' });
-  bLbl.position.set(0, yThrust + 0.34, 12.0); bat.add(bLbl);
+  bLbl.position.set(0, yThrust + 0.34 + batUp, 12.0); bat.add(bLbl);
   const srv = M.part('4 × Micro servos 9 g (2× aileron, elevator, rudder)', 36);
   for (const sx of [-1, 1]) {
     add(srv, new THREE.BoxGeometry(2.3, 1.0, 2.2), mat(0x2563eb), sx * 25, wingRefY - 0.1 + 25 * Math.tan((isC ? 1.8 : 5.0) * Math.PI / 180), wingRefZ - 8.5);   // in the wing: it rises outboard (dihedral), so the servo does too
@@ -803,6 +696,12 @@ function buildPlane(kind, opts = {}) {
   // Plane flight controller (plane-new, target fc): the quad's FC board, in the cabin
   // at the CG; IMU flat on foam; GPS on top where it sees the sky.
   const fcY = yThrust - 1.6, fcZ = isC ? 9.0 : 8.0;
+  if (opts.boards) {
+    const B = opts.boards, floor = isC ? yThrust - 5.2 : yThrust - 2.6;     // DA-40: the wing runs under the floor
+    mountPart(M, 'Flight controller board (ESP32, IMU, barometer, buzzer, light)', 55, B.fc, 0, floor, isC ? 8.6 : 7.6);
+    mountPart(M, 'Receiver board (Arduino Nano)', 30, B.rx, 0, floor, isC ? 16.6 : 15.6);
+    mountPart(M, 'Radio (nRF24 PA+LNA + adapter)', 22, B.radio, 0, yThrust + 1.3, isC ? 1.6 : 1.2);
+  } else {
   const pfc = M.part('Flight controller: ESP32 on perfboard (plane-new fc)', 18);
   pfc.userData.explode = { dir: [0.6, 1, 0], mul: 0.9 };
   piece(add(pfc, new THREE.BoxGeometry(3.4, 0.16, 6.0), mat(0x1f5f3a, { r: 0.55 }), 0, fcY, fcZ), 'Perfboard (servo headers on the back edge)');
@@ -818,11 +717,6 @@ function buildPlane(kind, opts = {}) {
   const pbaro = M.part('Barometer BMP280 (under foam)', 2);
   piece(add(pbaro, new THREE.BoxGeometry(1.0, 0.12, 1.0), mat(0x6c2a8a, { r: 0.4 }), 1.6, fcY - 0.18, fcZ + 4.0), 'BMP280 barometer PCB');
   piece(add(pbaro, new THREE.BoxGeometry(1.1, 0.5, 1.1), mat(0xf2f2f2, { r: 0.9 }), 1.6, fcY + 0.1, fcZ + 4.0), 'Foam (keeps prop wash off)');
-  const pgps = M.part('GPS NEO-6M (on top, sees the sky)', 12);
-  pgps.userData.explode = { dir: [0, 1, 0], mul: 1.2 };
-  const gy = isC ? wingRefY + 0.9 : yThrust + 2.2, gz = isC ? wingRefZ - 9 : 4;   // DA-40: under the canopy
-  piece(add(pgps, new THREE.BoxGeometry(2.6, 0.5, 2.6), mat(0x1b1d22, { r: 0.6 }), 0, gy, gz), 'GPS module');
-  piece(add(pgps, new THREE.BoxGeometry(1.8, 0.25, 1.8), mat(0xc8a24a, { r: 0.35, m: 0.6 }), 0, gy + 0.38, gz), 'Ceramic patch antenna');
   const psig = M.part('Buzzer + status light', 2);
   piece(add(psig, new THREE.CylinderGeometry(0.5, 0.5, 0.5, 14), mat(COL.black, { r: 0.6 }), -1.9, fcY + 0.3, fcZ - 1.0), 'Buzzer (GPIO 13)');
   piece(add(psig, new THREE.SphereGeometry(0.3, 12, 8), mat(0x22c55e, { extra: { emissive: 0x22c55e, emissiveIntensity: 0.8 } }), 1.9, fcY + 0.4, fcZ - 1.0), 'Status light (GPIO 32/33)');
@@ -833,13 +727,19 @@ function buildPlane(kind, opts = {}) {
   piece(add(rx, new THREE.BoxGeometry(1.6, 0.2, 3.0), mat(0x28593d, { r: 0.45 }), 0, yThrust - 0.2, 0.4), 'nRF24L01+ radio + adapter');
   add(rx, new THREE.BoxGeometry(0.46, 0.14, 0.46), mat(COL.pcbBlack, { r: 0.5 }), 0, yThrust - 0.04, 0.6);
   add(rx, new THREE.CylinderGeometry(0.18, 0.22, 6, 12), mat(COL.black, { r: 0.4 }), 0, yThrust + 2.8, -0.8, -0.3, 0, 0);
+  }
+  const pgps = M.part('GPS NEO-6M (on top, sees the sky)', 12);
+  pgps.userData.explode = { dir: [0, 1, 0], mul: 1.2 };
+  const gy = isC ? wingRefY + 0.9 : yThrust + 2.2, gz = isC ? wingRefZ - 9 : 4;   // DA-40: under the canopy
+  piece(add(pgps, new THREE.BoxGeometry(2.6, 0.5, 2.6), mat(0x1b1d22, { r: 0.6 }), 0, gy, gz), 'GPS module');
+  piece(add(pgps, new THREE.BoxGeometry(1.8, 0.25, 1.8), mat(0xc8a24a, { r: 0.35, m: 0.6 }), 0, gy + 0.38, gz), 'Ceramic patch antenna');
   
 
   // Labels (control surfaces & CG)
   for (const [txt, x, y, z, col] of [
     ['AIL (GPIO 25)', -36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'], ['AIL (GPIO 25)', 36, wingRefY + 4.5, wingRefZ - 14, '#f1ab15'],
     ['ELE (26)', 0, (isC ? yThrust + 1.4 : yThrust + 9.2) + 3.2, -37.5, '#7dd3fc'],
-    ['RUD (23)', 0, yThrust + (isC ? 18.5 : 11.4), -39.5, '#c4b5fd'],
+    ['RUD (23)', 0, yThrust + (isC ? 18.5 : 15.6), -39.5, '#c4b5fd'],
     ['ESC (27)', 0, yThrust + 6.5, 36.5, '#6ee7b7'],
     ['CG ~29% MAC', 0, wingRefY + 4.8, 10.5, '#f1ab15'],
   ]) {
@@ -851,4 +751,4 @@ function buildPlane(kind, opts = {}) {
 const buildCessna = (opts = {}) => buildPlane('cessna', opts);
 const buildDa40 = (opts = {}) => buildPlane('da40', opts);
 
-export { buildQuad, buildTransmitter, buildCessna, buildDa40, COL };
+export { buildQuad, buildCessna, buildDa40, COL };

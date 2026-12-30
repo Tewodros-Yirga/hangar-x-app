@@ -40,6 +40,7 @@ const HX_BOM = (() => {
     { id: 'tx-div', pid: 'r-tx', name: 'Resistors 220 kΩ + 100 kΩ (transmitter battery monitor)', n: 1, need: 'req', shop: [['resistor', 1, '220 kΩ'], ['resistor', 1, '100 kΩ']], have: 'yes', sch: ['resistor:220k*1', 'resistor:100k*1'] },
     { id: 'tx-cap100n', pid: 'tx-cap-batt', name: 'Ceramic capacitor 100 nF (code 104), GPIO 35 to GND', n: 1, need: 'req', shop: [['ceramic-capacitor', 1, '100 nF']], have: 'yes', sch: ['capacitor:100nF*1'], note: 'The 68 nF ones you bought (code 683) work here: it only smooths the reading.' },
     { id: 'tx-case', pid: 'case', name: 'Case of the old toy transmitter', n: 1, need: 'req', shop: [], have: 'yes', local: 'reused' },
+    { id: 'tx-boot', pid: 'case', name: 'Push button for the case front (second BOOT button)', n: 1, need: 'req', shop: [], have: 'Use one of the push buttons from the old transmitter.', local: 'reused', note: 'Across the two contacts of the ESP32\'s own BOOT button, so you can calibrate and change pages with the case closed.' },
     BUZ('tx-buzzer', 'tx-buzz', 'transmitter', '3.3 V', 'yes'), NPN('tx-npn', 'tx-npn', 'transmitter', 'GPIO 27'),
     { id: 'tx-finger', pid: 'tx-finger', name: 'Fingerprint sensor, R307 / AS608 type (pilot lock)', n: 1, need: 'opt', shop: [['r307-finger-print-sensor', 1]], alt: [['AS608', 'as608']], have: 'yes', sch: ['finger*1'], ask: 'Read its label before connecting: this board gives it 3.3 V. A 5 V type stays silent.', note: 'The transmitter then arms only after a saved finger touched it. TX → GPIO 34, RX → GPIO 2, 3.3 V, GND. See "Pilot lock" in rc-link-new/WIRING.md.' },
     { id: 'tx-tag', pid: 'tx-tag', name: 'Tag reader RC522 (13.56 MHz) with card and key fob (aircraft tags)', n: 1, need: 'opt', shop: [['rfid', 1]], have: 'yes', sch: ['rc522*1'], note: 'Stick one tag on each aircraft: touching it with the transmitter selects the right model number. 3.3 V only. More tags: the shop sells an "RFID Card"; ask for the 13.56 MHz kind (MIFARE / NTAG), not 125 kHz. See "Aircraft tags" in rc-link-new/WIRING.md.' },
@@ -106,7 +107,7 @@ const HX_BOM = (() => {
     LIPO('fc-lipo', 'lipo3s'), XT('fc-xt60', 'xt60', 'XT60 connectors'),
     { id: 'fc-pm', pid: 'pm', name: 'Power module 5.3 V / 3 A', n: 1, need: 'req', shop: [['power-module', 1]], mass: 15, sch: ['powermod*1'], note: 'Feeds the ESP32 (VIN) and the receiver.', ask: 'Which connectors does it have (XT60)?' },
     CHARGER('fc-charger', 'charger'),
-    { id: 'fc-misc', pid: 'foam', name: 'Soft double-sided foam tape, open-cell foam, 12–14 AWG wire, zip ties', n: 1, need: 'req', shop: [], local: 'hardware or electronics shop', note: 'Foam tape goes under the IMU, open-cell foam over the barometer.' },
+    { id: 'fc-misc', pid: 'foam', name: 'Soft double-sided foam tape, open-cell foam, 12–14 AWG wire, zip ties, 4 nylon M3 standoffs', n: 1, need: 'req', shop: [], local: 'hardware or electronics shop', note: 'Foam tape goes under the IMU, open-cell foam over the barometer.' },
     BAG('fc-bag', 'lipobag'),
   ] };
   const QUADFC = { key: 'fc', title: 'Quad flight controller and sensors', items: fcItems('fc') };

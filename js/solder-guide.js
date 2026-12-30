@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { SCHEMATIC_TEMPLATES, wiringNets } from './schematic-parts.js';
+import { mountScene, mountSteps } from './assembly.js';
 
 const PITCH = 2.54, BT = 1.6, TOP = BT / 2, BOT = -BT / 2, MARGIN = 4;
 const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -134,7 +135,7 @@ function txBoard(gap) {
       radioCable('J6', [14, -76]),
       { id: 'bat', label: BAT, model: 'aa', at: [112, -30], name: '4×AA battery holder',
         wires: [['+', ['SW4', '1'], 'red'], ['-', ['J5', 'GND'], 'black']] },
-      { id: 'psw', label: 'SW4', model: 'toggle', at: [68, -36], name: 'Power switch (SW4)',
+      { id: 'psw', label: 'SW4', model: 'rocker', at: [68, -36], name: 'Power switch (SW4)',
         wires: [['2', ['J5', '+6V'], 'red']] },
       { id: 'oled', label: OLED, model: 'oled', at: [70, -10], name: 'OLED screen 0.96″ (I²C)',
         wires: [['GND', ['J4', 'GND'], 'black'], ['VCC', ['J4', 'VCC'], 'red'], ['SCL', ['J4', 'SCL'], 'white'], ['SDA', ['J4', 'SDA'], 'green']] },
@@ -149,7 +150,7 @@ function txBoard(gap) {
       { id: 'rs', label: R, model: 'stick', at: [74, 42], name: 'Right stick (roll / pitch)',
         wires: [['X1_GND', ['J2', 'ROLL−'], 'black'], ['X2_OUT', ['J2', 'ROLL'], 'yellow'], ['X3_3V3', ['J2', 'ROLL+'], 'red'],
                 ['Y1_GND', ['J2', 'PITCH−'], 'black'], ['Y2_OUT', ['J2', 'PITCH'], 'yellow'], ['Y3_3V3', ['J2', 'PITCH+'], 'red']] },
-      { id: 'sw1', label: 'SW1', model: 'toggle', at: [8, 66], name: 'ARM switch (SW1, 2-position)',
+      { id: 'sw1', label: 'SW1', model: 'rocker', at: [8, 66], name: 'ARM switch (SW1, 2-position)',
         wires: [['1', ['J3', 'ARM'], 'white'], ['2', ['SW2 mode', 'COM'], 'black', 1]] },
       { id: 'sw2', label: 'SW2 mode', model: 'toggle3', at: [30, 66], name: 'MODE switch (SW2, 3-position)',
         wires: [['A', ['J3', 'MODE↑'], 'white'], ['B', ['J3', 'MODE↓'], 'white'], ['COM', ['SW3 aux', 'COM'], 'black', 1]] },
@@ -502,7 +503,7 @@ function makeSteps(board, A, gap) {
       : o.model === 'plug' && o.id === 'bs' ? `One thin wire from battery + (${board.key === 'fc' ? 'the PDB\'s pad' : 'after the XT60'}) to J7. Add a small fuse or keep it short and well insulated: it\'s the full battery voltage.`
       : o.model === 'plug' && o.id === 'pm' ? 'The power module\'s 5 V lead (2 A or more). Check its polarity with the multimeter before plugging it in.'
       : o.model === 'plug4' ? 'A 4-wire cable with a female plug for J1; the other end goes to the flight controller (PPM → GPIO 34 side, TLM → GPIO 4). Unplug TLM while uploading to the Nano.'
-      : /toggle/.test(o.model) ? (o.model === 'toggle3' ? 'Solder the wires to the switch pins, then slide heat-shrink over each joint. A 6-pin switch is two switches in one: use <b>one row of three</b> and leave the other row empty. The middle pin is COM. Check with the multimeter: in the middle position COM beeps to neither side.' : 'Solder one wire to each of the switch\'s 2 pins (either way round), then slide heat-shrink over each joint.') : '';
+      : /toggle|rocker/.test(o.model) ? (o.model === 'toggle3' ? 'Solder the wires to the switch pins, then slide heat-shrink over each joint. A 6-pin switch is two switches in one: use <b>one row of three</b> and leave the other row empty. The middle pin is COM. Check with the multimeter: in the middle position COM beeps to neither side.' : 'Solder one wire to each of the switch\'s 2 pins (either way round), then slide heat-shrink over each joint.') : '';
     steps.push({ phase: 'Harness', title: o.name, view: 'top', off: o.id, frame: 'off',
       text: `${extra}<ul class="sg-list">${lines}</ul>`, done: 'Tug each wire gently: none comes loose; heat-shrink over the joints.' });
   }
@@ -1158,8 +1159,8 @@ function sensorModule(part, G) {
 }
 
 // ---------------------------------------------------------------- 3D: off-board parts (return { obj, pins: {name: Vector3 local} })
-function offModel(o) {
-  const kind = o.model;
+export function offModel(o) {
+  const kind = o.model, below = !!o.below;      // below: the pins point down (mounted under a lid)
   const g = new THREE.Group(), pins = {};
   const pinAt = (n, x, y, z) => { pins[n] = new THREE.Vector3(x, y, z); const p = box(0.64, 4, 0.64, MAT.gold); p.position.set(x, y - 2, z); g.add(p); };
   switch (kind) {
@@ -1171,7 +1172,7 @@ function offModel(o) {
         c.fillStyle = '#5cc8ff'; c.font = '1.8px monospace'; c.fillText('disarmed', 2, 8.5); c.fillText('link TX 100% RX 100%', 2, 11.5); c.fillText('Ready  GPS 12', 2, 14.5);
       });
       scr.position.set(0, 2.3, 2.5); g.add(scr);
-      ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => pinAt(n, (i - 1.5) * PITCH, 6, -12));
+      ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => pinAt(n, (i - 1.5) * PITCH, below ? -2 : 6, -12));
       break;
     }
     case 'finger': {   // R307 / AS608: a block with a glass window, 4 of its wires used
@@ -1195,7 +1196,7 @@ function offModel(o) {
       });
       pcb.position.y = 0.8; g.add(pcb);
       const chip = box(5, 1, 5, MAT.chip); chip.position.set(0, 2.1, -17); g.add(chip);
-      names.forEach((n, i) => pinAt(n, (i - 3.5) * PITCH, 6, -27.5));
+      names.forEach((n, i) => pinAt(n, (i - 3.5) * PITCH, below ? -2 : 6, -27.5));
       break;
     }
     case 'radio': {   // YL-105 adapter lying flat, pins and 2×4 socket up; radio plugged in, standing over it
@@ -1211,7 +1212,7 @@ function offModel(o) {
       mod.position.set(4, 11.2, -20); g.add(mod);
       const shield = box(11, 2.4, 13, MAT.shield); shield.position.set(4, 13, -18); g.add(shield);
       const sma = cyl(2.2, 8, MAT.gold, 16); sma.rotation.x = Math.PI / 2; sma.position.set(4, 12.5, -44); g.add(sma);
-      const ant = cyl(3.6, 108, MAT.ant, 16); ant.position.set(4, 66, -48); g.add(ant);
+      if (!o.noAnt) { const ant = cyl(3.6, 108, MAT.ant, 16); ant.position.set(4, 66, -48); g.add(ant); }
       ['VCC', 'GND'].forEach((n, i) => pinAt(n, -11 + i * PITCH, 9, 8));
       ['CE', 'CSN', 'SCK', 'MOSI', 'MISO', 'IRQ'].forEach((n, i) => pinAt(n, -2.5 + i * PITCH, 9, 8));
       break;
@@ -1231,6 +1232,13 @@ function offModel(o) {
       const lever = cyl(1, 11, MAT.shield, 12); lever.position.set(0, 21, 1.5); lever.rotation.x = 0.35; g.add(lever);
       const names = kind === 'toggle3' ? ['A', 'COM', 'B'] : ['1', '2'];
       names.forEach((n, i) => pinAt(n, 0, -0.5, (i - (names.length - 1) / 2) * 4.7));
+      break;
+    }
+    case 'rocker': {     // KCD11: snaps into an 8.5 × 13.5 mm hole from the front
+      const body = box(8.4, 12, 13.4, MAT.plastic); body.position.y = 6; g.add(body);
+      const rim = box(10.4, 1.4, 15.4, MAT.black); rim.position.y = 12.7; g.add(rim);
+      const cap = box(7, 3, 11, std(0xd93025, 0.4)); cap.position.y = 14; cap.rotation.x = 0.16; g.add(cap);
+      ['1', '2'].forEach((n, i) => pinAt(n, 0, -0.5, (i - 0.5) * 6));
       break;
     }
     case 'aa': {
@@ -1337,9 +1345,10 @@ function bbModuleFor(part, G, gap) {
 
 // ---------------------------------------------------------------- the guide UI
 let ui = null;
-export function openSolderGuide(which = 'tx') {
-  if (ui) { ui.show(which); return; }
-  ui = createUi(); ui.show(which);
+// craft: the aircraft the receiver goes into ('quad', 'cessna' or 'da40')
+export function openSolderGuide(which = 'tx', craft = 'quad') {
+  if (!ui) ui = createUi();
+  ui.show(which, craft);
 }
 
 function createUi() {
@@ -1387,8 +1396,8 @@ function createUi() {
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 500 }); sun.shadow.bias = -0.0005; scene.add(sun);
   const warm = new THREE.DirectionalLight(0xffd58a, 0.7); warm.position.set(-90, 60, -80); scene.add(warm);
   const under = new THREE.DirectionalLight(0xbcd3ff, 0.6); under.position.set(0, -120, 40); scene.add(under);
-  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), std(0x1a2a24, 0.95)); mat.rotation.x = -Math.PI / 2; mat.position.y = -42; mat.receiveShadow = true; scene.add(mat);
-  const matGrid = new THREE.GridHelper(1200, 120, 0x3a5a4a, 0x24382f); matGrid.position.y = -41.9; scene.add(matGrid);
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), std(0x1a2a24, 0.95)); mat.rotation.x = -Math.PI / 2; mat.position.y = -42; mat.receiveShadow = true; scene.add(mat);
+  const matGrid = new THREE.GridHelper(3000, 300, 0x3a5a4a, 0x24382f); matGrid.position.y = -41.9; scene.add(matGrid);
   const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.screenSpacePanning = true;
 
   let board, A, G, steps, idx = 0, boardKey = 'tx', espGap = loadState().espGap || 9, led = loadState().led === 'ca' ? 'ca' : 'cc', finished = false;
@@ -1404,7 +1413,8 @@ function createUi() {
     if (bbMode) { board = withLed(boardKey === 'tx' ? bbTxBoard(espGap) : bbRxBoard(), led); A = bbAnalyse(board); G = bbGeom(); }
     else { board = withLed(normBoard(boardKey === 'tx' ? txBoard(espGap) : boardKey === 'fc' ? fcBoard(espGap) : boardKey === 'pfc' ? planeFcBoard(espGap) : rxBoard()), led); A = analyse(board); G = boardGeom(board); }
     board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
-    steps = bbMode ? makeBbSteps(board, A) : makeSteps(board, A, espGap);
+    dropMount();
+    steps = bbMode ? makeBbSteps(board, A) : [...makeSteps(board, A, espGap), ...mountSteps(boardKey, mountCraft())];
     world = new THREE.Group(); scene.add(world);
     boardGroup = new THREE.Group(); world.add(boardGroup);
     const pcb = bbMode ? buildBreadboardMesh(G) : buildBoardMesh(board, G); pcb.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); boardGroup.add(pcb);
@@ -1528,10 +1538,42 @@ function createUi() {
     $('sgList').textContent = `All ${steps.length} steps`;
   }
 
+  // ---------- the last chapter: into the case, onto the frame, into the plane
+  let craft = 'quad', mount = null, anim = null;
+  const mountCraft = () => (boardKey === 'tx' ? 'tx' : boardKey === 'fc' ? 'quad' : boardKey === 'pfc' ? (craft === 'da40' ? 'da40' : 'cessna') : craft);
+  function dropMount() {
+    if (!mount) return;
+    scene.remove(mount.root); anim = null;
+    mount.root.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { if (!Object.values(MAT).includes(m)) { m.map?.dispose?.(); m.dispose?.(); } }); });
+    mount = null;
+  }
+  function applyMount(a) {
+    if (!mount) { mount = mountScene(mountCraft()); mount.root.position.y = -42 - mount.floor; scene.add(mount.root); mount.setLid(a.lid); }
+    mount.root.visible = true;
+    mount.show(a.ids, a.wires);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) { mount.setLid(a.lid); a.drop.forEach(id => mount.setDrop(id, 0)); return; }
+    a.drop.forEach(id => mount.setDrop(id, 1));
+    anim = { t0: performance.now(), drop: a.drop, lid0: mount.lidT, lid1: a.lid, moved: a.drop.length > 0 };
+  }
+  function stepMount(now) {
+    if (!anim || !mount) return;
+    const e = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    let busy = false;
+    if (anim.lid0 !== anim.lid1) { const k = Math.min(1, (now - anim.t0 - 250) / 1900); if (k > 0) mount.setLid(anim.lid0 + (anim.lid1 - anim.lid0) * e(k), k >= 1); busy = k < 1; }
+    anim.drop.forEach((id, i) => { const k = Math.max(0, Math.min(1, (now - anim.t0 - 350 - i * 260) / 800)); mount.setDrop(id, 1 - e(k)); if (k < 1) busy = true; });
+    if (!busy) { const a = anim; anim = null; if (steps[idx].asm?.wires && a.moved) mount.show(steps[idx].asm.ids, true); }   // wires to the settled parts
+  }
+
   // ---------- step display
   const placedUpTo = i => { const s = new Set(); for (let k = 0; k <= i; k++) if (steps[k].place) s.add(steps[k].place); return s; };
   function apply() {
-    const st = steps[idx], showAll = finished;
+    const st = steps[idx], showAll = finished, asm = showAll ? null : st.asm;
+    boardGroup.visible = !asm; if (mount) mount.root.visible = !!asm; anim = null;
+    if (asm) applyMount(asm);
+    const wide = asm ? 300 : 160; if (sun.shadow.camera.right !== wide) { Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide }); sun.shadow.camera.updateProjectionMatrix(); }
+    scene.fog.near = asm ? 900 : 400; scene.fog.far = asm ? 2600 : 900;
+    $('sgFlip').hidden = bbMode || !!asm;
     const placed = showAll ? new Set(board.parts.map(p => p.ref)) : placedUpTo(idx);
     const wiredUpTo = showAll ? Infinity : steps.slice(0, idx + 1).filter(s => s.link).length;
     for (const [ref, o] of partObjs) {
@@ -1607,6 +1649,13 @@ function createUi() {
   function worldPointsFor(st, showAll) {
     const pts = [];
     const add = v => pts.push(v);
+    if (!showAll && st.asm && mount) {      // where things end up, not where they are flying
+      const keep = mount.lidT; mount.setLid(st.asm.lid, false); st.asm.drop.forEach(id => mount.setDrop(id, 0)); mount.root.updateMatrixWorld(true);
+      const b = new THREE.Box3(), names = mount.match ? mount.match(st.asm.focus) : st.asm.focus;
+      for (const n of names) { const o = mount.objs.get(n); if (o) o.traverse(m => { if (m.isMesh && !m.userData.helper) b.expandByObject(m); }); }
+      mount.setLid(keep, false); if (anim) anim.drop.forEach(id => mount.setDrop(id, 1));
+      if (!b.isEmpty()) return [b.min.clone(), b.max.clone()];
+    }
     const flipNow = flipTo ? -1 : 1;
     const w = v => new THREE.Vector3(v.x * flipNow, v.y * flipNow, v.z);
     if (!showAll && st.focus && st.focus.filter(Boolean).length) st.focus.filter(Boolean).forEach(h => { const p = G.pos(h); add(w(p)); });
@@ -1631,9 +1680,10 @@ function createUi() {
     const pts = worldPointsFor(st, showAll);
     if (!pts.length) pts.push(new THREE.Vector3(-G.W / 2, 0, -G.D / 2), new THREE.Vector3(G.W / 2, 0, G.D / 2));
     const box3 = new THREE.Box3().setFromPoints(pts);
-    const c = box3.getCenter(new THREE.Vector3()), size = Math.max(48, box3.getSize(new THREE.Vector3()).length());
-    const dist = size * 0.47 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 50;
-    const dir = new THREE.Vector3(0.12, 1, 0.62).normalize();
+    const c = box3.getCenter(new THREE.Vector3()), size = Math.max(!showAll && st.asm ? 150 : 48, box3.getSize(new THREE.Vector3()).length());
+    const tall = !showAll && st.asm ? Math.max(1, 0.95 / camera.aspect) : 1;      // phones: the width is what limits
+    const dist = size * 0.47 * tall / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 50;
+    const dir = (!showAll && st.asm ? (mount?.hasLid ? new THREE.Vector3(0.06, 1, st.asm.lid ? 0.55 : 0.95) : new THREE.Vector3(0.75, 0.8, 1)) : new THREE.Vector3(0.12, 1, 0.62)).normalize();
     const to = c.clone().add(dir.multiplyScalar(dist));
     camAnim = { t0: performance.now(), from: camera.position.clone(), to, tFrom: controls.target.clone(), tTo: c };
   }
@@ -1642,6 +1692,7 @@ function createUi() {
   let raf = 0, last = performance.now();
   function loop(now) {
     raf = requestAnimationFrame(loop);
+    stepMount(now);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     // flip the board around its long axis
     flip += (flipTo - flip) * Math.min(1, dt * 5);
@@ -1682,8 +1733,15 @@ function createUi() {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects(boardGroup.children, true).filter(h => h.object.visible && isVisible(h.object));
     const pick = $('sgPick');
+    if (!finished && steps[idx].asm && mount) {      // name the part that was tapped
+      const h = ray.intersectObject(mount.root, true).find(x => x.object.isMesh && isVisible(x.object) && !(x.object.material.opacity < 0.3));
+      let o = h?.object, piece = '', part = '';
+      while (o && !part) { piece ||= o.userData.pieceName || ''; part = o.userData.partName || o.userData.itemName || ''; o = o.parent; }
+      pick.hidden = !(piece || part); pick.innerHTML = [part && `<b>${esc(part)}</b>`, piece && piece !== part && esc(piece)].filter(Boolean).join('<br>');
+      return;
+    }
+    const hits = ray.intersectObjects(boardGroup.children, true).filter(h => h.object.visible && isVisible(h.object));
     if (!hits.length) { pick.hidden = true; return; }
     const hit = hits[0];
     const local = boardGroup.worldToLocal(hit.point.clone());
@@ -1733,7 +1791,7 @@ function createUi() {
   // ---------- controls
   const go = d => {
     if (finished) { finished = false; apply(); return; }
-    if (d > 0 && idx === steps.length - 1) { finished = true; apply(); return; }
+    if (d > 0 && idx === steps.length - 1) { if (steps[idx].asm) { hide(); if (typeof UI !== 'undefined') UI.toast(`${board.title}: finished`, 2600, { icon: 'check' }); return; } finished = true; apply(); return; }
     idx = Math.max(0, Math.min(steps.length - 1, idx + d)); $('sgPick').hidden = true; apply();
   };
   $('sgNext').onclick = () => go(1); $('sgBack').onclick = () => go(-1);
@@ -1754,7 +1812,8 @@ function createUi() {
   document.addEventListener('keydown', onKey, true);
   const ro = new ResizeObserver(resize); ro.observe($('sgStage'));
 
-  function show(which) {
+  function show(which, c = 'quad') {
+    if (c !== craft) { craft = c; if (board && boardKey === which) build(); }
     root.hidden = false; document.body.classList.add('modal-open', 'sg-open');
     if (which !== boardKey || !board) { boardKey = which; build(); }
     idx = Math.min(loadState()[progKey()] || 0, steps.length - 1); finished = false;
@@ -1778,3 +1837,31 @@ export function checkLayouts(gap = 9, led = 'cc') {
   return [...[txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap)].map(b => row(b.key, analyse(withLed(normBoard(b), led)))),
     ...[bbTxBoard(gap), bbRxBoard()].map(b => row(`bb-${b.key}`, bbAnalyse(withLed(b, led))))];
 }
+
+// The finished board as one model (mm, board centre = origin, row 1 towards -z), for the
+// 3D inspector and the "into the case / onto the frame" steps. Same parts, same holes.
+export function boardAssembly(key, { gap = loadState().espGap || 9, led = loadState().led === 'ca' ? 'ca' : 'cc' } = {}) {
+  const make = { tx: txBoard, fc: fcBoard, pfc: planeFcBoard, rx: rxBoard }[key];
+  const board = withLed(normBoard(make(gap)), led), A = analyse(board), G = boardGeom(board), g = new THREE.Group();
+  board.parts.forEach(p => { if (p.kind === 'res' || p.kind === 'ceramic') p.value = A.N.byLabel.get(p.ref)?.props.value || ''; });
+  const name = (o, n) => { o.userData.pieceName = n; g.add(o); return o; };
+  name(buildBoardMesh(board, G), `Perfboard ${board.size}`);
+  for (const part of board.parts) {
+    const o = partModel(part, G);
+    if (o.userData.label) o.remove(o.userData.label);
+    name(o, part.kind === 'male' ? `${part.ref} header: ${part.title}` : part.kind === 'socket' ? `Socket for the ${part.short}` : /esp32|nano/.test(part.kind) ? 'Sockets for the module' : part.kind === 'res' ? `${part.ref}: ${part.value}Ω resistor` : part.kind === 'elco' ? `${part.ref}: ${part.uf} µF capacitor` : part.kind === 'npn' ? 'Q1: buzzer transistor' : part.kind === 'rgb' ? 'Status light' : part.kind === 'buzzer' ? 'Buzzer' : part.ref);
+  }
+  const u1 = board.parts.find(p => p.ref === 'U1');
+  name(u1.kind === 'esp32' ? espModule(u1, G, gap) : nanoModule(u1, G), u1.kind === 'esp32' ? 'ESP32 DevKit' : 'Arduino Nano');
+  board.parts.filter(p => p.kind === 'socket').forEach(p => name(sensorModule(p, G), p.short === 'IMU' ? 'IMU (MPU-6050)' : 'Barometer (BMP280)'));
+  const plug = (ref, n) => { const pin = board.parts.find(p => p.ref === ref)?.pins.find(p => p.n === n); return pin ? G.pos(pin.hole).setY(TOP + 8) : null; };
+  const at = ref => { const P = board.parts.find(p => p.ref === ref).pins.map(p => G.pos(p.hole)); return P.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / P.length); };
+  return { obj: g, board, G, plug, at };
+}
+// Materials here are shared by every part: a model that fades or highlights parts needs its own
+export function ownMaterials(root) {
+  const m = new Map(), own = x => { if (!m.has(x)) m.set(x, x.clone()); return m.get(x); };
+  root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material); });
+  return root;
+}
+export { WIRE_COLOURS, tube, textSprite, canvasTex };
