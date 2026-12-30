@@ -8,16 +8,17 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Hangar-X · Full Aircraft Lab (1–5 Seats)</title>
+<title>Hangar-X · Full Aircraft 3D Lab (1–5 Seats)</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/engine.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body class="design-page project-page eng-page" data-project="engine">
   <header class="topbar">
     <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
     <div class="dz-title">
-      <span class="dz-name">Hangar-X Full Aircraft Lab</span>
-      <span class="dz-sub">1–5 seat passenger aircraft · airframe, wing, tail, controls, gear, engine, avionics &amp; safety</span>
+      <span class="dz-name">Hangar-X Full Aircraft 3D Lab</span>
+      <span class="dz-sub">1–5 seat passenger aircraft · live 3D explode, spinning engine, fuel/elec/pitot sims &amp; videos</span>
     </div>
     <div class="spacer"></div>
     <nav class="tabs" aria-label="Main">
@@ -43,18 +44,19 @@
 
     <nav class="proj-toc" aria-label="Aircraft lab sections">
       <a href="#overview">Overview</a>
+      <a href="#plane3d">3D Aircraft</a>
+      <a href="#engine3d">3D Engine</a>
+      <a href="#wing3d">3D Wing</a>
       <a href="#gallery">Cutaways</a>
+      <a href="#systems">Live Systems</a>
+      <a href="#videos">Videos</a>
       <a href="#explorer">Blueprint</a>
       <a href="#classes">1–5 Seats</a>
-      <a href="#safety">Safety</a>
-      <a href="#principles">Physics</a>
-      <a href="#interactive">Controls &amp; Engine</a>
+      <a href="#lab">Calculators</a>
       <a href="#anatomy">Every Part</a>
       <a href="#build">Build Steps</a>
       <a href="#subs">Substitutions</a>
-      <a href="#lab">Calculators</a>
-      <a href="#clearances">Specs</a>
-      <a href="#trouble">Emergencies</a>
+      <a href="#safety">Safety</a>
       <a href="#roadmap">Roadmap</a>
       <span class="spacer"></span>
       <button class="btn" id="printBtn" type="button">Print</button>
@@ -63,78 +65,168 @@
     <!-- Hero -->
     <section class="proj-hero" id="overview">
       <div>
-        <h1>Full <span>Aircraft Lab</span></h1>
-        <p>Your long-term knowledge manual for understanding and designing real <b>1 to 5 seat passenger aircraft</b> — from ultralights and 2-seat trainers to Cessna 172 / Diamond DA-40 cruisers and a mini 5-seat twin (Q400 concept). Every single system together as one flying machine AND broken down part by part, with cutaway illustrations, interactive controls, weight &amp; balance, Addis Ababa altitude math, and honest material/safety boundaries.</p>
+        <h1>Full <span>Aircraft 3D Lab</span></h1>
+        <p>Explore a real <b>1 to 5 seat passenger aircraft</b> visually — drag, explode, spin the engine, switch tanks, kill the alternator, block the pitot tube, deflect every control surface, and zoom cutaway illustrations.</p>
         <div class="eng-hero-badges">
-          <span class="eng-tag y">1–5 seat human-carrying aircraft</span>
-          <span class="eng-tag b">4 cutaway illustrations</span>
-          <span class="eng-tag g">No RC parts list changes</span>
-          <span class="eng-tag r">Certification &amp; safety marked</span>
+          <span class="eng-tag y">3 live 3D WebGL viewers</span>
+          <span class="eng-tag b">4 HD cutaway plates</span>
+          <span class="eng-tag g">5 interactive simulators</span>
+          <span class="eng-tag r">Video study library</span>
         </div>
         <div class="proj-progress" id="engProgress"></div>
       </div>
       <div class="kpis proj-kpis" id="engKpis"></div>
     </section>
 
+    <!-- 1) HERO 3D FULL-AIRCRAFT EXPLODER -->
+    <section class="dz-card proj-card" id="plane3d">
+      <div class="dz-card-head">
+        <h3>1 · Interactive 3D Full Aircraft — explode, x-ray &amp; fly controls</h3>
+        <div class="seg" role="group" aria-label="3D Aircraft Class">
+          <button class="seg-btn" type="button" data-p3d="c4" aria-pressed="true">4-Seat High-Wing</button>
+          <button class="seg-btn" type="button" data-p3d="c2" aria-pressed="false">1–2 Seat Trainer</button>
+          <button class="seg-btn" type="button" data-p3d="c5" aria-pressed="false">5-Seat Twin (Q400-mini)</button>
+        </div>
+      </div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas" id="ac3dPlane"><p class="hint" style="padding:18px">Loading 3D Aircraft…</p></div>
+        <div class="eng-3d-hud">
+          <div class="eng-3d-info" id="ac3dPlaneInfo">Tap any 3D part on the airplane to inspect it · Drag to orbit · Scroll to zoom</div>
+          <span class="eng-3d-hint">Offline WebGL 3D</span>
+        </div>
+      </div>
+      <div class="eng-3d-cams">
+        <span class="hint" style="margin:0 4px 0 0">Camera:</span>
+        <button class="btn sm" type="button" data-p3dcam="hero">3/4 Hero</button>
+        <button class="btn sm" type="button" data-p3dcam="engine">Engine Bay</button>
+        <button class="btn sm" type="button" data-p3dcam="cockpit">Cockpit</button>
+        <button class="btn sm" type="button" data-p3dcam="wing">Inside Wing</button>
+        <button class="btn sm" type="button" data-p3dcam="tail">Tail</button>
+        <button class="btn sm" type="button" data-p3dcam="gear">Landing Gear</button>
+        <button class="btn sm" type="button" data-p3dcam="top">Top Plan</button>
+        <span class="spacer"></span>
+        <button class="seg-btn" type="button" id="p3dXray" aria-pressed="false">X-Ray Skin</button>
+        <button class="seg-btn" type="button" id="p3dOrbit" aria-pressed="true">Auto-Orbit</button>
+      </div>
+      <div class="eng-3d-ctrl">
+        <label class="eng-field">Explode Layers <b id="p3dExplodeV" class="eng-mono">0%</b><input id="p3dExplode" type="range" min="0" max="100" value="0"></label>
+        <label class="eng-field">Throttle (Prop Spin) <b id="p3dThrV" class="eng-mono">40%</b><input id="p3dThr" type="range" min="0" max="100" value="40"></label>
+        <label class="eng-field">Roll (Ailerons)<input id="p3dRoll" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field">Pitch (Elevator)<input id="p3dPitch" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field">Yaw (Rudder + Wheel)<input id="p3dYaw" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field">Flaps (0–40°)<input id="p3dFlap" type="range" min="0" max="40" value="0"></label>
+      </div>
+    </section>
+
+    <!-- 2) 3D ENGINE + 3) 3D WING SIDE-BY-SIDE -->
+    <section class="eng-grid-2">
+      <div class="dz-card proj-card" id="engine3d">
+        <div class="dz-card-head">
+          <h3>2 · Live 3D 4-Cylinder Aero Engine</h3>
+          <div class="seg" role="group" aria-label="Engine transparency">
+            <button class="seg-btn" type="button" data-e3dmode="cut" aria-pressed="true">Cutaway</button>
+            <button class="seg-btn" type="button" data-e3dmode="xray" aria-pressed="false">X-Ray</button>
+            <button class="seg-btn" type="button" data-e3dmode="solid" aria-pressed="false">Solid</button>
+          </div>
+        </div>
+        <div class="eng-3d-wrap">
+          <div class="eng-3d-canvas sm" id="ac3dEngine"><p class="hint" style="padding:18px">Loading 3D Engine…</p></div>
+          <div class="eng-3d-hud"><div class="eng-3d-info">Watch pistons, rods, crank, <b>2:1 camshaft gear</b>, spark flashes &amp; dual rear magnetos</div></div>
+        </div>
+        <div class="eng-3d-ctrl" style="grid-template-columns:auto 1fr 1fr">
+          <button class="btn sm primary" type="button" id="e3dPlay">Pause</button>
+          <label class="eng-field">Speed <b id="e3dRpmV" class="eng-mono">984 RPM</b><input id="e3dRpm" type="range" min="0" max="100" value="35"></label>
+          <label class="eng-field">Explode Cyls <b id="e3dExplodeV" class="eng-mono">0%</b><input id="e3dExplode" type="range" min="0" max="100" value="0"></label>
+        </div>
+      </div>
+
+      <div class="dz-card proj-card" id="wing3d">
+        <div class="dz-card-head">
+          <h3>3 · Interactive 3D Wing Structural Box</h3>
+          <button class="seg-btn" type="button" id="w3dXray" aria-pressed="false">X-Ray Skin</button>
+        </div>
+        <div class="eng-3d-wrap">
+          <div class="eng-3d-canvas sm" id="ac3dWing"><p class="hint" style="padding:18px">Loading 3D Wing…</p></div>
+          <div class="eng-3d-hud"><div class="eng-3d-info">I-beam main spar, airfoil ribs, D-box, fuel tank, pushrod, aileron &amp; flap</div></div>
+        </div>
+        <div class="eng-3d-ctrl" style="grid-template-columns:1fr 1fr 1fr">
+          <label class="eng-field">Explode <b id="w3dExplodeV" class="eng-mono">55%</b><input id="w3dExplode" type="range" min="0" max="100" value="55"></label>
+          <label class="eng-field">Aileron<input id="w3dAil" type="range" min="-25" max="25" value="0"></label>
+          <label class="eng-field">Flap<input id="w3dFlap" type="range" min="0" max="40" value="0"></label>
+        </div>
+      </div>
+    </section>
+
     <!-- Visual Cutaway Gallery -->
     <section class="dz-card proj-card" id="gallery">
-      <div class="dz-card-head"><h3>Cutaway illustrations — tap any image to zoom</h3><span class="pill accent-cyan">Visual guide</span></div>
+      <div class="dz-card-head"><h3>Cutaway illustrations — tap any image to zoom</h3><span class="pill accent-cyan">4 high-res plates</span></div>
       <div class="eng-gallery" id="engGallery"></div>
     </section>
 
-    <!-- Whole-Aircraft Interactive Blueprint Explorer -->
-    <section class="dz-card proj-card" id="explorer">
-      <div class="dz-card-head">
-        <h3>Whole-aircraft interactive blueprint</h3>
-        <div class="seg" role="group" aria-label="Aircraft layout">
-          <button class="seg-btn" type="button" data-bp="c4" aria-pressed="true">4-Seat High-Wing</button>
-          <button class="seg-btn" type="button" data-bp="c2" aria-pressed="false">1–2 Seat Trainer</button>
-          <button class="seg-btn" type="button" data-bp="c5" aria-pressed="false">5-Seat Twin (Q400-mini)</button>
+    <!-- 3 ANIMATED INTERACTIVE SYSTEM SIMULATORS -->
+    <section class="dz-card proj-card" id="systems">
+      <div class="dz-card-head"><h3>Interactive system flow simulators — break them to learn!</h3><span class="pill accent-emerald">Live schematics</span></div>
+      <div class="eng-grid-3">
+        <!-- Fuel System Simulator -->
+        <div class="eng-sim-box">
+          <div class="eng-sim-bar"><b style="font:700 14.5px var(--display);letter-spacing:.6px;color:var(--y)">FUEL FLOW SYSTEM</b></div>
+          <svg id="engFuelSvg" viewBox="0 0 360 220" role="img" aria-label="Interactive aircraft fuel flow diagram"></svg>
+          <div class="eng-sim-bar">
+            <div class="seg" role="group" aria-label="Fuel tank selector">
+              <button class="seg-btn" type="button" data-fuel="both" aria-pressed="true">Both</button>
+              <button class="seg-btn" type="button" data-fuel="left" aria-pressed="false">Left</button>
+              <button class="seg-btn" type="button" data-fuel="right" aria-pressed="false">Right</button>
+              <button class="seg-btn" type="button" data-fuel="off" aria-pressed="false">OFF</button>
+            </div>
+            <button class="seg-btn" type="button" id="engBoost" aria-pressed="true">Pump ON</button>
+          </div>
+          <p class="eng-phase-desc" id="engFuelMsg"></p>
+        </div>
+
+        <!-- Electrical Bus Simulator -->
+        <div class="eng-sim-box">
+          <div class="eng-sim-bar"><b style="font:700 14.5px var(--display);letter-spacing:.6px;color:#38bdf8">ELECTRICAL BUS (12V/28V)</b></div>
+          <svg id="engElecSvg" viewBox="0 0 360 220" role="img" aria-label="Interactive aircraft electrical bus diagram"></svg>
+          <div class="eng-sim-bar">
+            <button class="seg-btn" type="button" id="engBatSw" aria-pressed="true">Master ON</button>
+            <button class="seg-btn" type="button" id="engAltSw" aria-pressed="true">Alternator OK</button>
+            <button class="seg-btn" type="button" id="engAvSw" aria-pressed="true">Avionics ON</button>
+          </div>
+          <p class="eng-phase-desc" id="engElecMsg"></p>
+        </div>
+
+        <!-- Pitot-Static Simulator -->
+        <div class="eng-sim-box">
+          <div class="eng-sim-bar"><b style="font:700 14.5px var(--display);letter-spacing:.6px;color:#6ee7b7">PITOT-STATIC INSTRUMENTS</b></div>
+          <svg id="engPitotSvg" viewBox="0 0 360 220" role="img" aria-label="Interactive pitot-static system diagram"></svg>
+          <div class="eng-sim-bar">
+            <button class="seg-btn" type="button" id="engPitBlk" aria-pressed="false">Block Pitot</button>
+            <button class="seg-btn" type="button" id="engStatBlk" aria-pressed="false">Block Static</button>
+            <button class="seg-btn" type="button" id="engAltStat" aria-pressed="false">Alt Static</button>
+          </div>
+          <p class="eng-phase-desc" id="engPitotMsg"></p>
         </div>
       </div>
-      <p class="hint" style="margin:0 0 10px">Click any part on the aircraft drawing (or a chip below) to see its exact role, typical weight share, how it connects to the rest of the airplane, and jump straight to its detailed parts.</p>
-      <div class="eng-bp-layout">
-        <div>
-          <div class="eng-bp-svg-wrap"><svg id="engBpSvg" viewBox="0 0 760 340" role="img" aria-label="Interactive aircraft side-view blueprint"></svg></div>
-          <div class="eng-bp-pills" id="engBpPills"></div>
-        </div>
-        <div class="eng-bp-card" id="engBpCard"></div>
-      </div>
     </section>
 
-    <!-- 1-5 Seat Class Comparison -->
-    <section class="dz-card proj-card" id="classes">
-      <div class="dz-card-head"><h3>1 to 5 seat aircraft classes — real numbers</h3><span class="pill">Scope &amp; reality</span></div>
-      <div class="proj-table-wrap"><table class="proj-table" id="engClassesTable"></table></div>
+    <!-- Curated Video Study Library -->
+    <section class="dz-card proj-card" id="videos">
+      <div class="dz-card-head"><h3>Watch real 3D animations &amp; builds (video library)</h3><span class="pill accent-rose">Needs internet</span></div>
+      <div class="eng-videos" id="engVideos"></div>
     </section>
 
-    <!-- Safety -->
-    <section class="dz-card proj-card eng-safety" id="safety">
-      <div class="dz-card-head"><h3>Safety &amp; certification reality — read first</h3><span class="pill accent-rose">Lives onboard</span></div>
-      <div class="eng-safety-grid" id="engSafety"></div>
-    </section>
-
-    <!-- First Principles -->
-    <section class="dz-card proj-card" id="principles">
-      <div class="dz-card-head"><h3>How an entire airplane flies — first principles</h3><span class="pill accent-cyan">Core physics</span></div>
-      <div class="eng-grid-3" id="engPrinciples"></div>
-    </section>
-
-    <!-- Interactive Flight Controls & Engine Cutaways -->
+    <!-- Interactive Flight Controls & Piston/Wing Diagrams -->
     <section class="dz-card proj-card" id="interactive">
-      <div class="dz-card-head"><h3>Interactive flight controls &amp; propulsion cutaways</h3><span class="pill accent-emerald">Live physics</span></div>
-
-      <!-- Flight Controls Simulator -->
+      <div class="dz-card-head"><h3>2D interactive trainers · cables, cylinder &amp; wing stall</h3><span class="pill accent-emerald">Live physics</span></div>
       <div class="eng-sim-box" style="margin-bottom:14px">
         <div class="eng-sim-bar">
-          <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Live Flight Controls &amp; Cable Linkages (Top View)</b>
+          <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Flight Controls &amp; Cable Linkages (Top View)</b>
           <span class="spacer"></span>
           <button class="btn sm" type="button" id="engCtrlReset">Center all</button>
         </div>
         <div class="eng-grid-2" style="align-items:center">
           <svg id="engCtrlSvg" viewBox="0 0 460 300" role="img" aria-label="Interactive aircraft flight control surfaces and cable routing"></svg>
           <div style="display:flex;flex-direction:column;gap:10px">
-            <p class="hint" style="margin:0">Move the cockpit controls below to see how <b>yoke, pedals, 7×19 stainless cables, pushrods, and hinges</b> move the whole airplane together — zero computers required.</p>
             <div class="eng-slider-row"><label for="engRoll">Yoke Roll</label><input id="engRoll" type="range" min="-100" max="100" value="0"><span class="eng-mono" id="engRollV">0°</span></div>
             <div class="eng-slider-row"><label for="engPitch">Yoke Pitch</label><input id="engPitch" type="range" min="-100" max="100" value="0"><span class="eng-mono" id="engPitchV">0°</span></div>
             <div class="eng-slider-row"><label for="engYaw">Rudder Pedal</label><input id="engYaw" type="range" min="-100" max="100" value="0"><span class="eng-mono" id="engYawV">0°</span></div>
@@ -145,10 +237,9 @@
       </div>
 
       <div class="eng-sim-grid">
-        <!-- Piston Cutaway -->
         <div class="eng-sim-box">
           <div class="eng-sim-bar">
-            <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Piston Cylinder Cutaway</b>
+            <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Single-Cylinder Cycle</b>
             <span class="spacer"></span>
             <div class="seg" role="group" aria-label="Piston cycle type">
               <button class="seg-btn" type="button" data-pcycle="4t" aria-pressed="true">4-Stroke</button>
@@ -157,7 +248,7 @@
             </div>
           </div>
           <svg id="engPistonSvg" viewBox="0 0 360 360" role="img" aria-label="Animated piston cylinder cutaway"></svg>
-          <div class="eng-phase-readout"><b id="engPPhase">Intake</b><span class="eng-mono" id="engPAngle">0° · TDC</span></div>
+          <div class="eng-phase-readout"><b id="engPPhase">Intake</b><span class="eng-mono" id="engPAngle">0°</span></div>
           <p class="eng-phase-desc" id="engPDesc"></p>
           <div class="eng-sim-bar">
             <button class="btn sm primary" type="button" id="engPPlay">Pause</button>
@@ -169,7 +260,6 @@
           <div class="eng-slider-row"><label for="engPAngleSlider">Crank</label><input id="engPAngleSlider" type="range" min="0" max="719" value="0"><span class="eng-mono">0–720°</span></div>
         </div>
 
-        <!-- Wing Airfoil / Lift Diagram -->
         <div class="eng-sim-box">
           <div class="eng-sim-bar">
             <b style="font:700 15px var(--display);letter-spacing:.7px;text-transform:uppercase;color:#fff">Wing Lift, Flaps &amp; Stall</b>
@@ -181,112 +271,137 @@
           <div class="eng-slider-row"><label for="engWFlap">Flaps</label><input id="engWFlap" type="range" min="0" max="40" step="10" value="0"><span class="eng-mono" id="engWFlapV">0°</span></div>
           <div id="engWingState" class="eng-done-box"></div>
           <div style="margin-top:6px">
-            <h4 class="proj-h4" style="margin-bottom:6px">Full-scale fuel vs. battery energy (usable shaft MJ/kg)</h4>
+            <h4 class="proj-h4" style="margin-bottom:6px">Fuel vs. battery usable shaft energy (MJ/kg)</h4>
             <div class="eng-bars" id="engEnergyBars"></div>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- Full-Scale Powerplants Comparison -->
-      <div style="margin-top:14px">
-        <h4 class="proj-h4" style="margin-bottom:6px">Full-scale powerplant options (1–5 seats)</h4>
-        <div class="proj-table-wrap"><table class="proj-table" id="engPowerTable"></table></div>
+    <!-- Blueprint Explorer -->
+    <section class="dz-card proj-card" id="explorer">
+      <div class="dz-card-head">
+        <h3>Side-view system map — click any zone</h3>
+        <div class="seg" role="group" aria-label="Aircraft layout">
+          <button class="seg-btn" type="button" data-bp="c4" aria-pressed="true">4-Seat High-Wing</button>
+          <button class="seg-btn" type="button" data-bp="c2" aria-pressed="false">1–2 Seat Trainer</button>
+          <button class="seg-btn" type="button" data-bp="c5" aria-pressed="false">5-Seat Twin (Q400-mini)</button>
+        </div>
       </div>
+      <div class="eng-bp-layout">
+        <div>
+          <div class="eng-bp-svg-wrap"><svg id="engBpSvg" viewBox="0 0 760 340" role="img" aria-label="Interactive aircraft side-view blueprint"></svg></div>
+          <div class="eng-bp-pills" id="engBpPills"></div>
+        </div>
+        <div class="eng-bp-card" id="engBpCard"></div>
+      </div>
+    </section>
+
+    <!-- 1-5 Seat Class Comparison -->
+    <section class="dz-card proj-card" id="classes">
+      <div class="dz-card-head"><h3>1 to 5 seat classes &amp; powerplant options</h3><span class="pill">Real numbers</span></div>
+      <div class="proj-table-wrap"><table class="proj-table" id="engClassesTable"></table></div>
+      <div class="proj-table-wrap" style="margin-top:12px"><table class="proj-table" id="engPowerTable"></table></div>
+    </section>
+
+    <!-- Real Aircraft Calculators -->
+    <section class="dz-card proj-card" id="lab">
+      <div class="dz-card-head"><h3>Interactive design calculators (Addis Ababa 2,350 m)</h3><span class="pill accent-cyan">Live math</span></div>
+      <div class="eng-calc-grid">
+        <div class="eng-calc">
+          <h4>Weight, Balance &amp; CG Envelope</h4>
+          <div class="eng-fields">
+            <label class="eng-field" style="grid-column:1/-1">Class preset
+              <select id="wbPreset">
+                <option value="c1">1-Seat Ultralight (265 kg max)</option>
+                <option value="c2">2-Seat Trainer / LSA (650 kg max)</option>
+                <option value="c4" selected>4-Seat Cruiser — C172 / DA-40 (1,157 kg)</option>
+                <option value="c5">5-Seat Light Twin — Mini-Q400 (2,150 kg)</option>
+              </select>
+            </label>
+            <label class="eng-field">Pilot (kg)<input id="wbPilot" type="number" min="0" max="250" step="5" value="80"></label>
+            <label class="eng-field">Passengers (kg)<input id="wbPax" type="number" min="0" max="500" step="5" value="150"></label>
+            <label class="eng-field">Baggage (kg)<input id="wbBag" type="number" min="0" max="200" step="5" value="25"></label>
+            <label class="eng-field">Fuel (L, Avgas 0.72)<input id="wbFuel" type="number" min="0" max="500" step="5" value="160"></label>
+          </div>
+          <svg id="wbSvg" class="eng-cg-svg" viewBox="0 0 320 150" role="img" aria-label="Center of gravity safe envelope chart"></svg>
+          <div class="eng-out-grid" id="wbOut"></div>
+        </div>
+
+        <div class="eng-calc">
+          <h4>Altitude &amp; Takeoff Penalty</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Elevation (m)<input id="daAlt" type="number" min="0" max="4500" step="50" value="2350"></label>
+            <label class="eng-field">Temp (°C)<input id="daTemp" type="number" min="-15" max="48" step="1" value="24"></label>
+            <label class="eng-field">SL power (hp)<input id="daHp" type="number" min="25" max="600" step="5" value="180"></label>
+            <label class="eng-field">Induction<select id="daTurbo"><option value="na">Naturally aspirated</option><option value="turbo">Turbocharged</option></select></label>
+            <label class="eng-field">SL takeoff roll (m)<input id="daRoll" type="number" min="80" max="1000" step="10" value="295"></label>
+            <label class="eng-field">SL stall IAS (km/h)<input id="daVs" type="number" min="40" max="160" step="2" value="89"></label>
+          </div>
+          <div class="eng-out-grid" id="daOut"></div>
+        </div>
+
+        <div class="eng-calc">
+          <h4>Wing Loads &amp; g-Force</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Weight (kg)<input id="wlMass" type="number" min="150" max="3000" step="10" value="1157"></label>
+            <label class="eng-field">Wing area (m²)<input id="wlArea" type="number" min="6" max="30" step="0.5" value="16.2"></label>
+            <label class="eng-field">Bank angle (°)<input id="wlBank" type="range" min="0" max="75" step="5" value="45"></label>
+            <label class="eng-field">Stall IAS (km/h)<input id="wlVs" type="number" min="40" max="160" step="2" value="89"></label>
+          </div>
+          <div class="eng-out-grid" id="wlOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Physics (compact visual cards) -->
+    <section class="dz-card proj-card" id="principles">
+      <div class="dz-card-head"><h3>Core flight physics — at a glance</h3><span class="pill accent-cyan">6 key rules</span></div>
+      <div class="eng-grid-3" id="engPrinciples"></div>
     </section>
 
     <!-- Every Single Part Encyclopedia -->
     <section class="dz-card proj-card" id="anatomy">
-      <div class="dz-card-head"><h3>Every single part of the airplane — explained one by one</h3><span class="pill" id="engPartCount"></span></div>
+      <div class="dz-card-head"><h3>Every single part — tap to open</h3><span class="pill" id="engPartCount"></span></div>
       <div class="proj-parts-bar" id="engPartBar"></div>
       <div class="eng-parts-grid" id="engPartsGrid"></div>
     </section>
 
-    <!-- 6-Stage Full-Scale Build Guide -->
+    <!-- 6-Stage Build Guide -->
     <section class="dz-card proj-card" id="build">
-      <div class="dz-card-head"><h3>How real 1–5 seat airplanes are built — step by step</h3><span class="pill accent-emerald">6 stages</span></div>
-      <p class="hint" style="margin:0 0 10px">From blank design sheet to tools, tail, wings, fuselage, rigging, firewall-forward engine, scales, inspection, and test flights.</p>
+      <div class="dz-card-head"><h3>Step-by-step build stages</h3><span class="pill accent-emerald">6 stages</span></div>
       <div class="proj-parts-bar" id="engStageTabs"></div>
       <div id="engStageView"></div>
     </section>
 
     <!-- Substitution Matrix -->
     <section class="dz-card proj-card" id="subs">
-      <div class="dz-card-head"><h3>What can substitute what? (Real aircraft standards vs. forbidden!)</h3><span class="pill" id="engSubCount"></span></div>
+      <div class="dz-card-head"><h3>Material &amp; part substitutions</h3><span class="pill" id="engSubCount"></span></div>
       <div class="proj-parts-bar" id="engSubBar"></div>
       <div class="proj-table-wrap"><table class="proj-table" id="engSubTable"></table></div>
     </section>
 
-    <!-- Real Aircraft Calculators -->
-    <section class="dz-card proj-card" id="lab">
-      <div class="dz-card-head"><h3>Full-scale design calculators (Addis Ababa 2,350 m built in)</h3><span class="pill accent-cyan">Live math</span></div>
-      <div class="eng-calc-grid">
-        <!-- Weight & Balance + CG Envelope -->
-        <div class="eng-calc">
-          <h4>Weight, Balance &amp; CG Envelope</h4>
-          <div class="eng-fields">
-            <label class="eng-field" style="grid-column:1/-1">Aircraft class preset
-              <select id="wbPreset">
-                <option value="c1">1-Seat Ultralight (265 kg max)</option>
-                <option value="c2">2-Seat Trainer / LSA (650 kg max)</option>
-                <option value="c4" selected>4-Seat Cruiser — C172 / DA-40 (1,157 kg max)</option>
-                <option value="c5">5-Seat Light Twin — Mini-Q400 (2,150 kg max)</option>
-              </select>
-            </label>
-            <label class="eng-field">Pilot (kg)<input id="wbPilot" type="number" min="0" max="250" step="5" value="80"></label>
-            <label class="eng-field">Passengers (kg)<input id="wbPax" type="number" min="0" max="500" step="5" value="150"></label>
-            <label class="eng-field">Baggage (kg)<input id="wbBag" type="number" min="0" max="200" step="5" value="25"></label>
-            <label class="eng-field">Fuel (liters, Avgas 0.72)<input id="wbFuel" type="number" min="0" max="500" step="5" value="160"></label>
-          </div>
-          <svg id="wbSvg" class="eng-cg-svg" viewBox="0 0 320 150" role="img" aria-label="Center of gravity safe envelope chart"></svg>
-          <div class="eng-out-grid" id="wbOut"></div>
-        </div>
-
-        <!-- Addis Ababa Density Altitude & Takeoff Penalty -->
-        <div class="eng-calc">
-          <h4>Altitude &amp; Takeoff Penalty</h4>
-          <div class="eng-fields">
-            <label class="eng-field">Field elevation (m)<input id="daAlt" type="number" min="0" max="4500" step="50" value="2350"></label>
-            <label class="eng-field">Outside air temp (°C)<input id="daTemp" type="number" min="-15" max="48" step="1" value="24"></label>
-            <label class="eng-field">Sea-level power (hp)<input id="daHp" type="number" min="25" max="600" step="5" value="180"></label>
-            <label class="eng-field">Induction<select id="daTurbo"><option value="na">Naturally aspirated</option><option value="turbo">Turbocharged</option></select></label>
-            <label class="eng-field">Sea-level takeoff roll (m)<input id="daRoll" type="number" min="80" max="1000" step="10" value="295"></label>
-            <label class="eng-field">Sea-level IAS stall (km/h)<input id="daVs" type="number" min="40" max="160" step="2" value="89"></label>
-          </div>
-          <div class="eng-out-grid" id="daOut"></div>
-          <p class="hint" style="margin:0;font-size:11.5px">Shows real Addis Ababa hot-afternoon impact on power, true stall speed, and ground roll! Estimate only — always use the actual aircraft POH.</p>
-        </div>
-
-        <!-- Wing Load Factor & Spar Proof Load -->
-        <div class="eng-calc">
-          <h4>Wing Loads &amp; g-Force Calculator</h4>
-          <div class="eng-fields">
-            <label class="eng-field">Aircraft weight (kg)<input id="wlMass" type="number" min="150" max="3000" step="10" value="1157"></label>
-            <label class="eng-field">Wing area (m²)<input id="wlArea" type="number" min="6" max="30" step="0.5" value="16.2"></label>
-            <label class="eng-field">Bank angle (°)<input id="wlBank" type="range" min="0" max="75" step="5" value="45"></label>
-            <label class="eng-field">Level stall speed (km/h)<input id="wlVs" type="number" min="40" max="160" step="2" value="89"></label>
-          </div>
-          <div class="eng-out-grid" id="wlOut"></div>
-          <p class="hint" style="margin:0;font-size:11.5px">Pulling a 60° banked turn doubles wing load (2.0g) and boosts stall speed by 41%! Normal passenger spars must survive 5.7× weight (+3.8g × 1.5).</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Clearances & Inspections -->
+    <!-- Clearances & Emergencies -->
     <section class="dz-card proj-card" id="clearances">
-      <div class="dz-card-head"><h3>Critical aircraft numbers, limits &amp; inspection targets</h3><span class="pill">Real standards</span></div>
+      <div class="dz-card-head"><h3>Critical limits &amp; inspections</h3><span class="pill">Standards</span></div>
       <div class="proj-table-wrap"><table class="proj-table" id="engClearTable"></table></div>
     </section>
 
-    <!-- Troubleshooting & Emergencies -->
     <section class="dz-card proj-card proj-trouble-card" id="trouble">
-      <div class="dz-card-head"><h3>Failure modes, structural signs &amp; emergencies</h3><span class="pill accent-rose" id="engTroubleCount"></span></div>
+      <div class="dz-card-head"><h3>Failure modes &amp; emergencies</h3><span class="pill accent-rose" id="engTroubleCount"></span></div>
       <div class="proj-parts-bar" id="engTroubleBar"></div>
       <div class="proj-table-wrap"><table class="proj-table trouble-table" id="engTroubleTable"></table></div>
     </section>
 
+    <!-- Safety -->
+    <section class="dz-card proj-card eng-safety" id="safety">
+      <div class="dz-card-head"><h3>Safety &amp; certification reality</h3><span class="pill accent-rose">Lives onboard</span></div>
+      <div class="eng-safety-grid" id="engSafety"></div>
+    </section>
+
     <!-- Roadmap -->
     <section class="dz-card proj-card proj-road-card" id="roadmap">
-      <div class="dz-card-head"><h3>Future aircraft aspiration roadmap</h3><span class="pill accent-emerald" id="engRoadCount"></span></div>
+      <div class="dz-card-head"><h3>Aspiration roadmap</h3><span class="pill accent-emerald" id="engRoadCount"></span></div>
       <ul class="eng-road" id="engRoad"></ul>
       <div class="proj-parts-bar" style="margin-top:10px">
         <span class="hint" style="margin:0">Progress is saved on this device.</span>
@@ -308,5 +423,6 @@
   <script src="js/pwa.js"></script>
   <script src="js/project-engine-data.js"></script>
   <script src="js/project-engine.js"></script>
+  <script type="module" src="js/aircraft-3d.js"></script>
 </body>
 </html>

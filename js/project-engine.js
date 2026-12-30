@@ -596,6 +596,113 @@
   }
   $('engTroubleBar').querySelectorAll('[data-tcat]').forEach(b => b.onclick = () => { trCat = b.dataset.tcat; $('engTroubleBar').querySelectorAll('[data-tcat]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderTrouble(); });
 
+  // ---------- Animated System Flow Simulators (Fuel, Electrical, Pitot-Static) ----------
+  let fuelSel = 'both', boostOn = true;
+  function drawFuel() {
+    const s = $('engFuelSvg'); if (!s) return; s.innerHTML = '';
+    const lOn = (fuelSel === 'both' || fuelSel === 'left');
+    const rOn = (fuelSel === 'both' || fuelSel === 'right');
+    const engOn = (lOn || rOn);
+    // Wing tanks
+    s.appendChild(el('rect', { x: 24, y: 18, width: 112, height: 34, rx: 6, fill: lOn ? '#713f12' : '#1e293b', stroke: '#f1ab15', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 80, y: 39, fill: '#fff', 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle' }, 'LEFT TANK'));
+    s.appendChild(el('rect', { x: 224, y: 18, width: 112, height: 34, rx: 6, fill: rOn ? '#713f12' : '#1e293b', stroke: '#f1ab15', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 280, y: 39, fill: '#fff', 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle' }, 'RIGHT TANK'));
+    // Pipes
+    s.appendChild(el('path', { d: 'M80,52 L80,98 L162,98', fill: 'none', stroke: '#f1ab15', 'stroke-width': 4, class: lOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
+    s.appendChild(el('path', { d: 'M280,52 L280,98 L198,98', fill: 'none', stroke: '#f1ab15', 'stroke-width': 4, class: rOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
+    s.appendChild(el('path', { d: 'M180,114 L180,174 L274,174', fill: 'none', stroke: engOn ? '#f1ab15' : '#64748b', 'stroke-width': 4, class: engOn ? (boostOn ? 'eng-flow' : 'eng-flow slow') : 'eng-flow off' }));
+    // Selector valve
+    s.appendChild(el('circle', { cx: 180, cy: 98, r: 18, fill: '#0f172a', stroke: engOn ? '#34d399' : '#f43f5e', 'stroke-width': 2.5 }));
+    s.appendChild(el('text', { x: 180, y: 102, fill: '#fff', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, fuelSel.toUpperCase()));
+    // Gascolator & Pump
+    s.appendChild(el('rect', { x: 96, y: 152, width: 66, height: 32, rx: 5, fill: '#172536', stroke: '#38bdf8', 'stroke-width': 1.5 }));
+    s.appendChild(el('text', { x: 129, y: 172, fill: '#7dd3fc', 'font-size': 9.5, 'text-anchor': 'middle' }, 'GASCOLATOR'));
+    s.appendChild(el('line', { x1: 162, y1: 168, x2: 180, y2: 168, stroke: '#38bdf8', 'stroke-width': 2 }));
+    s.appendChild(el('rect', { x: 196, y: 156, width: 60, height: 26, rx: 4, fill: boostOn && engOn ? '#065f46' : '#1e293b', stroke: '#34d399', 'stroke-width': 1.5 }));
+    s.appendChild(el('text', { x: 226, y: 172, fill: '#fff', 'font-size': 9, 'text-anchor': 'middle' }, boostOn ? 'PUMP ON' : 'GRAVITY'));
+    // Engine block
+    s.appendChild(el('rect', { x: 274, y: 152, width: 68, height: 44, rx: 6, fill: engOn ? '#4c1d28' : '#111827', stroke: engOn ? '#fb7185' : '#475569', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 308, y: 178, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, engOn ? 'RUNNING' : 'STARVED'));
+    $('engFuelMsg').innerHTML = !engOn ? '<b style="color:#fda4af">Engine starved!</b> Selector is OFF — fuel flow stops immediately.' : `<b>Feeding from ${fuelSel.toUpperCase()}</b> · ${boostOn ? 'Boost pump pressurized (vapor-lock protection!).' : 'Gravity/mechanical pump only (ok high-wing; risky low-wing).'}`;
+  }
+  document.querySelectorAll('[data-fuel]').forEach(b => b.onclick = () => { fuelSel = b.dataset.fuel; document.querySelectorAll('[data-fuel]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFuel(); });
+  $('engBoost')?.addEventListener('click', () => { boostOn = !boostOn; $('engBoost').setAttribute('aria-pressed', String(boostOn)); $('engBoost').textContent = boostOn ? 'Pump ON' : 'Pump OFF'; drawFuel(); });
+
+  let batOn = true, altOk = true, avOn = true;
+  function drawElec() {
+    const s = $('engElecSvg'); if (!s) return; s.innerHTML = '';
+    const busLive = batOn;
+    const charging = batOn && altOk;
+    s.appendChild(el('rect', { x: 24, y: 26, width: 88, height: 42, rx: 6, fill: batOn ? '#0c4a6e' : '#1e293b', stroke: '#38bdf8', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 68, y: 50, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, 'BATTERY'));
+    s.appendChild(el('rect', { x: 248, y: 26, width: 88, height: 42, rx: 6, fill: charging ? '#065f46' : '#3f1d2e', stroke: charging ? '#34d399' : '#f43f5e', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 292, y: 50, fill: '#fff', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, altOk ? 'ALTERNATOR' : 'ALT FAIL!'));
+    // Feed lines to Main Bus
+    s.appendChild(el('path', { d: 'M68,68 L68,112 L180,112', fill: 'none', stroke: '#38bdf8', 'stroke-width': 4, class: busLive ? 'eng-flow' : 'eng-flow off' }));
+    s.appendChild(el('path', { d: 'M292,68 L292,112 L180,112', fill: 'none', stroke: charging ? '#34d399' : '#f43f5e', 'stroke-width': 4, class: charging ? 'eng-flow' : 'eng-flow off' }));
+    // Main bus bar
+    s.appendChild(el('rect', { x: 40, y: 106, width: 280, height: 14, rx: 4, fill: busLive ? '#f1ab15' : '#334155' }));
+    s.appendChild(el('text', { x: 180, y: 117, fill: '#000', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle' }, busLive ? (altOk ? 'MAIN BUS · 14.2V CHARGING' : 'MAIN BUS · 12.1V DRAINING!') : 'BUS DEAD'));
+    // Loads
+    const loads = [['LIGHTS', 68, busLive], ['FLAPS/PUMP', 180, busLive], ['AVIONICS', 292, busLive && avOn]];
+    loads.forEach(([nm, lx, live]) => {
+      s.appendChild(el('line', { x1: lx, y1: 120, x2: lx, y2: 158, stroke: live ? '#22d3ee' : '#475569', 'stroke-width': 3, class: live ? 'eng-flow slow' : 'eng-flow off' }));
+      s.appendChild(el('rect', { x: lx - 42, y: 158, width: 84, height: 36, rx: 6, fill: live ? '#083344' : '#111827', stroke: live ? '#22d3ee' : '#475569', 'stroke-width': 1.8 }));
+      s.appendChild(el('text', { x: lx, y: 180, fill: live ? '#fff' : '#64748b', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, nm));
+    });
+    $('engElecMsg').innerHTML = !batOn ? '<b style="color:#fda4af">Master OFF.</b> Note: engine magnetos STILL keep the propeller running!' : !altOk ? '<b style="color:#fde68a">Alternator failed!</b> Running on battery (~30–60 min). Switch off extra loads &amp; land.' : '<b>Normal charging (14.2 V).</b> Pullable circuit breakers protect every Tefzel wire.';
+  }
+  $('engBatSw')?.addEventListener('click', () => { batOn = !batOn; $('engBatSw').setAttribute('aria-pressed', String(batOn)); $('engBatSw').textContent = batOn ? 'Master ON' : 'Master OFF'; drawElec(); });
+  $('engAltSw')?.addEventListener('click', () => { altOk = !altOk; $('engAltSw').setAttribute('aria-pressed', String(altOk)); $('engAltSw').textContent = altOk ? 'Alternator OK' : 'ALT FAILED'; drawElec(); });
+  $('engAvSw')?.addEventListener('click', () => { avOn = !avOn; $('engAvSw').setAttribute('aria-pressed', String(avOn)); $('engAvSw').textContent = avOn ? 'Avionics ON' : 'Avionics OFF'; drawElec(); });
+
+  let pitBlk = false, statBlk = false, altStat = false;
+  function drawPitot() {
+    const s = $('engPitotSvg'); if (!s) return; s.innerHTML = '';
+    const statOk = !statBlk || altStat;
+    s.appendChild(el('rect', { x: 20, y: 34, width: 88, height: 34, rx: 5, fill: pitBlk ? '#7f1d1d' : '#172536', stroke: pitBlk ? '#f43f5e' : '#38bdf8', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 64, y: 55, fill: '#fff', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, pitBlk ? 'PITOT BLOCKED' : 'PITOT RAM AIR'));
+    s.appendChild(el('rect', { x: 20, y: 126, width: 88, height: 34, rx: 5, fill: !statOk ? '#7f1d1d' : '#065f46', stroke: !statOk ? '#f43f5e' : '#34d399', 'stroke-width': 2 }));
+    s.appendChild(el('text', { x: 64, y: 147, fill: '#fff', 'font-size': 10, 'font-weight': 700, 'text-anchor': 'middle' }, altStat ? 'CABIN ALT STAT' : statBlk ? 'STATIC BLOCKED' : 'STATIC PORT'));
+    // Tubes (pitot ram air → ASI front; static → altimeter, VSI & ASI back)
+    s.appendChild(el('path', { d: 'M108,51 L226,51', fill: 'none', stroke: pitBlk ? '#f43f5e' : '#38bdf8', 'stroke-width': 4, class: pitBlk ? 'eng-flow off' : 'eng-flow' }));
+    s.appendChild(el('path', { d: 'M108,143 L178,143 M178,143 L178,63 L226,63 M178,143 L226,118 M178,143 L226,178', fill: 'none', stroke: !statOk ? '#f43f5e' : '#34d399', 'stroke-width': 3.5, class: !statOk ? 'eng-flow off' : 'eng-flow slow' }));
+    // Gauges
+    const gData = [
+      ['AIRSPEED', pitBlk ? 'LIES! ↑climb' : !statOk ? 'ERR' : '110 kt OK', 51, !pitBlk && statOk],
+      ['ALTIMETER', !statOk ? 'FROZEN!' : altStat ? '±SLIGHT ERR' : '8,500 ft OK', 118, statOk],
+      ['VSI (CLIMB)', !statOk ? 'ZERO!' : '500 fpm OK', 178, statOk],
+    ];
+    gData.forEach(([nm, val, gy, ok]) => {
+      s.appendChild(el('rect', { x: 226, y: gy - 20, width: 112, height: 40, rx: 7, fill: ok ? '#0e1622' : '#3f1d2e', stroke: ok ? '#38bdf8' : '#f43f5e', 'stroke-width': 2 }));
+      s.appendChild(el('text', { x: 282, y: gy - 4, fill: '#94a3b8', 'font-size': 8.5, 'text-anchor': 'middle' }, nm));
+      s.appendChild(el('text', { x: 282, y: gy + 11, fill: ok ? '#6ee7b7' : '#fda4af', 'font-size': 10.5, 'font-weight': 700, 'text-anchor': 'middle' }, val));
+    });
+    $('engPitotMsg').innerHTML = !statOk ? '<b style="color:#fda4af">Static blocked!</b> Altimeter freezes &amp; VSI sticks at 0 — pull <b>Alt Static</b> (opens cabin air)!' : pitBlk ? '<b style="color:#fde68a">Pitot iced/wasp-blocked!</b> Airspeed acts like an altimeter (reads fake HIGH when climbing!).' : '<b>All 3 instruments live</b> — zero electricity required!';
+  }
+  $('engPitBlk')?.addEventListener('click', () => { pitBlk = !pitBlk; $('engPitBlk').setAttribute('aria-pressed', String(pitBlk)); drawPitot(); });
+  $('engStatBlk')?.addEventListener('click', () => { statBlk = !statBlk; $('engStatBlk').setAttribute('aria-pressed', String(statBlk)); drawPitot(); });
+  $('engAltStat')?.addEventListener('click', () => { altStat = !altStat; $('engAltStat').setAttribute('aria-pressed', String(altStat)); drawPitot(); });
+
+  // ---------- Curated Video Study Cards ----------
+  const VIDEOS = [
+    { cat: '3D Cutaway', t: 'How a Cessna 172 Works (Full 3D Cutaway)', sub: 'Joyplanes — full internal look at engine, fuel injection, structure & flight controls.', q: 'How a Cessna 172 Works 3D cutaway Joyplanes' },
+    { cat: 'Aero Engine', t: 'Lycoming O-360 Moving Cutaway & Animation', sub: 'Real moving cutaway at Oshkosh + 4-stroke horizontally opposed animation.', q: 'Lycoming O-360 moving cutaway animation' },
+    { cat: 'Avionics', t: 'Pitot-Static System & Blockages', sub: 'FlightInsight — ram air, static ports, altimeter, airspeed & icing failures.', q: 'FlightInsight pitot static system errors blockage' },
+    { cat: 'Wing Structure', t: 'Aluminum Wing Spars, Ribs & Solid Riveting', sub: 'See how Van\'s RV / Zenair CH 750 builders rivet 6061-T6 & 2024-T3 wings.', q: 'Zenair CH 750 Vans RV wing spar ribs solid riveting build' },
+    { cat: 'Controls', t: 'Flight Controls, Cables & Turnbuckles Rigging', sub: 'Real stainless 7×19 cables, pulleys, bellcranks & safety wiring explained.', q: 'aircraft flight control cables pulleys turnbuckle safety wire rigging' },
+    { cat: 'Balance', t: 'Weight & Balance + CG Envelope Explained', sub: 'Visual walkthrough of forward/aft CG limits, arm × weight, and stall/spin risk.', q: 'aircraft weight and balance CG envelope explained visual' },
+  ];
+  const vHost = $('engVideos');
+  if (vHost) vHost.innerHTML = VIDEOS.map(v => `
+    <a class="eng-vid" href="https://www.youtube.com/results?search_query=${encodeURIComponent(v.q)}" target="_blank" rel="noopener">
+      <div class="eng-vid-top"><span class="eng-tag b">${esc(v.cat)}</span><span class="eng-play" aria-hidden="true">▶</span></div>
+      <b>${esc(v.t)}</b>
+      <span>${esc(v.sub)}</span>
+      <small>Open on YouTube ↗</small>
+    </a>`).join('');
+
   // Initial render
-  drawBlueprint(); renderZoneCard(); syncWbPreset(); calcDa(); calcWl(); renderTrouble(); renderRoadmap();
+  drawFuel(); drawElec(); drawPitot(); drawBlueprint(); renderZoneCard(); syncWbPreset(); calcDa(); calcWl(); renderTrouble(); renderRoadmap();
 })();
