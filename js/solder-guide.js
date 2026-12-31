@@ -192,7 +192,8 @@ function fcBoard(gap) {
         wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
       { id: 'gps', label: GPS, model: 'gps', at: [82, 14], name: 'GPS + compass (on its mast)',
         wires: [['VCC', ['J8', 'VCC'], 'red'], ['GND', ['J8', 'GND'], 'black'], ['TX', ['J8', 'TX'], 'blue'], ['RX', ['J8', 'RX'], 'blue'], ['SDA', ['J8', 'SDA'], 'green'], ['SCL', ['J8', 'SCL'], 'white']] },
-      { id: 'oled', label: OLED, model: 'oled', at: [70, 40], name: 'OLED screen (optional)', screen: ['READY', 'batt 12.40V 4.13/c', 'RX: link ok', 'baro ok  mag ok', 'GPS 12 sats FIX'],
+      { id: 'oled', label: OLED, model: 'oled', at: [70, 40], name: 'OLED screen (optional)', screen: '1 0 12 READY\n5 17 34 16 0\n5 17 34 5 0\n3 13 33 5 5\n2 40 18 12 8\n3 52 20 2 4\n3 42 20 7 4\n0 57 26 12.4V 4.13\n0 40 38 RX ok\n3 40 41 27 10\n7 42 49 BARO\n3 70 41 21 10\n7 72 49 MAG\n3 94 41 21 10\n7 96 49 GPS\n0 0 62 GPS 12 sats FIX',   // (its own page, from the test fc_screen)
+       
         wires: [['GND', ['J9', 'GND'], 'black'], ['VCC', ['J9', 'VCC'], 'red'], ['SCL', ['J9', 'SCL'], 'white'], ['SDA', ['J9', 'SDA'], 'green']] },
       ...escs.map((e, i) => ({ id: `esc${i + 1}`, label: e, model: 'servo', names: ['SIG', '5V', 'GND'], at: [-14 + i * 18, 66], name: `${e} signal lead (${['front-right', 'rear-right', 'rear-left', 'front-left'][i]})`, noRed: true,
         wires: [['SIG', [`J${2 + i}`, 'S'], 'white'], ['GND', [`J${2 + i}`, '−'], 'black']] })),
@@ -1173,7 +1174,7 @@ const screenTex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = TH
 export const liveScreen = () => (liveTex ||= screenTex(window.OledView.live.canvas));
 function stillScreen(lines) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 384;
-  window.OledView.paint(c, window.OledView.raster(lines.map((t, i) => `${i ? 0 : 1} 0 ${[12, 26, 38, 50, 62][i]} ${t}`).join('\n')));
+  window.OledView.paint(c, window.OledView.raster(typeof lines === 'string' ? lines : lines.map((t, i) => `${i ? 0 : 1} 0 ${[12, 26, 38, 50, 62][i]} ${t}`).join('\n')));
   return screenTex(c);
 }
 export function offModel(o) {

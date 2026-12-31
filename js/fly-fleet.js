@@ -61,21 +61,32 @@ export function build(k, propTex) {
 }
 
 // ---- the picker: every aircraft with its picture; search, groups, the figures that matter for flying it
-const GROUPS = [['', 'All'], ['jet', 'Airliners & big planes'], ['heli', 'Helicopters'], ['special', 'Fighters, gliders & famous'], ['light', 'Light planes'], ['utility', 'Workhorses'], ['home', 'Home-built']];
+const GROUPS = [['', 'All'], ['own', 'Your builds'], ['jet', 'Airliners & big planes'], ['heli', 'Helicopters'], ['special', 'Fighters, gliders & famous'], ['light', 'Light planes'], ['utility', 'Workhorses'], ['home', 'Home-built']];
 const COLS = 8, W = 240, H = 144;
+// The four Hangar-X builds: in the Sim they fly with the real flight controller, transmitter and receiver programs.
+const BUILDS = [[0, 'F450 Quad', 'Project-Q · 45 cm'], [1, 'Cessna 172', 'Project-C · foam-board RC plane'], [2, 'Diamond DA-40', 'Project-C · foam-board RC plane'], [3, 'Dash 8 Q400', 'Project-Q400 · two motors, 142 cm']];
+export const nameOf = k => (isBig(k) ? recOf(k).name : BUILDS[k][1]);
+const spot = i => `background-position:${(i % COLS) / (COLS - 1) * 100}% ${Math.floor(i / COLS) / (Math.ceil((DATA.length + 4) / COLS) - 1) * 100}%`;
+// resolves to the chosen kind, or null
 export function pick(now) {
   let choice = null;
-  return UI.modal({ title: 'Choose an aircraft', side: 'center', buttons: [{ label: 'Close', value: null }], build(api) {
-    api.body.closest('.modal').classList.add('ac-modal'); const b = api.body; b.innerHTML = `<div class="ac-top"><input type="search" id="acFind" placeholder="Search ${DATA.length} aircraft" aria-label="Search aircraft"><div class="ac-groups" role="group" aria-label="Kind of aircraft">${GROUPS.map(([g, t]) => `<button type="button" data-g="${g}" class="${g ? '' : 'on'}">${t}</button>`).join('')}</div></div><div class="ac-grid" id="acGrid"></div>`;
-    let grp = '', txt = ''; const grid = b.querySelector('#acGrid');
+  return UI.modal({ title: 'Choose aircraft', side: 'center', buttons: [{ label: 'Close' }], build(api) {
+    api.body.closest('.modal').classList.add('ac-modal'); const b = api.body;
+    b.innerHTML = `<div class="ac-top"><input type="search" id="acFind" placeholder="Search ${DATA.length + 4} aircraft" aria-label="Search aircraft"><div class="ac-groups" role="group" aria-label="Kind of aircraft">${GROUPS.map(([g, t]) => `<button type="button" data-g="${g}" class="${g ? '' : 'on'}">${t}</button>`).join('')}</div></div><div class="ac-scroll" id="acScroll"><section id="acOwn"><h4>Yours to build <small>they fly here with your real flight controller, transmitter and receiver programs</small></h4><div class="ac-grid own"></div></section><section id="acLib"><h4>Real aircraft <small>full size, real figures, the Sim's own flight model</small></h4><div class="ac-grid"></div></section><p class="hint" id="acNone" hidden>Nothing found. Try another word.</p></div>`;
+    let grp = '', txt = ''; const own = b.querySelector('#acOwn'), lib = b.querySelector('#acLib');
+    const card = (k, i, name, line) => `<button type="button" class="ac-card${k === now ? ' on' : ''}" data-kind="${k}"><i style="${spot(i)}"></i><b>${name}</b><small>${line}</small></button>`;
     const draw = () => {
-      const list = DATA.map((a, i) => [a, i]).filter(([a]) => (!grp || a.group === grp) && (!txt || `${a.name} ${a.id}`.toLowerCase().includes(txt)));
-      grid.innerHTML = list.map(([a, i]) => { const I = info(kindOf(a.id)), s = I.spec; return `<button type="button" class="ac-card${kindOf(a.id) === now ? ' on' : ''}" data-id="${a.id}"><i style="background-position:${(i % COLS) / (COLS - 1) * 100}% ${Math.floor(i / COLS) / Math.max(1, Math.ceil(DATA.length / COLS) - 1) * 100}%"></i><b></b><small>${s.heli ? `rotor ${a.span.toFixed(1)} m · ${Math.round(s.vMax * 3.6)} km/h` : s.glider ? `span ${a.span.toFixed(1)} m · starts in the air` : `span ${a.span.toFixed(1)} m · rotate ${I.rot}`}</small></button>`; }).join('') || '<p class="hint">Nothing found. Try another word.</p>';
-      grid.querySelectorAll('.ac-card').forEach((c, i) => { c.querySelector('b').textContent = list[i][0].name; c.onclick = () => { choice = c.dataset.id; api.close(choice); }; });
+      const hit = t => !txt || t.toLowerCase().includes(txt), mine = BUILDS.filter(x => (!grp || grp === 'own') && hit(`${x[1]} ${x[2]} drone`));
+      const list = grp === 'own' ? [] : DATA.map((a, i) => [a, i]).filter(([a]) => (!grp || a.group === grp) && hit(`${a.name} ${a.id} ${a.eng?.type || ''} ${a.note || ''}`));
+      own.lastElementChild.innerHTML = mine.map(([k, n, t]) => card(k, DATA.length + k, n, t)).join('');
+      lib.lastElementChild.innerHTML = list.map(([a, i]) => { const I = info(kindOf(a.id)), s = I.spec; return card(kindOf(a.id), i, a.name.replace(/&/g, '&amp;').replace(/</g, '&lt;'), s.heli ? `rotor ${a.span.toFixed(1)} m · ${Math.round(s.vMax * 3.6)} km/h` : s.glider ? `span ${a.span.toFixed(1)} m · starts in the air` : `span ${a.span.toFixed(1)} m · rotate ${I.rot}`); }).join('');
+      own.hidden = !mine.length; lib.hidden = !list.length; b.querySelector('#acNone').hidden = !!(mine.length || list.length);
     };
+    b.onclick = e => { const c = e.target.closest('.ac-card'); if (c) { choice = +c.dataset.kind; api.close(choice); } };
     b.querySelector('#acFind').oninput = e => { txt = e.target.value.trim().toLowerCase(); draw(); };
-    for (const g of b.querySelectorAll('[data-g]')) g.onclick = () => { grp = g.dataset.g; for (const o of b.querySelectorAll('[data-g]')) o.classList.toggle('on', o === g); draw(); grid.scrollTop = 0; };
-    draw(); requestAnimationFrame(() => grid.querySelector('.on')?.scrollIntoView({ block: 'center' }));
+    for (const g of b.querySelectorAll('[data-g]')) g.onclick = () => { grp = g.dataset.g; for (const o of b.querySelectorAll('[data-g]')) o.classList.toggle('on', o === g); draw(); b.querySelector('#acScroll').scrollTop = 0; };
+    draw(); requestAnimationFrame(() => { if (isBig(now)) b.querySelector('.ac-card.on')?.scrollIntoView({ block: 'center' }); });
+    if (matchMedia('(pointer: coarse)').matches) setTimeout(() => document.activeElement?.blur?.(), 20);        // no keyboard until asked for
   } }).then(() => choice);
 }
-export const SPRITE = { COLS, W, H, rows: Math.ceil(DATA.length / COLS) };
+export const SPRITE = { COLS, W, H, rows: Math.ceil((DATA.length + 4) / COLS) };

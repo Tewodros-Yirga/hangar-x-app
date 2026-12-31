@@ -467,7 +467,6 @@ function setFull(on) {
 $('fullBtn').onclick = () => setFull(!document.body.classList.contains('fly-full'));
 function syncFsBar() {
   const a = $('fsArm'); if (a) { const on = tx.arm > 1500; a.textContent = on ? 'ARM: ON' : 'ARM: OFF'; a.classList.toggle('on', on); }
-  for (const b of document.querySelectorAll('[data-fscraft]')) b.classList.toggle('on', +b.dataset.fscraft === aircraft);
   for (const b of document.querySelectorAll('[data-fsmode]')) b.classList.toggle('on', Math.abs(+b.dataset.fsmode - tx.mode) < 200);
   for (const b of document.querySelectorAll('[data-fsaux]')) b.classList.toggle('on', Math.abs(+b.dataset.fsaux - tx.aux) < 200);
   const ml = aircraft > 0 ? (typeof planeFc !== 'undefined' && planeFc ? ['MAN', 'LVL', 'CRS'] : ['MAN', 'MAN', 'MAN']) : ['STB', 'ALT', 'POS'];
@@ -478,7 +477,6 @@ if ($('fsArm')) {
   $('fsArm').onclick = () => { setArm(tx.arm < 1500); syncFsBar(); };
   $('fsHud').onclick = () => document.body.classList.toggle('fly-clean');
   $('fsExit').onclick = () => setFull(false);
-  for (const b of document.querySelectorAll('[data-fscraft]')) b.onclick = () => { selectAircraft(+b.dataset.fscraft); syncFsBar(); };
   for (const b of document.querySelectorAll('[data-fsmode]')) b.onclick = () => { document.querySelector(`[data-mode="${b.dataset.fsmode}"]`)?.click(); syncFsBar(); };
   for (const b of document.querySelectorAll('[data-fsaux]')) b.onclick = () => { document.querySelector(`[data-aux="${b.dataset.fsaux}"]`)?.click(); syncFsBar(); };
 }
@@ -1955,14 +1953,13 @@ function loadAircraftModel(kind) {
   document.body.classList.toggle('ac-da40', kind === 2);
   document.body.classList.toggle('is-twin', twin());
   document.body.classList.toggle('is-big', !!bigModel); document.body.classList.toggle('is-heli', !!bigModel && kind < 0);
-  for (const b of document.querySelectorAll('[data-more]')) { b.classList.toggle('on', !!bigModel); b.textContent = bigModel ? PLANE[kind].short : 'More…'; b.title = bigModel ? `${CRAFT_NAMES[kind]} · choose another aircraft` : 'Airliners, helicopters, fighters, gliders…'; }
+  for (const b of document.querySelectorAll('[data-craftname]')) b.textContent = Fleet.nameOf(kind);
   { const u = bigModel ? ['ft', 'ft/min', 'kt'] : ['m', 'm/s', 'm/s']; ['rAlt', 'rVs', 'rGs'].forEach((id, i) => { $(id).nextElementSibling.textContent = u[i]; }); $('rBatt').previousElementSibling.textContent = bigModel ? 'FUEL' : 'BATT'; $('rBatt').nextElementSibling.firstChild.textContent = bigModel ? '% ' : 'V '; }
   $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
   const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : bigModel ? ['ROL', 'PIT', 'COL', 'PED'] : ['4', '1', '3', '2'];
   ['ml4', 'ml1', 'ml3', 'ml2'].forEach((id, idx) => { $(id).textContent = labels[idx]; });
-  for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
   setupLife(kind);
   if (bigModel) for (const o of bigModel.moving) o.userData.ctrl = 'big';   // (moving parts stay parts)
   mergeAircraft(m.root);
@@ -2029,9 +2026,8 @@ async function selectAircraft(kind) {
   resetCamView(); if (typeof walker !== 'undefined') walker.placed = false;
   return powerUp();
 }
-async function moreAircraft() { const id = await Fleet.pick(aircraft); if (id) selectAircraft(Fleet.kindOf(id)); }
+async function moreAircraft() { const k = await Fleet.pick(aircraft); if (k == null || k === aircraft) return; await selectAircraft(k); syncFsBar(); }
 for (const b of document.querySelectorAll('[data-more]')) b.onclick = moreAircraft;
-for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => selectAircraft(+b.dataset.craft);
 { const id = new URLSearchParams(location.search).get('fly'), k = id && Fleet.kindOf(id); if (k) { try { await Fleet.ready(); aircraft = k; bigSetup(k); } catch { UI.toast('That aircraft could not be loaded: check the connection'); } } }
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
@@ -3054,7 +3050,6 @@ async function startReplay(session) {
   const bk = Fleet.kindByName(session.aircraft || ''); if (bk) { await Fleet.ready(); bigSetup(bk); }
   if ((bk || want) !== aircraft) {                           // the right 3D model (the simulator idles underneath)
     aircraft = bk || want; trimE = 0; coach.stopDrill(); loadAircraftModel(aircraft); resetCamView(); await powerUp();
-    for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === aircraft);
   }
   // keep missing positions where they were (a quad blackbox has no GPS: it replays on the spot)
   let n = 0, e = 0;

@@ -38,7 +38,7 @@ function filter() {
 }
 
 // ---- small pictures: one sheet with all of them (tools/make-fleet-pictures.mjs), in the order of the data file
-const pic = a => { const i = DATA.indexOf(a), n = Math.ceil(DATA.length / 8) - 1; return `background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / n * 100}%`; };
+const pic = a => { const i = DATA.indexOf(a), n = Math.ceil((DATA.length + 4) / 8) - 1; return `background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / n * 100}%`; };
 
 // ---- the figures
 function facts() {

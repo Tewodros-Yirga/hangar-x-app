@@ -1,21 +1,21 @@
 // oled-view.js — draws the transmitter's 128x64 screen, pixel for pixel, from what its
-// firmware drew ("0|1 x y text", "2|3 x y w h" frame/box, "4 x y x2 y2" line, "5 x y r 0" circle, "6 x y w h" dark box;
+// firmware drew ("0|1 x y text", "2|3 x y w h" frame/box, "4 x y x2 y2" line, "5 x y r 0" circle, "6 x y w h" dark box, "7 x y text" dark text;
 // see sim/tx_sim.cpp). Used by the Sim (live) and by every 3D model with a screen, which plays
 // anim/tx-oled.json: pages recorded from the real firmware by tools/make-oled-film.mjs.
 (() => {
   const W = 128, H = 64;
   function raster(page) {
     const px = new Uint8Array(W * H), F = window.OLED_FONT;
-    const dot = (x, y) => { if (x >= 0 && x < W && y >= 0 && y < H) px[y * W + x] = 1; };
+    const dot = (x, y, v = 1) => { if (x >= 0 && x < W && y >= 0 && y < H) px[y * W + x] = v; };
     for (const l of String(page).split('\n')) {
-      const m = /^([0-6]) (-?\d+) (-?\d+) ?(.*)$/.exec(l); if (!m) continue;
+      const m = /^([0-7]) (-?\d+) (-?\d+) ?(.*)$/.exec(l); if (!m) continue;
       const op = +m[1], x = +m[2], y = +m[3];
-      if (op < 2) {
-        const font = F && (op ? F.big : F.small); let at = x;
+      if (op < 2 || op === 7) {
+        const font = F && (op === 1 ? F.big : F.small), ink = op === 7 ? 0 : 1; let at = x;
         for (const ch of m[4].replace(/…/g, '...')) {
-          const g = font && (font[ch] || font['?']); if (!g) { at += op ? 7 : 6; continue; }
+          const g = font && (font[ch] || font['?']); if (!g) { at += op === 1 ? 7 : 6; continue; }
           const [w, h, gx, gy, adv, rows] = g, top = y - h - gy;
-          rows.split('.').forEach((hex, r) => { const v = parseInt(hex, 16); if (v) for (let k = 0; k < w; k++) if (v & (1 << (w - 1 - k))) dot(at + gx + k, top + r); });
+          rows.split('.').forEach((hex, r) => { const v = parseInt(hex, 16); if (v) for (let k = 0; k < w; k++) if (v & (1 << (w - 1 - k))) dot(at + gx + k, top + r, ink); });
           at += adv;
         }
         continue;

@@ -21,13 +21,7 @@
       <a href="design.html">Design</a>
       <a href="settings.html">Settings</a>
     </nav>
-    <div class="seg fly-craft" role="group" aria-label="Aircraft">
-      <button type="button" class="seg-btn on" data-craft="0">F450 Quad</button>
-      <button type="button" class="seg-btn" data-craft="1">Cessna 172</button>
-      <button type="button" class="seg-btn" data-craft="2">DA-40</button>
-      <button type="button" class="seg-btn" data-craft="3">Q400</button>
-      <button type="button" class="seg-btn fly-more" data-more aria-haspopup="dialog">More…</button>
-    </div>
+    <button type="button" class="fly-choose" data-more aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span>Choose aircraft<small data-craftname>F450 Quad</small></span></button>
     <div class="spacer"></div>
     <div class="phase" id="phase">Starting…</div>
     <div class="badge" id="badge">Link</div>
@@ -182,11 +176,7 @@
       </div>
       <div class="fly-fsbar" id="fsBar" aria-label="Fullscreen flight controls">
         <div class="fs-grp">
-          <button type="button" data-fscraft="0" class="on">Quad</button>
-          <button type="button" data-fscraft="1">C172</button>
-          <button type="button" data-fscraft="2">DA-40</button>
-          <button type="button" data-fscraft="3">Q400</button>
-          <button type="button" class="fly-more" data-more aria-haspopup="dialog">More…</button>
+          <button type="button" class="fly-more" data-more data-craftname aria-haspopup="dialog" title="Choose aircraft">F450 Quad</button>
         </div>
         <button type="button" id="fsArm" class="fs-arm">ARM: OFF</button>
         <div class="fs-grp fc-only" role="group" aria-label="MODE switch">
