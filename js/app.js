@@ -281,20 +281,16 @@
 
     // Instruments
     let big = null;                            // what "Big numbers" needs from below
-    fit(ai);
-    const size = Math.min(ai.width, ai.height);
-    Instruments.attitude(ai.getContext('2d'), size, f.pitch, f.roll);
     $('pfd').classList.toggle('no-att', isTrk);
     $('c3d').hidden = !isQuad || isTrk || !!f.plane;          // the 3D twin is the Hangar-X quad
     if (isQuad && !isTrk && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
-    drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS }));
-    drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: ground ? -1000 : 0, side: 'right', unit: U.altUnit }));
-    drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
+    const away = gps.pos && gps.homeTrue ? Math.hypot(gps.pos[0], gps.pos[1]) : null;
+    Pfd.draw(ai, { pitch: f.pitch, roll: f.roll, heading: f.heading, speed: U.speed(f.airspeed), alt: U.alt(f.altitude), vs: isTrk ? NaN : f.vs,
+      home: away > 5 ? { brg: Math.atan2(-gps.pos[0], -gps.pos[1]) * 180 / Math.PI, text: away >= 1000 ? `${(away / 1000).toFixed(1)} km` : `${Math.round(away)} m` } : null },
+      { U, speedUnit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS, altMin: ground ? -1000 : 0, noAtt: isTrk });
     if (nextPoint && gps.posLL && kind !== 'sim' && uiSlow()) { const n = nextPoint(gps.posLL), t = n.done ? 'Planned route: done' : `Next: point ${n.n} · ${Math.round(n.m)} m · heading ${String(Math.round(n.brg) % 360).padStart(3, '0')}°`; if ($('rpNext').textContent !== t) $('rpNext').textContent = t; $('rpNext').hidden = false; }
     if (realMap) MapView.update({ homeLL: gps.home && gps.homeTrue ? [gps.home.lat, gps.home.lon] : null, posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
     else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad ? !f.plane : SET.aircraftType === 'Quadcopter' }));
-    $('vs').textContent = isTrk ? '--' : U.vsText(f.vs);
-    $('vsUnit').textContent = U.vsUnit;
     $('pfd').classList.toggle('is-stale', !!stale);
 
     // Link status

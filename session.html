@@ -15,7 +15,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <a class="brand" href="home.html" aria-label="Hangar-X, home"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
     <nav class="tabs" aria-label="Main">
       <a href="index.html">Live</a>
       <a href="fly.html">Sim</a>
@@ -44,10 +44,7 @@
       <section class="card pb-inst">
         <h3>Playback <span id="pbPhase"></span></h3>
         <div class="pb-pfd">
-          <canvas id="spd"></canvas>
           <canvas id="ai"></canvas>
-          <canvas id="alt"></canvas>
-          <canvas id="hdg"></canvas>
         </div>
       </section>
 
@@ -122,6 +119,7 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="js/instruments.js"></script>
+  <script src="js/pfd.js"></script>
   <script src="js/map-view.js"></script>
   <script src="js/sim-source.js"></script>
   <script src="js/settings.js"></script>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hangar-X · Home</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body class="home-page">
+  <header class="topbar">
+    <a class="brand" href="home.html" aria-label="Hangar-X, home" aria-current="page"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <div class="spacer"></div>
+    <nav class="tabs" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="fly.html">Sim</a>
+      <a href="design.html">Design</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </header>
+
+  <main class="hm">
+    <section class="hm-hero" aria-label="Your aircraft">
+      <div class="hm-stage" id="hmStage" role="img" aria-label="3D model of the chosen aircraft: drag to turn it"></div>
+      <div class="hm-say">
+        <p class="hm-hello" id="hmHello"></p>
+        <h1 id="hmName"></h1>
+        <p class="hm-line" id="hmLine"></p>
+        <div class="hm-dials" id="hmDials"></div>
+        <div class="hm-go"><a class="btn primary" id="hmFly">Fly it in the Sim</a><a class="btn" id="hmBuild">Build guide</a></div>
+      </div>
+      <div class="hm-pick" id="hmPick" role="group" aria-label="Choose an aircraft"></div>
+    </section>
+
+    <section class="hm-grid" id="hmTiles" aria-label="Where you are"></section>
+
+    <nav class="hm-quick" aria-label="Shortcuts" id="hmQuick"></nav>
+  </main>
+
+  <script src="js/settings.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/anim.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/sessions.js"></script>
+  <script src="js/shop-prices.js"></script>
+  <script src="js/parts-master.js"></script>
+  <script src="js/project-data.js"></script>
+  <script src="js/project-q400-data.js"></script>
+  <script src="js/home.js"></script>
+  <script type="module" src="js/home-3d.js"></script>
+</body>
+</html>

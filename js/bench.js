@@ -119,26 +119,35 @@
 
   // ---------- Buttons ----------
   const button = (box, label, fn, cls = '') => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.type = 'button'; b.textContent = label; b.onclick = fn; $(box).appendChild(b); };
-  const cmd = (label, line) => button('bFc', label, () => send(line));
+  // commands stand in small groups with a title: look, set up, motors (props off)
+  let grp = 'bFc';
+  const group = (title, note = '', cls = '') => { const d = document.createElement('div'); d.className = 'bench-grp ' + cls; d.innerHTML = '<h4></h4><div class="btn-row wrap"></div>'; d.firstChild.textContent = title; if (note) { const s = document.createElement('small'); s.textContent = note; d.firstChild.append(s); } grp = 'bGrp' + $('bFc').children.length; d.lastChild.id = grp; $('bFc').appendChild(d); };
+  const cmd = (label, line) => button(grp, label, () => send(line));
   const risky = (label, line, title, message, confirmText = 'Start') =>
-    button('bFc', label, async () => { if (await UI.confirm({ title, message, confirmText })) return send(line); });
+    button(grp, label, async () => { if (await UI.confirm({ title, message, confirmText })) return send(line); });
   const BOARDS = {
     quad() {
+      group('Look');
       cmd('Self test', 'check'); cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
-      cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
+      group('Set up');
+      cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', ''); cmd('Battery cal (v)', 'v'); cmd('RX order (p)', 'p');
+      group('Motors', 'props off', 'warn');
       risky('Motor test (m)', 'm', 'Motor test (PROPS OFF)', 'Remove all propellers, plug in the battery, then type 1–4 in the terminal to spin one motor for 2 s.', 'Open test');
       risky('ESC cal (e)', 'e', 'ESC calibration (PROPS OFF)', 'Remove all propellers and UNPLUG the flight battery first, then follow the prompts in the terminal.');
-      cmd('Battery cal (v)', 'v'); cmd('RX order (p)', 'p');
-      button('bFc', 'Vibration check (props off)', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (link) send('y'); }, 400); } });
+      button(grp, 'Vibration check', async () => { if (await UI.confirm({ title: 'Vibration check', message: 'PROPS OFF, battery plugged in. Each motor spins gently for 2 s in turn.', confirmText: 'Start' })) { if (await send('vibration')) setTimeout(() => { if (link) send('y'); }, 400); } });
     },
     plane() {
+      group('Look');
       cmd('Self test', 'check'); cmd('Status', 's'); cmd('Angles', 'i'); cmd('Receiver', 'r');
+      group('Set up');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
-      risky('Surface check (t)', 't', 'Surface check (PROPELLER OFF)', 'Remove the propeller and plug in the flight battery. Each surface moves once: answer Yes or No.');
       cmd('Learned trims', 'trim');
       risky('Save trims', 'trim save', 'Use the learned trims?', 'The ailerons and elevator will rest where they were in straight flight.', 'Save');
-      cmd('Yes (y)', 'y'); cmd('No (n)', 'n'); cmd('Cancel (x)', 'x');
+      group('Motor and surfaces', 'propeller off', 'warn');
+      risky('Surface check (t)', 't', 'Surface check (PROPELLER OFF)', 'Remove the propeller and plug in the flight battery. Each surface moves once: answer Yes or No.');
       risky('ESC cal (e)', 'e', 'ESC calibration (PROPELLER OFF)', 'Remove the propeller and UNPLUG the flight battery first, then follow the prompts in the terminal.');
+      group('Answer the board');
+      cmd('Yes (y)', 'y'); cmd('No (n)', 'n'); cmd('Cancel (x)', 'x');
     },
   };
   const BOARD_KEY = 'hx.benchBoard';
@@ -150,8 +159,9 @@
     $('bBoard').querySelectorAll('[data-board]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.board === name)));
     $('bFc').textContent = '';
     BOARDS[name]();
-    button('bFc', 'Settings', readParams, 'primary');
-    button('bFc', 'Help', () => send('h'));
+    group('More');
+    button(grp, 'Settings', readParams, 'primary');
+    button(grp, 'Help', () => send('h'));
     $('bTwin').hidden = name !== 'quad';           // the 3D model is the quad
   }
   $('bBoard').onclick = e => { const b = e.target.closest('[data-board]'); if (b) setBoard(b.dataset.board); };

@@ -21,7 +21,7 @@
   const gpsSpeed = ['phone', 'quad', 'plane', 'tracker'].includes(session.source);   // ground speed, no airspeed sensor; height may go below the start
   $('card3d').hidden = !quad;                        // the 3D replay is the Hangar-X quad
   const trk = isTrk(session);
-  if (trk) { for (const k of ['scoreCard', 'replay3d', 'devs']) $(k).hidden = true; $('ai').style.visibility = $('hdg').style.visibility = 'hidden'; document.body.classList.add('no-att'); }   // nothing true to show there
+  if (trk) { for (const k of ['scoreCard', 'replay3d', 'devs']) $(k).hidden = true; document.body.classList.add('no-att'); }   // nothing true to show there
   const A = trk ? null : Stability.analyze(rows, { strictness: SET.strictness, quad });
   const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -97,7 +97,7 @@
     const gps = key => Sessions.hasFix(b) ? lerp(key) : a[key];       // next row has no fix (0,0): stay where we are
     let dh = ((b.heading - a.heading + 540) % 360) - 180;
     return {
-      i, pitch: lerp('pitch'), roll: lerp('roll'), airspeed: lerp('airspeed'), altitude: lerp('altitude'),
+      i, pitch: lerp('pitch'), roll: lerp('roll'), airspeed: lerp('airspeed'), altitude: lerp('altitude'), vs: lerp('vs'),
       heading: (a.heading + dh * k + 360) % 360, lat: gps('lat'), lon: gps('lon'), sats: a.sats,
     };
   }
@@ -340,11 +340,8 @@
   }
   function draw() {
     const s = at(t);
-    const ai = $('ai'); fit(ai);
-    Instruments.attitude(ai.getContext('2d'), Math.min(ai.width, ai.height), s.pitch, s.roll);
-    drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(s.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: gpsSpeed ? 'GS ' + U.speedShort : U.speedUnit, bands: gpsSpeed ? [] : Settings.speedBands(SET) }));
-    drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(s.altitude), { ...U.altTape, min: gpsSpeed ? -1000 : 0, side: 'right', unit: U.altUnit }));
-    drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, s.heading));
+    Pfd.draw($('ai'), { pitch: s.pitch, roll: s.roll, heading: s.heading, speed: U.speed(s.airspeed), alt: U.alt(s.altitude), vs: trk ? NaN : s.vs },
+      { U, speedUnit: gpsSpeed ? 'GS ' + U.speedShort : U.speedUnit, bands: gpsSpeed ? [] : Settings.speedBands(SET), altMin: gpsSpeed ? -1000 : 0, noAtt: trk });
     if (quad) dispatchEvent(new CustomEvent('replay-attitude', { detail: { pitch: s.pitch, roll: s.roll, heading: s.heading } }));   // 3D replay
     drawChart(t);
     if (hasMotors) drawMotors(t);

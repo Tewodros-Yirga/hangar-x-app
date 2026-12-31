@@ -284,6 +284,8 @@
     segmented(c, 'Effects', localStorage.getItem('hx.fx') || 'auto',
       [{ value: 'auto', label: 'Auto' }, { value: 'full', label: 'Full' }, { value: 'lite', label: 'Light' }, { value: 'off', label: 'Off' }],
       v => { v === 'auto' ? localStorage.removeItem('hx.fx') : localStorage.setItem('hx.fx', v); location.reload(); });
+    segmented(c, 'Start page', localStorage.getItem('hx.start') || 'home', [{ value: 'home', label: 'Home' }, { value: 'live', label: 'Live' }],
+      v => { v === 'home' ? localStorage.removeItem('hx.start') : localStorage.setItem('hx.start', v); render(); UI.toast(`The app opens on ${v === 'home' ? 'Home' : 'Live'}`); });
     segmented(c, 'Map view', s.mapLayer, [{ value: 'Satellite', label: 'Satellite' }, { value: 'Street', label: 'Street' }],
       v => save({ mapLayer: v }));
     segmented(c, 'Follow aircraft', s.mapFollow, [{ value: true, label: 'On' }, { value: false, label: 'Off' }],

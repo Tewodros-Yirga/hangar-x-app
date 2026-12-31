@@ -71,6 +71,7 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 | Screen | What it does |
 |---|---|
+| **Home** (tap the logo) | Your four builds in 3D, the next build step, what is left to buy, the last flight, and how far you are in the Aircraft Lab. The app opens here; Settings → Display → **Start page** changes that to Live. |
 | **Live** | Instruments (attitude, speed, altitude, heading), battery, GPS map, signal. **REC** records a flight. |
 | **Sim** | Switch between **F450 Quad** (real ESP32 FC + Nano `rx_ppm`), **Cessna 172**, and **DA-40** (real plane flight controller, or the Nano driving the servos directly, + runway tricycle gear + 6-DOF aerodynamics). Fly with on-screen sticks, gamepad, keyboard, or your real hardware **Transmitter (ESP32, 115200) / Receiver (Nano over nRF24, 38400)** via **Real radio (USB test)** in Chrome (which also loops simulated telemetry back over RF to your TX OLED & phone). Includes drag-to-orbit/pan camera, satellite imagery ground, faults/wind/interference toggles, and **REC** flight logging. |
 | Live → **Data source** | **Simulator** (a fake RC plane flying circuits), **This phone** (real gyro, accelerometer and GPS) or **Aircraft (Bluetooth)** (the real Hangar-X quad or plane, through the DIY transmitter). |

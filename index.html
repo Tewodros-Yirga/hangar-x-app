@@ -9,13 +9,15 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Hangar-X · Flight</title>
+<script>/* a fresh visit starts on Home (Settings: Start page). Links inside the app, reloads and addresses with ?… or #… stay here. */
+try { if (!sessionStorage.getItem("hx.in") && localStorage.getItem("hx.start") !== "live" && !location.search && !location.hash && !document.referrer.startsWith(location.origin)) location.replace("home.html"); sessionStorage.setItem("hx.in", "1"); } catch {}</script>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="index.html" aria-label="Hangar-X, live dashboard"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
+    <a class="brand" href="home.html" aria-label="Hangar-X, home"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
     <nav class="tabs" aria-label="Main">
       <a href="index.html" class="active" aria-current="page">Live</a>
       <a href="fly.html">Sim</a>
@@ -35,14 +37,8 @@
 
   <main class="dash">
     <section class="pfd" id="pfd">
-      <canvas id="spd"></canvas>
-      <canvas id="ai"></canvas>
-      <div class="alt-col">
-        <canvas id="alt"></canvas>
-        <div class="vs"><small id="vsUnit">VS ft/min</small><span id="vs">0</span></div>
-      </div>
+      <canvas id="ai" role="img" aria-label="Flight display: attitude, speed, height, climb and heading"></canvas>
       <button class="fv-open" id="bigBtn" type="button">Big<br>numbers</button>
-      <canvas id="hdg"></canvas>
       <div class="noatt"><b>No attitude</b><span>The tracker sends position, height and battery only</span></div>
       <div class="stale"><span>NO DATA</span></div>
     </section>
@@ -109,6 +105,7 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="js/instruments.js"></script>
+  <script src="js/pfd.js"></script>
   <script src="js/map-view.js"></script>
   <script src="js/route-plan.js"></script>
   <script src="js/sim-source.js"></script>
