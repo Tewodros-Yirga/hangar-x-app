@@ -288,7 +288,9 @@
       </div>
       <div class="card">
         <h3>Map <span class="hint" id="mapHint">meters from home</span></h3>
-        <canvas id="map" class="fly-map"></canvas>
+        <div class="map-box"><canvas id="map" class="fly-map" title="Tap for the big map"></canvas>
+          <div class="map-tools" id="mapTools" hidden><button type="button" id="mapIn" aria-label="Zoom the map in">+</button><button type="button" id="mapOut" aria-label="Zoom the map out">−</button></div>
+          <button type="button" class="map-big" id="mapBig" hidden>Big map</button></div>
       </div>
       <div class="card rc-only">
         <h3>TX / RX Bench Test <span class="hint" id="usbHint">disconnected</span><button type="button" class="info-btn" data-info="usb" aria-label="TX/RX bench test info">i</button></h3>

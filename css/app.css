@@ -2908,3 +2908,11 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 #map.fly-map { display: block; position: static; height: auto; aspect-ratio: 1.25; }   /* (the Live page hides ITS offline map with #map: that hid this one too) */
 @media (max-width: 900px) { body:not(.fly-full) .fly { align-content: start; grid-template-rows: auto auto; overflow-y: auto; } .fly-side { overflow: visible; min-height: auto; padding-right: 0; } .fly-tabs { top: -10px; } }   /* phones: one scroll for the whole page */
 @media (max-height: 500px) and (min-width: 701px) { .fly-atc { max-width: calc(100% - 346px - 160px); } }
+
+/* the Sim's moving map */
+.map-box { position: relative; } .map-box .fly-map { cursor: pointer; } .map-tools { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 5px; } .map-tools[hidden], .map-big[hidden] { display: none; }
+.fly-side .map-tools button { width: 34px; height: 34px; padding: 0; font: 700 18px/1 var(--display); background: rgba(10,12,17,.8); } .fly-side .map-big { position: absolute; left: 8px; top: 8px; font: 600 13px var(--display); padding: 6px 11px; background: rgba(10,12,17,.8); }
+.modal.map-modal { width: min(1100px, calc(100vw - 24px)); max-width: none; } .map-modal .modal-body { min-height: 0; } .bm-wrap { position: relative; } .bm-cv { display: block; width: 100%; height: min(68vh, 720px); height: min(68dvh, 720px); border-radius: 12px; border: 1px solid var(--line); touch-action: none; cursor: grab; } .bm-cv:active { cursor: grabbing; } .bm-cv:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
+.bm-tools { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; } .bm-tools .btn { min-width: 46px; height: 42px; padding: 0 10px; font: 700 17px/1 var(--display); background: rgba(10,12,17,.86); }
+.bm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; min-height: 38px; font-size: 14px; color: #d3d7df; } .bm-foot .btn { flex: none; }
+@media (max-width: 700px) { .bm-cv { height: 58vh; height: 58dvh; } .bm-foot { min-height: 58px; } }

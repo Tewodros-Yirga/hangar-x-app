@@ -2,6 +2,7 @@
 // WebAssembly) in a simulated world. The page is the transmitter (sticks,
 // switches), the eyes (3D view, instruments, map) and the trouble-maker
 // (failures, wind). Everything the quad does is decided by the flight code.
+import { createSimMap } from './sim-map.js';
 import * as THREE from 'three';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { buildQ400 } from './q400-model.js';
@@ -2249,6 +2250,13 @@ new ResizeObserver(() => {
   lastMapAt = 0;
 }).observe(mapEl);
 
+// the valley's moving map (sim-map.js); other places keep the plain rings
+const simMap = createSimMap({ canvas: mapEl, UI, data: () => (inValley() && world.on ? world.chart : null), pause: on => { if (on === paused || (on && replay.on)) return false; setPaused(on); return true; },
+  state: () => { const { P } = viewScale(), O = org(), to = (e, n) => [-e * P + O.x, n * P + O.z], [x, z] = to(st?.east || 0, st?.north || 0); let home = null;
+    if (st?.homeLat && st.lat0 && !replay.on) home = to((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180), (st.homeLat - st.lat0) * 111320);
+    return { x, z, hdg: st?.yaw || 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
+$('mapIn').onclick = () => simMap.zoom(.6); $('mapOut').onclick = () => simMap.zoom(1.67); $('mapBig').onclick = mapEl.onclick = e => simMap.openBig(e.currentTarget);
+
 // Motor output for the eye: the ESC's idle (armed, throttle down) shows as a slow turn.
 const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 // Depth precision without a logarithmic depth buffer: the near plane follows how close the nearest
@@ -2621,8 +2629,8 @@ function updateUi(nowMs = performance.now()) {
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
     const cv = $('flyAi'); if (nowMs - (cv.__at || 0) >= (touchDev ? 30 : 15) && !document.body.classList.contains('cam-cockpit')) { cv.__at = nowMs;
-      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI } : null;
-      Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home },
+      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI } : null, W = simMap.target && inValley() ? simMap.way() : null;
+      Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home: W ? { brg: W.brg, text: W.dist >= 1000 ? `${(W.dist / 1000).toFixed(1)} km` : `${Math.round(W.dist)} m` } : home },
         { U: B ? HUD_BIG : HUD_RC, speedUnit: `${gt} ${B ? 'kt' : 'm/s'}`, bands: [], altMin: -1000, compact: true }); }
   }
   const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
@@ -2727,8 +2735,9 @@ function updateUi(nowMs = performance.now()) {
   if (!track.length || Math.hypot(p[0] - track[track.length - 1][0], p[1] - track[track.length - 1][1]) > 0.5) { track.push(p); if (track.length > 1500) track.shift(); }
   if (nowMs - lastMapAt >= 80 && mapEl.offsetParent) {   // (its tab is open)
     lastMapAt = nowMs;
-    Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true });
-    setT('mapHint', st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
+    const real = simMap.draw(mapW, mapH), W = real && simMap.way(); if ($('mapBig').hidden === real) { $('mapBig').hidden = $('mapTools').hidden = !real; }
+    if (!real) { const d = mapEl.width / mapW; mapCtx.setTransform(d, 0, 0, d, 0, 0); Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true }); }
+    setT('mapHint', W ? `your mark: ${W.dist >= 1000 ? (W.dist / 1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m'}` : big() ? 'tap for the big map' : st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
   }
   if (slow) usbRadio.updateBenchUi();
   txUi.update(nowMs, slow);
@@ -3419,4 +3428,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { wreck, fx, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, get big() { return bigModel; }, Fleet, ckSwitch, coach };   // for testing
+window.__fly = { simMap, wreck, fx, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, get big() { return bigModel; }, Fleet, ckSwitch, coach };   // for testing
