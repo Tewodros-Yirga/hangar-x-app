@@ -3,7 +3,7 @@
 //              falling back to the saved copy when offline or the server is off.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v319';
+const VERSION = 'hx-v320';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -20,7 +20,7 @@ const ASSETS = [
   'project-lora.html', 'js/project-lora-data.js', 'js/lora-model.js', 'js/lora-types.js', 'js/lora-antenna.js',
   'project-lora/schematic-tracker-air.svg', 'project-lora/schematic-tracker-ground.svg', 'project-lora/schematic-control-receiver.svg', 'project-lora/schematic-control-transmitter.svg',
   'project-q400.html', 'js/project-q400-data.js', 'project-q400/schematic-flight-controller.svg', 'project-q400/schematic-transmitter.svg', 'project-q400/schematic-receiver.svg',
-  'project-engine.html', 'css/engine.css', 'js/project-engine-data.js', 'js/project-engine.js', 'js/lab-pop.js', 'js/aircraft-3d.js', 'js/airliners-3d.js', 'js/turbine-3d.js', 'js/heli-3d.js', 'js/space-3d.js', 'js/aircraft-library-data.js', 'js/fleet-models.js', 'js/fleet-cabin.js', 'js/big-sim.js', 'js/fly-fleet.js', 'img/fleet.webp', 'js/air-lift.js', 'js/fleet-3d.js', 'js/lab-chapters.js', 'js/avionics-bus.js', 'js/lab3d.js', 'js/build-3d.js', 'js/engine-build-3d.js', 'js/engine-jobs-3d.js', 'js/parts-3d.js', 'js/parts-view.js', 'js/workshop-3d.js',
+  'project-engine.html', 'css/engine.css', 'js/project-engine-data.js', 'js/project-engine.js', 'js/lab-pop.js', 'js/aero-math.js', 'js/physics-lab.js', 'js/lab-videos.js', 'js/lab-quiz.js', 'js/aircraft-3d.js', 'js/airliners-3d.js', 'js/turbine-3d.js', 'js/heli-3d.js', 'js/space-3d.js', 'js/aircraft-library-data.js', 'js/fleet-models.js', 'js/fleet-cabin.js', 'js/big-sim.js', 'js/fly-fleet.js', 'img/fleet.webp', 'js/air-lift.js', 'js/fleet-3d.js', 'js/lab-chapters.js', 'js/avionics-bus.js', 'js/lab3d.js', 'js/build-3d.js', 'js/engine-build-3d.js', 'js/engine-jobs-3d.js', 'js/parts-3d.js', 'js/parts-view.js', 'js/workshop-3d.js',
   'img/aircraft/aircraft-cutaway.jpg', 'img/aircraft/aircraft-wing.jpg', 'img/aircraft/aircraft-cockpit.jpg', 'img/aircraft/aircraft-engine.jpg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',

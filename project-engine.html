@@ -51,6 +51,7 @@
         <p>Every aircraft, every part, and how to build one. Look, turn it, take it apart.</p>
         <p class="eng-learn">This page teaches. It is not a building plan. <a href="#roadmap">See your road to a real airplane</a></p>
         <div class="proj-progress" id="engProgress"></div>
+        <div class="lab-done" id="labDone" aria-label="Your progress"></div>
       </div>
       <div class="kpis proj-kpis" id="engKpis"></div>
       <div class="ch-tiles" id="chTiles"></div>
@@ -266,6 +267,8 @@
     </div>
 
     <div class="lab-ch" data-ch="fly">
+    <section class="dz-card proj-card ph" id="physics"></section>
+
     <section class="dz-card proj-card" id="tunnel3d">
       <div class="dz-card-head"><h3>Wind tunnel</h3><span class="wt-state" id="wtS" aria-live="polite"></span></div>
       <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="wt3d" role="img" aria-label="Air flowing around a wing"><p class="hint eng-3d-fail">Starting the fan…</p></div></div>
@@ -312,6 +315,11 @@
         </div>
       </div>
       <p class="hint">Numbers from the Cessna 172S handbook (1998 edition). For learning only: a real flight uses the papers of that exact airplane.</p>
+    </section>
+
+    <section class="dz-card proj-card" id="quiz" data-pop="24 questions, one at a time. Every answer says why and shows you where to see it.">
+      <div class="dz-card-head"><h3>Test yourself</h3></div>
+      <div class="qz" id="quizBox"></div>
     </section>
     </div>
 
@@ -607,6 +615,10 @@
   <script src="js/project-engine-data.js"></script>
   <script src="js/lab-chapters.js"></script>
   <script src="js/project-engine.js"></script>
+  <script src="js/aero-math.js"></script>
+  <script src="js/physics-lab.js"></script>
+  <script src="js/lab-videos.js"></script>
+  <script src="js/lab-quiz.js"></script>
   <script src="js/lab-pop.js"></script>
   <script src="js/avionics-bus.js"></script>
   <script src="js/aircraft-library-data.js"></script>

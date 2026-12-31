@@ -2728,3 +2728,32 @@ html.fv-on, html.fv-on body { overflow: hidden; }
 @media (max-height: 460px) and (orientation: landscape) { .fv-v b { font-size: min(9vw, 13vh); } .fv-batt .fv-v b { font-size: min(20vw, 34vh); } .fv-home .fv-s { display: none; } .fv-b { min-height: 46px; } }
 html.fv-on .ui-toast { bottom: 92px; }
 @media (pointer: coarse) { .seg-btn { min-height: 34px; min-width: 34px; } .dz-name { min-height: 32px; } }
+
+/* ===== hx-v320: calm panels. Solid, readable cards with a lit edge; the living sky and the circuit board show between them. ===== */
+:root { --card-a: rgba(25, 27, 33, .95); --card-b: rgba(15, 16, 20, .96); --edge: #30333c; }
+.fx-sky { background: radial-gradient(1100px 520px at 50% -8%, rgba(241,171,21,.075), transparent 70%), linear-gradient(180deg, #101217 0, #0b0c0f 60%, #0d0c0a 100%); }
+.fx-pcb { opacity: .2; filter: none; } .fx-quiet .fx-pcb { opacity: .11; }
+html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj-card, .hub-card, .proj-device, .kpi, .proj-phase, .proj-table-wrap, .proj-hero, .proj-panel, .pcard, .proj-sheet, .proj-road li, .bitem),
+:is(.card, .dz-card, .proj-card, .hub-card, .proj-device, .kpi, .proj-phase, .proj-hero, .proj-panel, .pcard) {
+  background: linear-gradient(180deg, var(--card-a), var(--card-b)) !important; border: 1px solid var(--edge); box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 10px 30px rgba(0,0,0,.34); }
+/* a panel inside a panel: only a shade lighter */
+html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj-card, .proj-hero, .proj-panel) :is(.card, .kpi, .hub-card, .proj-device, .pcard, .proj-phase, .proj-table-wrap, .set-row, .row-btn, .bitem),
+:is(.card, .dz-card, .proj-card, .proj-hero, .proj-panel) :is(.kpi, .hub-card, .proj-device, .pcard, .set-row, .row-btn) { background: rgba(255,255,255,.032) !important; box-shadow: none; }
+:is(.card, .hub-card, .pcard, .kpi) { transition: border-color .22s, translate .22s; } :is(.hub-card, .pcard):hover { border-color: rgba(241,171,21,.65); translate: 0 -2px; }
+:is(.card, .dz-card) > h3:first-child, .dz-card-head h3 { color: #d9dce3; }
+.fx-front { opacity: .3; }
+@media print { :is(.card, .dz-card, .proj-card, .proj-hero) { background: #fff !important; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.card, .hub-card, .pcard, .kpi) { transition: none; } }
+/* the instruments on Live sit in their own panel */
+.dash > .pfd { background: radial-gradient(ellipse 75% 60% at 50% 45%, #22252d, #111217 85%); border: 1px solid var(--edge); border-radius: 16px; padding: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 10px 30px rgba(0,0,0,.34); }
+/* settings: columns that fill up, no empty boxes */
+.set-grid { display: block; columns: 330px 3; column-gap: 12px; } .set-grid > * { break-inside: avoid; margin: 0 0 12px; width: 100%; display: inline-block; vertical-align: top; }
+.empty { background: linear-gradient(180deg, var(--card-a), var(--card-b)); border: 1px solid var(--edge); border-radius: 16px; color: #c3c7cf; max-width: 720px; margin: 24px auto; }
+/* budget: numbers are never cut off */
+.bud .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .bud .kpi-value { white-space: normal; overflow: visible; line-height: 1.1; } .bud .kpi.hero { grid-column: span 2; }
+.view-toggle { display: inline-flex; flex-wrap: nowrap; } .bud .btn { white-space: nowrap; }
+@media (max-width: 900px) { .dash > .pfd { padding: 8px; border-radius: 13px; } }
+@media print { .dash > .pfd, .empty { background: none; box-shadow: none; } }
+.bud .list-tools { flex-wrap: wrap; } .bud .list-tools .search-wrap { flex: 1 1 200px; } .bud .list-tools .spacer { display: none; }
+@media (max-width: 430px) { .aircraft { display: none; } }
+@media (max-width: 430px) { .topbar .dz-title { display: none; } }

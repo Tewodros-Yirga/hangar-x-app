@@ -6,7 +6,7 @@
     ['build', 'Build one', 'From a flat table to the first flight', '', { build3d: 'Watch it grow', workshop3d: 'Workshop', wing3d: 'Wing', roadmap: 'Your road', safety: 'Safety' }],
     ['engines', 'Engines', 'Piston, turboprop and jet, cut open', '', { engine3d: 'Piston engine', jet3d: 'Jet engine', ebuild3d: 'Build an engine' }],
     ['parts', 'Every part', '43 parts, moving', '', { parts3d: 'Parts' }],
-    ['fly', 'How it flies', 'Wind tunnel and numbers', '', { tunnel3d: 'Wind tunnel', lab: 'Numbers' }],
+    ['fly', 'How it flies', 'Ten experiments and a wind tunnel', '', { physics: 'Experiments', tunnel3d: 'Wind tunnel', lab: 'Numbers', quiz: 'Test yourself' }],
     ['systems', 'Systems', 'Fuel, power, screens: break them', '', { systems: 'Break a system', avionicsBus: 'Screens and sensors' }],
     ['space', 'Helicopter, space', 'Rotor head, rocket, satellite', '', { heli3d: 'Helicopter', space3d: 'Rocket, satellite', compareAll: 'Compare' }],
     ['watch', 'Videos, library', 'See it done, read more', '', { videos: 'Videos', library: 'Library' }],

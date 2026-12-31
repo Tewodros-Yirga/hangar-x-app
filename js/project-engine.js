@@ -527,28 +527,6 @@
   $('engStatBlk')?.addEventListener('click', () => { statBlk = !statBlk; $('engStatBlk').setAttribute('aria-pressed', String(statBlk)); drawPitot(); });
   $('engAltStat')?.addEventListener('click', () => { altStat = !altStat; $('engAltStat').setAttribute('aria-pressed', String(altStat)); drawPitot(); });
 
-  // ---------- Curated Video Study Cards ----------
-  // [YouTube id, title, channel]. Nothing is loaded from YouTube until a video is tapped.
-  const VIDEOS = {
-    'Whole builds': [['TmeHkt6moa8', "Van's RV-8A, full build in time-lapse", 'MacedonRV8or'], ['qfUikuSd694', 'Building your own airplane in three minutes', 'random geek'], ['QSLk0IX1Hd4', 'From garage to sky: RV-7A', 'All Things That Fly'], ['olghgsJ2kGY', 'Building my new airplane: the fuselage', 'Jonas Marcinko'], ['QqgxhWH3pqA', "Mike's RV-7, first flight", 'Mike Hillger']],
-    'Hand skills': [['1hB3rIECtxM', 'Installing solid aircraft rivets', 'Riveteer'], ['dXNYpE4I6Zo', 'Working with solid rivets', 'HomebuiltHELP'], ['YfNlxuQfCuk', 'Welding workshop', 'EAA'], ['tQ4Om7JnLEQ', 'Making control cable ends', 'Bryce Builds It All'], ['LHvKKgGwxyY', 'Safety wire on a turnbuckle', 'Bryce Builds It All'], ['JJax6pqlEoI', 'Building composites without a mold, part 1', 'Fibre Glast']],
-    Engine: [['I4pVFfpmgbs', 'How an aircraft engine works', 'Before Takeoff'], ['t63PfAKzJiI', 'O-360 engine cut open and moving', 'Blaircraft'], ['3lA_ZrKoWZ0', 'Inside the cylinder and piston', 'FLY8MA'], ['sSRI0BLckGg', 'How magnetos work', 'Bryce Builds It All'], ['QcxLottMghg', 'How a constant-speed propeller works', 'FlightInsight'], ['uitfdIkmWio', 'Propeller and governor in 3D', 'AvNerd VR']],
-    'Wing and air': [['hNOyRTWL8rE', 'Smoke flow over a wing', 'NASA Video'], ['IIHFkp1aAOI', 'Wind tunnel smoke over a wing', 'OkraJoe'], ['y6DwIIDGMDM', 'Cessna 172 wing assembly', 'Select Aviation College'], ['wCRTfakMrtg', 'Wing test to the ultimate load', 'SAM Aircraft'], ['BBeTSSfe_3Q', 'Testing a piece of wing spar', 'Bob Kuykendall']],
-  };
-  const vHost = $('engVideos'), vTabs = $('engVidTabs'), cats = Object.keys(VIDEOS);
-  const vShow = c => {
-    vTabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vcat === c)));
-    vHost.innerHTML = VIDEOS[c].map(([id, t, by], i) => `<article class="vid"><button type="button" class="vid-pic v${i % 3}" data-vid="${id}" aria-label="Play: ${esc(t)}"><span aria-hidden="true">▶</span></button><b>${esc(t)}</b><small>${esc(by)} · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">YouTube ↗</a></small></article>`).join('');
-  };
-  vTabs.innerHTML = cats.map(c => `<button type="button" class="seg-btn" data-vcat="${c}">${c}</button>`).join('');
-  vTabs.onclick = e => { const b = e.target.closest('[data-vcat]'); if (b) vShow(b.dataset.vcat); };
-  vHost.onclick = e => {
-    const b = e.target.closest('[data-vid]'); if (!b) return;
-    if (!navigator.onLine) { UI.toast('Videos need the internet.'); return; }
-    const f = document.createElement('iframe'); f.className = 'vid-pic'; f.src = `https://www.youtube-nocookie.com/embed/${b.dataset.vid}?autoplay=1&rel=0`; f.title = b.getAttribute('aria-label').slice(6); f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; b.replaceWith(f);
-  };
-  vShow(cats[0]);
-
   // ---------- Library: the long parts of the page open as side panels ----------
   const LIB = [
     ['principles', '∑', 'Six rules of flight', 'Lift, load, balance, altitude'], ['interactive', '◐', 'Controls, engine cycle, stall', 'Move them and watch'],

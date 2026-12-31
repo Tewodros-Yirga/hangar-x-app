@@ -11,7 +11,7 @@
       api.body.closest('.modal').classList.add('lab-modal', ...(wide ? ['wide'] : []));
       api.body.append(node); node.hidden = false;
       // a link that shows something on the page: out of the way first
-      api.body.addEventListener('click', e => { if (e.target.closest('a[href^="#"], [data-fleet], [data-ws-open], [data-eb-step], [data-open-part], [data-open-family]')) api.close(); });
+      api.body.addEventListener('click', e => { if (e.target.closest('a[href^="#"], [data-fleet], [data-ws-open], [data-eb-step], [data-open-part], [data-open-family], [data-ph-open]')) api.close(); });
       if (matchMedia('(pointer: coarse)').matches) setTimeout(() => { if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); }, 20);   // no keyboard until asked for
     } }).then(v => {
       back.get(node).timer = setTimeout(() => { node.hidden = true; home.parent.insertBefore(node, home.next); back.delete(node); }, 190);   // after the closing movement
