@@ -2757,3 +2757,17 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .bud .list-tools { flex-wrap: wrap; } .bud .list-tools .search-wrap { flex: 1 1 200px; } .bud .list-tools .spacer { display: none; }
 @media (max-width: 430px) { .aircraft { display: none; } }
 @media (max-width: 430px) { .topbar .dz-title { display: none; } }
+
+/* hx-v325: plan a flight (js/route-plan.js) */
+.modal:has(.rp) { width: min(1080px, 96vw); max-width: none; }
+.rp { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 16px; }
+.rp-map { height: min(56vh, 520px); border-radius: 8px; overflow: hidden; background: #14161b; }
+.rp-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .rp-bar .btn { min-height: 38px; padding: 8px 14px; }
+.rp-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .rp-sum small { display: block; color: #a3a8b3; font-size: 12px; } .rp-sum b { font: 700 22px/1.2 var(--display); color: #fff; }
+.rp-say p { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid #35c759; background: rgba(255,255,255,.04); border-radius: 0 6px 6px 0; font-size: 14px; line-height: 1.45; } .rp-say .check { border-color: var(--y); } .rp-say .fix { border-color: #ff453a; } .rp-say .info { border-color: #8b909b; }
+.rp-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 14px; } .rp-form label { font-size: 12.5px; color: #c2c6cf; } .rp-in { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .rp-in input { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; background: #0d0f13; color: #fff; border: 1px solid #3a3e47; border-radius: 6px; font: 600 15px var(--mono); } .rp-in input[aria-invalid="true"] { border-color: #ff453a; } .rp-in i { font-style: normal; color: #a3a8b3; font-size: 12.5px; }
+.rp-air { margin: 12px 0 0; color: #c2c6cf; font-size: 13.5px; line-height: 1.45; }
+.rp-legs { list-style: none; margin: 12px 0 0; padding: 0; max-height: 180px; overflow-y: auto; } .rp-legs li { display: grid; grid-template-columns: 1.1fr .8fr .6fr 1.3fr; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 13.5px; font-variant-numeric: tabular-nums; } .rp-legs b { color: var(--y); font-weight: 600; }
+.rp-pin b { display: grid; place-items: center; width: 26px; height: 26px; margin: 2px; border-radius: 50%; background: var(--y); color: #000; border: 2px solid #000; font: 700 13px var(--display); }
+.rp-next { color: #fff; }
+@media (max-width: 760px) { .rp { grid-template-columns: minmax(0, 1fr); } .rp-map { height: 42vh; } }

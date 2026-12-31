@@ -25,8 +25,10 @@
   const range = (link, o) => [CAREFUL, GOOD].map(spare => metres({ bps: LINKS[link].bps, dbm: o.dbm, mhz: o.mhz, h1: o.low ? GRASS_M : Math.max(GRASS_M, o.height), h2: YOU_M, spare }));
   // Shortest possible time of one packet in the air, ms: only our own bits. The module adds more.
   const minAirMs = link => LINKS[link].bytes * 8000 / LINKS[link].bps;
+  // The signal needs room around the straight line: the first Fresnel zone, widest halfway (radius in m). 60 % of it free is enough.
+  const fresnel = (m, mhz) => 8.66 * Math.sqrt(m / mhz);
   const share = (ms, everyS) => ms / (everyS * 10);                                // % of the time
-  const api = window.LoraRange = { LINKS, range, minAirMs, share, weakest };
+  const api = window.LoraRange = { LINKS, range, minAirMs, share, weakest, fresnel };
 
   const box = document.getElementById('rangeCalc'); if (!box) return;
   const $ = id => document.getElementById(id), KEY = 'hangarx.loraRange';
@@ -50,6 +52,7 @@
     $('rcFly').textContent = height ? span(api.range(s.link, { dbm: s.dbm, mhz, height })) : '–';
     $('rcFlyL').textContent = height ? `In the air, ${height} m up` : 'In the air (height 1 to 400 m)';
     $('rcGrass').textContent = track ? span(api.range(s.link, { dbm: s.dbm, mhz, low: true })) : 'not for this';
+    { const far = height ? api.range(s.link, { dbm: s.dbm, mhz, height })[0] : null, rad = far && api.fresnel(far, mhz) * 0.6, mid = height && (height + YOU_M) / 2; $('rcRoom').textContent = far ? `${rad < 10 ? rad.toFixed(1) : Math.round(rad)} m` : '–'; $('rcRoomS').textContent = far ? `Free space needed around the straight line, halfway to ${dist(far)}. Over flat ground your line passes ${Math.round(mid)} m up there: ${mid >= rad ? 'clear. Hills, houses and trees must stay below that' : 'too low, the ground eats part of the signal'}.` : ''; }
     const min = api.minAirMs(s.link), use = ms ?? min, lead = ms == null ? 'at least ' : '';
     if (track) {
       $('rcAir').textContent = every ? `${lead}${api.share(use, every).toFixed(1)} %` : '–';

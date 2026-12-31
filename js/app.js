@@ -237,6 +237,10 @@
     $('mapNote').textContent = online ? '' : 'Offline: simple map';
     if (online) MapView.invalidate();
   }, { layer: SET.mapLayer, follow: SET.mapFollow });
+  // the planned flight: shown on the map, with the way to the next point
+  let nextPoint = null, slowAt = 0; const uiSlow = () => { const n = performance.now(); if (n - slowAt < 400) return false; slowAt = n; return true; };
+  const loadRoute = () => { const r = RoutePlan.load(), p = r && r.pts.length > 1 ? RoutePlan.closed(r) : null; MapView.plan(p); nextPoint = p && RoutePlan.follower(p); $('rpNext').hidden = true; };
+  loadRoute(); addEventListener('hx-route', loadRoute); $('planRoute').onclick = e => RoutePlan.open(e.currentTarget, SET, gps.posLL);
   const BANDS = Settings.speedBands(SET);
 
   // ---------- Helpers ----------
@@ -286,6 +290,7 @@
     drawScaled($('spd'), (c, w, h) => Instruments.tape(c, w, h, U.speed(f.airspeed), { ...U.speedTape, min: 0, side: 'left', unit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS }));
     drawScaled($('alt'), (c, w, h) => Instruments.tape(c, w, h, U.alt(f.altitude), { ...U.altTape, min: ground ? -1000 : 0, side: 'right', unit: U.altUnit }));
     drawScaled($('hdg'), (c, w, h) => Instruments.heading(c, w, h, f.heading));
+    if (nextPoint && gps.posLL && kind !== 'sim' && uiSlow()) { const n = nextPoint(gps.posLL), t = n.done ? 'Planned route: done' : `Next: point ${n.n} · ${Math.round(n.m)} m · heading ${String(Math.round(n.brg) % 360).padStart(3, '0')}°`; if ($('rpNext').textContent !== t) $('rpNext').textContent = t; $('rpNext').hidden = false; }
     if (realMap) MapView.update({ homeLL: gps.home && gps.homeTrue ? [gps.home.lat, gps.home.lon] : null, posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
     else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad ? !f.plane : SET.aircraftType === 'Quadcopter' }));
     $('vs').textContent = isTrk ? '--' : U.vsText(f.vs);

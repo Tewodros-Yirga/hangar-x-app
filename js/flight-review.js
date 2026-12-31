@@ -76,6 +76,20 @@ const FlightReview = (() => {
     return tot > 0 && 1 - res / tot > 0.6 && s > 0.02 && s < 1.5 ? s : null;
   }
 
+  // Every clear change of the wanted bank: how long until 63 % of it is reached (t63) and how far it goes past it (over)
+  function stepsOf(rows, use, fs) {
+    const out = [], n = Math.round(0.4 * fs), hold = Math.round(1.6 * fs);
+    for (let i = n; i + n + hold < rows.length; i++) {
+      const w0 = rows[i].wRoll, w1 = rows[i + n]?.wRoll; if (!num(w0) || !num(w1) || Math.abs(w1 - w0) < 10) continue;
+      let ok = true; for (let k = i - n; k <= i + n + hold; k++) if (!use[k] || !(rows[k].phase === 12 || rows[k].phase === 13) || (k <= i ? Math.abs(rows[k].wRoll - w0) > 3 : k >= i + n && Math.abs(rows[k].wRoll - w1) > 3)) { ok = false; break; }
+      if (!ok) continue; let j = i; while (j < i + n && Math.abs(rows[j].wRoll - w0) < Math.abs(w1 - w0) / 2) j++;                 // the moment the stick moved
+      const r0 = rows[j].roll, d = w1 - r0; if (Math.abs(d) < 8) { i += n; continue; } let hit = null, peak = 0;
+      for (let k = j; k <= i + n + hold; k++) { const x = (rows[k].roll - r0) / d; if (hit == null && x >= 0.63) hit = (rows[k].t - rows[j].t) / 1000; if (x > peak) peak = x; }
+      out.push({ at: rows[j].t, t63: hit ?? hold / fs, over: Math.max(0, peak - 1) }); i += n + hold;
+    }
+    return out;
+  }
+
   function analyze(session, rows, { cells = 3 } = {}) {
     const items = [], add = (level, key, title, text, suggest = '', at = null) => items.push({ level, key, title, text, suggest, at });
     const has = k => rows.some(r => num(r[k]));
@@ -166,6 +180,16 @@ const FlightReview = (() => {
       }
     }
 
+    // ---- plane: how quickly and how cleanly it reaches a new bank (Level / Cruise) ----
+    if (recorder && plane && enough && has('wRoll')) {
+      const steps = stepsOf(rows, fly, fs); if (steps.length >= 3) {
+        const t = med(steps.map(x => x.t63)), o = med(steps.map(x => x.over)), txt = `Two thirds of a new bank in ${t.toFixed(1)} s, then ${Math.round(o * 100)} % too far (middle of ${steps.length} turns).`; metrics.t63 = +t.toFixed(2); metrics.over = +o.toFixed(2);
+        if (o > 0.3) add('check', 'step', 'It swings past the bank you ask for', txt, 'Lower roll_p by about 10 %, or raise roll_d a little. One change per flight, then compare.', steps[0].at);
+        else if (t > 1.2) add('check', 'step', 'It rolls into turns slowly', txt, items.some(i => i.key === 'shake' && i.level !== 'good') ? 'Solve the shaking first.' : 'Raise roll_p by about 10 % and compare. Stop when it starts to shake.', steps[0].at);
+        else add('good', 'step', 'It follows the stick well', txt);
+      }
+    }
+
     // ---- battery ----
     const volts = rows.filter(r => r.volts > 0);
     if (volts.length > 5 * fs && cells > 0) {
@@ -217,6 +241,6 @@ const FlightReview = (() => {
     items.sort((a, b) => ORDER[a.level] - ORDER[b.level] || pos(a.key) - pos(b.key));
     return { items, metrics, recorder, plane, airS };
   }
-  return { analyze, shake, LIM };
+  return { analyze, shake, stepsOf, LIM };
 })();
 if (typeof module !== 'undefined') module.exports = FlightReview;

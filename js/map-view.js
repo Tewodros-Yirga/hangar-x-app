@@ -86,6 +86,9 @@ const MapView = (() => {
     if (home) { map.removeLayer(home); home = null; }
     if (plane && map.hasLayer(plane)) map.removeLayer(plane);
   }
+  // the planned route (route-plan.js), under the flight path
+  let route = null;
+  function plan(pts) { if (!map) return; route?.remove(); route = null; if (pts?.length > 1) { route = L.layerGroup([L.polyline(pts, { color: '#000', weight: 6, opacity: 0.45, interactive: false }), L.polyline(pts, { color: '#ffffff', weight: 3, opacity: 0.95, dashArray: '9 7', interactive: false }), ...pts.map((p, i) => L.circleMarker(p, { radius: 5, color: '#ffffff', weight: 2, fillColor: '#000', fillOpacity: 0.8, interactive: false }))]).addTo(map); } }
   function invalidate() { if (map) map.invalidateSize(); }
 
   // Keep the map of this area offline for good: copies the tiles already seen
@@ -109,5 +112,5 @@ const MapView = (() => {
     return { kept, missing };
   }
 
-  return { init, update, reset, invalidate, keepArea, get online() { return online; } };
+  return { init, update, reset, plan, invalidate, keepArea, get online() { return online; } };
 })();
