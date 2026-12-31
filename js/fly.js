@@ -556,6 +556,15 @@ let groundLoad = null, powerGen = 0, supersede = null;                          
 // "On final approach": the same power-up on the runway (gyro, GPS, home saved, armed), then the aircraft is put in the
 // air in front of the runway, at the height, speed and power of a normal approach. Stays on for "Land again".
 let onFinal = false;
+// what the screens of a library aircraft know about the outside: the runway, the land ahead, other aircraft, rising air
+const pw = { t: -1e9, terr: null, close: null, traffic: [], aim: null, ground: 0, lift: 0, sound: 335 };
+function panelWorld(now) {
+  if (now - pw.t < 250 || !st) return pw; pw.t = now; const O = org(), q = quad.position, rel = Math.max(q.y, 0);
+  pw.aim = aircraft > 0 ? { n: 0, e: 0, hdg: startHeading, up: world.on ? world.groundAt(O.x, O.z, 1e4, true).ground : 0 } : null; pw.ground = world.on ? world.groundAt(q.x, q.z, q.y, true).ground : 0; pw.lift = airUp.now || 0; pw.sound = 340 - 0.004 * Math.min(11000, rel);
+  if (world.on) { const T = [], C = []; for (let i = 0; i < 25; i++) { const a = (st.yaw - 45 + i * 3.75) * Math.PI / 180; let m = -30, c = false; for (const d of [250, 600, 1200, 2200, 3800, 6500, 11000]) { const g = world.groundAt(q.x - Math.sin(a) * d, q.z + Math.cos(a) * d, 1e4, true).ground, e = Math.atan2(g - q.y, d) * 57.3; if (e > m) { m = e; c = d < 3000 && g > q.y - 30; } } T.push(m); C.push(c); } pw.terr = T; pw.close = C; } else pw.terr = null;
+  pw.traffic = (world.air?.movers || []).filter(m => m.on && m.y > 12).map(m => ({ dn: m.z - q.z, de: q.x - m.x, dh: m.y - q.y }));
+  return pw;
+}
 const finalPossible = () => aircraft > 0 && !usbRadio.connected, startsInAir = () => aircraft > 0 && !!bigSpec()?.glider;
 // a library plane: 3 degrees down to the runway, trimmed; a glider without 'on final' starts 700 m up, as if just released
 function putBigOnFinal(high) {
@@ -2008,12 +2017,12 @@ function mergeAircraft(root) {
 }
 let pickGen = 0;
 async function selectAircraft(kind) {
-  const g = ++pickGen; if (Fleet.isBig(kind)) { $('booting').hidden = false; $('bootingWhat').textContent = Fleet.recOf(kind).name; try { await Fleet.ready(); } catch { UI.toast('That aircraft could not be loaded: check the connection'); $('booting').hidden = true; return; } if (g !== pickGen) return; bigSetup(kind); if (unpowered) { unpowered = false; ckSwitch.bat = true; } $('preCard').hidden = true; }
+  const g = ++pickGen, before = aircraft; if (Fleet.isBig(kind)) { $('booting').hidden = false; $('bootingWhat').textContent = Fleet.recOf(kind).name; try { await Fleet.ready(); } catch { UI.toast('That aircraft could not be loaded: check the connection'); $('booting').hidden = true; return; } if (g !== pickGen) return; bigSetup(kind); if (unpowered) { unpowered = false; ckSwitch.bat = true; } $('preCard').hidden = true; }
   stopReplay();
   if (rec.on) stopRec();                           // (before the switch: the flight belongs to the aircraft that flew it)
   aircraft = kind; trimE = 0; onFinal = false;
   coach.stopDrill();                                 // also shows the drills of the new aircraft
-  loadAircraftModel(kind);
+  try { loadAircraftModel(kind); } catch (e) { console.error(e); UI.toast('That aircraft could not be built: back to the one before'); aircraft = before; if (Fleet.isBig(before)) bigSetup(before); loadAircraftModel(before); }   // (never wait forever on "Powering up")
   resetCamView(); if (typeof walker !== 'undefined') walker.placed = false;
   return powerUp();
 }
@@ -2233,6 +2242,7 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 // (layer 1) on top with a millimetre near plane — the RC-scale panel is centimetres from your eye.
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
 const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (big() ? .7 : twin() ? 1.3 : aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
+const FLOOD = new THREE.Color(0xffdcb8), floodSave = { a: new THREE.Color(), b: new THREE.Color() };
 function renderFrame() {
   if (noPicture()) return;
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
@@ -2241,7 +2251,9 @@ function renderFrame() {
     camera.layers.set(0); drawScene();
     renderer.autoClear = false; renderer.clearDepth();
     const far0 = camera.far; camera.far = 200; camera.near = big() ? 0.07 : (aircraft > 0 ? 0.003 : 0.02) * quad.scale.x; camera.updateProjectionMatrix();
+    const nk = aircraft && ckSwitch.bat && !unpowered ? atmos.night : 0, h0 = hemi.intensity; if (nk > 0.02) { floodSave.a.copy(hemi.color); floodSave.b.copy(hemi.groundColor); hemi.color.lerp(FLOOD, nk); hemi.groundColor.lerp(FLOOD, nk * 0.6); hemi.intensity = Math.max(h0, 0.6 * nk); }   // dimmed warm panel lights: only for this pass, so the world outside stays dark
     camera.layers.set(1); renderer.render(scene, camera);
+    if (nk > 0.02) { hemi.intensity = h0; hemi.color.copy(floodSave.a); hemi.groundColor.copy(floodSave.b); }
     camera.far = far0; camera.updateProjectionMatrix();
     renderer.autoClear = true; camera.layers.enableAll();
   } else {
@@ -2729,7 +2741,7 @@ function cockpitUi(nowMs) {
   const hdg = ((st.yaw % 360) + 360) % 360;
   if (ckHdg != null && dt < 0.5) { let d = hdg - ckHdg; if (d > 180) d -= 360; if (d < -180) d += 360; ckTurn += (d / dt - ckTurn) * Math.min(1, dt * 4); }
   ckHdg = hdg;
-  if (bigModel) { if (cam === 'cockpit' || camBlend.t < 1) bigModel.panel(st, nowMs, big() && st.posActive ? 'AUTO' : ((aircraft > 0 ? PLANE_MODES : MODES)[st.mode] || '').toUpperCase(), !unpowered && ckSwitch.bat); return; }
+  if (bigModel) { if (cam === 'cockpit' || camBlend.t < 1) bigModel.panel(st, nowMs, big() && st.posActive ? 'AUTO' : ((aircraft > 0 ? PLANE_MODES : MODES)[st.mode] || '').toUpperCase(), !unpowered && ckSwitch.bat, panelWorld(nowMs)); return; }
   if (aircraft > 0) {
     const thr = Math.max(0, ((aircraft > 0 ? engUs('left') : st.esc3) - 1000) / 1000);
     const g = 9.81, v = Math.max(1, st.tas);

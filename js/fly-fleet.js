@@ -1,6 +1,7 @@
 // fly-fleet.js — brings the real aircraft of the library (aircraft-library-data.js) into the Sim: which one is which,
 // its 3D model with folding wheels, turning propellers / fans / rotors and live instruments, and the aircraft picker.
 // Kinds in fly.js: planes 10, 11, 12…, helicopters -10, -11, -12… (so "aircraft > 0" still means "a plane").
+import * as AV from './avionics.js';
 import * as THREE from 'three';
 import { specOf } from './big-sim.js';
 const DATA = typeof HX_AIRCRAFT === 'undefined' ? [] : HX_AIRCRAFT, KT = 1.94384, NOT = [];
@@ -38,8 +39,10 @@ export function build(k, propTex) {
   // wheels that fold
   let gearH = 0; if (m.gear.length) { box.makeEmpty(); for (const o of m.gear) box.expandByObject(o); gearH = (box.max.y - box.min.y) * 0.85; }
   const gear = m.gear.map(o => ({ o, y: o.position.y })); let gearAt = 1;
-  const panels = []; m.g.traverse(o => { if (o.name === 'Instrument panel') { const d = FC.livePanel(o); if (d) panels.push(d); } });
-  const spec = I.spec, heli = spec.heli, moving = [...m.spin.map(x => x[0]), ...m.gear]; let at = 0, cap = 0;
+  const panels = []; m.g.traverse(o => { if (o.name === 'Instrument panel') { const d = FC.livePanel(o); if (d) { d.hud = !!o.userData.live.hud; panels.push(d); } } });
+  // what the pilot moves: found by its name, with the way it stood when it was built
+  const hands = []; m.g.traverse(o => { if (o.userData.move) hands.push({ o, k: o.userData.move, x: o.rotation.x, z: o.rotation.z, pz: o.position.z }); }); const hs = { a: 0, e: 0, r: 0, t0: 0, t1: 0, c: 0, f: 0, sp: 0, tr: 0 };
+  const spec = I.spec, heli = spec.heli, moving = [...m.spin.map(x => x[0]), ...m.gear, ...hands.map(h => h.o)]; let at = 0, cap = 0, was = null, trend = 0; const hudOn = panels.some(p => p.hud);
   m.g.traverse(o => { if (o.isMesh && o.material?.color) o.userData.partName ||= a.name; });
   m.g.traverse(o => { for (const q of [].concat(o.material || [])) for (const k of ['map', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap']) if (q[k] && q[k] !== propTex) q[k].userData.shared = false; });   // its pictures are its own: they go when it goes
   return { root, eye, moving, info: I, seat: m.seat, box: all, heli,
@@ -51,11 +54,24 @@ export function build(k, propTex) {
         if (!t.disc) continue; const k = t.rotor ? Math.min(1, f * 1.1) : Math.max(0, Math.min(1, (f - 0.05) / 0.2)), bo = t.rotor ? 1 - 0.55 * k : Math.max(0, 1 - f / 0.28);
         for (const b of t.blades) { b.visible = bo > 0.02; b.material.opacity = bo; } t.disc.visible = k > 0.02; t.disc.material.opacity = k * (inside ? 0.1 : t.rotor ? 0.16 : 0.42);
       }
+      if (inside && hands.length) {   // hands and levers follow the real controls, softly
+        const n1 = x => Math.max(-1, Math.min(1, (x - 1500) / 500)), lev = x => Math.max(0, Math.min(1, (x - 1040) / 960)), k = 1 - Math.exp(-dt * 14), want = { a: n1(heli ? st.esc4 : st.esc1), e: n1(heli ? st.esc1 : st.esc2), r: n1(heli ? st.esc2 : st.esc4), t0: lev(st.esc3), t1: lev(st.escR), c: Math.max(0, Math.min(1, (st.esc3 - 1000) / 1000)), f: st.flap || 0, sp: st.onGround && st.tas > 12 && st.brake > 0.05 ? 1 : 0, tr: st.pitch };
+        for (const q in hs) hs[q] += ((Number.isFinite(want[q]) ? want[q] : 0) - hs[q]) * k;
+        for (const h of hands) switch (h.k) {
+          case 'stick': case 'side': h.o.rotation.z = h.z + hs.a * 0.24; h.o.rotation.x = h.x - hs.e * 0.24; break;
+          case 'yoke': h.o.rotation.z = h.z + hs.a * 1.2; h.o.position.z = h.pz - hs.e * 0.07; break;
+          case 'column': h.o.rotation.x = h.x - hs.e * 0.13; break; case 'wheel': h.o.rotation.z = h.z + hs.a * 1.15; break;
+          case 'pedL': h.o.position.z = h.pz - hs.r * 0.05; break; case 'pedR': h.o.position.z = h.pz + hs.r * 0.05; break;
+          case 'thr0': h.o.rotation.x = h.x - 0.55 + hs.t0 * 1.05; break; case 'thr1': h.o.rotation.x = h.x - 0.55 + hs.t1 * 1.05; break;
+          case 'lever': h.o.rotation.x = h.x - 0.5 + hs.t0; break; case 'push': h.o.position.z = h.pz - 0.075 * (1 - hs.t0); break;
+          case 'collective': h.o.rotation.x = h.x - hs.c * 0.3; break; case 'flap': h.o.rotation.x = h.x + 0.5 - hs.f; break; case 'spoil': h.o.rotation.x = h.x + 0.5 - hs.sp; break; case 'trim': h.o.rotation.x = h.x + hs.tr * 0.35; break;
+        }
+      }
       const G = st.gear ?? 1; if (gear.length && Math.abs(G - gearAt) > 1e-4) { gearAt = G; for (const x of gear) { x.o.position.y = x.y + (1 - G) * gearH; x.o.visible = G > 0.04; } }
     },
-    panel(st, now, mode, on) {
-      if (!panels.length || now - at < 66) return; at = now; const yaw = st.yaw, h = st.homeM > 30 ? Math.atan2((st.homeLon - st.lon) * Math.cos(st.lat * Math.PI / 180), st.homeLat - st.lat) * 180 / Math.PI - yaw : null, p = x => Math.max(0, (x - 1040) / 960);
-      const val = { on, kt: st.tas * KT, ft: st.baroH * 3.28084, hdg: yaw, roll: st.roll, pitch: st.pitch, vs: st.baroVs * 196.85, pow: (st.n1 || 0) / 100, fuel: st.fuel, vmax: spec.vMax * KT, home: h, homeKm: (st.homeM || 0) / 1000, mode, gear: st.gear, flap: st.flap, agl: Math.max(0, st.height) * 3.28084, slow: !heli && !st.onGround && st.tas < spec.vs * 1.12, eng: Array.from({ length: spec.n }, (_, i) => (heli ? st.rotor : p(i % 2 ? st.escR : st.esc3))) }; for (const d of panels) d(val);
+    panel(st, now, mode, on, x = {}) {
+      if (!panels.length || now - at < (hudOn ? 30 : 60)) return; at = now; const yaw = st.yaw, h = st.homeM > 30 ? Math.atan2((st.homeLon - st.lon) * Math.cos(st.lat * Math.PI / 180), st.homeLat - st.lat) * 180 / Math.PI - yaw : null, p = x => Math.max(0, (x - 1040) / 960);
+      const val = { on, kt: st.tas * KT, ft: st.baroH * 3.28084, hdg: yaw, roll: st.roll, pitch: st.pitch, vs: st.baroVs * 196.85, pow: (st.n1 || 0) / 100, fuel: st.fuel, vmax: spec.vMax * KT, home: h, homeKm: (st.homeM || 0) / 1000, mode, gear: st.gear, flap: st.flap, agl: Math.max(0, st.height - (x.ground ?? 0)) * 3.28084, gs: Math.hypot(st.vN, st.vE) * KT, trk: Math.hypot(st.vN, st.vE) > 3 ? Math.atan2(st.vE, st.vN) * 180 / Math.PI : null, gamma: st.tas > 5 ? Math.atan2(st.vUp, Math.hypot(st.vN, st.vE)) * 180 / Math.PI : 0, aoa: st.aoa || 0, slip: st.slip || 0, nz: st.nz ?? 1, mach: st.tas / (x.sound || 335), jet: spec.jet, heli, retract: spec.retract, armed: st.armed, brake: st.onGround ? st.brake || 0 : 0, auto: mode === 'AUTO', wind: Math.hypot(st.windN, st.windE), windFrom: Math.atan2(-st.windE, -st.windN) * 180 / Math.PI, lift: x.lift || 0, rw: x.aim?.hdg, terr: x.terr, close: x.close, traffic: x.traffic, aim: x.aim && { hdg: x.aim.hdg, dn: x.aim.n - st.north, de: x.aim.e - st.east }, ils: x.aim && !st.onGround ? AV.ils(x.aim, { n: st.north, e: st.east, up: st.height - x.aim.up }, yaw) : null, trend: 0, over: st.tas > spec.vMax * 1.03, sink: !heli && !st.onGround && st.height - (x.ground ?? 0) < 350 && st.vUp < -9 - (st.height - (x.ground ?? 0)) / 45, slow: !heli && !st.onGround && st.tas < spec.vs * 1.12, eng: Array.from({ length: spec.n }, (_, i) => (heli ? st.rotor : p(i % 2 ? st.escR : st.esc3))) }; if (!heli) val.vs1 = spec.vs * KT; val.vs = st.baroVs * 196.85; if (was && now > was.t) { const a = (val.kt - was.kt) / (now - was.t) * 1e4; trend += (Math.max(-60, Math.min(60, a)) - trend) * 0.12; } was = { t: now, kt: val.kt }; val.trend = st.onGround && st.tas < 3 ? 0 : trend; for (const d of panels) d(val);
     },
   };
 }
