@@ -23,30 +23,30 @@ const INFO = {
   gear: ['Landing gear', 'Spring legs soften the touchdown. The brakes are on the two main wheels.', 'gear'],
 };
 const INFO_Q400 = {
-  body: ['Pressurized fuselage', 'Long aluminum tube keeping cabin air breathable at 25,000 ft (7.6 km). Holds 78 seats in a 2+2 row layout.', 'fuselage'],
-  wing: ['High straight wing', 'Long straight wing gives strong climb at Addis Ababa (2,350 m) and short runways, while keeping cabin windows clear.', 'wing'],
-  bones: ['Spars and ribs', 'Box spars run all the way through the top of the cabin, carrying both heavy engines and 29 tonnes of takeoff weight.', 'wing'],
-  tank: ['Integral wing fuel tanks', 'Stores ~6,500 L of Jet-A inside the wings, feeding the two turboprop engines right beside them.', 'fuel'],
-  engine: ['2 × PW150A turboprops', 'Each engine is a compact jet core turning a gearbox and a giant propeller — huge thrust per kg of fuel on regional hops!', 'engine'],
-  prop: ['2 × 6-blade props', 'Slow-turning (850–1,020 rpm) wide curved blades stay quiet inside the cabin and pull hard on takeoff & climb.', 'engine'],
-  fire: ['Nacelle firewalls', 'Titanium/stainless firewalls seal each hot engine zone inside the wing nacelles.', 'fuselage'],
-  cabin: ['78-seat pressurized cabin', 'Sound-damped seats with active noise cancellation (ANVS), overhead bins, and a 2-pilot glass flight deck.', 'safety'],
-  lines: ['Hydraulic & control runs', 'Triple-redundant hydraulics and dual mechanical cables run under the cabin floor out to the wings and tall T-tail.', 'controls'],
-  tail: ['Tall T-tail', 'Holds the elevator high above the violent propeller wash — vital when one engine fails on takeoff.', 'tail'],
-  gear: ['Long nacelle landing gear', 'Twin main wheels tuck straight up into the long engine nacelles; twin nose wheels steer on taxi.', 'gear'],
+  body: ['Pressurized body', 'An aluminum tube that holds breathable air inside while the airplane cruises at about 7.6 km.', 'fuselage'],
+  wing: ['High wing', 'Long and nearly straight: good for climbing and for short runways. It also keeps the propellers clear of the ground.', 'wing'],
+  bones: ['Spars and ribs', 'The spars run across the top of the cabin and carry the engines and the whole weight of the airplane.', 'wing'],
+  tank: ['Fuel in the wings', 'The wing itself is the tank, right beside the engines.', 'fuel'],
+  engine: ['Two turboprops', 'A small jet engine turns a gearbox, and the gearbox turns the propeller.', 'engine'],
+  prop: ['Two propellers, six blades each', 'Big and slow means quiet and strong. The blades change their angle in flight.', 'engine'],
+  fire: ['Firewalls', 'A metal wall behind each engine keeps a fire away from the wing.', 'fuselage'],
+  cabin: ['Cabin and cockpit', 'Seats two and two beside the aisle, and two pilots in front.', 'safety'],
+  lines: ['Cables and oil lines', 'Oil under pressure moves the big surfaces. The ailerons still hang on cables.', 'controls'],
+  tail: ['T-tail', 'The tailplane sits on top of the fin, out of the rough air behind the propellers.', 'tail'],
+  gear: ['Landing gear', 'The long main legs fold back into the engine pods.', 'gear'],
 };
 const INFO_JET = {
-  body: ['Carbon composite fuselage', 'A350 / 787 use lightweight carbon-fiber barrels instead of aluminum: higher cabin humidity, bigger windows, zero rust!', 'fuselage'],
-  wing: ['Swept supercritical wing', 'Swept backward (~32°) for Mach 0.85 cruise! Curved blended winglets cut wingtip drag and save ~4–5% fuel.', 'wing'],
-  bones: ['Composite wing box', 'Carbon-fiber spars and ribs flex noticeably upward in flight — stronger and lighter than metal.', 'wing'],
-  tank: ['Wing + center fuel tanks', 'Stores 126,000–160,000 L of Jet-A — enough to fly 15+ hours nonstop across oceans!', 'fuel'],
-  engine: ['2 × High-bypass turbofans', 'Rolls-Royce Trent XWB / GEnx class: the massive front fan pushes ~85–90% of the air cold around the core (quiet & efficient!).', 'engine'],
-  prop: ['14–22 titanium/carbon fan blades', 'Each spinning front fan swallows over 1 tonne of air every single second!', 'engine'],
-  fire: ['Pylon fire barriers', 'Titanium fire walls & automated fire bottles protect the wing from each under-wing turbofan.', 'fuselage'],
-  cabin: ['Twin-aisle pressurized cabin', '250–350 seats above, massive cargo containers below, air kept at ~6,000 ft comfort altitude at 41,000 ft!', 'safety'],
-  lines: ['Fly-by-wire fiber & hydraulics', 'No heavy cables to the tail: flight computers read pilot side-sticks/yokes and command hydraulic/electric actuators.', 'controls'],
-  tail: ['Swept tail & trimmable stabilizer', 'The entire horizontal stabilizer tilts to trim cruise drag efficiently; triple actuators drive rudder & elevator.', 'tail'],
-  gear: ['Multi-wheel widebody bogies', 'Heavy 4-wheel main bogies spread 250–300 tonnes across the asphalt so the runway doesn\'t crack.', 'gear'],
+  body: ['Carbon-fiber body', 'Lighter than aluminum, and it doesn\'t rust. The cabin air can be more humid and the windows bigger.', 'fuselage'],
+  wing: ['Swept wing', 'Swept back so the airplane can fly close to the speed of sound. The curved tips save fuel.', 'wing'],
+  bones: ['Spars and ribs', 'Carbon fiber too. In flight the wing tips bend up by several meters, on purpose.', 'wing'],
+  tank: ['Fuel in the wings and the middle', 'More than 100,000 liters: enough to cross an ocean.', 'fuel'],
+  engine: ['Two turbofans', 'Most of the air goes around the hot core. That is why they are quiet and save fuel. See one cut open under Engines.', 'engine'],
+  prop: ['Fan', 'The big fan in front makes most of the push. It moves about a ton of air every second at takeoff.', 'engine'],
+  fire: ['Pylons', 'They hold the engines under the wing and keep heat and fire away from it.', 'fuselage'],
+  cabin: ['Cabin with two aisles', 'People above, freight containers below.', 'safety'],
+  lines: ['Electric signals', 'No cables to the tail. Computers read the pilots\' controls and tell the actuators what to do.', 'controls'],
+  tail: ['Tail', 'The whole tailplane tilts to keep the airplane in balance as fuel burns off.', 'tail'],
+  gear: ['Landing gear', 'Many wheels spread the weight, so the runway doesn\'t crack.', 'gear'],
 };
 function initPlane(host) {
   const S = stage(host, [62, 34, 78], [0, 15, 2], { min: 14, max: 320 });
@@ -109,7 +109,7 @@ function initPlane(host) {
     info.innerHTML = `<b>${name}</b> ${text} <button type="button" class="eng-link" data-open-family="${fam}">More about these parts</button>`;
   }
   // a tap (not a drag) picks a part
-  const ray = new THREE.Raycaster(), el = S.renderer.domElement; let down = null;
+  const ray = new THREE.Raycaster(), el = S.el; let down = null;
   el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   el.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
@@ -152,7 +152,7 @@ function initPlane(host) {
 // --------------------------------------------------------------- 2) Engine ---
 function initEngine(host) {
   const S = stage(host, [2.3, 5.0, 4.6], [0, -0.1, 0], { min: 2.6, max: 14 });
-  const plane = new THREE.Plane(V(0, -1, 0), 0.03); S.renderer.localClippingEnabled = true;
+  const plane = new THREE.Plane(V(0, -1, 0), 0.03);
   const E = boxer({ clip: [plane], gas: true }); S.scene.add(E.g);
   let play = !still, rpm = 2400, apart = 0, goal = 0, th = 0.4, shown = '';
   toggle($('e3dSolid'), on => { plane.constant = on ? 9 : 0.03; });

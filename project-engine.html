@@ -42,39 +42,36 @@
       <a role="tab" href="project-engine.html" aria-selected="true">Aircraft</a>
     </div>
 
-    <nav class="proj-toc" id="toc" aria-label="Aircraft lab sections">
-      <a href="#overview">Overview</a>
-      <a href="#plane3d">Airplane</a>
-      <a href="#build3d">Build it</a>
-      <a href="#ebuild3d">Build an engine</a>
-      <a href="#parts3d">Every part</a>
-      <a href="#workshop3d">Workshop</a>
-      <a href="#tunnel3d">Wind tunnel</a>
-      <a href="#engine3d">Engine</a>
-      <a href="#jet3d">Turbine</a>
-      <a href="#wing3d">Wing</a>
-      <a href="#compareAir">Compare</a>
-      <a href="#avionicsBus">Avionics</a>
-      <a href="#heli3d">Heli</a>
-      <a href="#space3d">Space</a>
-      <a href="#systems">Systems</a>
-      <a href="#lab">Numbers</a>
-      <a href="#videos">Videos</a>
-      <a href="#roadmap">Your road</a>
-      <a href="#safety">Safety</a>
-      <a href="#library">Library</a>
-      <span class="spacer"></span>
-      <button class="btn" id="printBtn" type="button">Print</button>
-    </nav>
+    <nav class="proj-toc ch-nav" id="toc" aria-label="Aircraft lab chapters"></nav>
 
+    <div class="lab-ch" data-ch="planes">
     <section class="proj-hero" id="overview">
       <div>
         <h1>Aircraft <span>Lab</span></h1>
-        <p>From a 4-seat Cessna 172 and DA-40, to the <b>Dash 8 Q400</b>, <b>A350 / 787</b> widebody jets, <b>helicopters</b>, <b>rockets</b>, and <b>satellites</b> — plus the software &amp; hardware buses linking every wing and screen.</p>
-        <p class="eng-learn"><b>Dream big, go in steps.</b> This page teaches you how. It is not a building plan: an airplane that carries people needs proven plans, an inspector and the aviation authority. <a href="#roadmap">See your road</a></p>
+        <p>Every aircraft, every part, and how to build one. Look, turn it, take it apart.</p>
+        <p class="eng-learn">This page teaches. It is not a building plan. <a href="#roadmap">See your road to a real airplane</a></p>
         <div class="proj-progress" id="engProgress"></div>
       </div>
       <div class="kpis proj-kpis" id="engKpis"></div>
+      <div class="ch-tiles" id="chTiles"></div>
+    </section>
+
+    <section class="dz-card proj-card" id="fleet">
+      <div class="dz-card-head"><h3>Aircraft library</h3><span class="pill" id="flCount"></span></div>
+      <div class="fl-top">
+        <div class="eng-3d-wrap">
+          <div class="eng-3d-canvas tall" id="flStage" role="img" aria-label="3D model of the chosen aircraft at its real size, with a person beside it"><p class="hint eng-3d-fail">Loading the aircraft…</p></div>
+          <div class="fl-name" id="flName" aria-live="polite"></div>
+          <div class="fl-step"><button class="btn sm" type="button" id="flPrev" aria-label="Previous aircraft">‹</button><button class="btn sm" type="button" id="flNext" aria-label="Next aircraft">›</button><button class="btn sm eng-tog" type="button" id="flPack" aria-pressed="false" disabled>Side by side</button></div>
+        </div>
+        <div class="fl-facts" id="flFacts"></div>
+      </div>
+      <div class="fl-quick"><span class="hint">Try</span><button class="eng-chip" type="button" data-fleet="c172,q400,b738,a380">Cessna to A380</button><button class="eng-chip" type="button" data-fleet="cricri,rv7,c172,da40,sr22">Small airplanes</button><button class="eng-chip" type="button" data-fleet="flyer,spirit,spitfire,concorde,sr71">Famous ones</button><button class="eng-chip" type="button" data-fleet="r22,h125,uh60,ch47,mi26">Helicopters</button></div>
+      <div class="fl-cmp proj-table-wrap" id="flCmp" hidden></div>
+      <div class="fl-bar"><input type="search" id="flFind" placeholder="Find: Cessna, kit, turboprop…" aria-label="Find an aircraft" autocomplete="off"><select id="flSort" aria-label="Sort by"></select></div>
+      <div class="eng-chips" id="flGroups" role="group" aria-label="Kinds"></div>
+      <div class="fl-grid" id="flGrid"></div>
+      <p class="hint">The models are simplified. Length, span, height and wing area are real where they are known; body width and propeller size are estimates.</p>
     </section>
 
     <section class="dz-card proj-card" id="plane3d">
@@ -84,7 +81,7 @@
           <button class="seg-btn" type="button" data-p3d="cessna" aria-pressed="true">Cessna 172</button>
           <button class="seg-btn" type="button" data-p3d="da40" aria-pressed="false">DA-40</button>
           <button class="seg-btn" type="button" data-p3d="q400" aria-pressed="false">Dash 8 Q400</button>
-          <button class="seg-btn" type="button" data-p3d="jet" aria-pressed="false">A350 / 787</button>
+          <button class="seg-btn" type="button" data-p3d="jet" aria-pressed="false">Wide-body jet</button>
         </div>
       </div>
       <div class="eng-3d-wrap">
@@ -115,7 +112,9 @@
         <label class="eng-field"><span>Flaps <b id="p3dFlapV"></b></span><input id="p3dFlap" type="range" min="0" max="30" step="10" value="0"></label>
       </div>
     </section>
+    </div>
 
+    <div class="lab-ch" data-ch="build">
     <section class="dz-card proj-card" id="build3d">
       <div class="dz-card-head"><h3>Watch it being built</h3><button class="btn sm eng-tog" type="button" id="bdXray" aria-pressed="false">See through the skin</button></div>
       <div class="eng-3d-wrap">
@@ -128,6 +127,89 @@
         <div><b>How it is joined</b><p id="bdHow"></p></div>
         <div class="bd-chk"><b>Check before you go on</b><p id="bdChk"></p></div>
       </div>
+    </section>
+
+    <section class="dz-card proj-card" id="workshop3d">
+      <div class="dz-card-head"><h3>How it is made</h3><div class="seg" role="group" aria-label="Workshop"><button class="seg-btn" type="button" data-wsg="airframe" aria-pressed="true">Airplane</button><button class="seg-btn" type="button" data-wsg="engine" aria-pressed="false">Engine</button></div><div class="seg" id="wsTabs" role="group" aria-label="Technique"></div></div>
+      <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="ws3d" role="img" aria-label="3D animation of a workshop technique"><p class="hint eng-3d-fail">Loading the workshop…</p></div><b class="ws-read" id="wsRead"></b></div>
+      <div class="l3-legend" id="wsLegend"></div>
+      <div class="bd-bar"><button class="btn primary" type="button" id="wsPlay">Pause</button><input id="wsSeek" type="range" min="0" max="1000" value="0" aria-label="Move through the technique"></div>
+      <p class="ws-cap" id="wsCap" aria-live="polite"></p>
+      <p class="eng-cap eng-learn"><b>Try it:</b> <span id="wsTip"></span> <button class="eng-link" type="button" id="wsPart">Where it is used</button></p>
+    </section>
+
+    <section class="dz-card proj-card" id="wing3d">
+      <div class="dz-card-head"><h3>Inside a wing</h3></div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas sm" id="ac3dWing" role="img" aria-label="3D piece of wing, taken apart"><p class="hint eng-3d-fail">Loading the wing…</p></div>
+      </div>
+      <div class="eng-3d-ctrl eng-row3">
+        <label class="eng-field"><span>Apart <b id="w3dExplodeV"></b></span><input id="w3dExplode" type="range" min="0" max="100" value="60"></label>
+        <label class="eng-field"><span>Aileron <b id="w3dAilV"></b></span><input id="w3dAil" type="range" min="-15" max="20" value="0"></label>
+        <label class="eng-field"><span>Flap <b id="w3dFlapV"></b></span><input id="w3dFlap" type="range" min="0" max="30" step="10" value="0"></label>
+      </div>
+      <p class="eng-cap">The yellow front spar carries the bending. The round nose skin and spar form a closed tube that stops the wing from twisting. Blue is the fuel tank.</p>
+    </section>
+
+    <section class="dz-card proj-card proj-road-card" id="roadmap">
+      <div class="dz-card-head"><h3>Your road to a real airplane</h3><span class="pill" id="engRoadCount"></span></div>
+      <ul class="eng-road" id="engRoad"></ul>
+      <div class="proj-parts-bar" style="margin-top:10px">
+        <span class="hint" style="margin:0">Progress is saved on this device.</span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="engRoadClear" type="button">Untick all</button>
+      </div>
+    </section>
+
+    <section class="dz-card proj-card eng-safety" id="safety">
+      <div class="dz-card-head"><h3>Before anyone flies in one</h3></div>
+      <div class="eng-safety-grid" id="engSafety"></div>
+    </section>
+    </div>
+
+    <div class="lab-ch" data-ch="engines">
+    <section class="dz-card proj-card" id="engine3d">
+      <div class="dz-card-head"><h3>Inside the engine</h3><button class="btn sm eng-tog" type="button" id="e3dSolid" aria-pressed="false">Close it up</button></div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas sm" id="ac3dEngine" role="img" aria-label="3D four-cylinder engine, cut open"><p class="hint eng-3d-fail">Loading the engine…</p></div>
+        <div class="eng-strokes" id="e3dState"></div>
+      </div>
+      <div class="eng-3d-ctrl eng-row">
+        <button class="btn sm primary" type="button" id="e3dPlay">Pause</button>
+        <button class="btn sm" type="button" id="e3dStep">Quarter turn</button>
+        <label class="eng-field"><span>Speed <b id="e3dRpmV"></b> (shown 60× slower)</span><input id="e3dRpm" type="range" min="700" max="2700" step="50" value="2400"></label>
+        <label class="eng-field"><span>Pull the cylinders off</span><input id="e3dExplode" type="range" min="0" max="100" value="0"></label>
+      </div>
+      <p class="eng-cap">Cylinders fire in the order 1, 3, 2, 4: one power stroke every half turn. The camshaft on top turns at half speed.</p>
+    </section>
+
+    <section class="dz-card proj-card" id="jet3d">
+      <div class="dz-card-head">
+        <h3>Inside a jet engine</h3>
+        <div class="seg" role="group" aria-label="Turbine type">
+          <button class="seg-btn" type="button" data-jtmode="fan" aria-pressed="true">Jet (Boeing 787 type)</button>
+          <button class="seg-btn" type="button" data-jtmode="prop" aria-pressed="false">Turboprop (Q400 type)</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn sm eng-tog" type="button" id="jtNames" aria-pressed="true">Names</button>
+        <button class="btn sm eng-tog" type="button" id="jtSolid" aria-pressed="false">Close it up</button>
+      </div>
+      <div class="eng-3d-wrap"><div class="eng-3d-canvas tall" id="ac3dJet" role="img" aria-label="3D jet engine, cut open"><p class="hint eng-3d-fail">Loading the engine…</p></div></div>
+      <div class="l3-legend" id="jtLegend"></div>
+      <div class="jt-spots" role="group" aria-label="Look closer">
+        <button type="button" data-jtspot="all" aria-pressed="true"><b>Whole engine</b><span>see it all</span></button>
+        <button type="button" data-jtspot="suck" aria-pressed="false"><b>1 Suck</b><span></span></button>
+        <button type="button" data-jtspot="squeeze" aria-pressed="false"><b>2 Squeeze</b><span></span></button>
+        <button type="button" data-jtspot="burn" aria-pressed="false"><b>3 Burn</b><span></span></button>
+        <button type="button" data-jtspot="blow" aria-pressed="false"><b>4 Blow</b><span></span></button>
+      </div>
+      <p class="ws-cap" id="jtCap" aria-live="polite"></p>
+      <div class="eng-3d-ctrl eng-row jt-row">
+        <button class="btn sm primary" type="button" id="jtPlay">Pause</button>
+        <label class="eng-field"><span>Power <b id="jtThrV"></b></span><input id="jtThr" type="range" min="10" max="100" value="55"></label>
+        <label class="eng-field"><span>Pull it apart <b id="jtExpV"></b></span><input id="jtExp" type="range" min="0" max="100" value="0"></label>
+      </div>
+      <p class="eng-cap">Turning speeds are slowed down a lot. Figures are typical for engines of this size.</p>
     </section>
 
     <section class="dz-card proj-card" id="ebuild3d">
@@ -153,7 +235,9 @@
         <li class="road-step"><b class="road-n">4</b><h4>Your own design</h4><p>With bought crankshaft, bearings, bolts and ignition. It lives on the test stand for a long time. Only an engineer’s check and many hours can take it off.</p><button class="btn sm" type="button" data-eb-step="18">See the test stand</button></li>
       </ol>
     </section>
+    </div>
 
+    <div class="lab-ch" data-ch="parts">
     <section class="dz-card proj-card" id="parts3d">
       <div class="dz-card-head"><h3>Every part, working</h3><span class="pill" id="ptCount"></span></div>
       <div class="pt-grid">
@@ -172,16 +256,9 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <section class="dz-card proj-card" id="workshop3d">
-      <div class="dz-card-head"><h3>How it is made</h3><div class="seg" role="group" aria-label="Workshop"><button class="seg-btn" type="button" data-wsg="airframe" aria-pressed="true">Airplane</button><button class="seg-btn" type="button" data-wsg="engine" aria-pressed="false">Engine</button></div><div class="seg" id="wsTabs" role="group" aria-label="Technique"></div></div>
-      <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="ws3d" role="img" aria-label="3D animation of a workshop technique"><p class="hint eng-3d-fail">Loading the workshop…</p></div><b class="ws-read" id="wsRead"></b></div>
-      <div class="l3-legend" id="wsLegend"></div>
-      <div class="bd-bar"><button class="btn primary" type="button" id="wsPlay">Pause</button><input id="wsSeek" type="range" min="0" max="1000" value="0" aria-label="Move through the technique"></div>
-      <p class="ws-cap" id="wsCap" aria-live="polite"></p>
-      <p class="eng-cap eng-learn"><b>Try it:</b> <span id="wsTip"></span> <button class="eng-link" type="button" id="wsPart">Where it is used</button></p>
-    </section>
-
+    <div class="lab-ch" data-ch="fly">
     <section class="dz-card proj-card" id="tunnel3d">
       <div class="dz-card-head"><h3>Wind tunnel</h3><span class="wt-state" id="wtS" aria-live="polite"></span></div>
       <div class="eng-3d-wrap"><div class="eng-3d-canvas" id="wt3d" role="img" aria-label="Air flowing around a wing"><p class="hint eng-3d-fail">Starting the fan…</p></div></div>
@@ -193,187 +270,45 @@
       <p class="eng-cap">Blue on the wing = suction, red = pressure. Blue dots move faster, orange dots slower. The flow is calculated for a perfect fluid; the stall picture is simplified, and the kilograms are an estimate for a Cessna-size wing at sea level.</p>
     </section>
 
-    <div class="eng-grid-2">
-      <section class="dz-card proj-card" id="engine3d">
-        <div class="dz-card-head"><h3>Inside the engine</h3><button class="btn sm eng-tog" type="button" id="e3dSolid" aria-pressed="false">Close it up</button></div>
-        <div class="eng-3d-wrap">
-          <div class="eng-3d-canvas sm" id="ac3dEngine" role="img" aria-label="3D four-cylinder engine, cut open"><p class="hint eng-3d-fail">Loading the engine…</p></div>
-          <div class="eng-strokes" id="e3dState"></div>
+    <section class="dz-card proj-card" id="lab">
+      <div class="dz-card-head"><h3>Do the numbers: Cessna 172S</h3></div>
+      <div class="eng-calc-grid">
+        <div class="eng-calc">
+          <h4>Is it in balance?</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Two front seats (kg)<input id="wbFront" type="number" inputmode="numeric" min="0" max="300" step="5" value="150"></label>
+            <label class="eng-field">Rear seats (kg)<input id="wbRear" type="number" inputmode="numeric" min="0" max="300" step="5" value="75"></label>
+            <label class="eng-field">Baggage (kg, max 54)<input id="wbBag" type="number" inputmode="numeric" min="0" max="120" step="1" value="10"></label>
+            <label class="eng-field">Fuel (L, max 200)<input id="wbFuel" type="number" inputmode="numeric" min="0" max="200" step="5" value="150"></label>
+          </div>
+          <svg id="wbSvg" class="eng-cg-svg" viewBox="0 0 320 170" role="img" aria-label="Weight and balance chart"></svg>
+          <div class="eng-out-grid" id="wbOut"></div>
         </div>
-        <div class="eng-3d-ctrl eng-row">
-          <button class="btn sm primary" type="button" id="e3dPlay">Pause</button>
-          <button class="btn sm" type="button" id="e3dStep">Quarter turn</button>
-          <label class="eng-field"><span>Speed <b id="e3dRpmV"></b> (shown 60× slower)</span><input id="e3dRpm" type="range" min="700" max="2700" step="50" value="2400"></label>
-          <label class="eng-field"><span>Pull the cylinders off</span><input id="e3dExplode" type="range" min="0" max="100" value="0"></label>
+        <div class="eng-calc">
+          <h4>How much runway?</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Field height (m)<input id="daAlt" type="number" inputmode="numeric" min="0" max="2438" step="50" value="2334"></label>
+            <label class="eng-field">Temperature (°C)<input id="daTemp" type="number" inputmode="numeric" min="0" max="40" step="1" value="22"></label>
+          </div>
+          <div class="eng-seg-row"><button class="btn sm" type="button" data-da="2334,22">Addis, warm</button><button class="btn sm" type="button" data-da="2334,10">Addis, cool</button><button class="btn sm" type="button" data-da="0,20">Sea level</button></div>
+          <div class="eng-out-grid" id="daOut"></div>
+          <p class="eng-cap">At maximum weight, flaps 10°, no wind, dry asphalt, a new airplane and a perfect technique. Real takeoffs need more.</p>
         </div>
-        <p class="eng-cap">Cylinders fire in the order 1, 3, 2, 4: one power stroke every half turn. The camshaft on top turns at half speed.</p>
-      </section>
-
-      <section class="dz-card proj-card" id="wing3d">
-        <div class="dz-card-head"><h3>Inside a wing</h3></div>
-        <div class="eng-3d-wrap">
-          <div class="eng-3d-canvas sm" id="ac3dWing" role="img" aria-label="3D piece of wing, taken apart"><p class="hint eng-3d-fail">Loading the wing…</p></div>
+        <div class="eng-calc">
+          <h4>What does a turn cost?</h4>
+          <div class="eng-fields">
+            <label class="eng-field">Weight (kg)<input id="wlMass" type="number" inputmode="numeric" min="750" max="1157" step="10" value="1157"></label>
+            <label class="eng-field"><span>Bank angle <b id="wlBankV"></b></span><input id="wlBank" type="range" min="0" max="75" step="5" value="45"></label>
+          </div>
+          <div class="eng-out-grid" id="wlOut"></div>
+          <p class="eng-cap">In a level turn the wings must hold up more than the airplane's weight, so it stalls at a higher speed.</p>
         </div>
-        <div class="eng-3d-ctrl eng-row3">
-          <label class="eng-field"><span>Apart <b id="w3dExplodeV"></b></span><input id="w3dExplode" type="range" min="0" max="100" value="60"></label>
-          <label class="eng-field"><span>Aileron <b id="w3dAilV"></b></span><input id="w3dAil" type="range" min="-15" max="20" value="0"></label>
-          <label class="eng-field"><span>Flap <b id="w3dFlapV"></b></span><input id="w3dFlap" type="range" min="0" max="30" step="10" value="0"></label>
-        </div>
-        <p class="eng-cap">The yellow front spar carries the bending. The round nose skin and spar form a closed tube that stops the wing from twisting. Blue is the fuel tank.</p>
-      </section>
+      </div>
+      <p class="hint">Numbers from the Cessna 172S handbook (1998 edition). For learning only: a real flight uses the papers of that exact airplane.</p>
+    </section>
     </div>
 
-    <!-- 3D TURBOFAN (A350/787) <-> TURBOPROP (Q400) CUTAWAY -->
-    <section class="dz-card proj-card" id="jet3d">
-      <div class="dz-card-head">
-        <h3>Inside a turbine: Q400 &amp; modern jets</h3>
-        <div class="seg" role="group" aria-label="Turbine type">
-          <button class="seg-btn" type="button" data-jtmode="fan" aria-pressed="true">Turbofan (A350 / 787)</button>
-          <button class="seg-btn" type="button" data-jtmode="prop" aria-pressed="false">Turboprop (Q400)</button>
-        </div>
-        <button class="btn sm eng-tog" type="button" id="jtSolid" aria-pressed="false">Close it up</button>
-      </div>
-      <div class="eng-3d-wrap">
-        <div class="eng-3d-canvas" id="ac3dJet" role="img" aria-label="3D cutaway of a high-bypass turbofan and turboprop engine"><p class="hint eng-3d-fail">Loading the turbine…</p></div>
-        <div class="eng-3d-info" id="jtCap" aria-live="polite">High-bypass turbofan (A350 / 787): ~85–90% of thrust comes from the huge blue bypass fan pushing cold air around the hot core!</div>
-      </div>
-      <div class="eng-3d-ctrl" style="grid-template-columns:auto 1fr 1fr;align-items:center">
-        <button class="btn sm primary" type="button" id="jtPlay">Pause</button>
-        <label class="eng-field"><span>Throttle <b id="jtThrV"></b></span><input id="jtThr" type="range" min="10" max="100" value="55"></label>
-        <label class="eng-field"><span>Pull stages apart <b id="jtExpV"></b></span><input id="jtExp" type="range" min="0" max="100" value="0"></label>
-      </div>
-      <p class="eng-cap"><b>Suck → Squeeze → Bang → Blow — continuously.</b> Cyan inner shaft (<b>N1</b>) drives the fan or propeller. Gold outer shaft (<b>N2</b>) spins faster inside the hot core. Blue dots = cold bypass air; orange dots = hot exhaust.</p>
-    </section>
-
-    <!-- 4-AIRCRAFT CLEAR COMPARISON -->
-    <section class="dz-card proj-card" id="compareAir">
-      <div class="dz-card-head"><h3>How all four airplanes compare</h3><span class="pill">Piston → Turboprop → Jet</span></div>
-      <div class="proj-table-wrap">
-        <table class="proj-table">
-          <thead><tr><th></th><th>Cessna 172</th><th>Diamond DA-40</th><th>Dash 8 Q400</th><th>A350 / 787 Jet</th></tr></thead>
-          <tbody>
-            <tr><th>Seats</th><td>4</td><td>4</td><td>78</td><td>250–350</td></tr>
-            <tr><th>Typical max weight</th><td>1.16 tonnes</td><td>1.28 tonnes</td><td>29.6 tonnes</td><td>250–316 tonnes</td></tr>
-            <tr><th>Engines</th><td>1 × 4-cyl piston (180 hp)</td><td>1 × aero-diesel / piston (168–180 hp)</td><td>2 × turboprop (5,071 shp ea.)</td><td>2 × high-bypass turbofan</td></tr>
-            <tr><th>Fuel</th><td>Avgas 100LL</td><td>Jet-A / Diesel (NG) or Avgas</td><td>Jet-A / Kerosene</td><td>Jet-A / Kerosene</td></tr>
-            <tr><th>Cruise speed</th><td>~226 km/h</td><td>~245–265 km/h</td><td>~667 km/h</td><td>~900–945 km/h (Mach 0.85)</td></tr>
-            <tr><th>Cruise height</th><td>~8,000–12,000 ft</td><td>~10,000–14,000 ft</td><td>25,000 ft (pressurized)</td><td>37,000–43,000 ft (pressurized)</td></tr>
-            <tr><th>Range</th><td>~1,100 km</td><td>~1,300 km</td><td>~2,000 km</td><td>~14,000–16,000 km</td></tr>
-            <tr><th>Structure</th><td>Riveted aluminum</td><td>Fiberglass &amp; carbon fiber</td><td>Aluminum pressurized tube</td><td>Carbon-fiber composite barrel</td></tr>
-            <tr><th>Flight controls</th><td>Steel cables &amp; pulleys</td><td>Pushrods &amp; cables</td><td>Hydraulics + dual cables</td><td>Fly-by-wire computers</td></tr>
-            <tr><th>Wing shape</th><td>High straight + strut</td><td>Low straight, long span</td><td>High straight + T-tail</td><td>Swept back + curved winglet</td></tr>
-            <tr><th>Addis Ababa (2,350 m)</th><td>NA piston loses ~25% power</td><td>Turbo diesel keeps power!</td><td>Strong climb on short strips</td><td>Needs long runway (Bole)</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SOFTWARE ↔ HARDWARE AVIONICS BUS -->
-    <section class="dz-card proj-card" id="avionicsBus">
-      <div class="dz-card-head">
-        <h3>Software &amp; hardware inside: how screens, wings &amp; sensors talk</h3>
-        <div class="seg" role="group" aria-label="Avionics architecture">
-          <button class="seg-btn" type="button" data-avarch="c172" aria-pressed="false">Cessna G1000</button>
-          <button class="seg-btn" type="button" data-avarch="q400" aria-pressed="false">Dash 8 Q400</button>
-          <button class="seg-btn" type="button" data-avarch="jet" aria-pressed="true">A350 / 787 FBW</button>
-        </div>
-      </div>
-      <div class="av-bus-bar" style="margin-top:0;margin-bottom:8px">
-        <span class="av-proto" id="avBusProto"></span>
-        <span class="spacer"></span>
-        <span class="hint" style="margin:0">Tap any box to inspect its hardware &amp; software</span>
-      </div>
-      <div class="av-bus-wrap">
-        <svg id="avionicsBusSvg" class="av-bus-svg" viewBox="0 0 690 256" role="img" aria-label="Interactive avionics software and hardware bus diagram"></svg>
-      </div>
-      <div class="av-legend">
-        <span><i style="background:#38bdf8"></i>Sensor data in (air, attitude, GPS)</span>
-        <span><i style="background:#f1ab15"></i>Cockpit displays &amp; alerts</span>
-        <span><i style="background:#4ade80"></i>Actuator commands (wings, tail, engines)</span>
-        <span><i style="background:#94a3b8"></i>Pure mechanical cables / backup</span>
-      </div>
-      <div class="av-bus-bar">
-        <span class="hint" style="margin:0">Test a failure:</span>
-        <button class="btn sm eng-tog" type="button" id="avFaultFcc" aria-pressed="false">Fail CPU #1</button>
-        <button class="btn sm eng-tog" type="button" id="avFaultBus" aria-pressed="false">Cut Bus A</button>
-        <button class="btn sm eng-tog" type="button" id="avFaultAdc" aria-pressed="false">Fail Pitot ADC</button>
-        <button class="btn sm" type="button" id="avFaultReset">Reset</button>
-      </div>
-      <div class="av-bus-info" id="avBusInfo" aria-live="polite"></div>
-    </section>
-
-    <!-- HELICOPTER 3D -->
-    <section class="dz-card proj-card" id="heli3d">
-      <div class="dz-card-head">
-        <h3>Helicopter: rotating wings &amp; swashplate</h3>
-        <div class="seg" role="group" aria-label="Helicopter view">
-          <button class="btn sm eng-tog" type="button" id="hlXray" aria-pressed="false">See inside</button>
-          <button class="btn sm" type="button" id="hlReset">Center cyclic</button>
-        </div>
-      </div>
-      <div class="eng-3d-wrap">
-        <div class="eng-3d-canvas" id="ac3dHeli" role="img" aria-label="3D helicopter showing spinning main rotor, tilting swashplate, collective, cyclic, gearbox and tail rotor"><p class="hint eng-3d-fail">Loading the helicopter…</p></div>
-        <div class="eng-3d-info" id="hlCap" aria-live="polite">Collective pitches all blades together to climb. Cyclic tilts the swashplate so the spinning disk pushes forward or sideways.</div>
-      </div>
-      <div class="ae-ctrl-grid">
-        <button class="btn sm primary" type="button" id="hlPlay">Pause</button>
-        <label class="eng-field"><span>Collective (lift) <b id="hlCollV"></b></span><input id="hlColl" type="range" min="0" max="100" value="35"></label>
-        <label class="eng-field"><span>Cyclic pitch (fwd / back)</span><input id="hlPitch" type="range" min="-100" max="100" value="0"></label>
-        <label class="eng-field"><span>Cyclic roll (left / right)</span><input id="hlRoll" type="range" min="-100" max="100" value="0"></label>
-        <label class="eng-field"><span>Take apart <b id="hlExpV"></b></span><input id="hlExp" type="range" min="0" max="100" value="0"></label>
-      </div>
-      <div class="eng-row3" style="margin-top:8px">
-        <label class="eng-field"><span>Pedals (tail anti-torque)</span><input id="hlPed" type="range" min="-100" max="100" value="0"></label>
-        <div class="hint" style="grid-column:span 2;margin:0;align-self:center">Without the tail rotor pushing sideways, the helicopter body would spin opposite to the main blades! Turn on <b>See inside</b> to watch the gold gearbox &amp; drive shaft.</div>
-      </div>
-    </section>
-
-    <!-- ROCKETS & SATELLITES 3D -->
-    <section class="dz-card proj-card" id="space3d">
-      <div class="dz-card-head">
-        <h3>Rockets &amp; satellites: leaving the air behind</h3>
-        <div class="seg" role="group" aria-label="Spacecraft">
-          <button class="seg-btn" type="button" data-spmode="rocket" aria-pressed="true">Orbital Rocket</button>
-          <button class="seg-btn" type="button" data-spmode="sat" aria-pressed="false">Satellite in Orbit</button>
-        </div>
-        <button class="btn sm eng-tog" type="button" id="spXray" aria-pressed="false">See inside</button>
-      </div>
-      <div class="eng-3d-wrap">
-        <div class="eng-3d-canvas" id="ac3dSpace" role="img" aria-label="3D orbital rocket and satellite cutaway viewer"><p class="hint eng-3d-fail">Loading spacecraft…</p></div>
-        <div class="eng-3d-info" id="spCap" aria-live="polite">2-stage orbital rocket: blue LOX oxidizer + amber fuel feed 7 gimbaled engines. Drag "Stage separation" to stage and open the fairing!</div>
-      </div>
-      <div class="ae-ctrl-grid sp" id="spRocketCtrls">
-        <button class="btn sm primary" type="button" id="spPlay">Pause</button>
-        <label class="eng-field"><span>Engine thrust <b id="spThrV"></b></span><input id="spThr" type="range" min="0" max="100" value="70"></label>
-        <label class="eng-field"><span>Stage separation <b id="spSepV"></b></span><input id="spSep" type="range" min="0" max="100" value="0"></label>
-        <label class="eng-field"><span>Gimbal steering <b id="spGimV"></b></span><input id="spGim" type="range" min="-100" max="100" value="0"></label>
-      </div>
-      <div class="ae-ctrl-grid sp" id="spSatCtrls" hidden>
-        <span class="hint" style="margin:0;align-self:center">Orbit active · ion thruster &amp; reaction wheels spinning</span>
-        <label class="eng-field"><span>Solar panel sun angle <b id="spSunV"></b></span><input id="spSun" type="range" min="-70" max="70" value="15"></label>
-        <div class="hint" style="grid-column:span 2;margin:0;align-self:center">In vacuum there is no air for wings or rudders: rockets steer with <b>gimbaled nozzles</b>, and satellites aim with <b>spinning reaction wheels</b>.</div>
-      </div>
-    </section>
-
-    <!-- ALL FLYING MACHINES COMPARED -->
-    <section class="dz-card proj-card" id="compareAll">
-      <div class="dz-card-head"><h3>Airplanes vs helicopters vs rockets vs satellites</h3><span class="pill">Sky → Orbit</span></div>
-      <div class="proj-table-wrap">
-        <table class="proj-table">
-          <thead><tr><th></th><th>Light Plane / Airliner</th><th>Helicopter</th><th>Orbital Rocket</th><th>Satellite</th></tr></thead>
-          <tbody>
-            <tr><th>How it stays up</th><td>Fixed wings moving through air</td><td>Spinning rotor blades + swashplate</td><td>Pure thrust (carries own oxidizer!)</td><td>Free-falling sideways at orbital speed</td></tr>
-            <tr><th>Typical speed</th><td>225–945 km/h</td><td>180–300 km/h</td><td>~28,000 km/h (Mach 25)</td><td>~27,500 km/h (LEO) / 11,000 (GEO)</td></tr>
-            <tr><th>Typical height</th><td>1–13 km (needs air!)</td><td>0–5 km (thinner air hurts hover)</td><td>100–35,800+ km</td><td>400 km (LEO) to 35,786 km (GEO)</td></tr>
-            <tr><th>How it steers</th><td>Ailerons, elevator, rudder</td><td>Cyclic tilt, collective &amp; tail rotor</td><td>Gimbaled engines &amp; grid fins</td><td>Reaction wheels &amp; tiny thrusters</td></tr>
-            <tr><th>Power / energy</th><td>Piston / Jet-A + oxygen from air</td><td>Turboshaft + oxygen from air</td><td>Liquid oxygen + RP-1 / CH₄ / H₂</td><td>Solar arrays + batteries + ion gas</td></tr>
-            <tr><th>Hover / stop?</th><td>No (must keep flying forward)</td><td>Yes — takeoff &amp; land anywhere</td><td>Only during booster landing burn</td><td>GEO stays above one spot on Earth</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 3 ANIMATED INTERACTIVE SYSTEM SIMULATORS -->
+    <div class="lab-ch" data-ch="systems">
     <section class="dz-card proj-card" id="systems">
       <div class="dz-card-head"><h3>Break a system</h3></div>
       <div class="eng-grid-3">
@@ -419,65 +354,126 @@
       </div>
     </section>
 
-    <section class="dz-card proj-card" id="lab">
-      <div class="dz-card-head"><h3>Do the numbers: Cessna 172S</h3></div>
-      <div class="eng-calc-grid">
-        <div class="eng-calc">
-          <h4>Is it in balance?</h4>
-          <div class="eng-fields">
-            <label class="eng-field">Two front seats (kg)<input id="wbFront" type="number" inputmode="numeric" min="0" max="300" step="5" value="150"></label>
-            <label class="eng-field">Rear seats (kg)<input id="wbRear" type="number" inputmode="numeric" min="0" max="300" step="5" value="75"></label>
-            <label class="eng-field">Baggage (kg, max 54)<input id="wbBag" type="number" inputmode="numeric" min="0" max="120" step="1" value="10"></label>
-            <label class="eng-field">Fuel (L, max 200)<input id="wbFuel" type="number" inputmode="numeric" min="0" max="200" step="5" value="150"></label>
-          </div>
-          <svg id="wbSvg" class="eng-cg-svg" viewBox="0 0 320 170" role="img" aria-label="Weight and balance chart"></svg>
-          <div class="eng-out-grid" id="wbOut"></div>
-        </div>
-        <div class="eng-calc">
-          <h4>How much runway?</h4>
-          <div class="eng-fields">
-            <label class="eng-field">Field height (m)<input id="daAlt" type="number" inputmode="numeric" min="0" max="2438" step="50" value="2334"></label>
-            <label class="eng-field">Temperature (°C)<input id="daTemp" type="number" inputmode="numeric" min="0" max="40" step="1" value="22"></label>
-          </div>
-          <div class="eng-seg-row"><button class="btn sm" type="button" data-da="2334,22">Addis, warm</button><button class="btn sm" type="button" data-da="2334,10">Addis, cool</button><button class="btn sm" type="button" data-da="0,20">Sea level</button></div>
-          <div class="eng-out-grid" id="daOut"></div>
-          <p class="eng-cap">At maximum weight, flaps 10°, no wind, dry asphalt, a new airplane and a perfect technique. Real takeoffs need more.</p>
-        </div>
-        <div class="eng-calc">
-          <h4>What does a turn cost?</h4>
-          <div class="eng-fields">
-            <label class="eng-field">Weight (kg)<input id="wlMass" type="number" inputmode="numeric" min="750" max="1157" step="10" value="1157"></label>
-            <label class="eng-field"><span>Bank angle <b id="wlBankV"></b></span><input id="wlBank" type="range" min="0" max="75" step="5" value="45"></label>
-          </div>
-          <div class="eng-out-grid" id="wlOut"></div>
-          <p class="eng-cap">In a level turn the wings must hold up more than the airplane's weight, so it stalls at a higher speed.</p>
+    <section class="dz-card proj-card" id="avionicsBus">
+      <div class="dz-card-head">
+        <h3>How sensors, computers and screens talk</h3>
+        <div class="seg" role="group" aria-label="Avionics architecture">
+          <button class="seg-btn" type="button" data-avarch="c172" aria-pressed="false">Cessna G1000</button>
+          <button class="seg-btn" type="button" data-avarch="q400" aria-pressed="false">Dash 8 Q400</button>
+          <button class="seg-btn" type="button" data-avarch="jet" aria-pressed="true">Fly-by-wire airliner</button>
         </div>
       </div>
-      <p class="hint">Numbers from the Cessna 172S handbook (1998 edition). For learning only: a real flight uses the papers of that exact airplane.</p>
+      <div class="av-bus-bar" style="margin-top:0;margin-bottom:8px">
+        <span class="av-proto" id="avBusProto"></span>
+        <span class="spacer"></span>
+        <span class="hint" style="margin:0">Tap a box</span>
+      </div>
+      <div class="av-bus-wrap">
+        <svg id="avionicsBusSvg" class="av-bus-svg" viewBox="0 0 776 256" role="img" aria-label="Interactive avionics software and hardware bus diagram"></svg>
+      </div>
+      <div class="av-legend">
+        <span><i style="background:#38bdf8"></i>Sensors</span>
+        <span><i style="background:#f1ab15"></i>Screens</span>
+        <span><i style="background:#4ade80"></i>Commands to wings and engines</span>
+        <span><i style="background:#94a3b8"></i>Steel cables, no computer</span>
+      </div>
+      <div class="av-bus-bar">
+        <span class="hint" style="margin:0">Break it:</span>
+        <button class="btn sm eng-tog" type="button" id="avFaultFcc" aria-pressed="false">Computer 1</button>
+        <button class="btn sm eng-tog" type="button" id="avFaultBus" aria-pressed="false">Network A</button>
+        <button class="btn sm eng-tog" type="button" id="avFaultAdc" aria-pressed="false">Air data</button>
+        <button class="btn sm" type="button" id="avFaultReset">Reset</button>
+      </div>
+      <div class="av-bus-info" id="avBusInfo" aria-live="polite"></div>
+    </section>
+    </div>
+
+    <div class="lab-ch" data-ch="space">
+    <section class="dz-card proj-card" id="heli3d">
+      <div class="dz-card-head">
+        <h3>How a helicopter flies</h3>
+        <span class="spacer"></span>
+        <button class="btn sm eng-tog" type="button" id="hlNames" aria-pressed="true">Names</button>
+        <button class="btn sm eng-tog" type="button" id="hlHead" aria-pressed="false">Look at the rotor head</button>
+        <button class="btn sm eng-tog" type="button" id="hlXray" aria-pressed="false">See inside</button>
+      </div>
+      <div class="eng-3d-wrap"><div class="eng-3d-canvas tall" id="ac3dHeli" role="img" aria-label="3D helicopter with working controls"><p class="hint eng-3d-fail">Loading the helicopter…</p></div></div>
+      <div class="l3-legend" id="hlLegend"></div>
+      <div class="eng-chips" role="group" aria-label="Fly it">
+        <button class="eng-chip" type="button" data-hlfly="hover">Hover</button>
+        <button class="eng-chip" type="button" data-hlfly="climb">Climb</button>
+        <button class="eng-chip" type="button" data-hlfly="forward">Fly forward</button>
+        <button class="eng-chip" type="button" data-hlfly="side">Slide right</button>
+        <button class="eng-chip" type="button" data-hlfly="turn">Turn the nose</button>
+      </div>
+      <p class="ws-cap" id="hlCap" aria-live="polite"></p>
+      <div class="eng-3d-ctrl hl-row">
+        <button class="btn sm primary" type="button" id="hlPlay">Pause</button>
+        <label class="eng-field"><span>Lever: up and down <b id="hlCollV"></b></span><input id="hlColl" type="range" min="0" max="100" value="50"></label>
+        <label class="eng-field"><span>Stick: back / forward</span><input id="hlPitch" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field"><span>Stick: left / right</span><input id="hlRoll" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field"><span>Pedals: turn the nose</span><input id="hlPed" type="range" min="-100" max="100" value="0"></label>
+        <label class="eng-field"><span>Take it apart <b id="hlExpV"></b></span><input id="hlExp" type="range" min="0" max="100" value="0"></label>
+      </div>
     </section>
 
-    <!-- Safety -->
+    <section class="dz-card proj-card" id="space3d">
+      <div class="dz-card-head">
+        <h3>Rockets and satellites</h3>
+        <div class="seg" role="group" aria-label="Spacecraft">
+          <button class="seg-btn" type="button" data-spmode="rocket" aria-pressed="true">Rocket to orbit</button>
+          <button class="seg-btn" type="button" data-spmode="sat" aria-pressed="false">Satellite</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn sm eng-tog" type="button" id="spNames" aria-pressed="true">Names</button>
+        <button class="btn sm eng-tog" type="button" id="spXray" aria-pressed="false">See inside</button>
+      </div>
+      <div class="eng-3d-wrap">
+        <div class="eng-3d-canvas tall" id="ac3dSpace" role="img" aria-label="3D rocket flying to orbit, and a satellite"><p class="hint eng-3d-fail">Loading the rocket…</p></div>
+        <div class="sp-read" id="spRead"><span><b id="spT">0:00</b>time</span><span><b id="spH">0</b>km high</span><span><b id="spV">0</b>km/h</span></div>
+      </div>
+      <div class="l3-legend" id="spLegend"></div>
+      <div class="jt-spots sp-steps" id="spSteps" role="group" aria-label="Steps of the flight">
+        <button type="button" data-spstep="0" aria-pressed="true"><b>1 Lift-off</b><span>0 min</span></button>
+        <button type="button" data-spstep="1" aria-pressed="false"><b>2 Hardest push</b><span>1 min 12 s</span></button>
+        <button type="button" data-spstep="2" aria-pressed="false"><b>3 Stages part</b><span>2 min 33 s</span></button>
+        <button type="button" data-spstep="3" aria-pressed="false"><b>4 Nose opens</b><span>about 3 min 20 s</span></button>
+        <button type="button" data-spstep="4" aria-pressed="false"><b>5 Orbit</b><span>8 min 40 s</span></button>
+        <button type="button" data-spstep="5" aria-pressed="false"><b>6 Booster lands</b><span>about 8 min</span></button>
+      </div>
+      <p class="ws-cap" id="spCap" aria-live="polite"></p>
+      <div class="eng-chips" id="spRocketCtrls"><button class="btn sm primary" type="button" id="spPlay">Fly the whole trip</button></div>
+      <div class="eng-3d-ctrl" id="spSatCtrls" hidden><label class="eng-field"><span>Turn the solar panels to the Sun <b id="spSunV"></b></span><input id="spSun" type="range" min="-80" max="80" value="15"></label></div>
+      <p class="eng-cap">Times, heights and speeds are typical for a Falcon 9 going to a low orbit. The way between the steps is simplified.</p>
+    </section>
+
+    <section class="dz-card proj-card" id="compareAll">
+      <div class="dz-card-head"><h3>Airplane, helicopter, rocket, satellite</h3></div>
+      <div class="proj-table-wrap">
+        <table class="proj-table">
+          <thead><tr><th></th><th>Airplane</th><th>Helicopter</th><th>Rocket</th><th>Satellite</th></tr></thead>
+          <tbody>
+            <tr><th>How it stays up</th><td>Fixed wings moving through air</td><td>Spinning rotor blades + swashplate</td><td>Thrust alone. It carries its own oxygen</td><td>It falls, but moves sideways so fast it misses the Earth</td></tr>
+            <tr><th>Typical speed</th><td>225–945 km/h</td><td>180–300 km/h</td><td>About 28,000 km/h to reach a low orbit</td><td>~27,500 km/h (LEO) / 11,000 (GEO)</td></tr>
+            <tr><th>Typical height</th><td>1–13 km: it needs air</td><td>0–5 km (thinner air hurts hover)</td><td>100–35,800+ km</td><td>400 km (LEO) to 35,786 km (GEO)</td></tr>
+            <tr><th>How it steers</th><td>Ailerons, elevator, rudder</td><td>Cyclic tilt, collective &amp; tail rotor</td><td>Gimbaled engines &amp; grid fins</td><td>Reaction wheels &amp; tiny thrusters</td></tr>
+            <tr><th>Power / energy</th><td>Piston / Jet-A + oxygen from air</td><td>Turboshaft + oxygen from air</td><td>Liquid oxygen + RP-1 / CH₄ / H₂</td><td>Solar arrays + batteries + ion gas</td></tr>
+            <tr><th>Hover / stop?</th><td>No (must keep flying forward)</td><td>Yes — takeoff &amp; land anywhere</td><td>Only during booster landing burn</td><td>GEO stays above one spot on Earth</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <div class="lab-ch" data-ch="watch">
     <section class="dz-card proj-card" id="videos">
       <div class="dz-card-head"><h3>See it done for real</h3><div class="seg" id="engVidTabs" role="group" aria-label="Video topic"></div></div>
       <div class="vids" id="engVideos"></div>
     </section>
 
-    <section class="dz-card proj-card proj-road-card" id="roadmap">
-      <div class="dz-card-head"><h3>Your road to a real airplane</h3><span class="pill" id="engRoadCount"></span></div>
-      <ul class="eng-road" id="engRoad"></ul>
-      <div class="proj-parts-bar" style="margin-top:10px">
-        <span class="hint" style="margin:0">Progress is saved on this device.</span>
-        <span class="spacer"></span>
-        <button class="btn sm" id="engRoadClear" type="button">Untick all</button>
-      </div>
-    </section>
-
-    <section class="dz-card proj-card eng-safety" id="safety">
-      <div class="dz-card-head"><h3>Before anyone flies in one</h3></div>
-      <div class="eng-safety-grid" id="engSafety"></div>
-    </section>
-
     <section class="drawer-hub eng-hub" id="library" aria-label="Library"></section>
+    </div>
+
 
     <div id="engStash" hidden>
     <!-- Core Physics (compact visual cards) -->
@@ -602,10 +598,15 @@
   <script src="js/fx.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/project-engine-data.js"></script>
+  <script src="js/lab-chapters.js"></script>
   <script src="js/project-engine.js"></script>
   <script src="js/avionics-bus.js"></script>
+  <script src="js/aircraft-library-data.js"></script>
+  <script type="module" src="js/fleet-3d.js"></script>
   <script type="module" src="js/aircraft-3d.js"></script>
-  <script type="module" src="js/aerospace-3d.js"></script>
+  <script type="module" src="js/turbine-3d.js"></script>
+  <script type="module" src="js/heli-3d.js"></script>
+  <script type="module" src="js/space-3d.js"></script>
   <script type="module" src="js/build-3d.js"></script>
   <script type="module" src="js/engine-build-3d.js"></script>
   <script type="module" src="js/parts-view.js"></script>

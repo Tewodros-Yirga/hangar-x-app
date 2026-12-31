@@ -9,7 +9,6 @@ const FACTS = [['role', 'What it does'], ['stress', 'Forces on it'], ['fail', 'H
 
 whenNear('pt3d', host => {
   const S = stage(host, [6, 4, 8], [0, 0, 0], { min: 1, max: 60, wide: 1.3 }), L = labels(host, S, $('ptLegend'));
-  S.renderer.localClippingEnabled = true;
   let cur = null, n = -1, t = 0, hand = false, k = 0, want = 0, v = 0, fact = 'role', names = true;
   const mv = $('ptMove'), ap = $('ptApart');
   const seen = new Set(JSON.parse(localStorage.getItem('hangarx.labParts') || '[]'));
@@ -34,7 +33,7 @@ whenNear('pt3d', host => {
     seen.add(n); try { localStorage.setItem('hangarx.labParts', JSON.stringify([...seen])); } catch {}
     $('ptCount').textContent = `${seen.size} of ${N} seen`; $('ptPos').textContent = `${n + 1} / ${N}`;
     document.querySelectorAll('[data-pt]').forEach(b => { const me = +b.dataset.pt === n; b.setAttribute('aria-pressed', me); b.classList.toggle('seen', seen.has(+b.dataset.pt)); if (me) { const l = $('ptList'); l.scrollTo({ top: b.offsetTop - l.clientHeight / 2, left: b.offsetLeft - l.clientWidth / 2, behavior: still ? 'auto' : 'smooth' }); } });
-    if (scroll) $('parts3d').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    if (scroll) window.labShow?.('parts3d'), $('parts3d').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   };
 
   let fam = ''; $('ptList').innerHTML = D.PARTS.map((p, i) => { const h = p.fam !== fam ? `<span class="pt-fam">${(fam = p.fam, D.FAM?.[fam] || fam)}</span>` : ''; return `${h}<button type="button" data-pt="${i}" aria-pressed="false">${p.name}</button>`; }).join('');

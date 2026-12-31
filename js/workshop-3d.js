@@ -48,7 +48,7 @@ const JOBS = [
 ];
 
 // "Learn: …" buttons elsewhere on the page: scroll here; the viewer opens the job once it is loaded.
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-ws-open]'); if (!b) return; $('workshop3d').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); let n = 0; const t = setInterval(() => { if (window.__lab?.ws) { window.__lab.ws.open(b.dataset.wsOpen); clearInterval(t); } else if (n++ > 60) clearInterval(t); }, 100); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-ws-open]'); if (!b) return; window.labShow?.('workshop3d'); $('workshop3d').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); let n = 0; const t = setInterval(() => { if (window.__lab?.ws) { window.__lab.ws.open(b.dataset.wsOpen); clearInterval(t); } else if (n++ > 60) clearInterval(t); }, 100); });
 
 whenNear('ws3d', host => {
   const S = stage(host, [4, 4, 8], [0, 0, 0], { min: 1, max: 60, wide: 1.3 }), L = labels(host, S, $('wsLegend')); let cur = null, job = null, v = 0, play = !still, t = 0, wait = 0, capN = -1;

@@ -4,13 +4,13 @@
 HX_PROJECTS.lora = (() => {
   const STEPS = [
     { phase: '0 · Before anything sends', steps: [
-      ['l0-1', 'Choose the frequency (both modules must match!)', ['For E32-433T30D (V8): use 433 MHz (range 410–441). It automatically starts at its lowest power, 21 dBm (~125 mW). Up to 30 dBm = 1 W!', 'For E32-900T20D: use 868 MHz (range 862–930), starting at 10 dBm. Stay away from 880–915 and 925–960 MHz (GSM-900 mobile phone band).', 'Radio rules normally hold for a whole country, also in an empty field. Ask the communications regulator before long range or high power.'], 'You know which MHz and how many dBm you will type.'],
-      ['l0-2', 'Get two matching antennas', ['E32-433T30D needs two 433 MHz antennas; E32-900T20D needs two 868 MHz antennas (SMA-MALE: pin in middle, thread inside nut).', 'RP-SMA, 2.4 GHz Wi-Fi, and wrong-band antennas look identical and will damage the radio or give terrible range.', 'Table test only? Straight wire in center hole: ~164 mm for 433 MHz, ~82 mm for 868 MHz (see Antenna). Never in an aircraft.', 'NEVER let a module send without an antenna: especially at 1 W (433T30D), that burns the output stage fast.'], 'One matching antenna per module, screwed on tight.'],
-      ['l0-3', 'Test both modules (no antenna needed)', ['Put the Parts tester on one ESP32 (Settings → Bench (USB) → Upload firmware).', 'Test parts… → LoRa module: seven wires, then Test. It only reads the module and never sends.', 'Then the second module on the same wires. Read the metal labels: both must be E32-433T30D OR both E32-900T20D (never one of each!).'], '"✓ Good" for both modules, same band on both.'],
+      ['l0-1', 'Choose the frequency (both modules must match!)', ['Read the labels on your modules. E32-900T20D: use about 868 MHz. E32-433T30D: about 433 MHz. The same on both.', '868: stay away from 880–915 and 925–960 MHz. Mobile phones and their masts use those: they would drown your signal, and you would disturb them.', 'Start with the lowest power: 10 dBm (10 mW) on the 900T20D. The 433T30D can\'t go below 21 dBm (about 125 mW), and its 30 dBm is 1 W.', 'Radio rules normally hold for a whole country, also in an empty field. We don\'t know what is allowed in Ethiopia on 433 or 868 MHz, or how much power: ask the communications regulator before long range, and before you use a 433T30D at all.'], 'You know which MHz and how many dBm you will type.'],
+      ['l0-2', 'Get two matching antennas', ['One per module, for its band: 868 MHz (often sold as 868/915) for an E32-900T20D, 433 MHz for an E32-433T30D.', 'The plug must be SMA-MALE: a pin in the middle, the thread inside the nut. RP-SMA, 2.4 GHz and wrong-band antennas look the same and are wrong.', 'None to be found? A straight wire in the socket\'s middle works for tests on the table: about 82 mm for 868 MHz, 164 mm for 433 MHz (see Antenna). Not in an aircraft.', 'NEVER let a module send without an antenna: that can damage it, most of all the 1 W type.'], 'One matching antenna per module, screwed on.'],
+      ['l0-3', 'Test both modules (no antenna needed)', ['Put the Parts tester on one ESP32 (Settings → Bench (USB) → Upload firmware).', 'Test parts… → LoRa module: seven wires, then Test. It only reads the module and never sends.', 'Then the second module on the same wires. Read the labels: both E32-900T20D, or both E32-433T30D. One of each can never talk.', 'The test says type 32? That can be either: EBYTE\'s 900T20D manual prints it too. The label decides.', 'Don\'t upload the range or tracker programs yet: those do send.'], 'Both modules answer, and both labels say the same type.'],
     ] },
     { phase: '1 · Two modules on the table', steps: [
-      ['l1-1', 'Wire both boards the same way', ['Screw both antennas on first, and leave them on from now on.', 'E32 M0 → GPIO 4, M1 → GPIO 5, AUX → GPIO 18, TXD → GPIO 19, RXD → GPIO 23.', 'E32 VCC → VIN (5.0 V from USB, max 5.2 V for 433T30D!), GND → GND. Never the 3V3 pin.', '470 µF capacitor right at the module for 433T30D (100 µF for 900T20D), long leg to VCC.'], 'Antenna on, seven wires each, checked twice.'],
-      ['l1-2', 'Upload "range" to both', ['Project lora-link, env range (or Settings → Bench (USB) → Upload firmware).', 'Serial monitor 115200. Type mhz and your allowed frequency, then id and any number, for example id 4711. Same two on both boards.', 'Leave the power at 10 dBm for now.'], '"E32 module: ok, settings read back and correct" on both.'],
+      ['l1-1', 'Wire both boards the same way', ['Screw both antennas on first, and leave them on from now on.', 'E32 M0 → GPIO 4, M1 → GPIO 5, AUX → GPIO 18, TXD → GPIO 19, RXD → GPIO 23.', 'E32 VCC → VIN (5 V from USB), GND → GND. Not the 3V3 pin: it is too weak for sending.', '100 µF right at the module, long leg to VCC. For a 433T30D: 470 µF, and a USB supply that can give 1 A.'], 'Antenna on, seven wires each, checked twice.'],
+      ['l1-2', 'Upload "range" to both', ['Project lora-link, env range (or Settings → Bench (USB) → Upload firmware).', 'Serial monitor 115200. Type mhz and your allowed frequency, then id and any number, for example id 4711. Same two on both boards.', 'Leave the power as it is: it starts at the lowest step (10 dBm, or 21 on a 433T30D).', '"Wrong band", but the label is right? Type label 900 or label 433, whatever is printed on it.'], '"E32 module: ok, settings read back and correct" on both.'],
       ['l1-3', 'Do they hear each other?', ['Both antennas on? Boards 1 to 2 m apart.', 'Type ping on one board. The other one answers by itself.'], 'Link near 100 %, green light on both.'],
       ['l1-4', 'Measure the real speed', ['Type rate. It sends 100 packets, as fast as the module\'s AUX pin allows, and prints packets per second.', 'Write the number down. We expect about 20–35 a second; under 20 is too slow for control. The tracker doesn\'t care.'], 'You know your own number.'],
     ] },
@@ -24,7 +24,7 @@ HX_PROJECTS.lora = (() => {
     { phase: '3 · Control link, bench only for now', steps: [
       ['l3-1', 'Only after the tracker works', ['PROPS OFF for this whole phase. This program has never flown.', 'It is one-way: no telemetry, no "link lost" at the transmitter. The flight controller\'s own link-loss action is the only safety net.'], ''],
       ['l3-2', 'Receiver', ['Take the ground or aircraft unit, upload ctl_rx.', 'GPIO 25 → flight controller PPM input. Take the 2 kΩ resistor of the PPM divider OUT: this signal is already 3.3 V. Going back to the Nano receiver? Put it back first.'], 'Light yellow: waiting for the transmitter.'],
-      ['l3-3', 'Transmitter', ['Calibrate the sticks with the normal transmitter program first.', 'Switch off. Take out the nRF24, unplug the tag reader, connect the E32 to the same five pins and to the 3.3 V of the nRF24 adapter board.', 'Never to the 4×AA pack: fresh cells give over 6 V, the module takes 5.5 V at most.', 'Upload ctl_tx, same mhz and id as the receiver.'], 'It prints packets per second and all sticks.'],
+      ['l3-3', 'Transmitter', ['Calibrate the sticks with the normal transmitter program first.', 'Switch off. Take out the nRF24, unplug the tag reader, connect the E32 to the same five pins and to the 3.3 V of the nRF24 adapter board. (A 433T30D needs its own 5 V supply, 1 A.)', 'Never to the 4×AA pack: fresh cells give over 6 V, the module takes 5.5 V at most (433T30D: 5.2 V).', 'Upload ctl_tx, same mhz and id as the receiver.'], 'It prints packets per second and all sticks.'],
       ['l3-4', 'Arming and link loss', ['Arms only with throttle down, AUX in the middle, and the switch turned off and on again.', 'Armed on the bench, props off: switch the transmitter off. After about a quarter second the flight controller must say "link lost".', 'Switch it on again with ARM still on: it must stay disarmed.'], 'All three behave exactly like this, ten times in a row.'],
       ['l3-5', 'Decide with your measured number', ['Keep nRF24 for normal flying. LoRa control is slower to react.', 'Before any flight: a full range walk with the aircraft disarmed, and a new look at the rules.'], 'A decision, not a hope.'],
     ] },
@@ -39,7 +39,7 @@ HX_PROJECTS.lora = (() => {
   ];
   const WIRING = [
     { device: 'Radio (the same on every board)', rows: [...RADIO,
-      ['100 µF capacitor', 'E32 VCC and GND, right at the module', 'Long leg to VCC. It covers the short current peaks while sending.']] },
+      ['100 µF capacitor', 'E32 VCC and GND, right at the module', 'Long leg to VCC. It covers the short current peaks while sending. 470 µF for a 433T30D.']] },
     { device: 'Tracker: aircraft unit (track_air)', rows: [
       ['E32 VCC and ESP32 VIN', '5 V of the aircraft', 'From the 5 V supply that feeds the flight controller. Not from an ESP32 3V3 pin.'], ['GND', 'GND of the flight controller', ''],
       ['Flight controller telemetry, GPIO 4', '1 kΩ → GPIO 34', 'GPIO 34 can only listen, so a fault here can\'t disturb the flight controller. Join the wire on the flight controller\'s side of diode D1.'],
@@ -51,16 +51,17 @@ HX_PROJECTS.lora = (() => {
       ['PPM out, GPIO 25', 'Flight controller GPIO 34', 'Take the 2 kΩ resistor of the divider out. With it, only about 2.2 V arrives: too low to be read reliably.'], ['E32 VCC and ESP32 VIN', '5 V of the aircraft', ''],
       ['Buzzer −', 'NPN collector; GPIO 27 → 1 kΩ → base', 'Buzzer + to 5 V.']] },
     { device: 'Control transmitter (ctl_tx), bench only', rows: [
-      ['E32 VCC', '900T20D: nRF24 adapter 3.3 V · 433T30D: 5.0 V ≥ 1 A BEC', 'Fresh 4×AA exceed 5.2 V, and the tiny nRF24 3.3 V adapter can\'t handle 433T30D\'s ~610 mA TX peaks!'], ['Sticks, switches, buzzer, light', 'unchanged', 'Same pins as the nRF24 transmitter, that is why the E32 uses the nRF24\'s five pins. Unplug the nRF24 and the tag reader.']] },
+      ['E32 VCC', '3.3 V of the nRF24 adapter board', 'Not the 4×AA pack: fresh cells give over 6 V and the module takes 5.5 V at most. A 433T30D instead: its own 5 V supply, 1 A (5.2 V at most). The adapter is too weak for it.'], ['Sticks, switches, buzzer, light', 'unchanged', 'Same pins as the nRF24 transmitter, that is why the E32 uses the nRF24\'s five pins. Unplug the nRF24 and the tag reader.']] },
     { device: 'With a 5 V Arduino Nano (not supplied, for reference)', alt: true, rows: [
       ['Nano TX → E32 RXD', '1 kΩ in series, 2 kΩ to GND', 'The module\'s signals are 3.3 V. The same divider for M0 and M1. TXD and AUX go straight to the Nano.'],
       ['Why we don\'t supply it', 'only one serial port', 'The Nano\'s single serial port already carries USB and telemetry, and a software one is not reliable at 115200. An ESP32 has three ports and needs no dividers.']] },
   ];
 
   const SETTINGS = [
-    ['USB, all programs', 'mhz', 'not chosen', '410–441 for E32-433T30D (e.g., mhz 433) OR 862–930 for E32-900T20D (e.g., mhz 868). Refuses to send until chosen.'],
+    ['USB, all programs', 'mhz', 'not chosen', '862 to 930 for an E32-900T20D, 410 to 441 for an E32-433T30D. The programs refuse to send until you choose one. Same on both boards. Ask the regulator first.'],
     ['USB, all programs', 'id', 'not chosen', 'Your pair\'s own number, 1 to 65534. Messages with another number are ignored. It is not a secret and not encryption.'],
-    ['USB, all programs', 'dbm', '21 / 10', 'Auto-picks safe lowest step when switching band: 21|24|27|30 dBm (433T30D) or 10|14|17|20 dBm (900T20D).'],
+    ['USB, all programs', 'dbm', '10 (433T30D: 21)', '10, 14, 17 or 20. On a 433T30D: 21, 24, 27 or 30. Raise it only when you need it and your rules allow it.'],
+    ['USB, all programs', 'label', 'not set', 'Only when the module names the wrong type: type label 900 or label 433, exactly as printed on it. label 0 forgets it.'],
     ['USB, range only', 'air', '19200', 'Speed on the air, in bit/s. Slower goes further. The tracker always uses 2400, the control link 19200.'],
     ['USB, aircraft unit', 'every', '1', 'Seconds between two messages, 1 to 30. 1 finds the aircraft best. More = less time on the air, which some rules limit. The ground unit is told and waits longer.'],
     ['USB, ground unit', 'stats / forget', '', 'stats: messages heard, missed and the longest silence. forget: deletes the position saved from the last time.'],
@@ -72,8 +73,9 @@ HX_PROJECTS.lora = (() => {
   const TROUBLE = [
     ['"The module doesn\'t answer"', 'TXD and RXD swapped, no 5 V, or M0 / M1 not connected', 'E32 TXD → GPIO 19, RXD → GPIO 23. Measure 5 V at VCC. Swap M0 and M1 back.', 'module'],
     ['"NOT SENDING: choose mhz and id first"', 'This is on purpose', 'Type mhz and id in the serial monitor, the same on both boards.', 'module'],
+    ['"Wrong band" or "doesn\'t name its band"', 'mhz is for the other type, or the module reports itself wrongly', 'Read the label. E32-900T20D: mhz 868, E32-433T30D: mhz 433. Still refused? Type label 900 or label 433, as printed. Nothing was sent or changed in the module.', 'module'],
     ['AUX stays low, or never moves', 'AUX wire off, or the supply is too weak', 'AUX → GPIO 18. Feed the module from 5 V, 100 µF at its pins. Power off and on.', 'module'],
-    ['Both modules say ok, but link 0 %', 'Different mhz, id, air speed, or mixed 433 + 900', 'Type show on both and compare line by line. A 433T30D and a 900T20D can never hear each other.', 'link'],
+    ['Both modules say ok, but link 0 %', 'Different mhz, id or air speed, or one 433 and one 900 module', 'Type show on both and compare line by line. A 433T30D and a 900T20D can never hear each other.', 'link'],
     ['"Other pair ID heard" or "ANOTHER program version"', 'The ground unit hears a tracker, but not yours', 'Type show on both boards: mhz and id must be the same. Version: upload both programs again.', 'tracker'],
     ['"Old, before restart" on the screen', 'The ground unit was off and has heard nothing since', 'It is the last place from before. Its age is unknown. It goes away with the first fresh position.', 'tracker'],
     ['Long-short beep on the ground unit', 'The flight battery is low', 'Land. The screen says BATTERY LOW or BATTERY EMPTY.', 'tracker'],
@@ -130,8 +132,8 @@ HX_PROJECTS.lora = (() => {
       const P = [['M0', '4'], ['M1', '5'], ['RXD', '23'], ['TXD', '19'], ['AUX', '18'], ['VCC', '5 V *'], ['GND', 'GND']];
       el(svg, 'rect', { x: 86, y: 52, width: 148, height: 200, rx: 7, fill: '#15356b', stroke: '#6f8fc4' });
       el(svg, 'rect', { x: 104, y: 70, width: 112, height: 112, rx: 4, fill: '#b9bfc7', stroke: '#777' });
-      el(svg, 'text', { x: 160, y: 120, fill: '#1b1d22', 'font-size': 12.5, 'font-weight': 700, 'text-anchor': 'middle' }, 'E32-433T30D');
-      el(svg, 'text', { x: 160, y: 138, fill: '#33373e', 'font-size': 10.5, 'text-anchor': 'middle' }, 'or 900T20D (matched)');
+      el(svg, 'text', { x: 160, y: 120, fill: '#1b1d22', 'font-size': 13, 'font-weight': 700, 'text-anchor': 'middle' }, 'E32-900T20D');
+      el(svg, 'text', { x: 160, y: 138, fill: '#33373e', 'font-size': 10.5, 'text-anchor': 'middle' }, '862–930 MHz');
       el(svg, 'rect', { x: 146, y: 42, width: 28, height: 10, fill: '#d4ad52' }); el(svg, 'rect', { x: 151, y: 24, width: 18, height: 18, fill: '#d4ad52' });
       el(svg, 'text', { x: 180, y: 34, class: 'mm-dir' }, 'ANTENNA FIRST');
       P.forEach(([n, g], i) => { const x = 100 + i * 20;
@@ -148,7 +150,7 @@ HX_PROJECTS.lora = (() => {
       box(20, 164, 160, 64, 'Laptop or', ['power bank (USB)'], 'pm'); box(270, 164, 160, 64, 'ESP32', ['5 V out on VIN'], 'fc'); box(480, 164, 250, 64, 'E32 + 100 µF', ['on the ground'], 'rx');
       wire([[180, 318], [270, 318]], 'hi'); wire([[430, 318], [480, 318]], 'v33'); tag(434, 308, '3.3 V', 'v33');
       box(20, 286, 160, 64, '4 × AA', ['4.8 to over 6 V'], 'bat'); box(270, 286, 160, 64, 'nRF24 adapter', ['makes 3.3 V'], 'pdb'); box(480, 286, 250, 64, 'E32 + 100 µF', ['LoRa transmitter, later'], 'rx');
-      tag(20, 384, '* 433T30D V8: 3.3–5.2 V, ≥ 1 A + 470 µF (~610 mA peak at 30 dBm). 900T20D: 2.3–5.5 V + 100 µF. Never ESP32 3V3 pin.', 'note');
+      tag(20, 384, '* E32-900T20D: 2.7–5.5 V (EBYTE). E32-433T30D: 5 V, 5.2 V at most, 1 A, 470 µF. Never the ESP32\'s 3V3 pin.', 'note');
     },
   };
   return { id: 'lora', PARTS: HX_BOM.PROJECT.lora.map(HX_PROJECTS.groupOf), STEPS, WIRING, SETTINGS, TROUBLE, page };

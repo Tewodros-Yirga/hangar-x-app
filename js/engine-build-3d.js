@@ -142,7 +142,7 @@ whenNear('eb3d', host => {
   const setPlay = v => { play = v; $('ebPlay').textContent = v ? 'Pause' : 'Play'; $('ebPlay').setAttribute('aria-pressed', v); };
   $('ebPlay').onclick = () => { if (!play && u > N - 0.1) go(0); setPlay(!play); if (play && goal === null) goal = Math.floor(u) + 0.999; }; $('ebPrev').onclick = () => { setPlay(false); go(step - 1); }; $('ebNext').onclick = () => { setPlay(false); go(step + 1); };
   $('ebSeek').max = N * 40 - 1; $('ebSeek').oninput = e => { setPlay(false); goal = null; u = Math.min(N - 0.001, e.target.value / 40); put(); }; $('ebXray').onclick = () => { xray = !xray; see(); };
-  place(0); put(); card(); S.look(...CAM[0], true); document.querySelectorAll('[data-eb-step]').forEach(b => { b.onclick = () => { setPlay(false); go(+b.dataset.ebStep); host.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); }; });
+  place(0); put(); card(); S.look(...CAM[0], true); document.querySelectorAll('[data-eb-step]').forEach(b => { b.onclick = () => { setPlay(false); go(+b.dataset.ebStep); window.labShow?.('ebuild3d'); host.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); }; });
 
   S.run(dt => { t += dt; if (goal !== null) { u = Math.min(goal, u + dt / 3.2); put(); if (u >= goal) { goal = null; hold = 0; } } else if (play) { hold += dt; if (hold > (step === 20 ? 6 : 3.6)) { if (step >= N - 1) setPlay(false); else go(step + 1); } }
     const f = u - step, run = (step === 20 && f > 0.45) || step === 22, crankOver = step === 19 && f > 0.35 || step === 20 && f > 0.15 && !run, byHand = [1, 4, 5, 7, 12].includes(step) && f > 0.7;   // turning speed: by hand, starter, running

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { nacaAirfoil, loftRings, densifyStations, fuseRing, ogiveSpinnerGeo, buildPropBladeGeo, wingHalfGeo, horizTailGeo, vertFinGeo } from './quad-model.js';
 import { project, canvas, texture, outline } from './plane-skin.js';
-import { $, ALU, D2R, DARK, FUEL, STEEL, V, YEL, mat, mesh, press, rod, slide, stage, toggle, whenNear, wire } from './lab3d.js';
+import { $, ALU, D2R, DARK, FUEL, STEEL, V, YEL, mat, rod, wire } from './lab3d.js';
 
 const mCoat = (color, r = 0.28, m = 0.08, x = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: r, metalness: m, clearcoat: 0.7, clearcoatRoughness: 0.16, ...x });
 const mMetal = (color = ALU, r = 0.24, m = 0.88, x = {}) => mat(color, { r, m, x });
@@ -231,7 +231,7 @@ export function buildQ400() {
     up: { body: 14, wing: 28, bones: 18, tank: 23, gear: -13 },
     dir: { body: [0, 0, 0], wing: [0, 18, 0], bones: [0, 6, 0], tank: [0, 11, 0], engine: [0, 0, 18], prop: [0, 0, 32], fire: [0, 0, 10], cabin: [0, -2, 0], lines: [0, -9, 0], tail: [0, 0, -22], gear: [0, -14, 0] },
     cam: [88, 48, 108], maxExplodeCam: [122, 62, 148], target: [0, 18, -2],
-    label: 'Dash 8 Q400 · 78 seats · 32.8 m long · 28.4 m span · 2 × PW150A turboprops (shown scaled)',
+    label: 'Dash 8 Q400: 32.8 m long. Drawn smaller here. True size is in the library.',
   };
 }
 
@@ -357,159 +357,6 @@ export function buildJet() {
     up: { body: 17, wing: -14, bones: -22, tank: -18, gear: -15 },
     dir: { body: [0, 10, 0], wing: [0, -10, 0], bones: [0, -20, 0], tank: [0, -15, 0], engine: [0, -12, 18], prop: [0, -12, 30], fire: [0, -6, 12], cabin: [0, 2, 0], lines: [0, -6, 0], tail: [0, 4, -22], gear: [0, -22, 0] },
     cam: [98, 46, 114], maxExplodeCam: [132, 60, 154], target: [0, 15, -2],
-    label: 'A350 / 787-class Jet · 250–350 seats · ~65 m long · 2 × high-bypass turbofans (shown scaled)',
+    label: 'A wide-body jet, shortened so the parts are easy to see. True shapes are in the library.',
   };
 }
-
-// ------------------------------------ 3) Cutaway Turbine Engine Viewer ---
-function initTurbine(host) {
-  const S = stage(host, [12.0, 4.4, 11.4], [0.2, 0, 0], { min: 4.5, max: 28, wide: 1.7 });
-  S.renderer.localClippingEnabled = true;
-  const clip = [new THREE.Plane(new THREE.Vector3(0, 0, -1), 0)];
-  let mode = 'fan', playing = true, solid = false, thr = 0.55, exp = 0;
-
-  const root = new THREE.Group(); S.scene.add(root);
-  const cx = () => (solid ? {} : { clippingPlanes: clip, side: THREE.DoubleSide });
-  const mN1 = mat(0x22a6f2, { m: 0.72, r: 0.22 });
-  const mN2 = mat(YEL, { m: 0.78, r: 0.24 });
-  const mBl = mat(ALU, { m: 0.85, r: 0.26 });
-  const mFanBl = mat(0x1f4b7a, { m: 0.72, r: 0.2 });
-  const mHotB = mat(0xc8581f, { m: 0.75, r: 0.3 });
-  const shellMats = [];
-  const mkShellMat = (col, r = 0.28, m = 0.14) => {
-    const sm = new THREE.MeshPhysicalMaterial({ color: col, roughness: r, metalness: m, clearcoat: 0.65, side: THREE.DoubleSide, clippingPlanes: clip });
-    shellMats.push(sm); return sm;
-  };
-  const mCowl = mkShellMat(0xeef1f5, 0.26, 0.12);
-  const mCore = mkShellMat(0x525866, 0.34, 0.82);
-
-  // Thick contoured turbofan bypass nacelle + inner core duct (aligned along +X)
-  const fanCowl = new THREE.Group(); root.add(fanCowl);
-  const bypassPts = [
-    new THREE.Vector2(2.35, 3.8), new THREE.Vector2(2.72, 3.55), new THREE.Vector2(2.88, 2.2),
-    new THREE.Vector2(2.8, -0.8), new THREE.Vector2(2.42, -2.5), new THREE.Vector2(2.15, -2.5),
-    new THREE.Vector2(2.48, -0.8), new THREE.Vector2(2.5, 2.4), new THREE.Vector2(2.35, 3.8),
-  ];
-  const cowlG = new THREE.LatheGeometry(bypassPts, 42); cowlG.rotateZ(-Math.PI / 2);
-  mesh(fanCowl, cowlG, mCowl);
-  // Splitter core fairing dividing cold bypass from hot core
-  const corePts = [
-    new THREE.Vector2(1.42, 2.25), new THREE.Vector2(1.58, 1.8), new THREE.Vector2(1.48, -1.6),
-    new THREE.Vector2(1.22, -3.5), new THREE.Vector2(1.0, -3.5), new THREE.Vector2(1.28, -1.6),
-    new THREE.Vector2(1.36, 1.8), new THREE.Vector2(1.42, 2.25),
-  ];
-  const coreG = new THREE.LatheGeometry(corePts, 36); coreG.rotateZ(-Math.PI / 2);
-  mesh(fanCowl, coreG, mCore);
-  // Central exhaust tailcone plug
-  const plug = mesh(fanCowl, new THREE.ConeGeometry(0.68, 1.8, 24), mMetal(0x334155, 0.36, 0.85), -4.1, 0, 0, 0, 0, Math.PI / 2);
-
-  // Concentric stepped N1 (cyan inner) & N2 (gold outer) shafts
-  const n1Grp = new THREE.Group(), n2Grp = new THREE.Group(); root.add(n1Grp); root.add(n2Grp);
-  mesh(n1Grp, new THREE.CylinderGeometry(0.18, 0.18, 7.6, 20), mN1, 0.0, 0, 0, 0, 0, Math.PI / 2);
-  mesh(n2Grp, new THREE.CylinderGeometry(0.32, 0.32, 3.4, 20), mN2, -0.3, 0, 0, 0, 0, Math.PI / 2);
-
-  const stageGroups = [];
-  const mkWheel = (parent, x, r, n, len, chord, twist, m, dir = 1) => {
-    const g = new THREE.Group(); g.position.x = x; parent.add(g);
-    mesh(g, new THREE.CylinderGeometry(r * 0.42, r * 0.42, 0.24, 22), m, 0, 0, 0, 0, 0, Math.PI / 2);
-    for (let i = 0; i < n; i++) {
-      const a = i * Math.PI * 2 / n;
-      const b = mesh(g, new THREE.BoxGeometry(chord, len, 0.055), m, 0, Math.cos(a) * (r * 0.42 + len * 0.46), Math.sin(a) * (r * 0.42 + len * 0.46));
-      b.rotation.set(a, twist * dir, 0);
-    }
-    return g;
-  };
-
-  // Front Bypass Fan (Turbofan mode)
-  const fanG = new THREE.Group(); fanG.position.x = 3.0; n1Grp.add(fanG);
-  mesh(fanG, new THREE.ConeGeometry(0.68, 1.35, 22), mMetal(0x111827, 0.24, 0.45), 0.72, 0, 0, 0, 0, -Math.PI / 2);
-  mkWheel(fanG, 0, 2.38, 18, 1.65, 0.56, 0.46, mFanBl, 1);
-  stageGroups.push({ g: fanG, x0: 3.0, dx: 2.3 });
-
-  // Turboprop front reduction gearbox + 6-blade real twisted prop (Turboprop mode)
-  const tpG = new THREE.Group(); tpG.position.x = 3.0; tpG.visible = false; n1Grp.add(tpG);
-  mesh(tpG, new THREE.CylinderGeometry(0.65, 1.05, 1.3, 24), mMetal(0x475569, 0.34, 0.8), 0.0, 0, 0, 0, 0, Math.PI / 2);
-  const spn = ogiveSpinnerGeo(0.65, 1.35); spn.rotateY(Math.PI / 2);
-  mesh(tpG, spn, mCoat(0xeef1f5, 0.18, 0.35), 0.7, 0, 0);
-  const pBl = buildPropBladeGeo(3.65, 0.52, 42, 16, 0.1, 0.9), pTip = buildPropBladeGeo(3.65, 0.52, 42, 16, 0.89, 1.0);
-  pBl.rotateY(Math.PI / 2); pTip.rotateY(Math.PI / 2);
-  for (let i = 0; i < 6; i++) {
-    const b = mesh(tpG, pBl, mat(0x20242c, { r: 0.34, m: 0.25 }), 1.1, 0, 0, i * Math.PI / 3, 0, 0);
-    mesh(b, pTip, mat(YEL, { r: 0.3 }));
-  }
-  stageGroups.push({ g: tpG, x0: 3.0, dx: 2.3 });
-
-  // 5-stage axial compressor (N2 high-pressure spool)
-  for (let i = 0; i < 5; i++) {
-    const x = 1.6 - i * 0.44, r = 1.28 - i * 0.08;
-    const w = mkWheel(n2Grp, x, r, 20, r * 0.56, 0.18, 0.38, mBl, 1);
-    stageGroups.push({ g: w, x0: x, dx: 0.85 - i * 0.18 });
-  }
-
-  // Annular double-wall combustor with glowing flame ring
-  const comb = new THREE.Group(); comb.position.x = -0.82; root.add(comb);
-  const flameM = mFlame();
-  mesh(comb, new THREE.TorusGeometry(0.95, 0.26, 16, 36), flameM, 0, 0, 0, 0, Math.PI / 2, 0);
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI * 2 / 10;
-    mesh(comb, new THREE.CylinderGeometry(0.05, 0.05, 0.32, 8), mMetal(STEEL, 0.3, 0.9), 0.32, Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0, 0, Math.PI / 2);
-  }
-  stageGroups.push({ g: comb, x0: -0.82, dx: -0.3 });
-
-  // 1 HP Turbine (N2) + 2 LP Turbines (N1)
-  const hpt = mkWheel(n2Grp, -1.65, 1.15, 22, 0.68, 0.2, -0.42, mN2, -1);
-  stageGroups.push({ g: hpt, x0: -1.65, dx: -1.1 });
-  for (let i = 0; i < 2; i++) {
-    const x = -2.25 - i * 0.55, r = 1.26 + i * 0.14;
-    const lt = mkWheel(n1Grp, x, r, 24, r * 0.6, 0.22, -0.44, mHotB, -1);
-    stageGroups.push({ g: lt, x0: x, dx: -1.65 - i * 0.55 });
-  }
-
-  // Flowing bypass cold-air (cyan) & hot core exhaust (orange) particles
-  const dots = [];
-  for (let i = 0; i < 24; i++) {
-    const isCold = i < 14;
-    const d = mesh(root, new THREE.SphereGeometry(isCold ? 0.08 : 0.095, 8, 8),
-      mat(isCold ? 0x38bdf8 : 0xff781f, { x: { emissive: isCold ? 0x0284c7 : 0xff4500, emissiveIntensity: 0.95 } }));
-    dots.push({ d, isCold, u: (i / (isCold ? 14 : 10)), a: i * 1.15 });
-  }
-
-  const updateMode = () => {
-    const isFan = mode === 'fan';
-    fanG.visible = isFan; fanCowl.visible = isFan; plug.visible = isFan; tpG.visible = !isFan;
-    $('jtCap').textContent = isFan
-      ? 'High-bypass turbofan (A350 / 787): ~85–90% of thrust comes from the huge fan pushing cold air around the hot core!'
-      : 'Turboprop (Dash 8 Q400): exact same jet core (Suck → Squeeze → Bang → Blow), driving a gearbox and sculpted 6-blade prop!';
-  };
-  document.querySelectorAll('[data-jtmode]').forEach(b => b.onclick = () => {
-    mode = b.dataset.jtmode; press('[data-jtmode]', b); updateMode();
-  });
-  toggle($('jtSolid'), on => {
-    solid = on;
-    for (const sm of shellMats) { sm.clippingPlanes = on ? [] : clip; sm.needsUpdate = true; }
-    $('jtSolid').textContent = on ? 'Cut open' : 'Close it up';
-  });
-  $('jtPlay').onclick = e => { playing = !playing; e.currentTarget.textContent = playing ? 'Pause' : 'Play'; };
-  slide('jtThr', v => { thr = v / 100; $('jtThrV').textContent = `${v}%`; });
-  slide('jtExp', v => { exp = v / 100; $('jtExpV').textContent = `${v}%`; });
-  updateMode();
-
-  S.run(dt => {
-    for (const s of stageGroups) s.g.position.x = s.x0 + s.dx * exp;
-    flameM.emissiveIntensity = 0.65 + thr * 1.5;
-    if (playing) {
-      const w1 = 2.6 + thr * 6.5, w2 = w1 * 1.7;
-      n1Grp.rotation.x += dt * w1; n2Grp.rotation.x += dt * w2;
-      for (const p of dots) {
-        p.d.visible = mode === 'fan' || !p.isCold;
-        p.u = (p.u + dt * (0.45 + thr * 0.95)) % 1;
-        p.d.position.x = p.isCold ? 3.4 - p.u * 7.2 : -1.1 - p.u * 4.2;
-        const rr = p.isCold ? 1.98 : 0.72 + p.u * 0.35;
-        p.d.position.y = Math.cos(p.a) * rr; p.d.position.z = Math.sin(p.a) * rr;
-      }
-    }
-    void cx;
-  });
-}
-
-whenNear('ac3dJet', initTurbine);

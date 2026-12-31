@@ -1,6 +1,6 @@
 // avionics-bus.js — Interactive Software ↔ Hardware Connection Map for the Aircraft Lab.
 // Shows how sensors, data buses, flight computers, cockpit screens, wing/tail actuators, and engines
-// talk to each other inside a Cessna 172 (G1000), Dash 8 Q400, and A350/787 (Fly-by-Wire),
+// talk to each other inside a Cessna 172 (G1000), Dash 8 Q400, and a typical fly-by-wire airliner,
 // with clickable node details and live fault-injection rerouting.
 (() => {
   const host = document.getElementById('avionicsBusSvg');
@@ -17,26 +17,26 @@
   const ARCH = {
     c172: {
       name: 'Cessna 172 (G1000 Glass)',
-      sub: 'Flight controls stay pure steel cables (no computer required!). Screens get sensor data over digital serial/ARINC buses.',
-      busLabel: 'CAN / ARINC 429 DIGITAL BUS',
-      busProto: '100 kbps – 1 Mbps twisted shielded pair',
+      sub: 'The controls are steel cables. Only the screens need computers.',
+      busLabel: 'ARINC 429, serial wires and Ethernet',
+      busProto: 'each box uses the plug that suits it',
       nodes: {
-        adc:   { title: 'Pitot & Air Data (ADC)', sub: 'Speed · Alt · OAT', x: 18, y: 24, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: pitot tube + static port + MEMS pressure sensors. Software: converts raw ΔP into calibrated airspeed (IAS/TAS), pressure altitude, and vertical speed at ~20 Hz.' },
-        ahrs:  { title: 'AHRS + Magnetometer', sub: 'Pitch · Roll · Heading', x: 18, y: 94, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: solid-state gyros, accelerometers & wingtip fluxgate compass. Software: Kalman filter fuses rates & gravity so the artificial horizon stays level.' },
-        gps:   { title: 'GPS + Engine Probes', sub: 'Position · RPM · CHT/EGT', x: 18, y: 164, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: roof WAAS GPS antenna + thermocouples on all 4 cylinders + fuel flow turbine. Software: sends 5 Hz position & engine health over RS-232/CAN.' },
-        fcc1:  { title: 'GIA 63W #1 (Nav/Com)', sub: 'Primary Avionics', x: 246, y: 38, w: 166, h: 60, kind: 'cpu',
+        adc:   { title: 'Pitot & Air Data (ADC)', sub: 'Speed · Alt · OAT', x: 16, y: 24, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: pitot tube + static port + MEMS pressure sensors. Software: converts raw ΔP into calibrated airspeed (IAS/TAS), pressure altitude, and climb rate many times a second.' },
+        ahrs:  { title: 'AHRS + Magnetometer', sub: 'Pitch · Roll · Heading', x: 16, y: 94, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: gyros and accelerometers on a chip, and a magnetic sensor out in the wing. Software: mixes turning rates with gravity, so the horizon stays level (the same idea as in our quad).' },
+        gps:   { title: 'GPS + Engine Probes', sub: 'Position · RPM · CHT/EGT', x: 16, y: 164, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: roof WAAS GPS antenna on the roof, temperature probes on the cylinders, a fuel-flow meter. Software: sends position and engine health to the screens.' },
+        fcc1:  { title: 'Avionics box 1 (radio, GPS)', sub: 'Garmin calls it GIA 63W', x: 284, y: 38, w: 190, h: 60, kind: 'cpu',
                  info: 'Hardware: integrated avionics box behind the panel. Software: runs radio tuning, GPS flight plan math, and feeds the PFD screen over Ethernet.' },
-        fcc2:  { title: 'GIA 63W #2 (Backup)', sub: 'Secondary Avionics', x: 246, y: 132, w: 166, h: 60, kind: 'cpu',
+        fcc2:  { title: 'Avionics box 2 (radio, GPS)', sub: 'A second one, same job', x: 284, y: 132, w: 190, h: 60, kind: 'cpu',
                  info: 'Hardware: identical second box on its own breaker. Software: mirrors navigation so if #1 fails, the pilot keeps radios, GPS, and attitude.' },
-        disp:  { title: 'Cockpit Screens (PFD / MFD)', sub: 'Artificial Horizon · Map · Eng', x: 486, y: 24, w: 184, h: 64, kind: 'screen',
+        disp:  { title: 'Cockpit Screens (PFD / MFD)', sub: 'Artificial Horizon · Map · Eng', x: 548, y: 24, w: 212, h: 64, kind: 'screen',
                  info: 'Hardware: two high-brightness LCD glass panels + bezel knobs. Software: draws attitude tape, airspeed, altitude, traffic, weather, and engine gauges.' },
-        wing:  { title: 'Wing & Tail Surfaces', sub: 'Steel Cables & Pulleys', x: 486, y: 112, w: 184, h: 54, kind: 'act',
-                 info: 'Hardware: direct steel cables & pushrods from yoke and pedals to ailerons, elevator, and rudder. Software: NONE needed (only electric flaps & optional autopilot servos!).' },
-        eng:   { title: 'Piston Engine (Lycoming)', sub: 'Dual Magnetos · Throttle Cable', x: 486, y: 182, w: 184, h: 48, kind: 'act',
-                 info: 'Hardware: mechanical push-pull throttle & mixture cables + two engine-driven magnetos. Software: independent of the aircraft battery — keeps running even in a blackout!' },
+        wing:  { title: 'Wing & Tail Surfaces', sub: 'Steel Cables & Pulleys', x: 548, y: 112, w: 212, h: 54, kind: 'act',
+                 info: 'Hardware: direct steel cables & pushrods from yoke and pedals to ailerons, elevator, and rudder. Software: none needed.' },
+        eng:   { title: 'Piston Engine (Lycoming)', sub: 'Dual Magnetos · Throttle Cable', x: 548, y: 182, w: 212, h: 48, kind: 'act',
+                 info: 'Hardware: mechanical push-pull throttle & mixture cables + two engine-driven magnetos. Software: none. The magnetos make their own spark, so the engine keeps running with the battery dead.' },
       },
       links: [
         { from: 'adc', to: 'fcc1', bus: 'A', col: '#38bdf8' },
@@ -50,27 +50,27 @@
       ],
     },
     q400: {
-      name: 'Dash 8 Q400 (Dual-Bus Regional)',
-      sub: 'Digital ARINC 429 feeds dual flight-deck displays + FADEC engines. Hydraulics power heavy rudder/spoilers; cables stay as backup.',
-      busLabel: 'DUAL ARINC 429 + CAN BUSES',
-      busProto: '100 kbps broadcast words · hardware parity check',
+      name: 'Dash 8 Q400',
+      sub: 'Everything important is there twice.',
+      busLabel: 'ARINC 429',
+      busProto: 'one box talks, many listen · up to 100,000 bits a second',
       nodes: {
-        adc:   { title: 'Dual Air Data (ADC 1/2)', sub: 'Pitot · Static · AoA Vanes', x: 18, y: 24, w: 148, h: 52, kind: 'sensor',
+        adc:   { title: 'Dual Air Data (ADC 1/2)', sub: 'Pitot · Static · AoA Vanes', x: 16, y: 24, w: 190, h: 52, kind: 'sensor',
                  info: 'Hardware: heated pitot tubes, dual static ports, and nose AoA vanes. Software: computes Mach, TAS, stall margin, and cabin pressurization references.' },
-        ahrs:  { title: 'Dual AHRS + IRS', sub: 'Attitude · Rate · Heading', x: 18, y: 94, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: two independent inertial units in the avionics bay. Software: cross-compares both — flags a yellow miscompare on the screen if they disagree.' },
-        gps:   { title: 'FMS / GPS / TCAS', sub: 'Route · Terrain · Traffic', x: 18, y: 164, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: dual GPS + radar altimeter + TCAS antennas. Software: calculates optimal cruise altitude, fuel remaining, and collision avoidance alerts.' },
-        fcc1:  { title: 'Flight Control Comp #1', sub: 'AFCS · Autopilot · Warnings', x: 246, y: 38, w: 166, h: 60, kind: 'cpu',
-                 info: 'Hardware: rack-mounted avionics computer under the cabin floor. Software: drives autopilot servos, flight-director cues, and yaw damper at ~50 Hz.' },
-        fcc2:  { title: 'Flight Control Comp #2', sub: 'Redundant Standby CPU', x: 246, y: 132, w: 166, h: 60, kind: 'cpu',
-                 info: 'Hardware: electrically isolated backup computer. Software: hot-standby ready to take over autopilot, warnings, and display routing instantly.' },
-        disp:  { title: '5 Glass Screens (EFIS)', sub: 'PFD · MFD · Engine Display', x: 486, y: 24, w: 184, h: 64, kind: 'screen',
-                 info: 'Hardware: five interchangeable LCD displays (Captain, FO, Center). Software: lets pilots swap engine/nav pages onto any surviving screen.' },
-        wing:  { title: 'Wing & T-Tail Actuators', sub: 'Hydraulics + Dual Cables', x: 486, y: 112, w: 184, h: 54, kind: 'act',
-                 info: 'Hardware: 3,000 psi hydraulic actuators power roll spoilers, flaps, and rudder; steel cables keep ailerons/elevator connected directly.' },
-        eng:   { title: '2 × PW150A FADEC', sub: 'Full-Authority Engine ECU', x: 486, y: 182, w: 184, h: 48, kind: 'act',
-                 info: 'Hardware: dual-channel digital computer bolted near each turboprop. Software: meters Jet-A fuel, prevents over-temp/over-torque, and optimizes prop RPM.' },
+        ahrs:  { title: 'Two attitude units (AHRS)', sub: 'Attitude · Rate · Heading', x: 16, y: 94, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: two separate motion units. Software: compares them and warns the pilots when they disagree.' },
+        gps:   { title: 'FMS / GPS / TCAS', sub: 'Route · Terrain · Traffic', x: 16, y: 164, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: GPS receivers, radar altimeter, traffic antennas. Software: follows the route, watches the ground and warns of other traffic.' },
+        fcc1:  { title: 'Flight guidance computer 1', sub: 'AFCS · Autopilot · Warnings', x: 284, y: 38, w: 190, h: 60, kind: 'cpu',
+                 info: 'Hardware: one of two flight guidance computers. Software: autopilot, guidance on the screens, yaw damper.' },
+        fcc2:  { title: 'Flight guidance computer 2', sub: 'Takes over if 1 fails', x: 284, y: 132, w: 190, h: 60, kind: 'cpu',
+                 info: 'Hardware: the second flight guidance computer. Software: does the same job and takes over when the first one fails.' },
+        disp:  { title: '5 Glass Screens (EFIS)', sub: 'PFD · MFD · Engine Display', x: 548, y: 24, w: 212, h: 64, kind: 'screen',
+                 info: 'Hardware: five equal screens side by side. Software: lets pilots swap engine/nav pages onto any surviving screen.' },
+        wing:  { title: 'Wing and T-tail', sub: 'Oil pressure, and cables', x: 548, y: 112, w: 212, h: 54, kind: 'act',
+                 info: 'Hardware: oil pressure moves the rudder, elevators, spoilers and flaps; the ailerons still hang on cables.' },
+        eng:   { title: '2 × PW150A FADEC', sub: 'Full-Authority Engine ECU', x: 548, y: 182, w: 212, h: 48, kind: 'act',
+                 info: 'Hardware: an engine computer with two channels on each engine. Software: meters the fuel and keeps the engine inside its limits.' },
       },
       links: [
         { from: 'adc', to: 'fcc1', bus: 'A', col: '#38bdf8' },
@@ -85,27 +85,27 @@
       ],
     },
     jet: {
-      name: 'A350 / 787 (Fly-by-Wire Widebody)',
-      sub: 'No mechanical cables to the wings! Pilot sticks send pure digital commands over AFDX Ethernet/fiber to triple-redundant computers.',
-      busLabel: 'AFDX ETHERNET + OPTICAL FIBER',
-      busProto: '100 Mbps deterministic dual-redundant network',
+      name: 'Fly-by-wire airliner',
+      sub: 'The pilot asks, computers check, and electric signals move the wings.',
+      busLabel: 'Aircraft Ethernet (AFDX, ARINC 664)',
+      busProto: 'every message goes twice, over two separate networks',
       nodes: {
-        adc:   { title: '3 × Smart Air Data (ADIRU)', sub: '3× Pitot · Static · AoA', x: 18, y: 24, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: three completely separate probe sets & computers. Software: 2-of-3 voting automatically rejects a frozen or damaged pitot sensor.' },
-        ahrs:  { title: '3 × Ring-Laser Gyro IRS', sub: 'Sub-milliradian Attitude', x: 18, y: 94, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: optical laser gyros with zero moving parts + accelerometers. Software: navigates oceans even without GPS using inertial dead-reckoning.' },
-        gps:   { title: 'FMS · Radar · SatCom', sub: '4D Path · Weather · Link', x: 18, y: 164, w: 148, h: 52, kind: 'sensor',
-                 info: 'Hardware: multi-constellation GNSS, X-band weather radar, satellite data link. Software: flies full auto-route & transmits live engine telemetry to ground.' },
-        fcc1:  { title: 'Primary Flight Comp (1/2)', sub: 'Control Laws · Protections', x: 246, y: 38, w: 166, h: 60, kind: 'cpu',
-                 info: 'Hardware: dissimilar processors (different chips & code teams prevent one bug killing all!). Software: prevents stalls, overspeed, and excess bank at 200+ Hz.' },
-        fcc2:  { title: 'Secondary / Backup (3)', sub: 'Dissimilar Direct Law CPU', x: 246, y: 132, w: 166, h: 60, kind: 'cpu',
-                 info: 'Hardware: powered by independent battery & emergency ram-air turbine (RAT). Software: keeps the jet flyable even if both primary racks fail.' },
-        disp:  { title: 'Large Glass Deck (EICAS)', sub: 'PFD · ND · System Synoptics', x: 486, y: 24, w: 184, h: 64, kind: 'screen',
-                 info: 'Hardware: huge panoramic LCD screens + dual cursor devices. Software: renders live fuel/hydraulic/electrical schematics & prioritized checklist alerts.' },
-        wing:  { title: 'Electro-Hydrostatic Actuators', sub: 'Local Motor + Hydraulic Ram', x: 486, y: 112, w: 184, h: 54, kind: 'act',
-                 info: 'Hardware: self-contained electric-hydraulic servos right inside the carbon wings & tail. Software: obeys FBW surface commands (roll, flaps, trim, load relief).' },
-        eng:   { title: 'Dual Turbofan FADECs', sub: 'Auto-Thrust · Health Monitor', x: 486, y: 182, w: 184, h: 48, kind: 'act',
-                 info: 'Hardware: self-powered dual digital engine controllers + dozens of pressure/temp/vibration probes. Software: auto-matches thrust & warns before parts wear out.' },
+        adc:   { title: 'Air data, three times', sub: 'Pitot · static · angle of attack', x: 16, y: 24, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: several separate sets of probes. Software: they vote, so one frozen probe is thrown out.' },
+        ahrs:  { title: 'Laser gyros, three times', sub: 'Attitude and position', x: 16, y: 94, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: light running both ways around a ring measures the turning; nothing spins. Software: adds up every movement, so it knows the position even without GPS.' },
+        gps:   { title: 'Route, radar, satellite link', sub: 'FMS · weather · data', x: 16, y: 164, w: 190, h: 52, kind: 'sensor',
+                 info: 'Hardware: GPS, weather radar in the nose, satellite antenna. Software: flies the route and reports engine health to the ground.' },
+        fcc1:  { title: 'Main flight computers', sub: 'Control rules · protections', x: 284, y: 38, w: 190, h: 60, kind: 'cpu',
+                 info: 'Hardware: several computers, often with different chips and programs, so one bug cannot stop them all. Software: turns the stick into surface movement. Airbus and Boeing use different rules here: Airbus sets hard limits, Boeing lets the pilot push through them.' },
+        fcc2:  { title: 'Backup flight computers', sub: 'Simpler rules, separate power', x: 284, y: 132, w: 190, h: 60, kind: 'cpu',
+                 info: 'Hardware: fed from separate power; if everything else is lost, a small wind turbine drops out of the body. Software: simpler rules that keep the airplane flyable.' },
+        disp:  { title: 'Cockpit screens', sub: 'Flight · map · engines · systems', x: 548, y: 24, w: 212, h: 64, kind: 'screen',
+                 info: 'Hardware: large screens that can swap pages. Software: shows warnings in order of importance. Boeing calls this EICAS, Airbus calls it ECAM.' },
+        wing:  { title: 'Wing and tail actuators', sub: 'Oil pressure or electric motors', x: 548, y: 112, w: 212, h: 54, kind: 'act',
+                 info: 'Hardware: strong cylinders inside the wing and tail. Some are fed by oil lines, some carry their own electric pump. Software: they only obey the flight computers.' },
+        eng:   { title: 'Engine computers (FADEC)', sub: 'Thrust · health', x: 548, y: 182, w: 212, h: 48, kind: 'act',
+                 info: 'Hardware: a two-channel computer on each engine that makes its own electricity. Software: sets the fuel, protects the engine and warns before parts wear out.' },
       },
       links: [
         { from: 'adc', to: 'fcc1', bus: 'A', col: '#38bdf8' },
@@ -137,12 +137,12 @@
     host.innerHTML = ''; dots.length = 0;
 
     // Subtle bus zone backdrops
-    host.append(el('rect', { x: 10, y: 12, width: 164, height: 220, rx: 10, fill: 'rgba(56,189,248,0.05)', stroke: 'rgba(56,189,248,0.22)' }));
-    host.append(el('text', { x: 92, y: 244, 'text-anchor': 'middle', fill: '#7dd3fc', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '1 · SENSORS'));
-    host.append(el('rect', { x: 234, y: 12, width: 190, height: 220, rx: 10, fill: 'rgba(241,171,21,0.05)', stroke: 'rgba(241,171,21,0.22)' }));
-    host.append(el('text', { x: 329, y: 244, 'text-anchor': 'middle', fill: '#fcd34d', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '2 · COMPUTERS'));
-    host.append(el('rect', { x: 476, y: 12, width: 204, height: 220, rx: 10, fill: 'rgba(74,222,128,0.05)', stroke: 'rgba(74,222,128,0.22)' }));
-    host.append(el('text', { x: 578, y: 244, 'text-anchor': 'middle', fill: '#86efac', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '3 · SCREENS & ACTUATORS'));
+    host.append(el('rect', { x: 8, y: 12, width: 206, height: 220, rx: 10, fill: 'rgba(56,189,248,0.05)', stroke: 'rgba(56,189,248,0.22)' }));
+    host.append(el('text', { x: 111, y: 244, 'text-anchor': 'middle', fill: '#7dd3fc', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '1 · SENSORS'));
+    host.append(el('rect', { x: 276, y: 12, width: 206, height: 220, rx: 10, fill: 'rgba(241,171,21,0.05)', stroke: 'rgba(241,171,21,0.22)' }));
+    host.append(el('text', { x: 379, y: 244, 'text-anchor': 'middle', fill: '#fcd34d', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '2 · COMPUTERS'));
+    host.append(el('rect', { x: 540, y: 12, width: 228, height: 220, rx: 10, fill: 'rgba(74,222,128,0.05)', stroke: 'rgba(74,222,128,0.22)' }));
+    host.append(el('text', { x: 654, y: 244, 'text-anchor': 'middle', fill: '#86efac', 'font-size': 10, 'font-weight': 700, 'letter-spacing': 1 }, '3 · SCREENS & ACTUATORS'));
 
     // Draw data wires + animated flow dots
     for (const l of A.links) {
@@ -183,16 +183,16 @@
 
     // Status message & selected node detail
     const busNote = [];
-    if (faults.fcc1) busNote.push('FCC #1 failed → Backup CPU #2 takes over!');
-    if (faults.busA) busNote.push('Bus A cut → Signals rerouted onto Bus B!');
-    if (faults.adc) busNote.push(cur === 'c172' ? 'Pitot ADC failed → Use standby airspeed / altimeter!' : 'ADC #1 failed → Backup air-data channel takes over!');
-    $('avBusProto').textContent = `${A.busLabel} · ${A.busProto}`;
+    if (faults.fcc1) busNote.push('Computer 1 is out: computer 2 takes over.');
+    if (faults.busA) busNote.push('Network A is cut: everything goes over network B.');
+    if (faults.adc) busNote.push(cur === 'c172' ? 'Air data is out: fly with the standby speed and height dials.' : 'One air data set is out: the others are used.');
+    $('avBusProto').textContent = `${A.sub} Wires: ${A.busLabel}, ${A.busProto}.`;
     const node = A.nodes[sel] || A.nodes.fcc1;
-    $('avBusInfo').innerHTML = `<b>${node.title}</b> — ${node.info}${busNote.length ? `<br><span style="color:#fcd34d"><b>Active fault:</b> ${busNote.join(' ')}</span>` : ''}`;
+    $('avBusInfo').innerHTML = `<b>${node.title}</b> ${node.info.replace(/(Hardware|Software): /g, '<i>$1:</i> ')}${busNote.length ? `<br><span style="color:#fcd34d"><b>Active fault:</b> ${busNote.join(' ')}</span>` : ''}`;
   }
 
   function tick(now) {
-    if (!document.hidden && dots.length) {
+    if (!document.hidden && dots.length && host.getClientRects().length) {
       const dt = (now - t0) / 1000;
       for (const d of dots) {
         const len = d.path.getTotalLength(), t = (dt * d.speed + d.offset) % 1;

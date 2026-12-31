@@ -28,7 +28,7 @@ const twin = () => aircraft === 3;
 // Which engines you failed (Faults card), and what each motor of the twin really does: 1000 = stopped
 const engDead = k => !!document.querySelector(`[data-motor="${k}"].on`);
 const engUs = k => (twin() && engDead(k) ? 1000 : k === 'right' ? st.escR || 1000 : st.esc3);
-let aircraft = +(new URLSearchParams(location.search).get('aircraft') || 0) % 4;
+let aircraft = Math.abs(Math.trunc(+new URLSearchParams(location.search).get('aircraft')) || 0) % 4;
 if (aircraft < 0 || !Number.isFinite(aircraft)) aircraft = 0;
 
 // ------------------------------------------------------------ transmitter ---

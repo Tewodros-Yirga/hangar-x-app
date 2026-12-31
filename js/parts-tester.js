@@ -10,7 +10,7 @@ window.PartsTester = (() => {
     ['nrf', 'Radio nRF24 + adapter', 'tx', RADIO, 'Screw the antenna on first.'],
     ['pair', 'Two radios together', 'tx', [['Radio 1', 'as in the test above'], ['Radio 2 CE', '26'], ['Radio 2 CSN', '25'], ['Radio 2, the rest', 'same wires as radio 1']], 'Antennas 20 cm to 1 m apart. The only test that proves both really send and receive.'],
     ['finger', 'Fingerprint sensor', 'tx', [['TX', '34'], ['RX', '2'], ['GND', 'GND'], ['Power', '3V3, if its label says 3.3 V']], 'Nothing is saved in it.'],
-    ['lora', 'LoRa module E32-900', 'tx', [['VCC', 'VIN (5 V)'], ['GND', 'GND'], ['M0', '4'], ['M1', '5'], ['AUX', '18'], ['TXD', '19'], ['RXD', '23']], 'Works without an antenna: this test never sends. Take the radio off these pins first. Two modules? Test one, then the other.'],
+    ['lora', 'LoRa module E32', 'tx', [['VCC', 'VIN (5 V)'], ['GND', 'GND'], ['M0', '4'], ['M1', '5'], ['AUX', '18'], ['TXD', '19'], ['RXD', '23']], 'Works without an antenna: this test never sends. Take the radio off these pins first. Two modules? Test one, then the other.'],
     ['tag', 'Tag reader RC522', 'tx', [['3.3V and RST', '3V3'], ['GND', 'GND'], ['SDA', '12'], ...SPI], 'Never 5 V.'],
     ['sticks', 'Thumbsticks', 'tx', [['Roll middle', '36'], ['Pitch middle', '39'], ['Throttle middle', '33'], ['Yaw middle', '32'], ['Outer pins', '470 Ω to GND, 1 kΩ to 3V3']], 'Two 1 kΩ side by side replace a 470 Ω.'],
     ['switches', 'Switches', 'tx', [['ARM', '25 and GND'], ['MODE ends', '26 and 13'], ['AUX ends', '16 and 17'], ['Middle pins', 'GND']], ''],

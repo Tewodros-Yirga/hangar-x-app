@@ -5,15 +5,32 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { buildCessna, buildDa40, nacaAirfoil, loftRings, fuseRing, roundedRect } from './quad-model.js';
 
-// A photo-studio room that metal and paint can mirror (made once per canvas).
-function studio(renderer, scene) {
+// One renderer draws every 3D view of the page and hands the finished picture to that view's own canvas. Browsers
+// only allow a handful of WebGL views at once (about 8 on a phone, 16 on a computer), and this page has far more.
+let R = null, RW = 0, RH = 0, ENV = null;
+function shared() {
+  if (R) return R;
+  R = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  R.setPixelRatio(1); R.setClearColor(0, 0); R.setScissorTest(true); R.localClippingEnabled = true;
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
+  ENV = studio(R); return R;
+}
+// A photo-studio room that metal and paint can mirror (made once for the page).
+function studio(renderer) {
   const room = new THREE.Scene(), g = new THREE.BoxGeometry(1, 1, 1);
   const put = (c, k, x, y, z, w, h, d) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.scale.set(w, h, d); room.add(m); };
   put(0x55585f, 0.55, 0, 0, 0, 40, 24, 40);
   put(0xffffff, 7, 0, 11.5, 0, 16, 0.2, 9); put(0xfff2da, 5, 17, 5, 6, 0.2, 9, 12); put(0xdfe9ff, 3.4, -17, 4, -4, 0.2, 10, 14); put(0xffffff, 3, 3, 5, 18, 14, 6, 0.2);
   put(0x2a2620, 1, 0, -11.5, 0, 40, 0.3, 40);
-  const p = new THREE.PMREMGenerator(renderer), rt = p.fromScene(room, 0.035);
-  scene.environment = rt.texture; scene.environmentIntensity = 0.95; p.dispose(); g.dispose();
+  const p = new THREE.PMREMGenerator(renderer), sc = renderer.getScissorTest(); renderer.setScissorTest(false);
+  const rt = p.fromScene(room, 0.035); renderer.setScissorTest(sc); p.dispose(); g.dispose(); return rt.texture;
+}
+// Draws a scene at w x h pixels and copies it to a 2D canvas of that size.
+export function paint(scene, camera, ctx, w, h) {
+  const r = shared();
+  if (w > RW || h > RH) { RW = Math.max(RW, w); RH = Math.max(RH, h); r.setSize(RW, RH, false); }
+  r.setViewport(0, 0, w, h); r.setScissor(0, 0, w, h); r.render(scene, camera);
+  ctx.globalCompositeOperation = 'copy'; ctx.drawImage(r.domElement, 0, RH - h, w, h, 0, 0, w, h);
 }
 
 export const $ = id => document.getElementById(id), D2R = Math.PI / 180;
@@ -38,32 +55,32 @@ export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}
   const touch = matchMedia('(pointer: coarse)').matches;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1.6, 0.1, 900);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touch ? 1.6 : 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
-  host.innerHTML = ''; host.appendChild(renderer.domElement);
-  const controls = new OrbitControls(camera, renderer.domElement);
+  shared();
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
+  cv.style.cssText = 'display:block;width:100%;height:100%';
+  host.innerHTML = ''; host.appendChild(cv);
+  const controls = new OrbitControls(camera, cv);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
   controls.minDistance = min; controls.maxDistance = max; controls.autoRotateSpeed = 0.7;
   controls.enableZoom = false;                                // the wheel scrolls the page until the view is clicked
-  renderer.domElement.style.touchAction = 'pan-y';            // phones: swipe up/down scrolls, sideways turns
-  renderer.domElement.addEventListener('pointerdown', () => { controls.enableZoom = true; });
-  renderer.domElement.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') controls.enableZoom = false; });
-  studio(renderer, scene);
+  cv.style.touchAction = 'pan-y';            // phones: swipe up/down scrolls, sideways turns
+  cv.addEventListener('pointerdown', () => { controls.enableZoom = true; });
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') controls.enableZoom = false; });
+  scene.environment = ENV; scene.environmentIntensity = 0.95;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3a352c, 0.55));
   for (const [x, y, z, i, c] of [[30, 50, 40, 2.3, 0xffffff], [-40, 20, -30, 0.9, 0xffe2ad]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l); }
 
   let fit = 1, goal = null, seen = false;
   const size = () => {
     const w = host.clientWidth || 300, h = host.clientHeight || 300, f = Math.max(1, wide / (w / h));   // narrow screen: step back
-    camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix(); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     if (!goal) camera.position.sub(controls.target).multiplyScalar(f / fit).add(controls.target);
     controls.maxDistance = max * f; fit = f;
   };
   camera.position.copy(V(...cam)); controls.target.copy(V(...target)); size();
   new ResizeObserver(() => { if (seen) size(); }).observe(host);
   // far from the screen the picture memory is given back: a phone cannot keep seven big 3D views at once
-  new IntersectionObserver(e => { const on = e.at(-1).isIntersecting; if (on && !seen) { seen = true; size(); } else if (!on && seen) { seen = false; renderer.setSize(2, 2, false); } }, { rootMargin: '60px' }).observe(host);
+  new IntersectionObserver(e => { const on = e.at(-1).isIntersecting; if (on && !seen) { seen = true; size(); } else if (!on && seen) { seen = false; cv.width = cv.height = 2; } }, { rootMargin: '60px' }).observe(host);
   const look = (c, t, now) => {
     const T = V(...t), C = V(...c).sub(T).multiplyScalar(fit).add(T);
     if (now || still) { camera.position.copy(C); controls.target.copy(T); goal = null; } else goal = { C, T };
@@ -79,11 +96,11 @@ export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}
         const k = 1 - Math.exp(-dt * 5); camera.position.lerp(goal.C, k); controls.target.lerp(goal.T, k);
         if (camera.position.distanceTo(goal.C) < 0.05) goal = null;
       }
-      step(dt); controls.update(); renderer.render(scene, camera);
+      step(dt); controls.update(); paint(scene, camera, ctx, cv.width, cv.height);
     };
     requestAnimationFrame(tick);
   };
-  return { scene, camera, renderer, controls, look, run };
+  return { scene, camera, el: cv, controls, look, run, paused: () => !seen };
 }
 // Runs `init` the first time the view comes near the screen (three canvases at once is a lot for a phone).
 export function whenNear(id, init) {
@@ -319,11 +336,16 @@ export function labels(host, S, legend) {
   };
   const tick = () => {
     const w = host.clientWidth, h = host.clientHeight, narrow = w < 640; if (!w) return; box.classList.toggle('narrow', narrow); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    for (const l of L) { let on = true; for (let o = l.obj; o; o = o.parent) if (!o.visible) on = false; if (on !== l.on) { l.on = on; l.el.style.visibility = l.ln.style.visibility = l.dt.style.visibility = on ? '' : 'hidden'; } p.set(...l.at); if (l.obj) l.obj.localToWorld(p); p.project(S.camera); l.x = (p.x + 1) / 2 * w; l.yy = (1 - p.y) / 2 * h; }
+    for (const l of L) {
+      let on = true; for (let o = l.obj; o; o = o.parent) if (!o.visible) on = false;
+      p.set(...l.at); if (l.obj) l.obj.localToWorld(p); p.project(S.camera); l.x = (p.x + 1) / 2 * w; l.yy = (1 - p.y) / 2 * h;
+      if (Math.abs(p.x) > 1.02 || Math.abs(p.y) > 1.02 || p.z > 1) on = false;                                          // not in the picture: no name
+      if (on !== l.on) { l.on = on; l.y = null; tickN = 0; l.el.style.visibility = l.ln.style.visibility = l.dt.style.visibility = on ? '' : 'hidden'; }
+    }
     if (narrow) { for (const l of L) l.el.style.transform = `translate(${l.x - 10}px,${l.yy - 10}px)`; return; }
-    if (tickN++ % 24 === 0) { const by = [...L].sort((a, b) => a.x - b.x), k = Math.ceil(L.length / 2); by.forEach((l, i) => { l.left = i < k; }); }
+    if (tickN++ % 24 === 0) { const by = L.filter(l => l.on).sort((a, b) => a.x - b.x), k = Math.ceil(by.length / 2); by.forEach((l, i) => { l.left = i < k; }); }
     for (const left of [true, false]) {
-      const col = L.filter(l => l.left === left).sort((a, b) => a.yy - b.yy), H = col.map(l => l.el.offsetHeight + 8); let y = 0; const Y = col.map(l => Math.max(16, Math.min(h - 60, l.yy)));
+      const col = L.filter(l => l.on && l.left === left).sort((a, b) => a.yy - b.yy), H = col.map(l => l.el.offsetHeight + 8); let y = 0; const Y = col.map(l => Math.max(16, Math.min(h - 60, l.yy)));
       for (let i = 0; i < col.length; i++) { Y[i] = Math.max(Y[i], y); y = Y[i] + H[i]; }
       if (y > h - 34) for (let i = col.length - 1, m = h - 34; i >= 0; i--) { m -= H[i]; Y[i] = Math.min(Y[i], m); }
       col.forEach((l, i) => { l.y = l.y === null || Math.abs(l.y - Y[i]) > 200 ? Y[i] : l.y + (Y[i] - l.y) * 0.18; const ew = l.el.offsetWidth, x = left ? 12 : w - 12 - ew; l.el.style.transform = `translate(${x}px,${l.y - 13}px)`; l.ln.setAttribute('x1', left ? x + ew : x); l.ln.setAttribute('y1', l.y); l.ln.setAttribute('x2', l.x); l.ln.setAttribute('y2', l.yy); l.dt.setAttribute('cx', l.x); l.dt.setAttribute('cy', l.yy); });

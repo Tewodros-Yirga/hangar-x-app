@@ -34,7 +34,6 @@ const STEPS = [
 
 whenNear('bd3d', host => {
   const S = stage(host, [70, 40, 80], [0, 12, 0], { min: 12, max: 330 }), P = PLANES.cessna, L = labels(host, S, $('bdLegend'));
-  S.renderer.localClippingEnabled = true;
   const root = new THREE.Group(), T = new THREE.Group(), B = new THREE.Group(), WG = { 1: new THREE.Group(), '-1': new THREE.Group() }, room = new THREE.Group(); root.add(T, B, WG[1], WG[-1]); S.scene.add(root, room);
   const SHOP = { t: [0, -8, -20], w: s => [s * 10, -11, 0] }, bare = mat(0xd6dae0, { m: 0.82, r: 0.3, x: { side: THREE.DoubleSide } }), rib = mat(0xc3c9d1, { m: 0.8, r: 0.4, x: { side: THREE.DoubleSide } }), prim = mat(0x9fae7a, { m: 0.2, r: 0.7, x: { side: THREE.DoubleSide } });
   const tankM = mat(0x3f86c9, { m: 0.3, r: 0.35, x: { side: THREE.DoubleSide } }), items = [], add = (step, o, from = [0, 14, 0], parent = root, till = 99) => { parent.add(o); items.push({ step, o, from, p0: o.position.clone(), till }); return o; };
