@@ -302,7 +302,8 @@
 /* ---- aircraft library ---- */
 .fl-top { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; } .fl-top .eng-3d-canvas.tall { height: 580px; }
 .fl-name { position: absolute; left: 14px; top: 12px; pointer-events: none; font: 700 22px var(--display); letter-spacing: .5px; } .fl-name b { color: #fff; } .fl-name span { color: #b4b8c0; font-size: 14px; }
-.fl-step { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; } .fl-step .btn { background: rgba(14,15,18,.86); min-width: 38px; } .fl-step .btn[aria-pressed="true"] { background: var(--y); } .fl-step .btn:disabled { opacity: .5; }
+.fl-step { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; } .fl-step .btn { background: rgba(14,15,18,.86); min-width: 38px; white-space: nowrap; }
+@media (max-width: 520px) { .fl-step .btn { padding-inline: 10px; min-height: 40px; } } .fl-step .btn[aria-pressed="true"] { background: var(--y); } .fl-step .btn:disabled { opacity: .5; }
 .fl-facts { height: 580px; overflow-y: auto; border: 1px solid #2f3136; border-radius: 12px; background: #0e0f12; padding: 12px 14px; font-size: 13px; }
 .fl-note { margin: 0 0 8px; font-size: 14px; line-height: 1.45; color: #e3e5ea; } .fl-facts dl { margin: 0; } .fl-facts dl > div { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 5px 0 6px; border-bottom: 1px solid #22242a; } .fl-facts dt { color: #a6abb5; flex: none; } .fl-facts dd { margin: 0; text-align: right; font-weight: 600; } .fl-facts em, .fl-cmp em { color: #7d828c; font-weight: 400; font-style: normal; }
 .fl-facts .fl-r { padding-bottom: 9px; } .fl-facts .fl-r i { position: absolute; left: 0; bottom: 3px; height: 2px; width: var(--w); background: var(--y); border-radius: 2px; transition: width .4s; }

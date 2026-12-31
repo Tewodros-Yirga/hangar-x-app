@@ -43,7 +43,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#module">My module</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="plan.html?example=hxlora">Budget plan</a>
@@ -55,13 +55,13 @@
     <section class="proj-hero" id="overview">
       <div>
         <h1>LoRa <span>long-range link</span>
-          <button type="button" class="info-btn" data-info-title="About this project" data-info-body="LoRa is a radio method that trades speed for range. Two EBYTE E32-900T20D modules make a link of their own, beside the nRF24 that flies the aircraft. Two E32-433T30D (433 MHz, up to 1 W) work with the same programs. First use: a tracker that tells you where the aircraft is, even when it has landed far away. Later, maybe: long-range control. Firmware: lora-link/." aria-label="About this project">i</button>
+          <button type="button" class="info-btn" data-info-title="About this project" data-info-body="LoRa is a radio method that trades speed for range. Two EBYTE E32 modules make a link of their own, beside the nRF24 that flies the aircraft. Any E32 with a T in its name works; the programs find out which one is fitted. First use: a tracker that tells you where the aircraft is, even when it has landed far away. Later, maybe: long-range control. Firmware: lora-link/." aria-label="About this project">i</button>
         </h1>
         <ul class="lora-key">
-          <li><b>It takes two of the same.</b> Two E32-900T20D (868 MHz) or two E32-433T30D (433 MHz). A 433 and a 900 can never hear each other, and neither can talk to an nRF24. Read both labels.</li>
+          <li><b>Any E32-…T… works, but it takes two that share a band.</b> A 433 can never hear an 868, and none can talk to an nRF24. The program finds out what is fitted; compare it with the label.</li>
           <li><b>First use: a tracker.</b> The nRF24 keeps flying the aircraft.</li>
           <li><b>Antenna before power.</b> Sending without one can damage the module.</li>
-          <li><b>Never flown.</b> Tested on the laptop only. <button type="button" class="info-btn" data-info-title="What it is not for" data-info-body="The maker, EBYTE, says these modules are not for uses where a life depends on them. Treat the tracker as help, not as safety equipment. And check the radio rules first: we do not know what is allowed on 433, 868 or 915 MHz in Ethiopia, or how much power. The 433T30D never sends with less than about 125 mW, and up to 1 W." aria-label="What it is not for">i</button></li>
+          <li><b>Never flown.</b> Tested on the laptop only. <button type="button" class="info-btn" data-info-title="What it is not for" data-info-body="The maker, EBYTE, says these modules are not for uses where a life depends on them. Treat the tracker as help, not as safety equipment. And check the radio rules first: we do not know what is allowed on 433, 868 or 915 MHz in Ethiopia, or how much power. A T30 type never sends with less than about 125 mW, and up to 1 W." aria-label="What it is not for">i</button></li>
         </ul>
         <div class="proj-progress" id="progress"></div>
       </div>
@@ -73,28 +73,39 @@
       <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">How the nRF24 control link, the LoRa tracker and the later LoRa control link fit together</title></svg></div>
     </section>
 
+    <!-- My module -->
+    <section class="dz-card proj-card" id="module">
+      <div class="dz-card-head"><h3>My module</h3><button type="button" class="info-btn" data-info-title="How it finds the type" data-info-body="The program asks the module for its type number and its highest power. Older modules answer the same number for every band, so it also looks at the channel the module left the factory with. If that isn't enough, it sends nothing and asks you for the label, for example: label 900T20D. Works: every E32 with a T in its name. Doesn't work: E32 types with an M (bare radio chips), and other families such as E22 or E220. The figures come from EBYTE's manuals; no real module has been tried yet." aria-label="How it finds the type">i</button></div>
+      <div id="e32Pick" class="e32-pick">
+        <div class="e32-choose"><p class="lora-lead">What is printed on it? <b id="e32Name"></b></p>
+          <div class="seg" id="e32Band" role="group" aria-label="Band, the number after E32"></div>
+          <div class="seg" id="e32Pow" role="group" aria-label="Power, the number after T"></div></div>
+        <dl id="e32Out" aria-live="polite"></dl>
+      </div>
+    </section>
+
     <!-- Which radio -->
     <section class="dz-card proj-card" id="radios">
       <div class="dz-card-head"><h3>Which radio when</h3><button type="button" class="info-btn" data-info-title="Which radio when" data-info-body="Estimates are marked. The speed of the LoRa link depends on the module and must be measured with the range program (type rate). We have not measured the range of either radio." aria-label="Which radio when">i</button></div>
       <div class="proj-table-wrap"><table class="proj-table lora-cmp">
-        <thead><tr><th></th><th>nRF24 (flies now)</th><th>E32-900T20D</th><th>E32-433T30D</th></tr></thead>
+        <thead><tr><th></th><th>nRF24 (flies now)</th><th>E32, T20 types</th><th>E32, T27 and T30 types</th></tr></thead>
         <tbody>
           <tr><th>Best for</th><td>Flying: fast sticks</td><td colspan="2">Finding the aircraft, far away</td></tr>
-          <tr><th>Band</th><td>2.4 GHz</td><td>862–930 MHz, use about 868</td><td>410–441 MHz</td></tr>
-          <tr><th>Power steps</th><td>Low on the bench, high in flight</td><td>10, 14, 17, 20 dBm (0.1 W)</td><td>21, 24, 27, 30 dBm (1 W)</td></tr>
-          <tr><th>Supply</th><td>3.3 V adapter</td><td>5 V (2.7–5.5), up to 150 mA</td><td>5 V, 5.2 at most, 1 A <small>EBYTE's manuals say 610 or 106 mA: plan for 610</small></td></tr>
+          <tr><th>Band</th><td>2.4 GHz</td><td colspan="2">170, 400, 433, 868, 900 or 915 MHz: see My module</td></tr>
+          <tr><th>Power steps</th><td>Low on the bench, high in flight</td><td>10, 14, 17, 20 dBm (0.1 W)</td><td>From 18 or 21 up to 27 or 30 dBm (1 W)</td></tr>
+          <tr><th>Supply</th><td>3.3 V adapter</td><td>5 V, up to 150 mA</td><td>Its own 5 V, 1 A, and 5.2 V at most</td></tr>
           <tr><th>Packets a second</th><td>100</td><td colspan="2">Tracker 1 or fewer · control about 20–35 <small>estimate, measure it</small></td></tr>
           <tr><th>Range</th><td>Shorter</td><td colspan="2">Longer <small>not measured yet</small></td></tr>
           <tr><th>Disturbed channel</th><td>Hops over 16 channels</td><td colspan="2">One channel, no hopping</td></tr>
           <tr><th>Telemetry back</th><td>Yes</td><td colspan="2">Tracker only</td></tr>
-          <tr><th>Antenna</th><td>2.4 GHz</td><td>868 / 915 MHz, SMA male</td><td>433 MHz, SMA male</td></tr>
-          <tr><th>Talks to the others?</th><td colspan="3">Never. nRF24 to nRF24, 900 to 900, 433 to 433.</td></tr>
+          <tr><th>Antenna</th><td>2.4 GHz</td><td colspan="2">For the module's own band, SMA male</td></tr>
+          <tr><th>Talks to the others?</th><td colspan="3">Never. nRF24 to nRF24, and E32 to an E32 on the same MHz.</td></tr>
         </tbody></table></div>
     </section>
 
     <!-- Antenna -->
     <section class="dz-card proj-card" id="antenna">
-      <div class="dz-card-head"><h3>Antenna</h3><button type="button" class="info-btn" data-info-title="Antenna rules" data-info-body="The module has a gold SMA-K socket (female). It needs an SMA-MALE antenna for its band (868 / 915 MHz for the 900T20D, 433 MHz for the 433T30D): a pin in the middle and the thread inside the nut. RP-SMA has the pin and hole swapped, and 2.4 GHz Wi-Fi antennas are the wrong length. The shop listing says an 862–930 MHz antenna is included with the module: look in the box, or ask." aria-label="Antenna rules">i</button></div>
+      <div class="dz-card-head"><h3>Antenna</h3><button type="button" class="info-btn" data-info-title="Antenna rules" data-info-body="The module has a gold SMA-K socket (female). It needs an SMA-MALE antenna for its band (see My module): a pin in the middle and the thread inside the nut. RP-SMA has the pin and hole swapped, and 2.4 GHz Wi-Fi antennas are the wrong length. The shop listing says an 862–930 MHz antenna is included with the module: look in the box, or ask." aria-label="Antenna rules">i</button></div>
       <div class="lora-ant">
         <div>
           <p class="lora-lead">No antenna yet? A straight wire works for tests on the table.</p>
@@ -102,7 +113,7 @@
         </div>
         <form class="lora-calc" onsubmit="return false" aria-label="Wire length calculator">
           <label for="antMhz">Frequency, MHz</label>
-          <div class="lora-row"><input id="antMhz" type="number" min="410" max="930" step="0.1" value="868" inputmode="decimal"><div class="seg" role="group" aria-label="Common frequencies"><button class="seg-btn" type="button" data-ant-mhz="868">868</button><button class="seg-btn" type="button" data-ant-mhz="915">915</button><button class="seg-btn" type="button" data-ant-mhz="433">433</button></div></div>
+          <div class="lora-row"><input id="antMhz" type="number" min="160" max="931" step="0.1" value="868" inputmode="decimal"><div class="seg" role="group" aria-label="Common frequencies"><button class="seg-btn" type="button" data-ant-mhz="868">868</button><button class="seg-btn" type="button" data-ant-mhz="915">915</button><button class="seg-btn" type="button" data-ant-mhz="433">433</button></div></div>
           <label for="antVf">Velocity factor <button type="button" class="info-btn" data-info-title="Velocity factor" data-info-body="A wave runs a little slower along a real wire than through empty space, and the free end makes the wire act a bit longer. So you cut it about 5 % shorter: factor 0.95, a rule of thumb. Cut it slightly long, then trim." aria-label="Velocity factor">i</button></label>
           <select id="antVf"><option value="0.95">0.95 · normal thin wire</option><option value="1">1.00 · no correction</option></select>
           <output id="antOut" for="antMhz antVf"></output>
@@ -258,7 +269,8 @@
   <script src="js/parts-master.js"></script>
   <script src="js/project-data.js"></script>
   <script src="js/project-lora-data.js"></script>
-  <script src="js/lora-antenna.js"></script>
+  <script src="js/lora-types.js"></script>
+<script src="js/lora-antenna.js"></script>
   <script src="js/lora-range.js"></script>
   <script src="js/project-parts-art.js"></script>
   <script src="js/build-steps.js"></script>

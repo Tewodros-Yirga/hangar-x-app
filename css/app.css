@@ -2578,6 +2578,16 @@ body.replaying .fly-doing { display: none; }   /* it lay behind the replay bar *
 .lora-cmp tbody th { white-space: nowrap; } .lora-cmp small { color: #ffd66b; font-size: 11.5px; }
 .lora-ant { display: grid; grid-template-columns: 1fr minmax(280px, 380px); gap: 22px; align-items: start; }
 .lora-lead { margin: 4px 0 0; font-size: 15px; }
+.e32-pick { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 22px; align-items: start; }
+.e32-choose { display: grid; gap: 12px; }
+.e32-choose .seg { flex-wrap: wrap; }
+.e32-choose .seg-btn { min-height: 40px; }
+.e32-choose b { color: var(--y); font-family: var(--mono); white-space: nowrap; }
+#e32Out { margin: 0; display: grid; gap: 1px; }
+#e32Out > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #2f3646; }
+#e32Out dt { color: #b9bdc7; } #e32Out dd { margin: 0; font-weight: 600; }
+#e32Out > div:first-child dd { font: 700 22px var(--mono); color: var(--y); }
+@media (max-width: 720px) { .e32-pick { grid-template-columns: 1fr; } }
 .lora-calc { display: grid; gap: 8px; padding: 14px; border: 1px solid #2f3646; border-radius: 10px; }
 .lora-calc label { font: 700 12px var(--display); letter-spacing: 1px; }
 .lora-calc input, .lora-calc select { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid #4a4d57; background: #0e0f12; color: #fff; font: 600 15px var(--mono); width: 100%; min-width: 0; box-sizing: border-box; }

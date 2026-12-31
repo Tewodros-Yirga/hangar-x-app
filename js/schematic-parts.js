@@ -99,7 +99,7 @@ export const LIBRARY = {
   hc06: B('Wireless', 'HC-06 Bluetooth', { left: ['VCC','GND','TXD','RXD'] }, { label: 'HC-06 Bluetooth' }),
   esp01: B('Wireless', 'ESP-01 WiFi (ESP8266)', { left: ['GND','GPIO2','GPIO0','RXD'], right: ['TXD','CH_PD','RST','VCC'] }, { label: 'ESP-01 WiFi' }),
   nrf24: B('Wireless', 'nRF24L01 2.4 GHz radio', { left: ['GND','VCC','CE','CSN','SCK','MOSI','MISO','IRQ'] }, { label: 'nRF24L01' }),
-  e32: B('Wireless', 'EBYTE E32 LoRa radio (UART, 868/915 MHz)', { left: ['M0','M1','RXD','TXD','AUX','VCC','GND'] }, { label: 'E32-900T20D' }),
+  e32: B('Wireless', 'EBYTE E32 LoRa radio (UART, any band)', { left: ['M0','M1','RXD','TXD','AUX','VCC','GND'] }, { label: 'E32-900T20D' }),
   hc12: B('Wireless', 'HC-12 433 MHz radio', { left: ['VCC','GND','RXD','TXD','SET'] }, { label: 'HC-12' }),
 
   // ================= RC & flight =================

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { nacaAirfoil, loftRings, densifyStations, fuseRing, ogiveSpinnerGeo, buildPropBladeGeo, wingHalfGeo, horizTailGeo, vertFinGeo } from './quad-model.js';
 import { canvas, texture } from './plane-skin.js';
 import { V, YEL, mat, mesh, rod } from './lab3d.js';
+import { cabin, pad, spring, brake, noseLeg, pant } from './fleet-cabin.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 // main colour, stripe, tail colour, how shiny
@@ -29,14 +30,18 @@ function make(a, kL, kS) {
     glass: new THREE.MeshPhysicalMaterial({ color: 0x16222e, roughness: 0.06, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.72, envMapIntensity: 1.5 }), seat: mat(0x5b4632, { r: 0.8, m: 0 }), tan: mat(0x8a6a3c, { r: 0.75, m: 0 }), hot: mat(0x6d5d4e, { r: 0.4, m: 0.8 }) };
   const id = a.id, heli = a.group === 'heli', W = WIDE[id] || (a.seats === 1 ? 0.72 : a.seats <= 2 ? (s.body === 'slim' ? 0.86 : 1.02) : a.seats <= 6 ? 1.12 : 1.5);
   const big = s.body === 'tube' || s.body === 'wide';
+  // small aircraft: real openings for the windows, an inside, doors that open, detailed wheels
+  const small = !heli && !big && !['si2', 'spirit', 'sr71', 'flyer', 'sf50'].includes(id) && (s.body === 'slim' || s.body === 'open' || (s.body === 'cabin' && L < 9)), doors = []; let seat = null;
+  if (small) { M.glass = new THREE.MeshPhysicalMaterial({ color: 0x33485a, roughness: 0.04, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.24, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false }); M.in = mat(0x8d8a84, { r: 0.92, m: 0, x: { side: THREE.BackSide } }); M.leg = phys(base); }
 
   // -------------------------------------------------------------- body skin (side view, painted) ---
-  function bodySkin(rows, paint) {
+  function bodySkin(rows, paint, cut) {
+    const panes = [];
     let z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [z, y, , ht, hb] of rows) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); y0 = Math.min(y0, y - hb); y1 = Math.max(y1, y + ht); }
     const w = big ? 4096 : 2048, h = clamp(2 ** Math.round(Math.log2(w * (y1 - y0) / (z1 - z0))), 256, 1024), c = canvas(w, h), q = c.getContext('2d'), f = canvas(w / 2, h / 2), qf = f.getContext('2d');
     q.fillStyle = base; q.fillRect(0, 0, w, h); qf.fillStyle = `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`; qf.fillRect(0, 0, w, h);
     const sx = w / (z1 - z0), sy = h / (y1 - y0), X = z => (z1 - z) * sx, Y = y => (y1 - y) * sy;
-    const glass = (pts, r) => { for (const [c2, k] of [[q, 1], [qf, 0.5]]) { c2.save(); c2.scale(k, k); c2.beginPath(); if (r != null) { const [zc, yc, ww, hh] = pts; c2.roundRect(X(zc) - ww / 2 * sx, Y(yc) - hh / 2 * sy, ww * sx, hh * sy, r * Math.min(sx, sy)); } else { pts.forEach(([z, y], i) => (i ? c2.lineTo(X(z), Y(y)) : c2.moveTo(X(z), Y(y)))); c2.closePath(); } if (c2 === q) { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2d4152'); gr.addColorStop(1, '#0b1118'); q.fillStyle = gr; q.fill(); q.strokeStyle = 'rgba(12,14,18,.75)'; q.lineWidth = 2; q.stroke(); } else { qf.fillStyle = 'rgb(0,14,20)'; qf.fill(); } c2.restore(); } };
+    const glass = (pts, r) => { if (cut) { panes.push([pts, r]); return; } for (const [c2, k] of [[q, 1], [qf, 0.5]]) { c2.save(); c2.scale(k, k); c2.beginPath(); if (r != null) { const [zc, yc, ww, hh] = pts; c2.roundRect(X(zc) - ww / 2 * sx, Y(yc) - hh / 2 * sy, ww * sx, hh * sy, r * Math.min(sx, sy)); } else { pts.forEach(([z, y], i) => (i ? c2.lineTo(X(z), Y(y)) : c2.moveTo(X(z), Y(y)))); c2.closePath(); } if (c2 === q) { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2d4152'); gr.addColorStop(1, '#0b1118'); q.fillStyle = gr; q.fill(); q.strokeStyle = 'rgba(12,14,18,.75)'; q.lineWidth = 2; q.stroke(); } else { qf.fillStyle = 'rgb(0,14,20)'; qf.fill(); } c2.restore(); } };
     const band = (pts, col) => { q.fillStyle = col; q.beginPath(); pts.forEach(([z, y], i) => (i ? q.lineTo(X(z), Y(y)) : q.moveTo(X(z), Y(y)))); q.closePath(); q.fill(); };
     const line = (pts, wd = 2, col = 'rgba(20,24,30,.4)') => { q.strokeStyle = col; q.lineWidth = wd; q.beginPath(); pts.forEach(([z, y], i) => (i ? q.lineTo(X(z), Y(y)) : q.moveTo(X(z), Y(y)))); q.stroke(); };
     const door = (z, y, ww, hh) => { q.strokeStyle = 'rgba(20,24,30,.55)'; q.lineWidth = 2.5; q.beginPath(); q.roundRect(X(z) - ww / 2 * sx, Y(y) - hh / 2 * sy, ww * sx, hh * sy, 0.12 * Math.min(sx, sy)); q.stroke(); };
@@ -47,7 +52,24 @@ function make(a, kL, kS) {
     const map = texture(c, true), fin = texture(f, false), m = phys(0xffffff, { map, roughnessMap: fin, metalnessMap: fin, roughness: 1, metalness: 1 });
     const geo = loftRings(densifyStations(rows.map(r => [...r, 2, 2].slice(0, 7)), 5).map(r => { r[2] = Math.max(0.004, r[2]); r[3] = Math.max(0.004, r[3]); r[4] = Math.max(0.004, r[4]); r[5] = clamp(r[5], 1.6, 6); r[6] = clamp(r[6], 1.6, 6); return fuseRing(r, 40); }));
     const P = geo.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = (z1 - P.getZ(i)) / (z1 - z0); uv[i * 2 + 1] = (P.getY(i) - y0) / (y1 - y0); } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    return mesh(g, geo, m);
+    if (!cut) return mesh(g, geo, m);
+    // Openings: a mask seen from the side. White stays. Doors are the same skin, cut out along their outline.
+    const area2 = (c2, k, [pts, rad], how = 'fill') => { c2.beginPath(); if (rad != null) c2.roundRect((X(pts[0]) - pts[2] / 2 * sx) * k, (Y(pts[1]) - pts[3] / 2 * sy) * k, pts[2] * sx * k, pts[3] * sy * k, rad * Math.min(sx, sy) * k); else { pts.forEach(([z, y], i) => c2[i ? 'lineTo' : 'moveTo'](X(z) * k, Y(y) * k)); c2.closePath(); } c2[how](); };
+    const mask = (draw, k = 0.5) => { const mc = canvas(w * k, h * k), c2 = mc.getContext('2d'); c2.fillStyle = '#000'; c2.fillRect(0, 0, w, h); draw(c2, k, v => { c2.fillStyle = v ? '#fff' : '#000'; }); const t = texture(mc, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+    const skin = (par, ge, al) => { const o = m.clone(); o.alphaMap = al; o.alphaTest = 0.5; mesh(par, ge, o); const n = M.in.clone(); n.alphaMap = al; n.alphaTest = 0.5; mesh(par, ge, n); };
+    const pane = (par, ge, al) => { const o = M.glass.clone(); o.alphaMap = al; o.alphaTest = 0.02; o.side = THREE.FrontSide; mesh(par, ge, o).renderOrder = 3; };
+    const parts = cut.parts || [], open = cut.open || [];
+    skin(g, geo, mask((c2, k, ink) => { ink(1); c2.fillRect(0, 0, w, h); ink(0); for (const o of [...panes, ...open, ...parts.map(p2 => [p2.poly])]) area2(c2, k, o); }, 1));
+    pane(g, geo, mask((c2, k, ink) => { ink(1); for (const o of panes) area2(c2, k, o); ink(0); for (const o of [...open, ...parts.map(p2 => [p2.poly])]) area2(c2, k, o); }));
+    for (const p2 of parts) {
+      const zs = p2.poly.map(o => o[0]), lo = Math.min(...zs) - 0.35, hi = Math.max(...zs) + 0.35, src = geo.index ? geo.index.array : [...Array(P.count).keys()], ix = [];
+      for (let i = 0; i < src.length; i += 3) { const t = [src[i], src[i + 1], src[i + 2]]; if (t.every(v => P.getZ(v) > lo && P.getZ(v) < hi && (!p2.side || P.getX(v) * p2.side > -1e-4))) ix.push(...t); }
+      const ge = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) if (geo.attributes[k]) ge.setAttribute(k, geo.attributes[k].clone()); ge.setIndex(ix); ge.translate(-p2.at[0], -p2.at[1], -p2.at[2]);
+      const h2 = new THREE.Group(); h2.position.set(...p2.at); g.add(h2);
+      skin(h2, ge, mask((c2, k, ink) => { ink(1); area2(c2, k, [p2.poly]); ink(0); for (const o of panes) area2(c2, k, o); }, 1)); pane(h2, ge, mask((c2, k, ink) => { c2.save(); area2(c2, k, [p2.poly], 'clip'); ink(1); for (const o of panes) area2(c2, k, o); c2.restore(); }));
+      if (p2.turn) doors.push(k => { h2.rotation[p2.axis] = p2.turn * k; });
+    }
+    return null;
   }
 
   // -------------------------------------------------------------- lifting surfaces ---
@@ -153,11 +175,36 @@ function make(a, kL, kS) {
         if (!push) line([[zf(0.2), 1], [zf(0.2), -1]], 3); if (f) for (let i = 0; i < 6; i++) { q.fillStyle = '#2a2622'; q.fillRect(X(zf(0.1 + i * 0.018)), Y(0.17), 0.1 * sx, 6); }
       };
     }
-    const body = bodySkin(rows, paint);
+    const at = (z, k) => { for (let i = 1; i < rows.length; i++) if (rows[i][0] <= z) { const A = rows[i - 1], B = rows[i], q2 = (z - A[0]) / (B[0] - A[0]); return lerp(A[k], B[k], q2); } return rows.at(-1)[k]; }, topAt = z => at(z, 1) + at(z, 3), lowAt = z => at(z, 1) - at(z, 4), halfAt = z => at(z, 2),
+      insideAt = (z, y) => { const d = y - at(z, 1), k = Math.min(0.995, Math.abs(d) / Math.max(0.01, at(z, d > 0 ? 3 : 4))), n = clamp((d > 0 ? at(z, 5) : at(z, 6)) || 2, 1.6, 6); return halfAt(z) * (1 - k ** n) ** (1 / n); };   // half width at a height
+    const tandem = ['j3', 'rv8', 'varieze', 'longez', 'aircamper'].includes(id) || (glider && a.seats > 1), beside = !tandem && a.seats > 1; let cut = null, bub = null, C = null;
+    if (small && s.body === 'cabin') {                                                   // doors in the sides, or a front canopy that tips forward
+      const nose = s.eng === 'nose', cl = 0.18, roof = high ? 0.92 : 0.74, u = W, wz = nose ? cl + 0.02 : 0.165, yS = 0.13 * u, e = L * 0.06, zw = L2 - wz * L, a0 = L2 - (wz + (high ? 0.105 : 0.145)) * L, mid = (a0 + e) / 2, yb = -0.34 * u, tip = ['da40', 'da42', 'rv12', 'zodiac'].includes(id);
+      const yT = (roof - 0.12) * u, parts = tip ? [{ poly: [[zw + 0.03, yS - 0.03], [zw + 0.03, 2 * u], [a0 + 0.02, 2 * u], [a0 + 0.02, yS - 0.03]], side: 0, at: [0, yS, zw], axis: 'x', turn: 0.85 }]
+        : [1, -1].map(sx => { const only = ['pa28', 'bonanza'].includes(id) && sx > 0, F = a0 + (high ? 0.06 : 0.04); return { poly: [[F, yb], [F, yS], [F - (high ? 0 : 0.12), yT + 0.04 * u], [mid - 0.01, yT + 0.04 * u], [mid - 0.01, yb]], side: sx, at: [sx * halfAt(F), 0, F], axis: 'y', turn: only ? 0 : -sx * (id === 'ch701' || id === 'kitfox' ? 1.35 : 1.15) }; });
+      cut = { parts }; const floor = lowAt(zw - 0.7) + 0.1;
+      C = { rows: tandem ? 2 : clamp(Math.ceil(a.seats / 2), 1, 2), zp: zw - 0.1, top: topAt(zw) - 0.13 * u, floor, cowl: zw + 0.03, eye: Math.min(roof * u - (high ? 0.13 : 0.17), topAt(zw) + 0.17), end: L * 0.05 - 0.35, pitch: 0.86, stick: ['da40', 'da42', 'ch701', 'zodiac', 'rv12', 'kitfox', 'j3'].includes(id) };
+    } else if (small && s.body === 'slim') {                                             // bubble canopy over a real cockpit
+      const push = s.eng === 'pusher', two = a.seats > 1, zc = glider ? L2 - 1.65 : L2 - L * (push ? 0.42 : 0.41), l2 = glider ? (two ? 1.25 : 0.95) : Math.max(0.78, L * (push ? (two ? 0.27 : 0.18) : two ? 0.17 : 0.13)), y = glider ? 0.13 : 0.25 * W, hh = glider ? 0.46 : W * (push ? 0.6 : 0.74), ww = halfAt(zc) * 0.95;
+      const dome = z => y + hh * Math.sqrt(Math.max(0, 1 - ((z - zc) / l2) ** 2)); let zA = zc + l2 * 0.96, zB = zc - l2 * 0.96; while (dome(zA) < topAt(zA) + 0.015 && zA > zc) zA -= 0.02; while (dome(zB) < topAt(zB) + 0.015 && zB < zc) zB += 0.02;
+      cut = { open: [[[[zA, y], [zA, 3], [zB, 3], [zB, y]]]] }; bub = { zc, y, ww, hh, l2, zA, zB };
+      C = { rows: tandem ? 2 : 1, zp: Math.min(zA - 0.04, zc + l2 * 0.72), top: y + 0.03, floor: lowAt(zc) + 0.07, eye: y + hh * 0.72, end: zB + 0.05, pitch: (tandem ? Math.min(0.92, (zA - zB) * 0.42) : 0.8), stick: true, reclined: push || glider, low: true };
+    } else if (small) {                                                                  // open cockpits
+      const zs = Array.from({ length: a.seats }, (_, i) => L2 - L * (0.42 + i * 0.13)), y = 0.24 * W; cut = { open: zs.map(z => [[[z + 0.3, y + 0.06], [z + 0.22, 3], [z - 0.3, 3], [z - 0.34, y + 0.06]]]) };
+      C = { rows: a.seats, zp: zs[0] + 0.3, top: topAt(zs[0]) - 0.05, floor: lowAt(zs[0]) + 0.07, back: 0.52, eye: topAt(zs[0]) + 0.22, end: zs.at(-1) - 0.36, pitch: a.seats > 1 ? zs[0] - zs[1] : 0.8, stick: true, low: true };
+    }
+    bodySkin(rows, paint, cut);
     // canopies
     const canopy = (z, y, w2, h2, l2) => { const o = new THREE.SphereGeometry(1, 28, 16, 0, 2 * PI, 0, PI / 2); mesh(g, o, M.glass, 0, y, z).scale.set(w2, h2, l2); mesh(g, new THREE.BoxGeometry(w2 * 1.1, h2 * 0.5, l2 * 0.5), M.seat, 0, y + h2 * 0.1, z - l2 * 0.25); const fr = new THREE.TorusGeometry(1, 0.03, 6, 26, PI); mesh(g, fr, M.body, 0, y, z + l2 * 0.35).scale.set(w2 * 0.945, h2 * 0.945, 1); };
-    if (s.body === 'slim' && !sr && id !== 'si2') { if (glider) canopy(L2 - 1.65, 0.27, W * 0.4, 0.34, a.seats > 1 ? 1.25 : 0.95); else if (s.eng === 'pusher') canopy(L2 - L * 0.42, 0.36 * W, W * 0.42, W * 0.46, L * (a.seats > 1 ? 0.2 : 0.16)); else canopy(L2 - L * 0.41, 0.36 * W, W * 0.44, W * 0.62, L * (a.seats > 1 ? 0.17 : 0.13)); }
-    if (s.body === 'open') for (let i = 0; i < a.seats; i++) { const z = L2 - L * (0.42 + i * 0.13); const c = new THREE.CylinderGeometry(W * 0.32, W * 0.32, 0.06, 24); mesh(g, c, M.dark, 0, 0.475 * W, z).scale.z = 1.25; mesh(g, new THREE.CylinderGeometry(W * 0.34, W * 0.34, 0.24, 16, 1, true, -0.7, 1.4), M.glass, 0, 0.47 * W + 0.12, z + 0.08); mesh(g, new THREE.SphereGeometry(0.12, 14, 10), M.tan, 0, 0.47 * W + 0.13, z - 0.1); }
+    if (bub) {
+      const { zc, y, ww, hh, l2 } = bub, o = new THREE.Group(), front = id === 'rv7' || id === 'rv8' ? l2 * 0.45 : 2 * l2, geo = new THREE.SphereGeometry(1, 40, 20, 0, 2 * PI, 0, PI / 2);
+      const dome = (par, from, to) => { const ge = geo.clone(), P = ge.attributes.position, src = geo.index.array, ix = []; for (let i = 0; i < src.length; i += 3) { const z = (P.getZ(src[i]) + P.getZ(src[i + 1]) + P.getZ(src[i + 2])) / 3 * l2; if (z >= from && z < to) ix.push(src[i], src[i + 1], src[i + 2]); } ge.setIndex(ix); mesh(par, ge, M.glass, 0, y, zc).scale.set(ww, hh, l2); par.children.at(-1).renderOrder = 3; };
+      const bow = (par, dz) => { const k = Math.sqrt(1 - (dz / l2) ** 2); mesh(par, new THREE.TorusGeometry(1, 0.022, 8, 34, PI), M.leg, 0, y, zc + dz).scale.set(ww * k, hh * k, 0.7); };
+      g.add(o); dome(o, -9, front); if (front < l2) { dome(g, front, 9); bow(g, front); } bow(o, front < l2 ? front - 0.03 : l2 * 0.42);
+      const rail = new THREE.TorusGeometry(1, 0.016, 8, 60); rail.rotateX(PI / 2); mesh(front < l2 ? g : o, rail, M.leg, 0, y + 0.004, zc).scale.set(ww, 0.9, l2);
+      if (front < l2) doors.push(k => { o.position.z = -k * l2 * 0.95; o.position.y = k * 0.03; }); else if (glider || s.eng === 'pusher') { const h = new THREE.Group(); h.position.set(-ww, y, 0); g.add(h); o.position.set(ww, -y, 0); h.add(o); doors.push(k => { h.rotation.z = k * 1.2; }); } else { const h = new THREE.Group(); h.position.set(0, y, zc + l2 * 0.98); g.add(h); o.position.set(0, -y, -zc - l2 * 0.98); h.add(o); doors.push(k => { h.rotation.x = k * 0.8; }); }
+    } else if (s.body === 'slim' && !sr && id !== 'si2') { if (glider) canopy(L2 - 1.65, 0.27, W * 0.4, 0.34, a.seats > 1 ? 1.25 : 0.95); else if (s.eng === 'pusher') canopy(L2 - L * 0.42, 0.36 * W, W * 0.42, W * 0.46, L * (a.seats > 1 ? 0.2 : 0.16)); else canopy(L2 - L * 0.41, 0.36 * W, W * 0.44, W * 0.62, L * (a.seats > 1 ? 0.17 : 0.13)); }
+    if (s.body === 'open') for (let i = 0; i < a.seats; i++) { const z = L2 - L * (0.42 + i * 0.13); const t = topAt(z); mesh(g, new THREE.CylinderGeometry(W * 0.26, W * 0.34, 0.24, 20, 1, true, -0.95, 1.9), M.glass, 0, t + 0.09, z + 0.06, 0.25).renderOrder = 3; mesh(g, pad(W * 0.42, 0.1, 0.12), M.tan, 0, t + 0.02, z - 0.36); }
     if (s.body === 'fighter') { if (f16) canopy(L2 - 4.1, 0.42, 0.43, 0.62, 1.75); else canopy(L2 - L * 0.5, 0.4 * W, W * 0.35, W * 0.56, L * 0.11); }
 
     // ---- wing
@@ -176,6 +223,15 @@ function make(a, kL, kS) {
       if (s.wing === 'low' && big) { const b = new THREE.SphereGeometry(1, 28, 18); mesh(g, b, M.body, 0, -H * 0.36, zFor - w.root * 0.2).scale.set(W * 0.5, H * 0.24, w.root * 0.85); }
       if (s.wing === 'parasol') for (const sx of [-1, 1]) for (const dz of [0.3, -0.5]) rod(g, V(sx * W * 0.42, W * 0.35, zFor + dz), V(sx * W * 0.5, yW, zFor + dz * 0.8), 0.018, M.blk);
       if (s.strut && !bi) { const d = span * 0.27, B = w.at(d), up = yW > 0; for (const sx of [-1, 1]) for (const k of id === 'aircamper' || id === 'spirit' || id === 'j3' || id === 'kitfox' ? [0.18, 0.62] : [0.3]) { const o = rod(g, V(sx * W * 0.47, up ? -W * 0.42 : W * 0.42, zFor - 0.15 - (k - 0.3) * 0.5), V(sx * d, B.y, B.le - B.c * k), up ? 0.034 : 0.015, up ? M.body : M.steel); } }
+    }
+    if (C) {
+      // rows must fit in front of the rear wall; the floor stays inside the belly
+      while (C.rows > 1 && C.zp - 0.9 - C.pitch * (C.rows - 1) - (C.reclined ? 0.5 : 0.3) < C.end) { if (C.pitch > 0.62) C.pitch -= 0.03; else C.rows--; }
+      for (let z = C.end; z < C.zp + 0.3; z += 0.1) C.floor = Math.max(C.floor, lowAt(z) + 0.055);
+      const wc = w.at(0.01); if (wc.y < 0.15 * W && wc.le > C.end && wc.le - wc.c < C.zp + 0.2) C.floor = Math.max(C.floor, wc.y + wc.c * 0.085);   // the wing passes under the seats
+      seat = cabin(g, { id, W, half: (z, y = 0) => insideAt(z, y) * 0.96, side: beside, M, ...C });
+      const wall = (z, y0, y1) => { const o = mesh(g, new THREE.CylinderGeometry(1, 1, 0.02, 30), M.in.clone(), 0, (y0 + y1) / 2, z, PI / 2); o.material.side = THREE.DoubleSide; o.scale.set(halfAt(z) * 0.98, 1, (y1 - y0) / 2); };
+      if (s.body !== 'open') { wall(C.end, lowAt(C.end) + 0.02, topAt(C.end) - 0.015); const zf = C.cowl || C.zp + 0.12; wall(zf, lowAt(zf) + 0.02, topAt(zf) - 0.012); }
     }
     if (s.winglets) winglets(w, s.wing === 'canard' ? span * 0.13 : big ? clamp(span * 0.055, 1.8, 3) : id === 'si2' ? 2.2 : 0.45, s.wing === 'canard' ? 88 : 72);
 
@@ -219,9 +275,24 @@ function make(a, kL, kS) {
     } else if (glider) { const y = bz(zFor); wheel(0, y + (id === 'si2' ? -0.1 : 0.05), zFor + (id === 'si2' ? 0.6 : 0), id === 'si2' ? 0.32 : 0.18); }
     else {
       const r = sr ? 0.42 : f16 ? 0.33 : L > 11 ? 0.34 : a.group === 'home' ? 0.17 : 0.21, y = ground + r, tail = s.gear === 'tail' || id === 'spitfire' || id === 'p51', xM = sr ? 2.6 : f16 ? 1.15 : id === 'spitfire' ? 0.85 : id === 'p51' ? 1.8 : high || s.wing === 'canard' ? W * 1.05 : Math.max(W * 1.05, span * 0.13), zM = tail ? w.at(0.01).le + (id === 'an2' ? 0.3 : 0.05) : zW - w.at(0.01).c * 0.08, pants = !tail && s.gear === 'tricycle' && !high && a.group !== 'utility';
+      if (small) {
+        const high2 = high || ['canard', 'biplane', 'parasol'].includes(s.wing), qk = id === 'quickie', cub = tail && high2 && !qk, cess = high2 && !tail;
+        for (const sx of [-1, 1]) {
+          const from = high2 ? V(sx * halfAt(zM) * 0.8, bz(zM) + 0.14, zM + (cess ? 0.1 : 0)) : V(sx * (tail ? halfAt(zM) * 0.75 : xM * 0.98), tail ? bz(zM) + 0.12 : w.at(xM)?.y ?? 0, zM), hub = V(sx * (xM - r * 0.3), y, zM);
+          if (qk) { const cc = area * 0.45 / (span * 0.98), cx = span * 0.475, cy = -W * 0.45 - 0.44, zQ = L * 0.3 + cc * 0.02 - 0.1; wheel(sx * cx, cy, zQ, r); brake(g, sx, sx * cx, cy, zQ, r, M); pant(g, sx * cx, cy, zQ, r * 1.15, M.body); continue; }
+          if (cub) { rod(g, from, hub, r * 0.13, M.leg); rod(g, V(sx * halfAt(zM - 0.6) * 0.8, bz(zM - 0.6) + 0.12, zM - 0.62), hub, r * 0.1, M.leg); rod(g, V(0, bz(zM) - 0.1, zM - 0.1), hub, r * 0.08, M.leg); mesh(g, new THREE.CapsuleGeometry(0.035, 0.16, 4, 10), M.blk, sx * 0.1, bz(zM) - 0.05, zM - 0.1, 0, 0, sx * 1.1); }
+          else if (cess || tail) spring(g, from, hub, r * 0.36, r * 0.17, cess ? M.leg : M.alu, tail && !cess ? 0.8 : 0.34);
+          else { rod(g, from, hub, r * 0.2, M.leg); rod(g, V(from.x, from.y - (from.y - y) * 0.55, zM), hub, r * 0.13, M.chrome ||= mat(0xf2f4f7, { r: 0.08, m: 1 })); rod(g, V(from.x, from.y - 0.1, zM - 0.05), V(hub.x, y + r * 0.7, zM - 0.14), 0.011, M.leg); }
+          rod(g, hub, V(sx * (xM + r * 0.2), y, zM), 0.016, M.steel); wheel(sx * xM, y, zM, r); brake(g, sx, sx * xM, y, zM, r, M); if (pants || (tail && !high2 && ['rv7', 'rv8', 'rv3'].includes(id))) pant(g, sx * xM, y, zM, r, M.body);
+          if (s.gear === 'retract') mesh(g, pad(0.02, (from.y - y) * 0.7, r * 1.5), M.body, sx * (xM + r * 0.45), (from.y + y) / 2 + 0.03, zM);
+        }
+        if (tail) { const zt = -L2 + L * 0.045, yb = bz(zt); for (const k of [0, 1]) spring(g, V(0, yb + 0.03 - k * 0.012, zt + 0.1), V(0, yb - 0.09 + k * 0.012, zt - 0.1 + k * 0.05), 0.016, 0.012, M.steel, 1.6); rod(g, V(0, yb - 0.07, zt - 0.1), V(0, yb - 0.16, zt - 0.13), 0.012, M.blk); wheel(0, yb - 0.16, zt - 0.13, 0.085); }
+        else { const zn = L2 - L * (s.eng === 'nose' ? 0.1 : 0.14), rn = r * 0.85; noseLeg(g, bz(zn) + 0.12, ground + rn, zn, rn, M); wheel(0, ground + rn, zn, rn); if (pants) pant(g, 0, ground + rn, zn, rn, M.body); }
+      } else {
       for (const sx of [-1, 1]) { const from = high || s.wing === 'canard' || s.wing === 'biplane' || s.wing === 'parasol' ? [sx * W * 0.42, bz(zM) + 0.12, zM] : [sx * xM * 0.98, w.at(xM)?.y ?? 0, zM]; leg(from, [sx * xM, y, zM], r * 0.17); if (tail && high) leg([sx * W * 0.4, bz(zM - 0.6) + 0.1, zM - 0.65], [sx * xM, y, zM], r * 0.11); wheel(sx * xM, y, zM, r, sr ? 0.7 : undefined); if (pants) { const p = mesh(g, new THREE.SphereGeometry(1, 20, 14), M.body, sx * xM, y + r * 0.35, zM - r * 0.35); p.scale.set(r * 0.5, r * 0.9, r * 2); } }
       if (tail) { const zt = -L2 + L * 0.03, yb = bz(zt); leg([0, yb + 0.05, zt], [0, yb - 0.14, zt - 0.1], 0.02); wheel(0, yb - 0.16, zt - 0.12, id === 'an2' || L > 9 ? 0.16 : 0.085); }
       else { const zn = L2 - L * (sr ? 0.28 : f16 ? 0.38 : s.eng === 'nose' ? 0.1 : 0.14); leg([0, bz(zn) + 0.1, zn], [0, ground + r * 0.85, zn], r * 0.16); wheel(0, ground + r * 0.85, zn, r * 0.85); if (pants) mesh(g, new THREE.SphereGeometry(1, 18, 12), M.body, 0, ground + r * 1.15, zn - r * 0.3).scale.set(r * 0.42, r * 0.8, r * 1.7); }
+      }
       if (tail) {                                                                       // stands on its tail wheel
         const A = feet[0], B = feet.at(-1); g.userData.pitch = Math.atan2(B[0] - A[0], A[1] - B[1]);
       }
@@ -277,7 +348,7 @@ function make(a, kL, kS) {
   const out = new THREE.Group(); out.add(g); if (g.userData.pitch) g.rotation.x = -g.userData.pitch;
   out.updateMatrixWorld(true); let low = 1e9; if (g.userData.pitch) { for (const [y, z] of feet) low = Math.min(low, y * Math.cos(g.rotation.x) - z * Math.sin(g.rotation.x)); } else for (const [y] of feet) low = Math.min(low, y);
   g.position.y = Number.isFinite(low) ? -low : 0;
-  return { g: out, spin, size: { L: a.len, span: a.span, h: a.height || L * 0.3 } };
+  return { g: out, spin, seat, doors: doors.length ? k => doors.forEach(f => f(k)) : null, size: { L: a.len, span: a.span, h: a.height || L * 0.3 } };
 }
 
 // A person, 1.75 m tall: the best ruler there is.

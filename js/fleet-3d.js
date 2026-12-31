@@ -72,20 +72,30 @@ function init(host) {
   const clear = () => { for (const m of mods) freeModel(m.g); hall.clear(); mods = []; };
   const add = (a, x, z) => { const m = buildAircraft(a), h = new THREE.Group(); h.position.set(x, 0, z); h.add(m.g); shade(h, 0, 0, a.group === 'heli' ? a.len * 0.35 : a.span * 0.95, a.group === 'heli' ? a.len * 0.8 : a.len * 0.4); shade(h, 0, 0, Math.max(1.6, a.len * 0.2), a.len * 1.02); hall.add(h); mods.push(m); return m; };
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
+  // doors and the pilot's seat (small aircraft)
+  let door = 0, doorTo = 0, inside = false;
+  const tools = () => { const m = mods[0], on = mode === 'one'; $('flDoor').hidden = !(on && m?.doors); $('flSeat').hidden = !(on && m?.seat); $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
+  function sit() {
+    const m = mods[0]; if (!m?.seat) return; m.g.updateMatrixWorld(true); inside = true; doorTo = 0; const E = m.seat.eye.getWorldPosition(new THREE.Vector3()), T = m.seat.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
+    S.controls.autoRotate = false; S.controls.minDistance = 0.02; S.controls.maxDistance = 0.6; T.copy(E).sub(d); S.camera.near = 0.03; S.camera.fov = 72; S.camera.updateProjectionMatrix(); S.controls.target.copy(T); S.camera.position.copy(E); S.look(E.toArray(), T.toArray(), true); S.camera.position.copy(E); guy.visible = false; tools();
+  }
+  function out() { inside = false; S.controls.maxDistance = 420; S.camera.near = 0.1; S.camera.fov = 36; S.camera.updateProjectionMatrix(); guy.visible = true; }
+  $('flDoor').onclick = () => { if (inside) { one(true); } doorTo = doorTo ? 0 : 1; if (doorTo) { const m = mods[0], a = byId(cur), r = a.len; S.controls.autoRotate = false; const p = m.seat.eye.getWorldPosition(new THREE.Vector3()); S.controls.minDistance = 0.8; S.look([p.x + r * 0.42, p.y + r * 0.13, p.z + r * 0.3], [0, p.y - 0.15, p.z]); } tools(); };
+  $('flSeat').onclick = () => { if (inside) one(true); else sit(); };
   function one(now) {
-    mode = 'one'; clear(); const a = byId(cur), r = Math.hypot(a.len, a.span) / 2, g = a.group === 'heli'; add(a, 0, 0); guy.position.set(g ? a.len * 0.17 + 1 : Math.max(1.6, a.span * 0.2), 0, a.len * (g ? 0.3 : 0.44)); guy.rotation.y = 0.5; hall.add(guy); place(r);
+    out(); door = doorTo = 0; mode = 'one'; clear(); const a = byId(cur), r = Math.hypot(a.len, a.span) / 2, g = a.group === 'heli'; add(a, 0, 0); guy.position.set(g ? a.len * 0.17 + 1 : Math.max(1.6, a.span * 0.2), 0, a.len * (g ? 0.3 : 0.44)); guy.rotation.y = 0.5; hall.add(guy); place(r);
     const d = r * 2.3, y = (a.height || a.len * 0.3) * 0.42; S.controls.minDistance = r * 0.5; S.look([d * 0.72, y + d * 0.24, d * 0.68], [0, y, 0], now);
-    S.controls.autoRotate = spinT && !still; $('flPack').setAttribute('aria-pressed', 'false'); facts(); document.querySelectorAll('.fl-card').forEach(c => c.classList.toggle('on', c.dataset.id === cur));
+    S.controls.autoRotate = spinT && !still; $('flPack').setAttribute('aria-pressed', 'false'); facts(); tools(); document.querySelectorAll('.fl-card').forEach(c => c.classList.toggle('on', c.dataset.id === cur));
   }
   function side() {
-    mode = 'side'; clear(); const A = pack.map(byId).sort((a, b) => a.span - b.span), gap = Math.max(1.5, A.at(-1).span * 0.06), W = A.reduce((t, a) => t + a.span + gap, gap); let x = -W / 2 + gap; const LL = Math.max(...A.map(a => a.len));
+    out(); mode = 'side'; clear(); tools(); const A = pack.map(byId).sort((a, b) => a.span - b.span), gap = Math.max(1.5, A.at(-1).span * 0.06), W = A.reduce((t, a) => t + a.span + gap, gap); let x = -W / 2 + gap; const LL = Math.max(...A.map(a => a.len));
     guy.position.set(x - 0.6, 0, LL / 2); guy.rotation.y = 0; hall.add(guy); for (const a of A) { add(a, x + a.span / 2, LL / 2 - a.len / 2); x += a.span + gap; } place(W * 0.6);
     const d = Math.max(W * 0.86, LL * 1.7); S.controls.minDistance = W * 0.12; S.look([W * 0.12, d * 0.42, LL / 2 + d * 0.82], [0, LL * 0.04, 0]); S.controls.autoRotate = false; $('flPack').setAttribute('aria-pressed', 'true');
     $('flName').innerHTML = `<b>Side by side</b> <span>true size, person 1.75 m</span>`; $('flFacts').innerHTML = `<p class="fl-note">All at the same scale. The lines on the floor are 10 m apart.</p>${A.map(a => `<button type="button" class="btn sm" data-show="${a.id}">${esc(a.name)}</button>`).join(' ')}<p class="hint">Their figures are in the table below.</p>`;
   }
   S.controls.addEventListener('start', () => { S.controls.autoRotate = false; });
-  S.run(dt => { for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
-  view3 = { S, one, side, get mode() { return mode; }, get mods() { return mods; } };
+  S.run(dt => { if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
+  view3 = { S, one, side, get mode() { return mode; }, get mods() { return mods; }, sit };
   thumbs = new IntersectionObserver(e => { for (const x of e) if (x.isIntersecting) { thumbs.unobserve(x.target); wait.push(x.target); } if (!busy && wait.length) pump(); }, { rootMargin: '200px' });
   one(true); filter(); table();
   (window.__lab ||= {}).fleet = { show, view: view3, compare: ids => { pack = ids; filter(); table(); side(); } };

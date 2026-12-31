@@ -79,6 +79,7 @@ class FcSim {
   crash() { if (this.x.hx_crash) this.x.hx_crash(); }
   place(p) { if (!this.x.hx_place) return false; this.x.hx_place(p.north, p.east, p.up, p.vN, p.vE, p.vUp, p.yaw, p.pitch); return true; }   // put it in the air (after arming)
   air(on, elevM = 0) { if (this.x.hx_air) this.x.hx_air(on ? 1 : 0, elevM); }   // real air: density at the field's elevation, wind gradient, ground effect, vertical gusts
+  lift(up) { this.x.hx_lift?.(up); }                      // rising or sinking air at the aircraft (air-lift.js)
   brake(v) { this.x.hx_brake?.(v); }                     // wheel brakes 0..1 (the full-size aircraft has them, the RC model doesn't)
   fault(id, v) { this.x.hx_fault(id, v); }
   key(text) { for (const ch of text) this.x.hx_key(ch.charCodeAt(0)); }

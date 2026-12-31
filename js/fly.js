@@ -7,6 +7,7 @@ import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { buildQ400 } from './q400-model.js';
 import { createWorld } from './world3d.js';
 import { createAtmosphere } from './atmos.js';
+import { liftAt, nearest, sunPower } from './air-lift.js';
 import { createValley } from './worldgen/engine.js';
 import { HELIPAD, RUNWAY, pavedAt } from './worldgen/ground.js';
 import { createSimAudio } from './sim-audio.js';
@@ -664,6 +665,33 @@ for (const b of document.querySelectorAll('[data-motor]')) b.onclick = () => {
   else sim?.fault(FcSim.FAULT.MOTOR1, on ? 0 : 1);
 };
 $('drain').onclick = () => sim?.fault(FcSim.FAULT.BATTERY, 0.12);
+// Rising air: worked out five times a second where the aircraft is, and eased in. Birds circle in the nearest thermal,
+// as they do in real life: fly there and it carries you up.
+const airUp = window.__airUp = { now: 0, want: 0, due: 0, T: null, birds: null, key: '' };
+function stepLift(dtS) {
+  if (!sim?.lift) return;
+  const on = $('simAir').checked && $('simLift').checked && st && !replay.on;
+  if ((airUp.due -= dtS) <= 0) {
+    airUp.due = 0.2; airUp.want = 0; airUp.T = null;
+    if (on) {
+      const { P } = viewScale(), O = org(), x = -st.east * P + O.x, z = st.north * P + O.z, v = +$('wind').value, from = +$('windDir').value * Math.PI / 180;
+      const look = (a, b) => (world.on ? world.groundAt(a, b, undefined, true) : { terrain: 0 }), wet = (a, b) => !!look(a, b).water, sun = sunPower(atmos.sunEl, atmos.weather), t = Date.now() / 1000;
+      airUp.want = st.onGround ? 0 : liftAt({ x, z, h: Math.max(0, st.height * P - look(x, z).terrain), t, sun, windX: v * Math.sin(from), windZ: -v * Math.cos(from), height: (a, b) => look(a, b).terrain, wet });
+      airUp.T = sun > 0.25 ? nearest(x, z, t, wet) : null; if (airUp.T) airUp.T.y = look(airUp.T.x, airUp.T.z).terrain;
+    }
+  }
+  airUp.now += (airUp.want - airUp.now) * Math.min(1, dtS * 2); sim.lift(on ? airUp.now : 0);
+}
+function drawBirds(t) {
+  const T = airUp.T; if (!T || !scene) { if (airUp.birds) airUp.birds.visible = false; return; }
+  if (!airUp.birds) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.55, 0, 0, -0.5, 1.5, 0.28, -0.05, 0, 0, 0.55, -1.5, 0.28, -0.05, 0, 0, -0.5, 0, 0, -0.4, 0.22, 0, -0.95, -0.22, 0, -0.95], 3)); g.computeVertexNormals();
+    airUp.birds = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0x3a3128, side: THREE.DoubleSide }), 7); airUp.birds.frustumCulled = false; scene.add(airUp.birds); airUp.o = new THREE.Object3D();
+  }
+  const B = airUp.birds, o = airUp.o; B.visible = true;
+  for (let i = 0; i < 7; i++) { const R = T.R * (0.22 + 0.05 * i), a = t * 9.5 / R + i * 2.4, y = T.y + 120 + i * 17 + 25 * Math.sin(t * 0.03 + i); o.position.set(T.x + Math.cos(a) * R, y, T.z + Math.sin(a) * R); o.rotation.set(0, -a, 0.45); o.scale.setScalar(1); o.updateMatrix(); B.setMatrixAt(i, o.matrix); }
+  B.instanceMatrix.needsUpdate = true;
+}
 function applyWind() {
   const v = +$('wind').value, from = +$('windDir').value * Math.PI / 180, g = +$('gust').value;
   $('windV').textContent = v; $('gustV').textContent = g;
@@ -2365,6 +2393,7 @@ function draw3d(dtS) {
     if (!wreck.on) { if (testVel) { lastVel.copy(testVel); testVel = null; } const sp = lastVel.length(), at = world.on ? world.groundAt(quad.position.x, quad.position.z) : null, water = crashInto === 'the water' || !!at?.water && quad.position.y < at.ground + 1.5 * S; if (water) crashInto = 'the water'; crashAt = performance.now(); wreck.start({ quad, vel: lastVel, S, water, waterY: water ? world.groundAt(quad.position.x, quad.position.z).ground : 0, speed: sp, day: 1 - atmos.night, groundAt: (gx, gz, gy) => { if (!world.on) return 0; const g = world.groundAt(gx, gz); return g.building && gy < g.roof - 1 ? g.terrain : g.ground; } }); if (sound.on) sound.sim?.crash(water ? 'water' : 'solid', Math.min(1, 0.3 + sp / 40)); }
   } else { if (wreck.on) wreck.clear(); lastVel.set(-(st.vE || 0), st.vUp || 0, st.vN || 0).multiplyScalar(P); }
   if (wreck.on) { wreck.update(dtS); const w = wreck.pose; if (w) { quad.position.copy(w.op); quad.quaternion.copy(w.oq); } if (cam !== 'walk') { wreck.camera(camera); setFov(55); } }
+  drawBirds(lastT / 1000);
   atmos.update(dtS, camera.position, st.windN || 0, st.windE || 0, cam === 'cockpit');
   hemi.intensity = atmos.sky * (inValley() && cam !== 'cockpit' ? 1 + (1.2 + atmos.overcast) * atmos.night : 1);   // the valley has its own moonlight: give the aircraft its share, so it isn't a black shape
   {
@@ -2547,6 +2576,7 @@ function updateUi(nowMs = performance.now()) {
   { const s = $('srcTag'), t = $('trimTag'); s.hidden = !ctlSource; if (ctlSource) setT('srcTag', ctlSource); t.hidden = !trimE; if (trimE) setT('trimTag', `TRIM ${trimE > 0 ? '+' : '−'}${Math.abs(Math.round(trimE * 100))} %`); }
   if (world.on && inValley()) setT('satCredit', worldCredit());
   setT('rVs', num(st.baroVs));
+  { const a = $('airTag'), v = airUp.now, show = Math.abs(v) > 0.25 && !st.onGround && !replay.on; a.hidden = !show; if (show) setT('airTag', `AIR ${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}`); }
   setT('rGs', num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
   setT('rHome', aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--'));
   setT('rBatt', num(st.fcVolts, 2));
@@ -3271,7 +3301,7 @@ function frame(now) {
   else if (sim && !booting && !paused && !document.hidden && !unpowered && !noPicture()) {
     let steps = 0;
     if (st?.crashed) sim.crash();                    // a wreck stays down: with the throttle up it bounced and flew on, and the readouts climbed
-    sim.sticks(tx); brakes(dtS);
+    sim.sticks(tx); brakes(dtS); stepLift(dtS);
     if (sim.tx) sim.tx.input(tx);                    // the real transmitter reads the same sticks on its ADC/pins
     if (world.on && st) {                            // real ground under the aircraft: terrain or a roof; walls and hillsides = a crash
       const { P } = viewScale(), O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P);
