@@ -84,9 +84,7 @@ function unit(ground) {
     ['Status light (red / green LED)', 'Status light', light(), [6, TOP, 28], [1, 3, 5]],
   ];
   if (ground) list.push(
-    ['OLED screen (where the aircraft is)', 'OLED screen', (() => { const g = new THREE.Group(), o = offModel({ model: 'oled' }).obj; o.position.y = 9; g.add(o);
-      o.children.filter(m => Array.isArray(m.material))[1].material[2] = Object.assign(std(0xffffff, 0.4), { map: canvasTex(26, 19, (c, w, d) => {   // example values
-        c.fillStyle = '#05070a'; c.fillRect(0, 0, w, d); c.fillStyle = '#f1c21b'; c.font = '700 2px monospace'; c.fillText('link 98%  sats 9', 2, 4); c.fillStyle = '#5cc8ff'; ['position', 'h 32m  home 210m', '11.4V  fix 1s old'].forEach((t, i) => c.fillText(t, 2, 8 + i * 3.6)); }, 20) });
+    ['OLED screen (where the aircraft is)', 'OLED screen', (() => { const g = new THREE.Group(), o = offModel({ model: 'oled', screen: ['link 98%', 'sats 9', 'h 32m  home 210m', '11.4V', 'fix 1s old'] }).obj; o.position.y = 9; g.add(o);   // example values
       return g; })(), [27, TOP, 23], [5, 6, 5]],
     ['Buzzer (link lost, battery low)', 'Buzzer', buzzer(), [2, TOP, -28], [0, 4, -4]]);
   else list.push(

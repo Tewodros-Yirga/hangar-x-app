@@ -2022,7 +2022,14 @@ body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
 @keyframes txAlarm { 50% { border-color: #ff4d4d; box-shadow: 0 0 0 1px rgba(255,77,77,.35), 0 0 22px rgba(255,77,77,.25); } }
 .tx-screen { position: relative; justify-self: center; width: fit-content; max-width: 100%; padding: 6px; border-radius: 8px; background: #000; border: 1px solid #2b2e37;
   box-shadow: inset 0 0 0 3px #08090c, inset 0 0 18px rgba(0,0,0,.9); }
-.tx-screen canvas { display: block; width: 256px; max-width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; image-rendering: crisp-edges; }
+.tx-screen { width: 100%; }
+.tx-screen canvas { display: block; width: 100%; max-width: 100%; aspect-ratio: 2 / 1; border-radius: 3px; }
+.tx-screen-btn, .tx-screen.big { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.tx-screen-btn:active canvas { filter: brightness(1.35); }
+.tx-big { position: absolute; right: -4px; top: -8px; z-index: 2; width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid rgba(241,171,21,.45); background: #0b0c10; color: var(--y); font: 600 14px/1 var(--mono); cursor: pointer; }
+.tx-big:hover { background: var(--y); color: #000; }
+.tx-screen.big { padding: 12px; border-radius: 14px; background: #000; border: 1px solid #2b2e37; box-shadow: inset 0 0 0 4px #08090c, 0 0 60px rgba(191,234,255,.12); }
+.modal.oled-modal { width: min(860px, 94vw); max-width: none; }
 .tx-screen::after { content: ''; position: absolute; inset: 6px; border-radius: 3px; pointer-events: none;
   background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 40%); box-shadow: 0 0 14px rgba(236,244,255,.06); }
 .tx-screen-tag { position: absolute; right: 8px; bottom: -8px; font: 600 8px/1 var(--mono); letter-spacing: 1.2px; padding: 2px 5px; border-radius: 4px;

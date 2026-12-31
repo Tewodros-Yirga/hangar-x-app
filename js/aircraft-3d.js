@@ -146,7 +146,7 @@ function initPlane(host) {
     if (ctrl.props) ctrl.props.forEach(p => { p.rotation.z = th; }); else ctrl.prop.rotation.z = th;
     eng.update(th);
   });
-  window.__lab = { plane: { S, get G() { return G; }, ctrl: () => ctrl, pick, soft } };
+  (window.__lab ||= {}).plane = { S, get G() { return G; }, ctrl: () => ctrl, pick, soft };
 }
 
 // --------------------------------------------------------------- 2) Engine ---

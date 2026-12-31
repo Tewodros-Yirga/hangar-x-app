@@ -2820,43 +2820,12 @@ const txUi = {
     setT('txTagSt', '');
     $('txFwTag').textContent = sim?.tx ? 'REAL FIRMWARE' : 'MODEL';
     $('txConsole').textContent = '';
-    this.drawOled(sim?.tx ? [{ big: true, x: 0, y: 12, text: 'Booting…' }] : [{ big: true, x: 0, y: 12, text: 'Model TX' }, { big: false, x: 0, y: 30, text: 'Real firmware is off:' }, { big: false, x: 0, y: 42, text: 'tick it in Power-up' }]);
+this.drawOled(sim?.tx ? '1 0 12 Booting...' : '1 0 12 Model TX\n0 0 30 Real firmware is off:\n0 0 42 tick it in Power-up');
   },
-  // 1-bit page drawn with the firmware's own U8g2 bitmap fonts (js/oled-font.js): the
-  // same pixels the real 128x64 OLED shows; top 16 rows yellow like the two-colour panels.
-  drawOled(lines, rects = []) {
-    const c = $('txOled'); if (!c) return;
-    const px = new Uint8Array(128 * 64), F = window.OLED_FONT;
-    for (const r of rects) {                           // drawBox (filled) / drawFrame (outline), e.g. the Sticks page bars
-      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-        if (x < 0 || x > 127 || y < 0 || y > 63) continue;
-        if (r.fill || y === r.y || y === r.y + r.h - 1 || x === r.x || x === r.x + r.w - 1) px[y * 128 + x] = 1;
-      }
-    }
-    for (const l of lines) {
-      const font = F && (l.big ? F.big : F.small);
-      let x = l.x;
-      for (const ch of String(l.text).replace(/…/g, '...')) {
-        const g = font && (font[ch] || font['?']);
-        if (!g) { x += l.big ? 7 : 6; continue; }
-        const [w, h, gx, gy, adv, rows] = g, top = l.y - h - gy;
-        rows.split('.').forEach((hex, r) => {
-          const v = parseInt(hex, 16), yy = top + r;
-          if (!v || yy < 0 || yy > 63) return;
-          for (let k = 0; k < w; k++) if (v & (1 << (w - 1 - k))) { const xx = x + gx + k; if (xx >= 0 && xx < 128) px[yy * 128 + xx] = 1; }
-        });
-        x += adv;
-      }
-    }
-    const ctx = c.getContext('2d');
-    const out = ctx.createImageData(128, 64), d = out.data;
-    for (let i = 0; i < 128 * 64; i++) {
-      const top = i < 16 * 128;
-      if (px[i]) { d[i * 4] = top ? 241 : 236; d[i * 4 + 1] = top ? 171 : 244; d[i * 4 + 2] = top ? 21 : 255; }
-      else { d[i * 4] = 4; d[i * 4 + 1] = 5; d[i * 4 + 2] = 8; }
-      d[i * 4 + 3] = 255;
-    }
-    ctx.putImageData(out, 0, 0);
+  // The page as the firmware drew it, pixel for pixel (js/oled-view.js); the big view too when it's open.
+  drawOled(page) {
+    const px = OledView.raster(page);
+    for (const id of ['txOled', 'txOledBig']) { const c = $(id); if (c) OledView.paint(c, px); }
   },
   update(nowMs, slow = true) {
     const t = sim?.tx, s = t ? t.state(this.s || (this.s = {})) : null, live = !paused && !unpowered && !booting && !replay.on && !noPicture();   // (standing still: a beep must not hang)
@@ -2864,7 +2833,7 @@ const txUi = {
     if (!t) return;
     if (!slow) return;
     const n = t.oledCount();
-    if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledPage(), t.oledRects ? t.oledRects() : []); }
+    if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledRaw()); }
     const r = s.red > 0, g = s.green > 0;
     setC('txLed', `fly-led ${r && g ? 'yellow' : r ? 'red' : g ? 'green' : ''}`);
     $('txArmLed').classList.toggle('on', s.led > 0);
@@ -2958,6 +2927,16 @@ if ($('simSoundBtn')) $('simSoundBtn').onclick = () => sound.toggle();
   b.addEventListener('pointerdown', down);
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, up);
 }
+// Tapping the screen = a short press of BOOT: the next page. ⤢ = the same screen, big.
+const oledTap = () => { if (!sim?.tx || paused) return; sim.tx.boot = true; setTimeout(() => { if (sim?.tx) sim.tx.boot = false; }, 170); };
+$('txScreen').onclick = oledTap;
+$('txBig').onclick = e => UI.modal({ title: 'Transmitter screen', origin: e.currentTarget, side: 'center', buttons: [{ label: 'Next page', primary: true, onClick: oledTap }, { label: 'Close', onClick: a => a.close() }],
+  build({ body }) {
+    body.closest('.modal').classList.add('oled-modal');
+    body.innerHTML = '<button type="button" class="tx-screen big" aria-label="Transmitter screen: tap for the next page"><canvas id="txOledBig" width="1024" height="512"></canvas></button><p class="hint">Drawn by the transmitter\'s real program. Your real one shows the same picture with this version on it. Tap it for the next page.</p>';
+    body.firstChild.onclick = oledTap;
+    if (sim?.tx) txUi.drawOled(sim.tx.oledRaw());
+  } });
 // Model number and binding (rc-link-new protocol 7): the same serial commands the real transmitter takes
 const txModelStep = d => {
   if (!sim?.tx) return;

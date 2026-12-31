@@ -210,11 +210,7 @@ class TxSim {
       return m ? { big: m[1] === '1', x: +m[2], y: +m[3], text: m[4] } : null;
     }).filter(Boolean);
   }
-  // Frames / filled boxes of the screen ("2|3 x y w h": the sticks page's bars).
-  oledRects() {
-    return this.cstr(this.x.tx_oled()).split('\n').map(l => /^([23]) (-?\d+) (-?\d+) (\d+) (\d+)$/.exec(l)).filter(Boolean)
-      .map(m => ({ fill: m[1] === '3', x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
-  }
+  oledRaw() { return this.cstr(this.x.tx_oled()); }          // everything on it, pictures too (js/oled-view.js draws it)
   oledCount() { return this.x.tx_oled_pages(); }
   blePages() { return { n: this.x.tx_ble_pages(), p0: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(0), 20).slice(), p1: new Uint8Array(this.x.memory.buffer, this.x.tx_ble(1), 17).slice() }; }
   state(out = {}) {

@@ -6,7 +6,7 @@
 // Case units: mm. x right, z towards the pilot, y up out of the face. The case lies on its
 // back: tray (back half) y 0..30, lid (front half) y 30..50.
 import * as THREE from 'three';
-import { offModel, boardAssembly, ownMaterials, WIRE_COLOURS, tube, canvasTex } from './solder-guide.js';
+import { offModel, boardAssembly, liveScreen, playScreen, ownMaterials, WIRE_COLOURS, tube, canvasTex } from './solder-guide.js';
 import { buildQuad, buildCessna, buildDa40 } from './quad-model.js';
 import { buildQ400 } from './q400-model.js';
 
@@ -187,6 +187,34 @@ function txItems() {
 const TX_APART = { door: [0, -4, 0], tray: [0, 0, 0], bat: [0, 6, -1], board: [0, 6, 1], radio: [2.5, 6, 0], ant: [3.5, 6, -3], pipe: [0, 13.5, 0], btn: [-2, 19, 1],
   ls: [-1.5, 19, 0], rs: [1.5, 19, 0], sw2: [-2, 19, -1], sw3: [-0.5, 19, -1.5], sw1: [2, 19, -1], psw: [-2, 19, 1.5], oled: [0, 19, 1.5], tag: [0, 19, -2], fin: [2, 19, 1.5], lid: [0, 30, 0] };
 
+// The little screen, floating big above the case: live, turned to the viewer, tap = next page.
+function screenHologram() {
+  const g = new THREE.Group(), W = 13, H = 6.5, C = 0x7fd4ff, base = new THREE.Vector3(0, 4.85, 3.75);
+  g.position.set(0, 13.5, -9); g.userData.helper = true;
+  const face = new THREE.Group(); g.add(face);
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: liveScreen(), toneMapped: false, transparent: true, opacity: 0.94, side: THREE.DoubleSide }));
+  pic.userData.oledScreen = true; pic.renderOrder = 6; face.add(pic);
+  const w = W / 2 + 0.35, h = H / 2 + 0.35, k = 0.9, seg = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) seg.push(sx * w, sy * h, 0, sx * (w - k), sy * h, 0, sx * w, sy * h, 0, sx * w, sy * (h - k), 0);
+  const corners = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)), new THREE.LineBasicMaterial({ color: 0xf1ab15 })); corners.renderOrder = 7; face.add(corners);
+  // the beam: four thin sheets of light from the real screen up to the floating one
+  const beam = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: C, vertexColors: true, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const pos = new THREE.Float32BufferAttribute(new Float32Array(8 * 3), 3), col = new Float32Array(24).fill(1); col.fill(0.12, 12);
+  beam.geometry.setAttribute('position', pos); beam.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  beam.geometry.setIndex([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]); beam.frustumCulled = false; beam.renderOrder = 5; g.add(beam);
+  for (const o of [pic, corners, beam]) o.userData.helper = true;
+  const v = new THREE.Vector3(), low = [[-1.15, 0.58], [1.15, 0.58], [1.15, -0.58], [-1.15, -0.58]], high = [[-W / 2, -H / 2], [W / 2, -H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]];
+  // (before the first mesh of the group is drawn; the matrices are refreshed by hand)
+  pic.onBeforeRender = (r, s, cam) => { playScreen(); face.quaternion.copy(cam.quaternion); g.updateMatrixWorld(true); pic.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, pic.matrixWorld); };
+  beam.onBeforeRender = (r, s, cam) => {
+    face.quaternion.copy(cam.quaternion); g.updateMatrixWorld(true);
+    low.forEach(([x, z], i) => pos.setXYZ(i, base.x + x - g.position.x, base.y - g.position.y, base.z - z * 0.95 - g.position.z));
+    high.forEach(([x, y], i) => { v.set(x, y, 0).applyQuaternion(face.quaternion); pos.setXYZ(4 + i, v.x, v.y, v.z); });
+    pos.needsUpdate = true;
+  };
+  return g;
+}
+
 export function buildTransmitter() {
   const root = new THREE.Group(), parts = [];
   const put = (id, name, tag, mass, obj) => {
@@ -199,6 +227,7 @@ export function buildTransmitter() {
   // lying on its back: lift everything so the battery door rests on the ground
   put('tray', 'Case: back half (tray)', 'Back half', 90, c.tray); put('door', 'Battery door', 'Battery door', 8, c.door); put('lid', 'Case: front half (lid with the controls)', 'Front half', 85, c.lid);
   for (const it of items) put(it.id, it.name, it.tag, it.mass, it.obj);
+  root.add(screenHologram());
   return { root, parts };
 }
 // Quad and planes: the frame from quad-model.js with the real boards on it

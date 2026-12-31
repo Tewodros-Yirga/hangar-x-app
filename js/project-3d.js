@@ -466,6 +466,8 @@ function closeInspector() {
   refreshThumbs();
 }
 
+// The transmitter's floating screen, while it shows
+const floatScreens = () => { const l = []; model.root.traverseVisible(o => { if (o.userData.oledScreen && o.userData.helper) l.push(o); }); return l; };
 // Raycast part click-to-highlight inside Fullscreen Inspector
 const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
 let downPos = null;
@@ -479,16 +481,19 @@ if (renderer) {
     raycaster.setFromCamera(pointer, camera);
     const meshes = [];
     model.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.helper && !o.parent?.userData?.helper) meshes.push(o); });
+    if (raycaster.intersectObjects(floatScreens(), false).length) { UI.toast(`Screen page: ${OledView.film.next()}`, 1400); return; }
     const hits = raycaster.intersectObjects(meshes.filter(m => !(selectedPart && subAmt > 0.02) || isIn(m, selectedPart)), false);
     if (!hits.length) { clearSelection(); return; }
+    const glow = hits[0].object.userData.oledScreen;          // the screen: a tap shows its next page
     let node = hits[0].object;
     while (node && !node.userData.partName && node.parent) node = node.parent;
     if (!node || !node.userData.partName) { clearSelection(); return; }
     if (node === selectedPart) {                               // same part again: name the piece
-      $('p3dPartWeight').textContent = pieceOf(hits[0].object) || ($('p3dPartWeight').dataset.mass || '');
+      $('p3dPartWeight').textContent = glow ? `Page: ${OledView.film.next()} · tap for the next one` : pieceOf(hits[0].object) || ($('p3dPartWeight').dataset.mass || '');
       return;
     }
     selectPart(node, hits[0].object);
+    if (glow) $('p3dPartWeight').textContent = `Page: ${OledView.film.next()} · tap for the next one`;
   });
 }
 
@@ -577,6 +582,7 @@ window.addEventListener('resize', () => {
 
 // Initial crisp 2-up thumbnails
 refreshThumbs();
+if (window.OledView) OledView.film.load().then(() => { if (modal.hidden) refreshThumbs(); });   // the screen lights up once its pages are here
 // Testing / automation: select a part by (the start of) its name, like a click would
 function selectByName(name) {
   const b = baseParts.find(p => p.obj.userData.partName.startsWith(name));

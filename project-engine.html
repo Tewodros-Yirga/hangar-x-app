@@ -68,10 +68,14 @@
         <div class="fl-facts" id="flFacts" hidden></div>
       </div>
       <div class="fl-quick"><span class="hint">Try</span><button class="eng-chip" type="button" data-fleet="c172,q400,b738,a380">Cessna to A380</button><button class="eng-chip" type="button" data-fleet="cricri,rv7,c172,da40,sr22">Small airplanes</button><button class="eng-chip" type="button" data-fleet="flyer,spirit,spitfire,concorde,sr71">Famous ones</button><button class="eng-chip" type="button" data-fleet="r22,h125,uh60,ch47,mi26">Helicopters</button></div>
-      <div class="fl-cmp proj-table-wrap" id="flCmp" hidden></div>
-      <div class="fl-bar"><input type="search" id="flFind" placeholder="Find: Cessna, kit, turboprop…" aria-label="Find an aircraft" autocomplete="off"><select id="flSort" aria-label="Sort by"></select></div>
-      <div class="eng-chips" id="flGroups" role="group" aria-label="Kinds"></div>
-      <div class="fl-grid" id="flGrid"></div>
+      <div class="fl-cbar" id="flCbar" hidden></div>
+      <div class="fl-reel"><div class="fl-strip" id="flStrip" role="group" aria-label="Aircraft"></div><button class="btn primary fl-all" type="button" id="flAll">Browse all</button></div>
+      <div id="flBrowse" hidden>
+        <div class="fl-bar"><input type="search" id="flFind" placeholder="Find: Cessna, kit, turboprop…" aria-label="Find an aircraft" autocomplete="off"><select id="flSort" aria-label="Sort by"></select></div>
+        <div class="eng-chips" id="flGroups" role="group" aria-label="Kinds"></div>
+        <div class="fl-grid" id="flGrid"></div>
+      </div>
+      <div id="flCmpBox" hidden><div class="fl-cmp proj-table-wrap" id="flCmp"></div></div>
       <p class="hint">The models are simplified. Length, span, height and wing area are real where they are known; body width and propeller size are estimates.</p>
     </section>
 
@@ -152,7 +156,8 @@
       <p class="eng-cap">The yellow front spar carries the bending. The round nose skin and spar form a closed tube that stops the wing from twisting. Blue is the fuel tank.</p>
     </section>
 
-    <section class="dz-card proj-card proj-road-card" id="roadmap">
+    <div class="pop-row">
+    <section class="dz-card proj-card proj-road-card" id="roadmap" data-pop="Six stages, from this page to a first own airplane. Tick them off as you go.">
       <div class="dz-card-head"><h3>Your road to a real airplane</h3><span class="pill" id="engRoadCount"></span></div>
       <ul class="eng-road" id="engRoad"></ul>
       <div class="proj-parts-bar" style="margin-top:10px">
@@ -162,10 +167,11 @@
       </div>
     </section>
 
-    <section class="dz-card proj-card eng-safety" id="safety">
+    <section class="dz-card proj-card eng-safety" id="safety" data-pop="Papers, inspections and test flying: what has to be right first.">
       <div class="dz-card-head"><h3>Before anyone flies in one</h3></div>
       <div class="eng-safety-grid" id="engSafety"></div>
     </section>
+    </div>
     </div>
 
     <div class="lab-ch" data-ch="engines">
@@ -271,7 +277,7 @@
       <p class="eng-cap">Blue on the wing = suction, red = pressure. Blue dots move faster, orange dots slower. The flow is calculated for a perfect fluid; the stall picture is simplified, and the kilograms are an estimate for a Cessna-size wing at sea level.</p>
     </section>
 
-    <section class="dz-card proj-card" id="lab">
+    <section class="dz-card proj-card" id="lab" data-pop="Balance, takeoff, thin air and turns, from the handbook. Change a number and see what happens.">
       <div class="dz-card-head"><h3>Do the numbers: Cessna 172S</h3></div>
       <div class="eng-calc-grid">
         <div class="eng-calc">
@@ -448,7 +454,7 @@
       <p class="eng-cap">Times, heights and speeds are typical for a Falcon 9 going to a low orbit. The way between the steps is simplified.</p>
     </section>
 
-    <section class="dz-card proj-card" id="compareAll">
+    <section class="dz-card proj-card" id="compareAll" data-pop="How each one stays up, steers and gets its power, side by side.">
       <div class="dz-card-head"><h3>Airplane, helicopter, rocket, satellite</h3></div>
       <div class="proj-table-wrap">
         <table class="proj-table">
@@ -601,6 +607,7 @@
   <script src="js/project-engine-data.js"></script>
   <script src="js/lab-chapters.js"></script>
   <script src="js/project-engine.js"></script>
+  <script src="js/lab-pop.js"></script>
   <script src="js/avionics-bus.js"></script>
   <script src="js/aircraft-library-data.js"></script>
   <script type="module" src="js/fleet-3d.js"></script>

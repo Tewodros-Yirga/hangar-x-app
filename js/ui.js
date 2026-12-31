@@ -62,7 +62,7 @@ const UI = (() => {
       for (const b of buttons) {
         const btn = el('button', 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger-solid' : ''), b.label);
         btn.type = 'button';
-        btn.onclick = () => b.onClick(api);
+        btn.onclick = () => (b.onClick ? b.onClick(api) : close(b.value ?? null));
         foot.appendChild(btn);
       }
       function onKey(e) {

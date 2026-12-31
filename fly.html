@@ -214,7 +214,8 @@
         <h3><span class="rc-only">Transmitter</span><span class="big-only">Controls</span> <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
         <div class="tx-face rc-only" id="txFace">
           <div class="tx-screen">
-            <canvas id="txOled" width="128" height="64" aria-label="Transmitter status screen (drawn by its real firmware)"></canvas>
+            <button type="button" class="tx-screen-btn" id="txScreen" title="Tap = next page (like the BOOT button)" aria-label="Transmitter screen: tap for the next page"><canvas id="txOled" width="640" height="320" aria-label="Transmitter status screen (drawn by its real firmware)"></canvas></button>
+            <button type="button" class="tx-big" id="txBig" aria-label="Show the screen big" title="Show it big">⤢</button>
             <span class="tx-screen-tag" id="txFwTag">REAL FIRMWARE</span>
           </div>
           <div class="tx-dash">
@@ -393,6 +394,7 @@
   <script src="js/instruments.js"></script>
   <script src="js/cockpit-panel.js"></script>
   <script src="js/oled-font.js"></script>
+  <script src="js/oled-view.js"></script>
   <script src="js/quad-source.js"></script>
   <script src="js/callouts.js"></script>
   <script src="js/aircraft-library-data.js"></script>

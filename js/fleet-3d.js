@@ -16,7 +16,8 @@ const power = a => { const e = a.eng; if (!e.n || e.type === 'none') return 'Non
 const ROWS = [
   ['seats', 'People on board', a => a.seats, v => num(v)], ['len', 'Length', a => a.len, v => `${num(v, 1)} m`], ['span', 'Wingspan', a => a.span, v => `${num(v, 1)} m`], ['height', 'Height', a => a.height, v => `${num(v, 1)} m`], ['area', 'Wing area', a => a.area, v => `${num(v, 1)} m²`],
   ['empty', 'Empty weight', a => a.empty, kg], ['mtow', 'Heaviest takeoff', a => a.mtow, kg], ['load', 'Weight on each m² of wing', a => a.area && a.mtow && a.group !== 'heli' ? a.mtow / a.area : null, v => `${num(v)} kg`],
-  ['cruise', 'Cruise speed', a => a.cruise, v => `${num(v)} km/h`], ['vmax', 'Top speed', a => a.vmax, v => `${num(v)} km/h`], ['stall', 'Stall speed', a => a.stall, v => `${num(v)} km/h`], ['vne', 'Never faster than', a => a.vne, v => `${num(v)} km/h`],
+  ['cruise', 'Cruise speed', a => a.cruise, v => `${num(v)} km/h`], ['vmax', 'Top speed', a => a.vmax, v => `${num(v)} km/h`], ['stall', 'Stall speed', a => a.stall, v => `${num(v)} km/h`], ['vne', 'Never faster than', a => (a.vmax && a.vne < a.vmax ? null : a.vne),   // (jets give it as indicated speed: not comparable)
+    v => `${num(v)} km/h`],
   ['climb', 'Climb', a => a.climb, v => `${num(v, 1)} m/s`], ['ceil', 'Highest', a => a.ceil, v => `${num(v)} m`], ['range', 'Range', a => a.range, v => `${num(v)} km`],
 ];
 const ROW = Object.fromEntries(ROWS.map(r => [r[0], r]));
@@ -30,6 +31,8 @@ function filter() {
   const get = k === 'name' ? null : k === 'year' ? a => a.year : ROW[k][2];
   list = [...list].sort((a, b) => get ? (get(b) ?? -1) - (get(a) ?? -1) : a.name.localeCompare(b.name)); if (k === 'year') list.reverse();
   $('flCount').textContent = `${list.length} of ${DATA.length}`;
+  $('flStrip').innerHTML = list.map(a => `<button type="button" class="fl-mini${a.id === cur ? ' on' : ''}" data-id="${a.id}" title="${esc(a.name)}"><i class="fl-pic" style="${pic(a)}"></i><span>${esc(a.name)}</span></button>`).join('') || '<p class="hint">Nothing found.</p>';
+  $('flAll').textContent = `Browse all ${DATA.length}`;
   $('flGrid').innerHTML = list.map(a => { const v = k === 'name' ? `${num(a.span, 1)} m ${a.group === 'heli' ? 'rotor' : 'span'} · ${people(a)}` : k === 'year' ? `First flew ${a.year ?? 'not given'}` : `${ROW[k][1]}: ${get(a) == null ? 'not given' : ROW[k][3](get(a))}`;
     return `<div class="fl-card${a.id === cur ? ' on' : ''}" data-id="${a.id}"><button type="button" class="fl-open" aria-label="Show the ${esc(a.name)} in 3D"><i class="fl-pic" style="${pic(a)}"></i><b>${esc(a.name)}</b><small>${esc(v)}</small></button><button type="button" class="fl-add" aria-pressed="${pack.includes(a.id)}" aria-label="Compare the ${esc(a.name)}" title="Compare">${pack.includes(a.id) ? '✓' : '+'}</button></div>`; }).join('') || '<p class="hint">Nothing found. Try another word.</p>';
 }
@@ -41,14 +44,17 @@ const pic = a => { const i = DATA.indexOf(a), n = Math.ceil(DATA.length / 8) - 1
 function facts() {
   const a = byId(cur), max = {}; for (const [k, , get] of ROWS) max[k] = Math.max(...DATA.map(x => get(x) || 0));
   const bar = (k, v) => `<i style="--w:${(Math.sqrt(v / max[k]) * 100).toFixed(1)}%"></i>`;
-  const at = list.findIndex(x => x.id === cur);
+  const at = list.findIndex(x => x.id === cur), strip = $('flStrip');
+  strip.querySelectorAll('.fl-mini').forEach(b => { const on = b.dataset.id === cur; b.classList.toggle('on', on); if (on) strip.scrollTo({ left: b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2, behavior: still ? 'auto' : 'smooth' }); });
   $('flName').innerHTML = `<small>${esc(GROUPS[a.group] || '')}${a.year ? ` · first flew ${a.year}` : ''}${at < 0 ? '' : ` · ${at + 1} / ${list.length}`}</small><b>${esc(a.name)}</b><span>${esc(a.note || '')}</span>`;
   // the figures that matter, as dials (square-root scale: a Cessna and an A380 share it)
   $('flDials').innerHTML = [['cruise', 'Cruise'], ['span', a.group === 'heli' ? 'Rotor' : 'Wingspan'], ['mtow', 'Takeoff weight'], ['seats', 'People'], ['range', 'Range'], ['climb', 'Climb'], ['vmax', 'Top speed'], ['ceil', 'Highest']].filter(([k]) => ROW[k][2](a) != null).slice(0, 5).map(([k, n]) => { const v = ROW[k][2](a), t = String(ROW[k][3](v)).split(' '); return `<div class="fl-dial"><svg viewBox="0 0 80 80" aria-hidden="true"><path class="t" d="M16.7 63.3A33 33 0 1 1 63.3 63.3"/><path class="v" pathLength="100" d="M16.7 63.3A33 33 0 1 1 63.3 63.3" style="--v:${Math.max(3, Math.sqrt(v / max[k]) * 100).toFixed(1)}"/></svg><b>${t[0]}</b><em>${t[1] || ''}</em><span>${n}</span></div>`; }).join('');
   $('flFacts').innerHTML = `<p class="fl-note"><b>${esc(a.name)}</b> ${esc(a.variant && a.variant !== a.name ? a.variant : '')}</p><dl>${[['First flight', a.year ?? null], ['Smallest crew', a.crew ?? null], ['Engine', power(a)], ['Engine name', a.eng.name || (a.eng.n ? null : '')], ['Made of', a.struct]].filter(x => x[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${v == null ? '<em>not given</em>' : esc(v)}</dd></div>`).join('')}${ROWS.map(([k, n, get, f]) => { const v = get(a); return k === 'load' && v == null ? '' : `<div class="fl-r"><dt>${k === 'span' && a.group === 'heli' ? 'Rotor diameter' : k === 'area' && a.group === 'heli' ? 'Rotor disc area' : k === 'seats' && ['jet', 'utility'].includes(a.group) && a.seats > 18 ? 'Passengers' : n}</dt><dd>${v == null ? '<em>not given</em>' : f(v)}</dd>${v == null ? '' : bar(k, v)}</div>`; }).join('')}</dl>${a.flag ? `<p class="fl-flag"><b>About these figures:</b> ${esc(a.flag)}</p>` : ''}<p class="hint">Facts: <a href="${esc(a.src)}" target="_blank" rel="noopener">Wikipedia</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>. For learning, never for flying.</p>`;
 }
 function table() {
-  const A = pack.map(byId); $('flCmp').hidden = !A.length; $('flPack').textContent = A.length ? `Side by side (${A.length})` : 'Side by side'; $('flPack').disabled = A.length < 2; $('flPack').hidden = A.length < 2;
+  const A = pack.map(byId), bar = $('flCbar'); bar.hidden = !A.length;
+  bar.innerHTML = `<span class="hint">Compare</span>${A.map(a => `<button type="button" class="eng-chip" data-x="${a.id}" aria-label="Remove ${esc(a.name)}">${esc(a.name)} ×</button>`).join('')}${A.length > 1 ? '<button type="button" class="btn sm primary" data-nums>All numbers</button>' : '<span class="hint">pick one more</span>'}`;
+  $('flPack').textContent = A.length ? `Side by side (${A.length})` : 'Side by side'; $('flPack').disabled = A.length < 2; $('flPack').hidden = A.length < 2;
   if (!A.length) return;
   $('flCmp').innerHTML = `<table class="proj-table"><thead><tr><th></th>${A.map(a => `<th>${esc(a.name)} <button type="button" class="fl-x" data-x="${a.id}" aria-label="Remove ${esc(a.name)}">×</button></th>`).join('')}</tr></thead><tbody><tr><th>Engine</th>${A.map(a => `<td>${esc(power(a))}</td>`).join('')}</tr>${ROWS.map(([, n, get, f]) => { const v = A.map(get), m = Math.max(...v.map(x => x ?? 0)); return `<tr><th>${n}</th>${v.map(x => `<td>${x == null ? '<em>not given</em>' : `${f(x)}<i class="fl-b" style="--w:${(x / m * 100).toFixed(0)}%"></i>`}</td>`).join('')}</tr>`; }).join('')}</tbody></table><p class="hint">Facts: Wikipedia, CC BY-SA. Open one aircraft for its page and for notes about its figures.</p>`;
 }
@@ -105,7 +111,7 @@ function init(host) {
   S.controls.addEventListener('start', () => { S.controls.autoRotate = false; });
   S.run(dt => { marks.rotation.y += dt * (still ? 0 : 0.06); if (grow) { grow.z -= grow.v * Math.min(dt, 0.05); cut.constant = -grow.z; sheet.position.z = grow.z; sheet.material.opacity = 0.55 * Math.min(1, (grow.z - grow.end) / (grow.v * 0.25)); if (grow.z <= grow.end) { grow = null; cut.constant = 1e5; sheet.visible = false; } } if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
   view3 = { S, one, side, get mode() { return mode; }, get mods() { return mods; }, sit };
-  one(true); filter(); table();
+  filter(); one(true); table();
   (window.__lab ||= {}).fleet = { show, view: view3, compare: ids => { pack = ids; filter(); table(); side(); } };
 }
 function show(id) { cur = id; view3?.one(); }
@@ -117,13 +123,21 @@ $('flFind').oninput = filter; $('flSort').onchange = filter;
 $('flGrid').onclick = e => {
   const c = e.target.closest('.fl-card'); if (!c || !view3) return; const id = c.dataset.id;
   if (e.target.closest('.fl-add')) { if (pack.includes(id)) pack = pack.filter(x => x !== id); else if (pack.length >= 5) { UI.toast('Five at a time is the most.'); return; } else pack.push(id); const b = c.querySelector('.fl-add'), on = pack.includes(id); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : '+'; table(); if (view3.mode === 'side') { if (pack.length > 1) view3.side(); else view3.one(); } return; }
-  show(id); $('fleet').scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+  show(id); browse?.close(); $('fleet').scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+};
+$('flStrip').onclick = e => { const b = e.target.closest('[data-id]'); if (b) show(b.dataset.id); };
+// all of them, in their own window
+let browse = null;
+$('flAll').onclick = e => {
+  labPop($('flBrowse'), { title: 'Aircraft library', origin: e.currentTarget, buttons: [{ label: 'Show side by side', primary: true, onClick: m => { if (pack.length < 2) return UI.toast('Pick two or more with +'); m.close(); if (view3?.mode !== 'side') view3?.side(); } }, { label: 'Close' }] });
+  const box = $('flBrowse').closest('.modal'); browse = { close: () => [...box.querySelectorAll('.modal-foot button')].pop().click() };
+  requestAnimationFrame(() => $('flGrid').querySelector('.on')?.scrollIntoView({ block: 'center' }));
 };
 $('flMore').onclick = () => { const f = $('flFacts'); f.hidden = !f.hidden; $('flMore').setAttribute('aria-pressed', String(!f.hidden)); };
 $('flHero').addEventListener('keydown', e => { if (e.target.closest('input,select')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else return; e.preventDefault(); });
 $('flPack').onclick = () => { if (view3.mode === 'side') view3.one(); else view3.side(); };
 $('flFacts').onclick = e => { const b = e.target.closest('[data-show]'); if (b) show(b.dataset.show); };
-$('flCmp').onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; pack = pack.filter(x => x !== b.dataset.x); filter(); table(); if (view3.mode === 'side') { if (pack.length > 1) view3.side(); else view3.one(); } };
+$('flCbar').onclick = $('flCmp').onclick = e => { if (e.target.closest('[data-nums]')) return labPop($('flCmpBox'), { title: 'Side by side', origin: e.target }); const b = e.target.closest('[data-x]'); if (!b) return; pack = pack.filter(x => x !== b.dataset.x); filter(); table(); if (view3.mode === 'side') { if (pack.length > 1) view3.side(); else view3.one(); } };
 const step = d => { const i = list.findIndex(a => a.id === cur); show((list[(i + d + list.length) % list.length] || DATA[0]).id); };
 $('flPrev').onclick = () => step(-1); $('flNext').onclick = () => step(1);
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-fleet]'); if (!b) return; e.preventDefault(); const go = () => { if (!view3) return setTimeout(go, 120); const ids = b.dataset.fleet.split(','); if (ids.length > 1) { pack = ids; filter(); table(); view3.side(); } else show(ids[0]); }; window.labShow?.('fleet'); $('fleet').scrollIntoView(); go(); });

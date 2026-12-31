@@ -7,6 +7,8 @@
 // two different connections meet. Wires are generated per connection (shortest tree),
 // so the board can only be wired the way the schematic says.
 import * as THREE from 'three';
+import './oled-font.js';
+import './oled-view.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { SCHEMATIC_TEMPLATES, wiringNets } from './schematic-parts.js';
 import { mountScene, mountSteps } from './assembly.js';
@@ -190,7 +192,7 @@ function fcBoard(gap) {
         wires: [['PPM', ['J1', 'PPM'], 'yellow'], ['5V', ['J1', '5V'], 'red'], ['GND', ['J1', 'GND'], 'black'], ['TLM', ['J1', 'TLM'], 'blue']] },
       { id: 'gps', label: GPS, model: 'gps', at: [82, 14], name: 'GPS + compass (on its mast)',
         wires: [['VCC', ['J8', 'VCC'], 'red'], ['GND', ['J8', 'GND'], 'black'], ['TX', ['J8', 'TX'], 'blue'], ['RX', ['J8', 'RX'], 'blue'], ['SDA', ['J8', 'SDA'], 'green'], ['SCL', ['J8', 'SCL'], 'white']] },
-      { id: 'oled', label: OLED, model: 'oled', at: [70, 40], name: 'OLED screen (optional)',
+      { id: 'oled', label: OLED, model: 'oled', at: [70, 40], name: 'OLED screen (optional)', screen: ['READY', 'batt 12.40V 4.13/c', 'RX: link ok', 'baro ok  mag ok', 'GPS 12 sats FIX'],
         wires: [['GND', ['J9', 'GND'], 'black'], ['VCC', ['J9', 'VCC'], 'red'], ['SCL', ['J9', 'SCL'], 'white'], ['SDA', ['J9', 'SDA'], 'green']] },
       ...escs.map((e, i) => ({ id: `esc${i + 1}`, label: e, model: 'servo', names: ['SIG', '5V', 'GND'], at: [-14 + i * 18, 66], name: `${e} signal lead (${['front-right', 'rear-right', 'rear-left', 'front-left'][i]})`, noRed: true,
         wires: [['SIG', [`J${2 + i}`, 'S'], 'white'], ['GND', [`J${2 + i}`, '−'], 'black']] })),
@@ -1163,6 +1165,17 @@ function sensorModule(part, G) {
 }
 
 // ---------------------------------------------------------------- 3D: off-board parts (return { obj, pins: {name: Vector3 local} })
+// The lit part of a 0.96" screen. The transmitter's plays pages recorded from its real firmware
+// (js/oled-view.js); others show one page in the same layout as their own firmware.
+let liveTex = null;
+export const playScreen = () => { if (window.OledView.live.tick()) liveTex.needsUpdate = true; };
+const screenTex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const liveScreen = () => (liveTex ||= screenTex(window.OledView.live.canvas));
+function stillScreen(lines) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 384;
+  window.OledView.paint(c, window.OledView.raster(lines.map((t, i) => `${i ? 0 : 1} 0 ${[12, 26, 38, 50, 62][i]} ${t}`).join('\n')));
+  return screenTex(c);
+}
 export function offModel(o) {
   const kind = o.model, below = !!o.below;      // below: the pins point down (mounted under a lid)
   const g = new THREE.Group(), pins = {};
@@ -1171,11 +1184,10 @@ export function offModel(o) {
     case 'oled': {
       const pcb = printedBox(27, 1.6, 27.5, MAT.pcbBlue, (c, w, d) => { c.fillStyle = '#1c4fae'; c.fillRect(0, 0, w, d); c.fillStyle = '#fff'; c.font = '700 1.3px sans-serif'; c.textAlign = 'center'; ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => c.fillText(n, w / 2 + (i - 1.5) * PITCH, 4.2)); });
       pcb.position.y = 0.8; g.add(pcb);
-      const scr = printedBox(26, 1.4, 19, MAT.black, (c, w, d) => {
-        c.fillStyle = '#05070a'; c.fillRect(0, 0, w, d); c.fillStyle = '#f1c21b'; c.font = '700 2.2px monospace'; c.fillText('HANGAR-X TX', 2, 4.6);
-        c.fillStyle = '#5cc8ff'; c.font = '1.8px monospace'; c.fillText('disarmed', 2, 8.5); c.fillText('link TX 100% RX 100%', 2, 11.5); c.fillText('Ready  GPS 12', 2, 14.5);
-      });
-      scr.position.set(0, 2.3, 2.5); g.add(scr);
+      const glass = box(26, 1.4, 19, MAT.black); glass.position.set(0, 2.3, 2.5); g.add(glass);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(23, 11.5), new THREE.MeshBasicMaterial({ map: o.screen ? stillScreen(o.screen) : liveScreen(), toneMapped: false }));
+      scr.rotation.x = -Math.PI / 2; scr.position.set(0, 3.06, 2.2); g.add(scr);
+      if (!o.screen) { scr.userData.oledScreen = true; scr.onBeforeRender = playScreen; }   // only while someone can see it
       ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => pinAt(n, (i - 1.5) * PITCH, below ? -2 : 6, -12));
       break;
     }
