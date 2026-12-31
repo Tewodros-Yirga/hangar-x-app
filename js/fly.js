@@ -13,6 +13,7 @@ import { HELIPAD, RUNWAY, pavedAt } from './worldgen/ground.js';
 import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
 import { createWreck } from './wreck.js';
+import { createSimFx } from './sim-fx.js';
 import { HANGAR } from './worldgen/atc.js';
 import { BigSim } from './big-sim.js';
 import * as Fleet from './fly-fleet.js';
@@ -1106,7 +1107,8 @@ function addTrail(x, y, z) {
   trailGeo.setDrawRange(0, trailN);
   trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
 }
-function clearTrail() { trailN = 0; trailT = -1; trailGeo.setDrawRange(0, 0); }
+let fxClear = null;   // (sim-fx.js, set further down)
+function clearTrail() { fxClear?.(); trailN = 0; trailT = -1; trailGeo.setDrawRange(0, 0); }
 
 // The saved home (where the flight controller will come back to): a glowing target
 // ring with a pulse and a faint beam, only once the FC has a home.
@@ -1204,20 +1206,8 @@ const atmos = createAtmosphere(THREE, { scene, renderer, skyMesh, sun, hemi, sun
 // Landing light (planes) and the aircraft's own glow at night
 const landLight = new THREE.SpotLight(0xfff4e0, 0, 120, 0.32, 0.5, 1.2);
 landLight.position.set(0, 0.14, 0.40); landLight.target.position.set(0, -0.35, 10); quad.add(landLight, landLight.target);
-// Touchdown tire smoke puffs (only triggered on fast wheel contact, fades quickly)
-const tsN = 28, tsPos = new Float32Array(tsN * 3), tsVel = Array.from({ length: tsN }, () => [0, 0, 0]), tsLife = new Float32Array(tsN), tsGeo = new THREE.BufferGeometry();
-tsGeo.setAttribute('position', new THREE.BufferAttribute(tsPos, 3));
-const tireSmoke = new THREE.Points(tsGeo, new THREE.PointsMaterial({ color: 0xe6eaef, size: 1.8, transparent: true, opacity: 0.48, depthWrite: false, sizeAttenuation: true }));
-tireSmoke.frustumCulled = false; tireSmoke.visible = false; scene.add(tireSmoke);
-let prevTireGround = true, tsIdx = 0;
-// Wingtip condensation vortices (planes pulling high AOA / bank, or flying in mist / rain)
-const VX_N = 48, vxPos = [new Float32Array(VX_N * 3), new Float32Array(VX_N * 3)];
-const vxLines = vxPos.map(arr => {
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }));
-  l.frustumCulled = false; l.visible = false; scene.add(l); return l;
-});
-let vxFill = 0, vxFade = 0;
+// Tire smoke, skid marks, spray, wing vortices, contrails, reheat flames, helicopter downwash (sim-fx.js)
+const fx = createSimFx(THREE, scene), fxTips = [new THREE.Vector3(), new THREE.Vector3()], fxDir = new THREE.Vector3(); fxClear = fx.clear;
 // Cockpit windshield rain streaks overlay (drawn dynamically only while in cockpit + rain)
 const rainCv = document.createElement('canvas'), rainCtx = rainCv.getContext('2d');
 rainCv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none';
@@ -1963,6 +1953,7 @@ function loadAircraftModel(kind) {
   setupLife(kind);
   if (bigModel) for (const o of bigModel.moving) o.userData.ctrl = 'big';   // (moving parts stay parts)
   mergeAircraft(m.root);
+  fx.model(m.root);
   markAircraftLayer1();
 }
 // Draw calls: the RC models are built from ~100 small parts, each its own mesh — on a phone CPU that cost
@@ -2451,18 +2442,6 @@ function draw3d(dtS) {
         if (l.k === 'dome') l.m.color.setRGB(b, b * 0.89, b * 0.70); else l.m.color.setScalar(b);
       }
     }
-    // wingtip condensation vortices (high AOA / bank or humid air)
-    const vxWant = aircraft > 0 && !st.onGround && !st.crashed && st.tas > (big() ? 45 : 14) && lights.nav.length === 2 && (Math.abs(st.roll) > (big() ? 40 : 22) || (st.aoa || 0) > (big() ? 13 : 8) || atmos.mist > 0.2 || atmos.rain > 0.2);
-    vxFade += ((vxWant ? 1 : 0) - vxFade) * Math.min(1, dtS * 3);
-    if (vxFade > 0.02 && lights.nav.length === 2) {
-      if (vxFill === 0) lights.nav.forEach((n, i) => { n.getWorldPosition(_lv); const a = vxPos[i]; for (let k = 0; k < VX_N; k++) { const o = k * 3; a[o] = _lv.x; a[o + 1] = _lv.y; a[o + 2] = _lv.z; } });
-      vxFill = 1;
-      lights.nav.forEach((n, i) => {
-        const arr = vxPos[i]; arr.copyWithin(3, 0, (VX_N - 1) * 3);
-        n.getWorldPosition(_lv); arr[0] = _lv.x; arr[1] = _lv.y; arr[2] = _lv.z;
-        vxLines[i].visible = true; vxLines[i].material.opacity = 0.32 * vxFade; vxLines[i].geometry.attributes.position.needsUpdate = true;
-      });
-    } else { vxFill = 0; vxLines[0].visible = vxLines[1].visible = false; }
     // windshield rain streaks inside cockpit
     if (!rainCv.parentElement && renderer?.domElement?.parentElement) renderer.domElement.parentElement.appendChild(rainCv);
     if (cam === 'cockpit' && atmos.rain > 0.05) {
@@ -2487,20 +2466,14 @@ function draw3d(dtS) {
       }
       rainCtx.stroke(); rainCtx.restore();
     } else if (rainCv.style.display !== 'none') rainCv.style.display = 'none';
-    if (aircraft > 0 && !prevTireGround && st.onGround && !st.crashed && st.tas > 6) {
-      for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
-        const i = tsIdx++ % tsN, wx = quad.position.x + Math.cos(h) * side * (big() ? 0.06 : 0.14) * S, wz = quad.position.z + Math.sin(h) * side * (big() ? 0.06 : 0.14) * S;
-        tsPos.set([wx + (Math.random() - 0.5) * 0.4, quad.position.y + 0.12 * S / 3, wz + (Math.random() - 0.5) * 0.4], i * 3);
-        tsVel[i] = [(Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4]; tsLife[i] = 1.1;
-      }
+    {
+      const two = lights.nav.length === 2; if (two) lights.nav.forEach((n, i) => n.getWorldPosition(fxTips[i]));
+      const q = quad.position, plane = aircraft > 0, span = bigModel?.heli ? bigModel.info.spec.R * 2 : two ? fxTips[0].distanceTo(fxTips[1]) : 0.45 * S, at = world.on ? world.groundAt(q.x, q.z, q.y, true) : null, gnd = at ? at.ground : 0, damp = Math.max(atmos.mist, atmos.rain) > 0.2 ? 1.3 : 1;
+      fxDir.set(0, 0, 1).applyQuaternion(quad.quaternion);
+      fx.update(paused ? 0 : dtS, { plane, heli: aircraft < 0 && big(), jet: !!bigModel?.info.spec.jet, x: q.x, z: q.z, ground: gnd, agl: q.y - gnd, msl: q.y + (inValley() ? 420 : 2300), span, len: bigModel ? bigModel.info.spec.len : span * 0.75, tips: two ? fxTips : [], dir: fxDir, heading: Math.atan2(-fxDir.x, fxDir.z), speed: Math.hypot(st.vN || 0, st.vE || 0) * P, wind: [-(st.windE || 0), st.windN || 0],
+        down: !!st.onGround, crashed: !!st.crashed || wreck.on, paved: inValley() ? pavedAt(q.x, q.z, 0) : true, water: !!at?.water, wet: atmos.rain, day: 1 - atmos.night * 0.95, gold: atmos.gold || 0, power: aircraft < 0 && big() ? st.rotor || 0 : Math.max(0, (st.esc3 - 1040) / 960),
+        load: plane ? Math.max(Math.abs(st.roll) / (big() ? 48 : 36), (st.aoa || 0) / (big() ? 13 : 9.5)) * damp : 0 }, camera, renderer.domElement.height);
     }
-    prevTireGround = !!st.onGround;
-    let alive = 0;
-    for (let i = 0; i < tsN; i++) {
-      if (tsLife[i] <= 0) { tsPos[i * 3 + 1] = -1e4; continue; }
-      tsLife[i] -= dtS; alive++; tsPos[i * 3] += tsVel[i][0] * dtS; tsPos[i * 3 + 1] += tsVel[i][1] * dtS; tsPos[i * 3 + 2] += tsVel[i][2] * dtS;
-    }
-    tireSmoke.visible = alive > 0; if (alive > 0) tsGeo.attributes.position.needsUpdate = true;
   }
   if (sound.on && sound.sim) {
     const d = camera.position.distanceTo(quad.position) / S;
@@ -3378,4 +3351,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { wreck, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, get big() { return bigModel; }, Fleet, ckSwitch, coach };   // for testing
+window.__fly = { wreck, fx, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, get big() { return bigModel; }, Fleet, ckSwitch, coach };   // for testing

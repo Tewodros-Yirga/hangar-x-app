@@ -159,6 +159,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
 
   // is a small thing (within r metres) at x,y,z in the picture? (a cone around the view, with a margin for the frame it is late)
   const view = L.view = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, c: -2, sees(x, y, z, r) { const dx = x - view.x, dy = y - view.y, dz = z - view.z, d = Math.hypot(dx, dy, dz); return d < r + 6 || dx * view.fx + dy * view.fy + dz * view.fz > d * view.c - r; } };
+  let gl4 = [], sunP = new THREE.Vector4(); const glowSize = (w, h) => { if (gl4[0]?.width === w && gl4[0]?.height === h) return; gl4.forEach(t => t.dispose()); const mk = k => new THREE.WebGLRenderTarget(Math.max(2, w >> k), Math.max(2, h >> k), { type: THREE.HalfFloatType, depthBuffer: false }); gl4 = [mk(0), mk(0), mk(2), mk(2), mk(1)]; };
   let keep = [], keepCut = true, sf = 0, actor = null; const JP = new THREE.Matrix4(), QV = new THREE.Matrix4(), CV = new THREE.Matrix4(), IV = new THREE.Matrix4(), AM = new THREE.Matrix4(), AI = new THREE.Matrix4(), lastP = new THREE.Vector3(1e9, 0, 0), aP = new THREE.Vector3();
   let dbusy = 0, frame = 0, scan = 0, last = 0, colour = null, small = null, hist = [], fr = 0, cut = true; const PV = new THREE.Matrix4(); const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), L.comp), qs = new THREE.Scene(), qc = new THREE.Camera(), size = new THREE.Vector2(); quad.frustumCulled = false; qs.add(quad);
   return {
@@ -168,7 +169,7 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
     async elevationAt() { return G.FIELD_ELEV; }, elevationField: () => G.FIELD_ELEV,
     async enable() { const w = ++want; await load(); if (w !== want) return false; /* another place was picked meanwhile */ on = true; root.visible = true; return true; },
     disable() { want++; on = false; root.visible = false; keepCut = true; cut = true; last = 0; },
-    resetRenderTargets() { U.uLS.value = L.dummyD; U.uLon.value = 0; colour?.depthTexture?.dispose(); colour?.dispose(); colour = null; small?.dispose(); small = null; hist.forEach(t => t.dispose()); hist = []; keep.forEach(t => t.dispose()); keep = []; sRT.depthTexture?.dispose(); sRT.dispose(); sRT = mkSRT(quality() === 'medium' ? 1024 : 2048); U.uLSSz.value = sRT.width; dirtyShadow = true; cut = keepCut = true; },
+    resetRenderTargets() { U.uLS.value = L.dummyD; U.uLon.value = 0; colour?.depthTexture?.dispose(); colour?.dispose(); colour = null; small?.dispose(); small = null; hist.forEach(t => t.dispose()); hist = []; keep.forEach(t => t.dispose()); keep = []; gl4.forEach(t => t.dispose()); gl4 = []; sRT.depthTexture?.dispose(); sRT.dispose(); sRT = mkSRT(quality() === 'medium' ? 1024 : 2048); U.uLSSz.value = sRT.width; dirtyShadow = true; cut = keepCut = true; },
     setNight(k) { U.uNight.value = k; traffic?.night(k); field?.night(k); },
     get atc() { return air?.atc; }, get air() { return air; }, get life() { return { traffic, people, apron, metro, land, sights, jets, coast, boats: life }; }, get under() { return under; }, maskAt,
     groundAt(x, z, y, probe) { if (y != null && !probe) /* (probe: only looking, e.g. for a camera) */ { you.x = x; you.y = y; you.z = z; } const t = ground.heightAt(x, z), b = buildingAt(x, z), w = b ? -1e9 : water(x, z), r = b ? { ground: Math.max(t, b.top), terrain: t, roof: b.top, building: b } : { ground: Math.max(t, w, roadAt(x, z, y) ?? -1e9), terrain: t, roof: null, building: null }; r.water = !b && t < w - .3 && r.ground === w; if (y != null && !probe) r.obstacle = field?.hit(x, z, y) || rail?.hit(x, z, y) || apron?.hit(x, z, y) || air?.hit(x, z, y) || metro?.hit(x, z, y) || land?.hit(x, z, y) || sights?.hit(x, z, y) || coast?.hit(x, z, y) || life?.hit(x, z, y) || treeAt(x, z, y) || (!b && y < w + .1 && t < w - .3 ? { name: 'the water' } : null); return r; },
@@ -220,7 +221,18 @@ export function createValley(THREE, { scene, renderer, quality, ultra = () => fa
         if (actor) { actor.updateMatrixWorld(); S.uMa.value.copy(QV).multiply(AM).multiply(AI.copy(actor.matrixWorld).invert()).multiply(IV); AM.copy(actor.matrixWorld); aP.setFromMatrixPosition(AM); S.uAc.value.set(aP.x, aP.y, aP.z, actor.userData.steadyR || 0); } else S.uAc.value.w = 0;
         S.tC.value = colour.texture; S.tK.value = hist[0].texture; S.tH.value = keep[0].texture; S.tD.value = colour.depthTexture; S.uIP.value = c.uIP.value; S.uCW.value = c.uCW.value; S.uPx.value.set(1 / size.x, 1 / size.y); S.uLo.value.set(1 / lw, 1 / lh); S.uJit.value.set(jx, jy); S.uK.value = keepCut ? 1 : 1 - Math.pow(1 - (T.keep || .1), Math.min(1.25, Math.max(.5, (fz.dt || .0167) * 60))); keepCut = false; quad.material = L.steady; renderer.setRenderTarget(keep[1]); renderer.render(qs, qc); keep.reverse(); QV.copy(CV);
       } else keepCut = true;
-      C.uDone.value = steady || !T.cloud ? 1 : 0; C.tC.value = steady ? keep[0].texture : colour.texture; if (hist[0]) C.tK.value = hist[0].texture; C.tD.value = colour.depthTexture; C.uIP.value = c.uIP.value; C.uCW.value = c.uCW.value; C.uPx.value.set(1 / size.x, 1 / size.y); quad.material = L.comp; renderer.setRenderTarget(null); renderer.render(qs, qc); renderer.shadowMap.autoUpdate = a;
+      C.uDone.value = steady || !T.cloud ? 1 : 0; C.tC.value = steady ? keep[0].texture : colour.texture; if (hist[0]) C.tK.value = hist[0].texture; C.tD.value = colour.depthTexture; C.uIP.value = c.uIP.value; C.uCW.value = c.uCW.value; C.uPx.value.set(1 / size.x, 1 / size.y); C.uGl.value = 0; if (T.glow !== 0 && (ultra() || quality() === 'high')) shine(camera, C); quad.material = L.comp; renderer.setRenderTarget(null); renderer.render(qs, qc); renderer.shadowMap.autoUpdate = a;
+  }
+  function shine(camera, C) {
+    const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qs, qc); }, k = L.glow, p = k.pick.uniforms, b = k.blur.uniforms, j = k.join.uniforms, day = U.uDay.value;
+    glowSize(size.x >> 2, size.y >> 2); const [A, B, S, Q, O] = gl4;
+    p.tC.value = C.tC.value; p.tK.value = C.tK.value; p.tD.value = C.tD.value; p.uDone.value = C.uDone.value; p.uPx.value.set(1 / size.x, 1 / size.y); p.uLim.value = .95 + 1.65 * day; pass(k.pick, A);
+    const blur = (from, to, x, y) => { b.t.value = from.texture; b.uD.value.set(x / to.width, y / to.height); pass(k.blur, to); };
+    blur(A, B, 1, 0); blur(B, A, 0, 1); blur(A, S, 1, 0); blur(S, Q, 0, 1); blur(Q, S, 1.8, 0); blur(S, Q, 0, 1.8);
+    // where the sun stands in the picture (outside or behind: no rays)
+    sunP.set(U.uSun.value.x, U.uSun.value.y, U.uSun.value.z, 0).applyMatrix4(camera.matrixWorldInverse); const front = sunP.z < -.05; sunP.applyMatrix4(camera.projectionMatrix); const sx = sunP.x / sunP.w, sy = sunP.y / sunP.w, seen = front && T.rays !== 0 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sx), Math.abs(sy)) - .9) / .8) : 0;
+    j.uS.value.set(sx * .5 + .5, sy * .5 + .5, seen * smooth(-.02, .03, U.uSun.value.y) * (1 - U.uOver.value)); j.uRay.value.copy(U.uSunC.value).multiplyScalar(.13 + .27 * U.uGold.value); j.uAs.value = size.x / size.y; j.tA.value = A.texture; j.tB.value = Q.texture; pass(k.join, O);
+    C.tG.value = O.texture; C.uGx.value.set(1 / O.width, 1 / O.height); C.uGl.value = 1;
   }
   function water(x, z) { return G.lakeIn(x, z) > 0 || (z < 13000 && G.riverDist(x, z) < G.riverHalf(z)) ? G.waterLevel(z) : -1e9; }
 }
