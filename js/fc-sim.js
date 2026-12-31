@@ -206,7 +206,7 @@ class TxSim {
   // Text lines of the screen ("0|1 x y text"; 1 = the big font).
   oledPage() {
     return this.cstr(this.x.tx_oled()).split('\n').filter(Boolean).map(l => {
-      const m = /^([01]) (-?\d+) (-?\d+) ?(.*)$/.exec(l);
+      const m = /^([0189]) (-?\d+) (-?\d+) ?(.*)$/.exec(l);
       return m ? { big: m[1] === '1', x: +m[2], y: +m[3], text: m[4] } : null;
     }).filter(Boolean);
   }

@@ -2771,3 +2771,12 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .rp-pin b { display: grid; place-items: center; width: 26px; height: 26px; margin: 2px; border-radius: 50%; background: var(--y); color: #000; border: 2px solid #000; font: 700 13px var(--display); }
 .rp-next { color: #fff; }
 @media (max-width: 760px) { .rp { grid-template-columns: minmax(0, 1fr); } .rp-map { height: 42vh; } }
+
+/* the transmitter's screen as a color display (js/tx-hd.js) */
+.hd-pick { margin: 0 auto 12px; width: fit-content; } .hd-box[hidden], #txDotBox[hidden] { display: none; }
+.hd-glass { overflow: hidden; padding: 6px; border-radius: 22px; background: radial-gradient(ellipse at 50% -20%, #1b1e27, #0a0b0e 70%); border: 1px solid #343945; box-shadow: inset 0 0 0 5px #050608, 0 18px 50px rgba(0,0,0,.5); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.hd-glass.sticks { touch-action: none; cursor: grab; } .hd-glass svg { display: block; width: 100%; height: auto; } .hd-glass text { fill: #d6d9e0; font-family: var(--display); font-weight: 500; } .hd-glass .b { font-weight: 700; fill: #fff; } .hd-glass .m { fill: #9aa1ad; }
+.hd-glass .tap { cursor: pointer; } .hd-glass .tap:hover > :first-child { filter: brightness(1.35); } .hd-glass .tap:focus-visible { outline: 3px solid var(--y); outline-offset: 2px; border-radius: 10px; }
+.hd-tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px; } .hd-tabs button { min-height: 44px; padding: 4px; border: 1px solid #2f3136; border-radius: 11px; background: #15161b; color: #c9ccd3; font: 600 15px var(--display); cursor: pointer; transition: border-color .2s, color .2s; }
+.hd-tabs button:hover { color: #fff; border-color: #8a7434; } .hd-tabs button[aria-pressed="true"] { color: #14151a; background: var(--y); border-color: var(--y); } .hd-tabs button:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
+@media (max-width: 560px) { .hd-tabs { gap: 4px; } .hd-tabs button { font-size: 13px; } .hd-glass { padding: 2px; border-radius: 16px; } }

@@ -1,5 +1,5 @@
 // oled-view.js — draws the transmitter's 128x64 screen, pixel for pixel, from what its
-// firmware drew ("0|1 x y text", "2|3 x y w h" frame/box, "4 x y x2 y2" line, "5 x y r 0" circle, "6 x y w h" dark box, "7 x y text" dark text;
+// firmware drew ("0|1 x y text", "2|3 x y w h" frame/box, "4 x y x2 y2" line, "5 x y r 0" circle, "6 x y w h" dark box, "7 x y text" dark text, "8|9" bold | huge text, "a x y r 0" disc, "b|c x y w h r" rounded box | frame;
 // see sim/tx_sim.cpp). Used by the Sim (live) and by every 3D model with a screen, which plays
 // anim/tx-oled.json: pages recorded from the real firmware by tools/make-oled-film.mjs.
 (() => {
@@ -8,10 +8,10 @@
     const px = new Uint8Array(W * H), F = window.OLED_FONT;
     const dot = (x, y, v = 1) => { if (x >= 0 && x < W && y >= 0 && y < H) px[y * W + x] = v; };
     for (const l of String(page).split('\n')) {
-      const m = /^([0-7]) (-?\d+) (-?\d+) ?(.*)$/.exec(l); if (!m) continue;
-      const op = +m[1], x = +m[2], y = +m[3];
-      if (op < 2 || op === 7) {
-        const font = F && (op === 1 ? F.big : F.small), ink = op === 7 ? 0 : 1; let at = x;
+      const m = /^([0-9a-c]) (-?\d+) (-?\d+) ?(.*)$/.exec(l); if (!m) continue;
+      const op = parseInt(m[1], 16), x = +m[2], y = +m[3];
+      if (op < 2 || op > 6 && op < 10) {
+        const font = F && [F.small, F.big][op] || F && (op === 9 ? F.huge : F.bold), ink = op === 7 ? 0 : 1; let at = x;
         for (const ch of m[4].replace(/…/g, '...')) {
           const g = font && (font[ch] || font['?']); if (!g) { at += op === 1 ? 7 : 6; continue; }
           const [w, h, gx, gy, adv, rows] = g, top = y - h - gy;
@@ -20,7 +20,16 @@
         }
         continue;
       }
-      const [a, b] = m[4].split(' ').map(Number);
+      const [a, b, q] = m[4].split(' ').map(Number);
+      if (op > 9) {                                          // disc, rounded box, rounded frame: the same corner arithmetic as U8g2
+        const R = op === 10 ? a : Math.min(q, (a - 1) >> 1, (b - 1) >> 1), x0 = op === 10 ? x : x + R, y0 = op === 10 ? y : y + R, x1 = op === 10 ? x : x + a - R - 1, y1 = op === 10 ? y : y + b - R - 1;
+        const edge = new Map(); let f = 1 - R, dx = 1, dy = -2 * R, i = 0, j = R; const put = () => { edge.set(j, Math.max(edge.get(j) ?? 0, i)); edge.set(i, Math.max(edge.get(i) ?? 0, j)); if (op === 12) for (const [c, d] of [[i, j], [j, i]]) { dot(x0 - c, y0 - d); dot(x1 + c, y0 - d); dot(x0 - c, y1 + d); dot(x1 + c, y1 + d); } };
+        put(); while (i < j) { if (f >= 0) { j--; dy += 2; f += dy; } i++; dx += 2; f += dx; put(); }
+        if (op === 12) { for (let c = x0; c <= x1; c++) { dot(c, y0 - R); dot(c, y1 + R); } for (let c = y0; c <= y1; c++) { dot(x0 - R, c); dot(x1 + R, c); } continue; }
+        for (let k = 0; k <= R; k++) for (let c = x0 - edge.get(k); c <= x1 + edge.get(k); c++) { dot(c, y0 - k); dot(c, y1 + k); }
+        for (let r = y0; r <= y1; r++) for (let c = x0 - R; c <= x1 + R; c++) dot(c, r);
+        continue;
+      }
       if (op === 6) { for (let j = y; j < y + b; j++) for (let i = x; i < x + a; i++) if (i >= 0 && i < W && j >= 0 && j < H) px[j * W + i] = 0; }   // dark box
       else if (op === 2 || op === 3) { for (let j = y; j < y + b; j++) for (let i = x; i < x + a; i++) if (op === 3 || j === y || j === y + b - 1 || i === x || i === x + a - 1) dot(i, j); }
       else if (op === 4) {                                   // Bresenham
@@ -37,7 +46,7 @@
   // Glowing square pixels with the thin dark gaps of a real panel; the top 16 rows are yellow
   // like the two-color screens. The canvas may be any size.
   function paint(canvas, px, { glow = true } = {}) {
-    const c = canvas.getContext('2d'), k = canvas.width / W, gap = k >= 3 ? Math.max(0.5, k * 0.14) : 0;
+    const c = canvas.getContext('2d'), k = canvas.width / W, gap = k >= 3 ? Math.max(0.5, k * 0.06) : 0;
     c.shadowBlur = 0; c.fillStyle = '#030408'; c.fillRect(0, 0, canvas.width, canvas.height);
     for (const [a, b, col] of [[0, 16, '#ffbe2e'], [16, H, '#bfeaff']]) {
       const path = new Path2D();

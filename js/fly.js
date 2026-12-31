@@ -2792,9 +2792,9 @@ function cockpitUi(nowMs) {
 const txUi = {
   lastPage: -1, lastStep: 0, lastConsole: '', at: 0,
   boot: false, packV: 5.6, broken: 255,
-  oled: null, img: null,
+  oled: null, img: null, hist: [], histT: 0, flightS: 0, armT: null,   // link history and flight time, for the big view
   reset() {
-    this.lastPage = -1; this.lastStep = 0; this.lastConsole = ''; this.broken = 255;
+    this.lastPage = -1; this.lastStep = 0; this.lastConsole = ''; this.broken = 255; this.hist = []; this.histT = 0; this.flightS = 0; this.armT = null;
     $('txBreak')?.classList.remove('on');
     if (sim?.tx) { sim.tx.packV = this.packV; sim.tx.broken = 255; }
     document.body.classList.toggle('no-realtx', !sim?.tx);
@@ -2815,6 +2815,9 @@ this.drawOled(sim?.tx ? '1 0 12 Booting...' : '1 0 12 Model TX\n0 0 30 Real firm
     sound.set(live && s?.buzzer > 0, live && st?.buzzer > 0);
     if (!t) return;
     if (!slow) return;
+    const T = st?.t || 0;
+    if (s.ever && T - this.histT > .25) { this.histT = T; this.hist.push(s.linkState === 2 ? 0 : Math.min(100, s.link)); if (this.hist.length > 80) this.hist.shift(); }
+    if (s.armed > 0) { this.armT ??= T; this.flightS = T - this.armT; } else this.armT = null;
     const n = t.oledCount();
     if (n !== this.lastPage) { this.lastPage = n; this.drawOled(t.oledRaw()); }
     const r = s.red > 0, g = s.green > 0;
@@ -2913,12 +2916,35 @@ if ($('simSoundBtn')) $('simSoundBtn').onclick = () => sound.toggle();
 // Tapping the screen = a short press of BOOT: the next page. ⤢ = the same screen, big.
 const oledTap = () => { if (!sim?.tx || paused) return; sim.tx.boot = true; setTimeout(() => { if (sim?.tx) sim.tx.boot = false; }, 170); };
 $('txScreen').onclick = oledTap;
-$('txBig').onclick = e => UI.modal({ title: 'Transmitter screen', origin: e.currentTarget, side: 'center', buttons: [{ label: 'Next page', primary: true, onClick: oledTap }, { label: 'Close', onClick: a => a.close() }],
+// Everything the color display shows (js/tx-hd.js). Headline and message are the firmware's own words, read from the page it drew.
+function txHdData() {
+  const t = sim?.tx, s = t ? t.state({}) : {}, z = st || {}, L = t ? t.oledRaw().split('\n') : [], word = o => (L.find(l => l.startsWith(o)) || '').split(' ').slice(3).join(' ');
+  let title = word('1 0 12') || 'No transmitter program', msg = (L.find(l => /^7 -?\d+ 62 /.test(l)) || '').split(' ').slice(3).join(' '), lines = null;
+  if (/^(Link|Flight|Sticks|Timers|Model)$/.test(title)) title = s.armed > 0 ? 'ARMED' : 'Disarmed';
+  else if (/^(CALIB|BINDING|ADD F|LEARN|PHONE|RX FW|Booting)/.test(title)) lines = L.filter(l => /^[089] /.test(l) && !/^. \d+ 11 /.test(l)).map(l => l.split(' ').slice(3).join(' '));
+  if (!t) lines = ['Tick “Real transmitter program”', 'in Power-up, then power up again'];
+  if (paused) msg = 'paused';
+  return { title, msg, lines, doing: big() ? '' : $('rMode').textContent, armed: s.armed > 0, ever: s.ever > 0, link: s.link || 0, rxLink: s.rxLink || 0, linkState: s.linkState | 0, ch: s.channel || 0, txV: s.battState === 3 ? 0 : (s.battMv || 0) / 1000, battState: s.battState | 0,
+    fuel: Number.isFinite(z.fuel) && z.fuel >= 0 ? z.fuel : null, volts: z.fcVolts || 0, tlm: Number.isFinite(z.baroH), alt: Math.abs(z.baroH || 0) < .05 ? 0 : z.baroH, vs: Number.isFinite(z.baroVs) ? z.baroVs : z.vUp || 0, roll: z.roll || 0, pitch: z.pitch || 0, hdg: z.yaw || 0,
+    spd: aircraft > 0 ? Math.max(0, z.tas || Math.hypot(z.vN || 0, z.vE || 0)) : Math.hypot(z.vN || 0, z.vE || 0), sats: z.sats | 0, home: z.homeM ?? -1, plane: aircraft > 0, sticks: tx, model: s.model | 0, bind: $('txBindSt').textContent, hist: txUi.hist, flightS: txUi.flightS, onS: z.t || 0 };
+}
+$('txBig').onclick = e => UI.modal({ title: 'Transmitter screen', origin: e.currentTarget, side: 'center', buttons: [{ label: 'Close', onClick: a => a.close() }],
   build({ body }) {
     body.closest('.modal').classList.add('oled-modal');
-    body.innerHTML = '<button type="button" class="tx-screen big" aria-label="Transmitter screen: tap for the next page"><canvas id="txOledBig" width="1024" height="512"></canvas></button><p class="hint">Drawn by the transmitter\'s real program. Your real one shows the same picture with this version on it. Tap it for the next page.</p>';
-    body.firstChild.onclick = oledTap;
-    if (sim?.tx) txUi.drawOled(sim.tx.oledRaw());
+    body.innerHTML = '<div class="hd-pick seg" role="group" aria-label="How to show it"><button type="button" class="seg-btn" data-hd="1">Color display</button><button type="button" class="seg-btn" data-hd="0">Real screen</button></div><div id="txHdBox" class="hd-box"></div><div id="txDotBox"><button type="button" class="tx-screen big" aria-label="Transmitter screen: tap for the next page"><canvas id="txOledBig" width="1024" height="512"></canvas></button><p class="hint">Exactly what your real 0.96" screen shows: one color, 128 × 64 dots. Tap it for the next page.</p></div>';
+    body.querySelector('.tx-screen').onclick = oledTap;
+    let hd = null;
+    const show = on => {
+      body.querySelectorAll('[data-hd]').forEach(b => { const q = b.dataset.hd === '1' === on; b.classList.toggle('on', q); b.setAttribute('aria-pressed', String(q)); });
+      $('txHdBox').hidden = !on; $('txDotBox').hidden = on; hd?.stop(); hd = null;
+      if (on) hd = TxHd.mount($('txHdBox'), { get: txHdData, act: { arm: v => { if ((tx.arm > 1500) !== !!v) $('arm').click(); }, mode: v => document.querySelector(`[data-mode="${v}"]`)?.click(), aux: v => document.querySelector(`[data-aux="${v}"]`)?.click(), model: d => txModelStep(d),
+        stick: (side, x, y) => { handBack(); if (autoTaxi.on) stopTaxi('You have control'); if (side === 'L') { pads.yawX = x; pads.thrY = y; } else { pads.rollX = x; pads.pitchY = y; } }, release: side => { if (side === 'L') pads.yawX = 0; else pads.rollX = pads.pitchY = 0; } } });
+      else if (sim?.tx) txUi.drawOled(sim.tx.oledRaw());
+      try { localStorage.setItem('hx.txScreen', on ? 'color' : 'dots'); } catch {}
+    };
+    body.querySelector('.hd-pick').onclick = x => { const b = x.target.closest('[data-hd]'); if (b) show(b.dataset.hd === '1'); };
+    let dots = false; try { dots = localStorage.getItem('hx.txScreen') === 'dots'; } catch {}
+    show(!dots);
   } });
 // Model number and binding (rc-link-new protocol 7): the same serial commands the real transmitter takes
 const txModelStep = d => {
