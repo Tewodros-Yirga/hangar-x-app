@@ -69,19 +69,20 @@ function init(host) {
   const sh = canvas(128, 128), sq = sh.getContext('2d'), sg = sq.createRadialGradient(64, 64, 4, 64, 64, 64); sg.addColorStop(0, 'rgba(0,0,0,.62)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); sq.fillStyle = sg; sq.fillRect(0, 0, 128, 128); const shT = texture(sh, false);
   const shade = (p, x, z, w, l) => { const o = mesh(p, new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false }), x, 0.012, z, -PI / 2); o.renderOrder = 1; };
   const guy = person(); 
-  const clear = () => { for (const m of mods) freeModel(m.g); hall.clear(); mods = []; };
+  const clear = () => { for (const m of mods) { freeModel(m.g); m.g.parent?.traverse(o => { if (o.geometry && o.material.map === shT) { o.geometry.dispose(); o.material.dispose(); } }); } hall.clear(); mods = []; };
   const add = (a, x, z) => { const m = buildAircraft(a), h = new THREE.Group(); h.position.set(x, 0, z); h.add(m.g); shade(h, 0, 0, a.group === 'heli' ? a.len * 0.35 : a.span * 0.95, a.group === 'heli' ? a.len * 0.8 : a.len * 0.4); shade(h, 0, 0, Math.max(1.6, a.len * 0.2), a.len * 1.02); hall.add(h); mods.push(m); return m; };
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
   // doors and the pilot's seat (small aircraft)
-  let door = 0, doorTo = 0, inside = false;
-  const tools = () => { const m = mods[0], on = mode === 'one'; $('flDoor').hidden = !(on && m?.doors); $('flSeat').hidden = !(on && m?.seat); $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
-  function sit() {
-    const m = mods[0]; if (!m?.seat) return; m.g.updateMatrixWorld(true); inside = true; doorTo = 0; const E = m.seat.eye.getWorldPosition(new THREE.Vector3()), T = m.seat.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
+  let door = 0, doorTo = 0, inside = false, room = -1;
+  const tools = () => { const m = mods[0], on = mode === 'one'; $('flDoor').hidden = !(on && m?.doors); $('flSeat').hidden = !(on && m?.seat); $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); const R = m?.rooms || [], nx = R[inside ? room + 1 : 0]; $('flRoom').hidden = !(on && (nx || (inside && room >= 0))); $('flRoom').textContent = nx ? nx[0] : 'Cockpit'; $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
+  function sit(k = -1) {   // -1 = the pilot's seat, else one of the rooms (cabin, cargo hold)
+    const m = mods[0], P = k < 0 ? m?.seat : m?.rooms[k]?.[1]; if (!P) return; m.g.updateMatrixWorld(true); inside = true; room = k; for (const [, q] of m.rooms) q.lamp.visible = q === P; doorTo = 0; const E = P.eye.getWorldPosition(new THREE.Vector3()), T = P.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
     S.controls.autoRotate = false; S.controls.minDistance = 0.02; S.controls.maxDistance = 0.6; T.copy(E).sub(d); S.camera.near = 0.03; S.camera.fov = 72; S.camera.updateProjectionMatrix(); S.controls.target.copy(T); S.camera.position.copy(E); S.look(E.toArray(), T.toArray(), true); S.camera.position.copy(E); guy.visible = false; tools();
   }
-  function out() { inside = false; S.controls.maxDistance = 420; S.camera.near = 0.1; S.camera.fov = 36; S.camera.updateProjectionMatrix(); guy.visible = true; }
-  $('flDoor').onclick = () => { if (inside) { one(true); } doorTo = doorTo ? 0 : 1; if (doorTo) { const m = mods[0], a = byId(cur), r = a.len; S.controls.autoRotate = false; const p = m.seat.eye.getWorldPosition(new THREE.Vector3()); S.controls.minDistance = 0.8; S.look([p.x + r * 0.42, p.y + r * 0.13, p.z + r * 0.3], [0, p.y - 0.15, p.z]); } tools(); };
+  function out() { inside = false; room = -1; for (const m of mods) for (const [, q] of m.rooms) q.lamp.visible = false; S.controls.maxDistance = 420; S.camera.near = 0.1; S.camera.fov = 36; S.camera.updateProjectionMatrix(); guy.visible = true; }
+  $('flDoor').onclick = () => { if (inside) { one(true); } doorTo = doorTo ? 0 : 1; if (doorTo) { const m = mods[0], a = byId(cur), r = Math.min(a.len, 15); S.controls.autoRotate = false; const p = m.seat.eye.getWorldPosition(new THREE.Vector3()); S.controls.minDistance = 0.8; S.look([p.x + r * 0.42, p.y + r * 0.13, p.z + r * 0.3], [0, p.y - 0.15, p.z]); } tools(); };
   $('flSeat').onclick = () => { if (inside) one(true); else sit(); };
+  $('flRoom').onclick = () => { const n = mods[0]?.rooms.length || 0, k = inside ? room + 1 : 0; sit(k < n ? k : -1); };
   function one(now) {
     out(); door = doorTo = 0; mode = 'one'; clear(); const a = byId(cur), r = Math.hypot(a.len, a.span) / 2, g = a.group === 'heli'; add(a, 0, 0); guy.position.set(g ? a.len * 0.17 + 1 : Math.max(1.6, a.span * 0.2), 0, a.len * (g ? 0.3 : 0.44)); guy.rotation.y = 0.5; hall.add(guy); place(r);
     const d = r * 2.3, y = (a.height || a.len * 0.3) * 0.42; S.controls.minDistance = r * 0.5; S.look([d * 0.72, y + d * 0.24, d * 0.68], [0, y, 0], now);
