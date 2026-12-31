@@ -30,6 +30,11 @@
     ['The hydraulic oil is gone. How do the wheels come down?', ['Release the locks and let them fall', 'They cannot', 'The pilot pumps for an hour'], 'Weight and wind do it, and a brace locks them.', 'ph:gear'],
     ['The main danger of ice on a wing is…', ['its rough shape spoils the air flow', 'its weight', 'the cold metal'], 'Less than a millimeter, as rough as sandpaper, can take about a third of the lift.', 'ph:ice'],
     ['Three sensors, one goes wild. The best answer is…', ['the middle value', 'the average', 'the highest value'], 'A wild value pulls the average, but not the middle.', 'ph:vote'],
+    ['The landing beam diamond is above the middle. You…', ['are too low: fly up toward it', 'are too high: go down', 'are too fast'], 'The diamond is the road. Always fly toward it.', 'ph:ils'],
+    ['The radio beacon needle is in the middle and shows TO. Then…', ['following your course brings you to the beacon', 'you are over the beacon', 'the beacon is behind you'], 'You are on the line, and it leads to the beacon.', 'ph:vor'],
+    ['The traffic box says CLIMB, the controller says descend. The crew…', ['climbs', 'descends', 'waits for a second call'], 'The two boxes have agreed with each other: the other aircraft is being told to descend.', 'ph:tcas'],
+    ['An engine burns. What comes before the extinguisher?', ['Shut its fuel and air with the fire handle', 'Open a window', 'More power'], 'With fuel and air still flowing, the fire comes back.', 'ph:fire'],
+    ['Why do ailerons carry small lead weights in front?', ['So they cannot start to flutter', 'To make the airplane heavier', 'To hold them level when parked'], 'Weight behind the hinge feeds the shaking. Weight in front stops it.', 'ph:flutter'],
     ['An engine quits at takeoff, low height. The usual teaching is…', ['land about straight ahead', 'turn back at once', 'pull the nose up'], 'A tight turn back, low and slow, is a classic stall accident. Every airplane and field needs its own plan with an instructor.', '#safety'],
   ];
   const KEY = 'hangarx.quiz'; let right = {}; try { right = JSON.parse(localStorage.getItem(KEY))?.right || {}; } catch {}
@@ -46,11 +51,11 @@
     box.querySelectorAll('[data-a]').forEach(x => { x.disabled = true; if (x.dataset.a === '0') { x.classList.add('ok'); x.innerHTML = '✓ ' + x.innerHTML; } else if (x === b) { x.classList.add('no'); x.innerHTML = '✕ ' + x.innerHTML; } });
     if (okk) { right[i] = 1; streak++; } else { streak = 0; line.splice(Math.min(3, line.length), 0, i); } try { localStorage.setItem(KEY, JSON.stringify({ right })); } catch {}
     box.querySelector('.qz-bar i').style.width = count() / Q.length * 100 + '%';
-    box.querySelector('.qz-why').innerHTML = `<p><b>${okk ? 'Right.' : 'Not quite.'}</b> ${why}</p><div class="qz-go"><button type="button" class="btn primary" data-qz="next">Next</button><a class="btn" href="${go.startsWith('ph:') ? window.__sys?.ids.includes(go.slice(3)) ? '#syslab' : '#physics' : go}" ${go.startsWith('ph:') ? `data-ph-open="${go.slice(3)}"` : ''}>Show me</a></div>`; box.querySelector('[data-qz]').focus({ preventScroll: true }); window.labProgress?.();
+    box.querySelector('.qz-why').innerHTML = `<p><b>${okk ? 'Right.' : 'Not quite.'}</b> ${why}</p><div class="qz-go"><button type="button" class="btn primary" data-qz="next">Next</button><a class="btn" href="${go.startsWith('ph:') ? window.__sys?.ids.includes(go.slice(3)) ? '#syslab' : window.__nav?.ids.includes(go.slice(3)) ? '#navlab' : '#physics' : go}" ${go.startsWith('ph:') ? `data-ph-open="${go.slice(3)}"` : ''}>Show me</a></div>`; box.querySelector('[data-qz]').focus({ preventScroll: true }); window.labProgress?.();
   });
   window.LabQuiz = { Q, count };
   next();
   // one line on the first page: how far you are
-  window.labProgress = () => { const p = document.getElementById('labDone'); if (!p) return; const x = [window.__phys, window.__sys].filter(Boolean), d = x.reduce((n, q) => n + q.ids.filter(k => q.done()[k]).length, 0), rows = [['Experiments', d, x.reduce((n, q) => n + q.ids.length, 0) || 15, '#physics'], ['Questions', count(), Q.length, '#quiz'], ['Videos', window.LabVideos?.count() || 0, window.LabVideos?.V.length || 0, '#videos']]; p.innerHTML = rows.map(([n, a, b, h]) => `<a href="${h}" style="--p:${b ? a / b * 100 : 0}"><i aria-hidden="true"></i><span><b>${a} / ${b}</b>${n}</span></a>`).join(''); };
+  window.labProgress = () => { const p = document.getElementById('labDone'); if (!p) return; const x = [window.__phys, window.__sys, window.__nav].filter(Boolean), d = x.reduce((n, q) => n + q.ids.filter(k => q.done()[k]).length, 0), rows = [['Experiments', d, x.reduce((n, q) => n + q.ids.length, 0) || 20, '#physics'], ['Questions', count(), Q.length, '#quiz'], ['Videos', window.LabVideos?.count() || 0, window.LabVideos?.V.length || 0, '#videos']]; p.innerHTML = rows.map(([n, a, b, h]) => `<a href="${h}" style="--p:${b ? a / b * 100 : 0}"><i aria-hidden="true"></i><span><b>${a} / ${b}</b>${n}</span></a>`).join(''); };
   window.labProgress();
 })();
