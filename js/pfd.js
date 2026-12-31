@@ -1,7 +1,8 @@
 // pfd.js — one glass flight display, G1000 style: sky and ground fill the whole panel, with the speed and height tapes,
-// climb scale and compass rose on top. Pure drawing: Pfd.draw(canvas, values, options). Used by Live and the replay.
+// climb scale and compass rose on top. Pure drawing: Pfd.draw(canvas, values, options) fills a canvas, Pfd.paint(...) a part of
+// one. Used by Live, the replay, the Sim's display and the glass cockpits of the DA-40 and Q400.
 //   values  { pitch, roll, heading, speed, alt, vs (ft/min), home: { brg, text } | null }   speed and alt in shown units
-//   options { U (Settings.units), speedUnit, bands, altMin, noAtt }
+//   options { U (Settings.units), speedUnit, bands, altMin, noAtt, compact (small display) }
 const Pfd = (() => {
   const Y = '#f1ab15', W = '#fff', D = Math.PI / 180, F = "Rajdhani, system-ui, sans-serif";
   const mem = new WeakMap(), ok = (v, d = 0) => (Number.isFinite(v) ? v : d), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9,17 +10,22 @@ const Pfd = (() => {
   function draw(cv, v, o) {
     const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2.5), w = r.width, h = r.height; if (w < 60 || h < 60) return;
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr); if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineJoin = 'round'; g.lineCap = 'butt'; g.textBaseline = 'middle';
-    const S = clamp(Math.min(w / 600, h / 540), 0.5, 1.5), cx = w / 2, cy = h * 0.43, font = (px, b = 600) => { g.font = `${b} ${Math.max(11, px * S)}px ${F}`; };
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); paint(g, w, h, v, o, cv);
+  }
+
+  // the same picture inside any drawing: (0, 0) to (w, h) of g. key = something that stays the same from frame to frame (it remembers the speed trend)
+  function paint(g, w, h, v, o, cv) {
+    g.lineJoin = 'round'; g.lineCap = 'butt'; g.textBaseline = 'middle';
+    const S = o.compact ? clamp(Math.min(w / 440, h / 300), 0.5, 1) : clamp(Math.min(w / 600, h / 540), 0.5, 1.5), cx = w / 2, cy = h * 0.43, font = (px, b = 600) => { g.font = `${b} ${Math.max(11, px * S)}px ${F}`; };
     const pitch = ok(v.pitch), roll = ok(v.roll), hdgOk = Number.isFinite(v.heading), hdg = hdgOk ? ((v.heading % 360) + 360) % 360 : 0;
     const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
     if (o.noAtt) { const b = g.createLinearGradient(0, 0, 0, h); b.addColorStop(0, '#1b1e26'); b.addColorStop(1, '#0c0d11'); g.fillStyle = b; g.fillRect(0, 0, w, h); }
-    else world(g, w, h, cx, cy, S, pitch, roll, hdg, hdgOk, font, line);
+    else world(g, w, h, cx, cy, S, pitch, roll, hdg, hdgOk, font, line, !!o.compact);
     tapes(g, cv, w, h, cx, cy, S, v, o, font, line);
     if (!o.noAtt) rose(g, w, h, cx, S, hdg, hdgOk, v.home, font, line);
   }
 
-  function world(g, w, h, cx, cy, S, pitch, roll, hdg, hdgOk, font, line) {
+  function world(g, w, h, cx, cy, S, pitch, roll, hdg, hdgOk, font, line, small) {
     const ppd = h / 58, big = Math.hypot(w, h) * 1.3;
     g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.translate(cx, cy); g.rotate(-roll * D);
     // near straight up or down some of both stays in sight
@@ -36,7 +42,7 @@ const Pfd = (() => {
     if (hdgOk) { font(15, 700); g.textAlign = 'center'; for (let a = 0; a < 360; a += 30) { let d = ((a - hdg + 540) % 360) - 180; if (Math.abs(d) > 40) continue; const x = d * ppd * 0.9, n = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[a]; g.lineWidth = 1.5; line(x, y0, x, y0 - 6 * S); if (n && Math.abs(x) > 74 * S) { g.fillStyle = W; g.fillText(n, x, y0 - 15 * S); } } }
     // pitch ladder
     g.save(); g.beginPath(); g.rect(-130 * S, -h * 0.27, 260 * S, h * 0.5); g.clip(); g.translate(0, y0 - pitch * ppd); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 3; g.fillStyle = W; font(16);
-    for (let p = -90; p <= 90; p += 2.5) { if (!p || Math.abs(p - pitch) > 24) continue; const y = (pitch - p) * ppd, L = (p % 10 === 0 ? 58 : p % 5 === 0 ? 30 : 13) * S; g.lineWidth = Math.max(1.2, 1.8 * S); line(-L, y, L, y);
+    for (let p = -90; p <= 90; p += 2.5) { if (!p || Math.abs(p - pitch) > 24) continue; const y = (pitch - p) * ppd, L = (p % 10 === 0 ? 58 : p % 5 === 0 ? 30 : 13) * S * (small ? 0.6 : 1); if (small && p % 5) continue; g.lineWidth = Math.max(1.2, 1.8 * S); line(-L, y, L, y);
       if (p % 10 === 0) { const t = String(Math.abs(p)); g.textAlign = 'right'; g.fillText(t, -L - 7 * S, y); g.textAlign = 'left'; g.fillText(t, L + 7 * S, y); } }
     g.restore();
     // bank pointer (turns with the sky)
@@ -49,13 +55,14 @@ const Pfd = (() => {
     const k = S, wedge = (q, dark) => { g.beginPath(); g.moveTo(0, 0); g.lineTo(q * 92 * k, 34 * k); g.lineTo(q * (dark ? 48 : 62) * k, 34 * k); g.closePath(); };
     g.lineWidth = 1.5; g.strokeStyle = '#000';
     for (const q of [-1, 1]) { g.fillStyle = Y; wedge(q); g.fill(); g.stroke(); g.fillStyle = '#a87200'; g.beginPath(); g.moveTo(0, 0); g.lineTo(q * 62 * k, 34 * k); g.lineTo(q * 44 * k, 34 * k); g.closePath(); g.fill(); g.stroke();
+      if (small) continue;   // (no room beside the tapes)
       g.fillStyle = Y; g.beginPath(); g.moveTo(q * 108 * k, 0); g.lineTo(q * 116 * k, -5 * k); g.lineTo(q * 146 * k, -5 * k); g.lineTo(q * 146 * k, 5 * k); g.lineTo(q * 116 * k, 5 * k); g.closePath(); g.fill(); g.stroke(); }
     g.restore();
   }
 
   // numbers that roll like the drums of a real altimeter
   function drum(g, x, y, val, size, bh, unit) {
-    const neg = val < 0; let a = Math.abs(val), n = Math.max(1, String(Math.floor(a)).length), cw = size * 0.55; g.textAlign = 'center';
+    const neg = val <= -0.64; let a = Math.abs(val), n = Math.max(1, String(Math.floor(a)).length), cw = size * 0.55; g.textAlign = 'center';
     let carry = clamp((a % 1 - 0.36) / 0.28, 0, 1); carry *= carry * (3 - 2 * carry);   // a wheel stands still most of the time, so it can be read, and turns quickly in between
     for (let i = 0; i < n; i++) {
       const p = 10 ** i, digit = Math.floor(a / p) % 10, X = x - cw * (i + 0.5); g.save(); g.beginPath(); g.rect(X - cw / 2, y - bh / 2, cw, bh); g.clip();
@@ -85,7 +92,7 @@ const Pfd = (() => {
       const digits = String(Math.floor(Math.abs(val))).length + (val < 0 ? 1 : 0), room = tw - tip - 12 * S, px = Math.min(30 * S, room / (digits * 0.56)); g.fillStyle = W; g.font = `700 ${px}px ${F}`;
       drum(g, left ? edge - tip - 6 * S : x + tw - 7 * S, cy + 1, val, px, bh - 4, S);
     };
-    const e = 10 * S, sw = Math.max(54, 80 * S), vw = Math.max(24, 34 * S), aw = Math.max(58, 90 * S), ax = w - e - vw - aw;
+    const e = 10 * S, q = o.compact ? 0.8 : 1, sw = Math.max(54 * q, 80 * S), vw = Math.max(24 * q, 34 * S), aw = Math.max(58 * q, 90 * S), ax = w - e - vw - aw;
     tape(e, sw, spd, U.speedTape, true, 0);
     const lead = clamp(m.a * 6, -U.speedTape.range, U.speedTape.range) * th / 2 / U.speedTape.range;      // where the speed will be in 6 seconds
     if (Math.abs(lead) > 5) { g.strokeStyle = Y; g.lineWidth = 3 * S; line(e + sw + 4 * S, cy, e + sw + 4 * S, clamp(cy - lead, top, top + th)); }
@@ -109,5 +116,5 @@ const Pfd = (() => {
     g.fillStyle = W; font(20, 700); g.fillText(hdgOk ? `${String(Math.round(hdg) % 360).padStart(3, '0')}°` : '---', 0, by + bh / 2 + 1); g.restore();
     if (home?.text) { font(16); g.textAlign = 'left'; const x = cx + R + 10 * S, y = h - 20 * S; g.fillStyle = Y; g.beginPath(); g.moveTo(x + 6 * S, y + 6 * S); g.lineTo(x, y - 6 * S); g.lineTo(x + 12 * S, y - 6 * S); g.fill(); g.fillStyle = W; g.shadowColor = '#000'; g.shadowBlur = 5; g.fillText(home.text, x + 18 * S, y); g.shadowBlur = 0; }
   }
-  return { draw };
+  return { draw, paint };
 })();

@@ -2082,6 +2082,7 @@ function resetCamView() {
 }
 // in the cockpit the camera buttons fold into one 'View' button, so they never cover the gauges
 function camMenuOpen(open) { const b = $('camMenu'); if (!b) return; b.parentElement.classList.toggle('open', open); b.setAttribute('aria-expanded', open); b.textContent = open ? 'Close' : 'View'; }
+$('camMore').onclick = () => { const b = $('camMore'), on = b.parentElement.classList.toggle('more'); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Less' : 'More'; };
 $('camMenu').onclick = () => camMenuOpen($('camMenu').getAttribute('aria-expanded') !== 'true');
 function syncCockpitOverlay() {
   const on = cam === 'cockpit';
@@ -2596,6 +2597,9 @@ const setT = (id, v) => { const el = $(id), s = String(v); if (el.textContent !=
 const setH = (id, v) => { const el = $(id); if (el.__h !== v || el.__hn !== el.childNodes.length) { el.innerHTML = v; el.__h = v; el.__hn = el.childNodes.length; } };
 const setC = (id, v) => { const el = $(id); if (el.className !== v) el.className = v; };
 const setS = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
+// scales of the flight display: meters for the models, knots and feet for the full-size aircraft
+const HUD_RC = { speedTape: { step: 1, labelEvery: 5, range: 10 }, altTape: { step: 2, labelEvery: 10, range: 20 }, altUnit: 'm', vsUnit: 'VS m/s', vsText: v => (v > 0 ? '+' : '') + num(v / 196.85) };
+const HUD_BIG = { speedTape: { step: 5, labelEvery: 10, range: 25 }, altTape: { step: 20, labelEvery: 100, range: 200 }, altUnit: 'ft', vsUnit: 'VS fpm', vsText: v => (v > 0 ? '+' : '') + Math.round(v / 10) * 10 };
 function updateUi(nowMs = performance.now()) {
   if (!st) return;
   const k = Math.min(1, 1 - Math.exp(-(nowMs - lastUiAt) * 0.014));
@@ -2603,10 +2607,10 @@ function updateUi(nowMs = performance.now()) {
   // (dt-independent exponential smoothing, like a real instrument needle)
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
-    const cv = $('flyAi'), want = Math.max(150, Math.round((cv.clientWidth || 148) * Math.min(touchDev ? 2 : 3, devicePixelRatio || 1)));
-    if (cv.width !== want) { cv.width = cv.height = want; }
-    const c2 = cv.getContext('2d'); c2.setTransform(want / 300, 0, 0, want / 300, 0, 0);
-    Instruments.attitude(c2, 300, shown.p, shown.r);
+    const cv = $('flyAi'); if (nowMs - (cv.__at || 0) >= (touchDev ? 30 : 15) && !document.body.classList.contains('cam-cockpit')) { cv.__at = nowMs;
+      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI } : null;
+      Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home },
+        { U: B ? HUD_BIG : HUD_RC, speedUnit: `${gt} ${B ? 'kt' : 'm/s'}`, bands: [], altMin: -1000, compact: true }); }
   }
   const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
   if (slow) {
@@ -2726,6 +2730,7 @@ function updateUi(nowMs = performance.now()) {
       const el = $('console'), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
       el.textContent = text.split('\n').slice(-300).join('\n');
       if (atEnd) el.scrollTop = el.scrollHeight;
+      setT('fcLast', text.trimEnd().split('\n').pop());   // folded away: the newest line only
     }
   }
 }
@@ -2754,7 +2759,7 @@ function cockpitUi(nowMs) {
     const gs = Math.hypot(st.vN || 0, st.vE || 0), gy = world.on ? world.groundAt(wx, wz).terrain : 0;
     const wN = st.windN || 0, wE = st.windE || 0, windSpd = Math.hypot(wN, wE);
     const windDir = windSpd > 0.1 ? (Math.atan2(-wE, -wN) * 180 / Math.PI + 360) % 360 : 0;   // blowing FROM direction
-    const rwList = inValley() ? [{ x: 0, z0: -110, z1: 1740, half: 14 }, { x: -250, z0: -110, z1: 1740, half: 22 }] : [{ x: 0, z0: -20 * P, z1: 20 * P, half: 3 * P }];
+    const rwList = inValley() ? [{ x: 0, z0: -110, z1: 1740, half: 14, name: ['36L', '18R'] }, { x: -250, z0: -110, z1: 1740, half: 22, name: ['36R', '18L'] }] : [{ x: 0, z0: -20 * P, z1: 20 * P, half: 3 * P }];
     CockpitPanel.draw(ck.canvas, aircraft, {
       tas: st.tas, gs, alt: Number.isFinite(st.baroH) ? st.baroH : st.height, agl: Math.max(0, st.height - gy / P),
       vs: Number.isFinite(st.baroVs) ? st.baroVs : st.vUp,

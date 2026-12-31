@@ -2844,3 +2844,45 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 @media (max-width: 900px) and (orientation: landscape), (max-height: 500px) { .dash > .pfd { aspect-ratio: auto; height: calc(100dvh - 60px); min-height: 0; } }
 /* the guides' section menu: big enough to read and tap */
 .proj-toc { flex-shrink: 0; gap: 4px; padding: 7px 8px; border-radius: 12px; } .proj-toc a, .eng-page .proj-toc a { padding: 8px 11px; font-size: 15px; font-weight: 600; letter-spacing: .2px; text-transform: none; border-radius: 8px; } .proj-toc .btn { font-size: 14.5px !important; }
+
+/* ---- hx-v329: a calmer Sim screen. One glass display top left, small value tiles, everything else folded away. ---- */
+.fly-hud { --gl: rgba(10,12,17,.66); gap: 8px; }
+.fly-hud .fly-hud-col canvas { width: 304px; height: 208px; border-radius: 14px; border: 1px solid rgba(255,255,255,.22); box-shadow: 0 10px 28px rgba(0,0,0,.4); filter: none; opacity: .94; }
+.fly-side-hud { display: flex; flex-direction: column; gap: 6px; width: 92px; }
+.fly-read, body:not(.fly-full) .fly-read { display: flex !important; flex-direction: column; gap: 6px; width: auto !important; padding: 0; background: none; border: 0 !important; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font-family: var(--display); }
+.fly-read div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 4px; background: var(--gl); border: 1px solid rgba(255,255,255,.13); border-radius: 10px; padding: 5px 9px 4px; }
+.fly-read div:nth-child(-n+3) { display: none; }      /* height, climb and speed are on the display */
+.fly-read small { grid-column: 1 / -1; width: auto; font: 600 11px var(--display); letter-spacing: .8px; color: #c3c8d2; line-height: 1.1; }
+.fly-read b, .fly-read div:last-child b { font: 700 20px/1.1 var(--display); min-width: 0; text-align: left; }
+.fly-read div:last-child b { font-size: 18px; } .fly-read i { font: 600 12px var(--display); color: #c3c8d2; }
+.fly-read .warn { background: var(--y); border-color: var(--y); } .fly-read .warn :is(b, i, small, em.fuel) { color: #0b0c0e; }
+.fly-motors, body:not(.fly-full) .fly-motors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px; background: var(--gl); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.fly-motors div { height: 40px; } .fly-motors span { font: 700 9px var(--display); letter-spacing: 0; }
+.fly-fc-mini { width: 304px; padding: 0; background: var(--gl); box-shadow: none; }
+.fly-fc-mini summary { display: flex; gap: 8px; align-items: baseline; padding: 6px 11px; cursor: pointer; list-style: none; font: 600 14px var(--display); color: var(--fg); } .fly-fc-mini summary::-webkit-details-marker { display: none; }
+.fly-fc-mini summary small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c3c8d2; font: 500 12px system-ui, sans-serif; } .fly-fc-mini summary::after { content: '▾'; color: var(--y); } .fly-fc-mini[open] summary::after { content: '▴'; } .fly-fc-mini[open] summary small { visibility: hidden; }
+.fly-fc-mini > :not(summary) { margin-left: 9px; margin-right: 9px; } .fly-fc-mini > form { margin-bottom: 9px; } .fly-fc-mini .fly-console { height: 120px; font-size: 11px; } .fly-fc-mini :is(input, button:not(.info-btn)) { font-size: 12px !important; }
+.fly-fc-head { text-transform: none; letter-spacing: 0; font: 500 12px system-ui, sans-serif; }
+/* cameras: one slim list; the rest behind More */
+.fly-cam:not(.more):not(.open) > .tool { display: none; }
+.fly-cam.open > #camMore { display: none; }
+.fly-cam > button { font-family: var(--display); font-size: 14px; letter-spacing: .3px; }
+.fly-status { font-family: var(--display); font-size: 14px; }
+.fly-doing { font-size: 13px; }
+@media (min-width: 1251px) { body:not(.fly-full):not(.cam-cockpit) .fly-atc { top: 54px; left: 432px !important; translate: 0 0; width: max-content; max-width: calc(100% - 432px - 118px) !important; } }
+@media (min-width: 901px) and (max-width: 1250px) { body:not(.fly-full):not(.cam-cockpit) .fly-atc { top: calc(268px + var(--ft)); } }
+@media (min-width: 701px) and (max-width: 900px) { .fly-hud .fly-hud-col canvas { width: 264px; height: 180px; } .fly-doing, .fly-atc { top: calc(202px + var(--ft)); } }
+@media (max-width: 700px) {
+  .fly-hud .fly-hud-col canvas { width: 226px; height: 150px; border-radius: 12px; } .fly-side-hud { flex: 1; min-width: 0; width: auto; }
+  .fly-read div { padding: 3px 9px 2px; } .fly-read, body:not(.fly-full) .fly-read { gap: 5px; } .fly-motors, body:not(.fly-full) .fly-motors { display: none; }
+  .fly-doing, .fly-atc { top: calc(204px + var(--ft)); } body.fly-full :is(.fly-atc, .fly-report) { top: calc(168px + var(--ft)); } .fly-report { top: 204px; }
+}
+@media (max-height: 500px) and (min-width: 701px) {
+  .fly-hud .fly-hud-col canvas { width: 214px; height: 134px; } .fly-side-hud { width: 88px; } .fly-read div { padding: 2px 8px 1px; } .fly-read b, .fly-read div:last-child b { font-size: 16px; } .fly-read, body:not(.fly-full) .fly-read { gap: 4px; } .fly-motors, body:not(.fly-full) .fly-motors { display: none; }
+  .fly-atc { top: calc(8px + var(--ft)); left: 326px; translate: 0 0; max-width: calc(100% - 326px - 150px); }
+}
+@media (min-width: 701px) { .fly-side-hud { width: 104px; } }
+.fly-read i { white-space: nowrap; } .fly-read em.fuel { margin-left: 2px; font-size: 14px; }
+@media (max-width: 700px) { .fly-doing { font-size: 12px; line-height: 1.35; } .fly-hud .fly-hud-col canvas { height: 142px; } .fly-doing, .fly-atc { top: calc(196px + var(--ft)); } }
+@media (max-height: 500px) and (min-width: 701px) { .fly-atc { left: 346px; max-width: calc(100% - 346px - 130px); } }
+@media (max-width: 700px) { body:not(.fly-full):not(.cam-cockpit) .fly-doing { top: auto; bottom: 158px; } }   /* below the aircraft, above the sticks */

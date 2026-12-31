@@ -39,17 +39,18 @@
 
       <div class="fly-hud">
         <div class="fly-hud-col">
-          <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
-          <div class="fly-fc-mini fc-only rc-only">
-            <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Self test checks the sensors, receiver, sticks, switches and battery. Or type h, s, params, set NAME VALUE, defaults or b (while disarmed)." aria-label="FC USB info">i</button></div>
+          <canvas id="flyAi" aria-label="Flight display: horizon, speed, height, climb and heading"></canvas>
+          <details class="fly-fc-mini fc-only rc-only" id="fcMini"><summary>FC messages<small id="fcLast"></small></summary>
+            <div class="fly-fc-head"><span>USB cable to the flight controller</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Self test checks the sensors, receiver, sticks, switches and battery. Or type h, s, params, set NAME VALUE, defaults or b (while disarmed)." aria-label="FC USB info">i</button></div>
             <pre class="fly-console" id="console"></pre>
             <form id="cmdForm" class="fly-cmd">
               <input id="cmd" autocomplete="off" spellcheck="false" placeholder="h · s · check · params" aria-label="Setup-menu command">
               <button type="submit">Send</button>
               <button type="button" id="cmdCheck" title="The flight controller checks its sensors, receiver, sticks, switches and battery (while disarmed)">Self test</button>
             </form>
-          </div>
+          </details>
         </div>
+        <div class="fly-side-hud">
         <div class="fly-read">
           <div><small>ALT</small><b id="rAlt">--</b><i>m</i></div>
           <div><small>VS</small><b id="rVs">--</b><i>m/s</i></div>
@@ -61,6 +62,7 @@
         <div class="fly-motors" id="motorsBox" aria-label="Motor and servo outputs">
           <div><i id="m4"></i><span id="ml4">4</span></div><div><i id="m1"></i><span id="ml1">1</span></div>
           <div><i id="m3"></i><span id="ml3">3</span></div><div><i id="m2"></i><span id="ml2">2</span></div>
+        </div>
         </div>
       </div>
 
@@ -95,16 +97,17 @@
         <button type="button" data-cam="cockpit" title="Inside cockpit (planes) or FPV nose camera (Quad)">Cockpit</button>
         <button type="button" data-cam="top" title="From above, north up">Top</button>
         <button type="button" data-cam="walk" title="Walk around on the ground (W/S/A/D or the right pad, drag to look). Tap a part to inspect it.">Walk</button>
-        <button type="button" id="camDrag" title="What dragging does: look around the aircraft, or move the view across the map">Drag: look</button>
+        <button type="button" id="fullBtn" aria-pressed="false" title="Only the flight, on the whole screen (G). Esc to leave.">Full screen</button>
+        <button type="button" id="camMore" aria-expanded="false" title="Zoom, dragging, sound and graphics quality">More</button>
+        <button type="button" class="tool" id="camDrag" title="What dragging does: look around the aircraft, or move the view across the map">Drag: look</button>
         <button type="button" id="camReset" hidden title="Snap camera back to default (V)">Center</button>
-        <div class="fly-zoomrow">
+        <div class="fly-zoomrow tool">
           <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out (mouse wheel, pinch)">−</button>
           <span class="fly-zoom" id="zoomV">1.0×</span>
           <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in (mouse wheel, pinch)">+</button>
         </div>
-        <button type="button" id="fullBtn" aria-pressed="false" title="Only the flight, on the whole screen (G). Esc to leave.">Full screen</button>
-        <button type="button" id="simSoundBtn" aria-pressed="false" title="Motor, propeller, wind and weather sound (and the buzzers)">Sound off</button>
-        <button type="button" id="qualBtn" title="Graphics quality: Auto steps down on a slow device. F = frame-rate counter, U = hide panels">Auto</button>
+        <button type="button" id="simSoundBtn" class="tool" aria-pressed="false" title="Motor, propeller, wind and weather sound (and the buzzers)">Sound off</button>
+        <button type="button" id="qualBtn" class="tool" title="Graphics quality: Auto steps down on a slow device. F = frame-rate counter, U = hide panels">Auto</button>
       </div>
       <div class="fly-fps" id="fpsMeter" hidden></div>
       <div class="fly-cockpit-hud" id="cockpitHud" aria-hidden="true" hidden>
@@ -384,6 +387,7 @@
   <script src="js/anim.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/instruments.js"></script>
+  <script src="js/pfd.js"></script>
   <script src="js/cockpit-panel.js"></script>
   <script src="js/oled-font.js"></script>
   <script src="js/oled-view.js"></script>
