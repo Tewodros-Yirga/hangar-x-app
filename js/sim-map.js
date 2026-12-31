@@ -88,7 +88,7 @@ export function createSimMap({ canvas, state, data, UI, pause }) {
     // scale bar and north
     const len = [20, 50, 100, 200, 500, 1000, 2000, 5000].filter(n => n * s.P * ppm < Math.min(w * .32, 160)).pop() || 20, bar = len * s.P * ppm; g.lineCap = 'butt'; g.fillStyle = 'rgba(8,10,14,.66)'; g.beginPath(); g.roundRect(8, h - 28, bar + 16, 21, 6); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, h - 16); g.lineTo(16, h - 12); g.lineTo(16 + bar, h - 12); g.lineTo(16 + bar, h - 16); g.stroke(); g.fillStyle = '#fff'; g.font = `600 12px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(say(len), 16 + bar / 2, h - 19.5);
     g.fillStyle = 'rgba(8,10,14,.66)'; g.beginPath(); g.arc(w - 20, 20, 13, 0, 7); g.fill(); g.fillStyle = Y; g.beginPath(); g.moveTo(w - 20, 9); g.lineTo(w - 16, 15); g.lineTo(w - 24, 15); g.fill(); g.font = `700 13px ${F}`; g.fillText('N', w - 20, 23);
-    if (!pic.done) { g.fillStyle = 'rgba(8,10,14,.7)'; g.font = `600 13px ${F}`; g.fillText('drawing the map…', w / 2, 16); }
+    if (!pic.done) { g.fillStyle = 'rgba(8,10,14,.8)'; g.beginPath(); g.roundRect(w / 2 - 58, h - 30, 116, 22, 7); g.fill(); g.fillStyle = '#fff'; g.font = `600 13px ${F}`; g.textAlign = 'center'; g.fillText('drawing the map…', w / 2, h - 18.5); }
   }
 
   const way = s => { const t = pts[at]; if (!t) return null; const dx = s.x - t.x, dz = t.z - s.z, dist = Math.hypot(dx, dz); let left = dist; for (let i = at + 1; i < pts.length; i++) left += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); return { brg: (Math.atan2(dx, dz) * 180 / Math.PI + 360) % 360, dist, n: at + 1, of: pts.length, left }; };

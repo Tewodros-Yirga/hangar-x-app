@@ -1123,6 +1123,18 @@ function clearTrail() { fxClear?.(); trailN = 0; trailT = -1; trailGeo.setDrawRa
 
 // The saved home (where the flight controller will come back to): a glowing target
 // ring with a pulse and a faint beam, only once the FC has a home.
+// the next mark of your route (Sim map): a slim column of light you can see from far away, wider with distance so it never vanishes
+const markLight = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { t: { value: 0 }, a: { value: 1 }, day: { value: 1 } },
+  vertexShader: 'varying float h; varying vec3 n, v; void main() { h = position.y; n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vec4 p = modelViewMatrix * vec4(position, 1.); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform float t, a, day; varying float h; varying vec3 n, v; void main() { float c = abs(dot(normalize(n), normalize(v))), core = smoothstep(.35, 1., c), up = pow(1. - h, 1.6), w = .75 + .25 * sin(h * 60. - t * 5.); gl_FragColor = vec4(mix(vec3(1., .62, .05), vec3(1., .9, .62), core * core * (1. - .75 * day)), a * up * (.18 + .62 * core + day * .3 * smoothstep(.1, .5, c)) * w); }' }));
+markLight.visible = false; markLight.frustumCulled = false; markLight.renderOrder = 9; scene.add(markLight);
+function markBeam(x, z) {
+  const m = !replay.on && inValley() && world.on && simMap.target; markLight.visible = !!m; if (!m) return;
+  if (markLight.userData.at !== m) { markLight.userData.at = m; markLight.userData.y = world.groundAt(m.x, m.z).terrain; }
+  const cd = Math.hypot(camera.position.x - m.x, camera.position.z - m.z), near = Math.hypot(x - m.x, z - m.z), r = Math.min(26, Math.max(0.6, cd * (0.0032 + 0.0018 * (1 - atmos.night))));
+  markLight.position.set(m.x, markLight.userData.y, m.z); markLight.scale.set(r, 260 + Math.min(900, cd * 0.16), r);
+  markLight.material.uniforms.day.value = 1 - atmos.night; markLight.material.uniforms.t.value = performance.now() / 1000; markLight.material.uniforms.a.value = Math.min(1, Math.max(0.25, near / 120));   // fades as you arrive
+}
 const homeRing = new THREE.Group(); homeRing.visible = false; scene.add(homeRing);
 const homeGlow = (r0, r1, op) => {
   const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 64), new THREE.MeshBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -1380,7 +1392,7 @@ function updateLife(dtS, x, y, z, hdg) {
   const sp = t % 1.25, flash = armed && (sp < 0.05 || (sp > 0.16 && sp < 0.21));
   for (const s of lights.strobes) { s.visible = flash && pw && ckSwitch.strb; const dk = 0.22 + 0.4 * atmos.night; s.userData.hs.scale.setScalar(s.userData.halo * dk); }
   if (lights.beacon) lights.beacon.visible = pw && ckSwitch.bcn;
-  if (lights.beacon) { const b = (t % 1.0) < 0.14; const dk = 0.3 + 0.7 * atmos.night; lights.beacon.userData.hs.material.opacity = b ? 0.9 : 0.06; lights.beacon.userData.hs.scale.setScalar((b ? 0.24 : 0.1) * dk); }
+  if (lights.beacon) { const b = (t % 1.0) < 0.14, u = lights.beacon.userData, dk = (0.3 + 0.35 * atmos.night) * u.halo / 0.35; u.hs.material.opacity = b ? 0.9 : 0.06; u.hs.scale.setScalar((b ? 0.24 : 0.1) * dk); }   // (halo: smaller on big aircraft, like the other lights)
   for (const l of lights.leds) l.userData.hs.material.opacity = !pw ? 0 : armed ? 0.95 : ((t % 1.2) < 0.6 ? 0.8 : 0.1); for (const l of lights.leds) l.userData.hs.scale.setScalar(l.userData.halo * 0.6);
   // prop-wash dust / low-water spray
   const overWater = !!atG?.water;
@@ -2339,6 +2351,7 @@ function draw3d(dtS) {
   shadow.material.opacity = Math.max(0.08, 0.45 - y * 0.02);
   shadow.scale.setScalar(1 + y * 0.03);
   if (st.armed && y > 0.6 && st.t - trailT >= 0.1) { trailT = st.t; addTrail(x * P + O.x, y * P + 0.05 * S, z * P + O.z); }
+  markBeam(x * P + O.x, z * P + O.z);
   homeRing.visible = false;                         // home shows on the map, not as a ring on the ground
   if (homeRing.visible) {
     let hn = 0, he = 0;                               // home in the sim's metres (north/east of where it powered up)

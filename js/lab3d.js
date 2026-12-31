@@ -326,7 +326,7 @@ export function bendable(root) {
 }
 
 // Names with lines to the parts. Wide screen: two tidy columns. Narrow: numbers in the picture, names below it.
-export function labels(host, S, legend) {
+export function labels(host, S, legend, top = 16) {
   const box = document.createElement('div'); box.className = 'l3-labels'; host.appendChild(box);
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); box.appendChild(svg); let L = [], tickN = 0; const p = V(0, 0, 0);
   const set = list => {
@@ -345,7 +345,7 @@ export function labels(host, S, legend) {
     if (narrow) { for (const l of L) l.el.style.transform = `translate(${l.x - 10}px,${l.yy - 10}px)`; return; }
     if (tickN++ % 24 === 0) { const by = L.filter(l => l.on).sort((a, b) => a.x - b.x), k = Math.ceil(by.length / 2); by.forEach((l, i) => { l.left = i < k; }); }
     for (const left of [true, false]) {
-      const col = L.filter(l => l.on && l.left === left).sort((a, b) => a.yy - b.yy), H = col.map(l => l.el.offsetHeight + 8); let y = 0; const Y = col.map(l => Math.max(16, Math.min(h - 60, l.yy)));
+      const col = L.filter(l => l.on && l.left === left).sort((a, b) => a.yy - b.yy), H = col.map(l => l.el.offsetHeight + 8); let y = 0; const Y = col.map(l => Math.max(top, Math.min(h - 60, l.yy)));
       for (let i = 0; i < col.length; i++) { Y[i] = Math.max(Y[i], y); y = Y[i] + H[i]; }
       if (y > h - 34) for (let i = col.length - 1, m = h - 34; i >= 0; i--) { m -= H[i]; Y[i] = Math.min(Y[i], m); }
       col.forEach((l, i) => { l.y = l.y === null || Math.abs(l.y - Y[i]) > 200 ? Y[i] : l.y + (Y[i] - l.y) * 0.18; const ew = l.el.offsetWidth, x = left ? 12 : w - 12 - ew; l.el.style.transform = `translate(${x}px,${l.y - 13}px)`; l.ln.setAttribute('x1', left ? x + ew : x); l.ln.setAttribute('y1', l.y); l.ln.setAttribute('x2', l.x); l.ln.setAttribute('y2', l.yy); l.dt.setAttribute('cx', l.x); l.dt.setAttribute('cy', l.yy); });
