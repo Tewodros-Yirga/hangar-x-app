@@ -7,6 +7,7 @@ import { nacaAirfoil, loftRings, densifyStations, fuseRing, ogiveSpinnerGeo, bui
 import { canvas, texture } from './plane-skin.js';
 import { V, YEL, mat, mesh, rod, boxer } from './lab3d.js';
 import { deepPart, opens } from './fleet-deep.js';
+import { deepBody, opensBody } from './fleet-body.js';
 import { cabin, deck, benches, pad, spring, brake, noseLeg, pant } from './fleet-cabin.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
@@ -63,6 +64,7 @@ function make(a, kL, kS, probe = false) {
     const map = texture(c, true), fin = texture(f, false), m = phys(0xffffff, { map, roughnessMap: fin, metalnessMap: fin, roughness: 1, metalness: 1 });
     const geo = loftRings(densifyStations(rows.map(r => [...r, 2, 2].slice(0, 7)), 5).map(r => { r[2] = Math.max(0.004, r[2]); r[3] = Math.max(0.004, r[3]); r[4] = Math.max(0.004, r[4]); r[5] = clamp(r[5], 1.6, 6); r[6] = clamp(r[6], 1.6, 6); return fuseRing(r, 40); }));
     const P = geo.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = (z1 - P.getZ(i)) / (z1 - z0); uv[i * 2 + 1] = (P.getY(i) - y0) / (y1 - y0); } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    inner.Body = { rows, holes: [...(cut ? panes.map(o => [...o, 0, 0]) : []), ...(cut?.open || []).map(o => [o[0], null, 0, 1]), ...(cut?.parts || []).filter(o => o.turn).map(o => [o.poly, null, o.side, 0])] };
     if (!cut) return mesh(g, geo, m);
     // Openings: a mask seen from the side. White stays. Doors are the same skin, cut out along their outline.
     const area2 = (c2, k, [pts, rad], how = 'fill') => { c2.beginPath(); if (rad != null) c2.roundRect((X(pts[0]) - pts[2] / 2 * sx) * k, (Y(pts[1]) - pts[3] / 2 * sy) * k, pts[2] * sx * k, pts[3] * sy * k, rad * Math.min(sx, sy) * k); else { pts.forEach(([z, y], i) => c2[i ? 'lineTo' : 'moveTo'](X(z) * k, Y(y) * k)); c2.closePath(); } c2[how](); };
@@ -78,7 +80,7 @@ function make(a, kL, kS, probe = false) {
       const zs = p2.poly.map(o => o[0]), lo = Math.min(...zs) - 0.35, hi = Math.max(...zs) + 0.35, src = geo.index ? geo.index.array : [...Array(P.count).keys()], ix = [];
       for (let i = 0; i < src.length; i += 3) { const t = [src[i], src[i + 1], src[i + 2]]; const zz = t.map(v => P.getZ(v)); if (Math.max(...zz) > lo && Math.min(...zz) < hi && t.every(v => !p2.side || P.getX(v) * p2.side > -1e-4)) ix.push(...t); }
       const ge = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) if (geo.attributes[k]) ge.setAttribute(k, geo.attributes[k].clone()); ge.setIndex(ix); ge.translate(-p2.at[0], -p2.at[1], -p2.at[2]);
-      const h2 = new THREE.Group(); h2.position.set(...p2.at); g.add(h2);
+      const h2 = new THREE.Group(); h2.userData.opens = p2.turn ? (p2.side ? 'side' : 'top') : ''; h2.position.set(...p2.at); g.add(h2);
       skin(h2, ge, mask((c2, k, ink) => { ink(1); area2(c2, k, [p2.poly]); c2.lineWidth = 3; c2.lineJoin = 'round'; c2.stroke(); ink(0); for (const o of panes) area2(c2, k, o); }, 1, [hi, lo])); pane(h2, ge, mask((c2, k, ink) => { c2.save(); area2(c2, k, [p2.poly], 'clip'); ink(1); for (const o of panes) area2(c2, k, o); c2.restore(); }, 1, [hi, lo]));
       if (p2.turn) doors.push(k => { h2.rotation[p2.axis] = p2.turn * k; });
     }
@@ -265,20 +267,21 @@ function make(a, kL, kS, probe = false) {
       if (s.wing === 'parasol') for (const sx of [-1, 1]) for (const dz of [0.3, -0.5]) rod(g, V(sx * W * 0.42, W * 0.35, zFor + dz), V(sx * W * 0.5, yW, zFor + dz * 0.8), 0.018, M.blk);
       if (s.strut && !bi) { const d = span * 0.27, B = w.at(d), up = yW > 0; for (const sx of [-1, 1]) for (const k of id === 'aircamper' || id === 'spirit' || id === 'j3' || id === 'kitfox' ? [0.18, 0.62] : [0.3]) { const o = rod(g, V(sx * W * 0.47, up ? -W * 0.42 : W * 0.42, zFor - 0.15 - (k - 0.3) * 0.5), V(sx * d, B.y, B.le - B.c * k), up ? 0.034 : 0.015, up ? M.body : M.steel); } }
     }
-    wings('wing');
+    wings('wing'); inner.C = C;
     if (hollow && C?.airliner) {
       const { ze, zp, zA, zB, zd, cargo } = C, half = (z, y = 0) => insideAt(z, y) * 0.95; seat = deck(g, { id, half, engines: a.eng.n, prop: s.eng === 'wing', M, eye: C.eye, ze, zp, top: C.top, floor: C.floor, end: C.end });
       for (const z of [C.end, zB - 0.5]) wall(z, lowAt(z) + 0.02, topAt(z) - 0.015);
       const zAt = y => { let z = L2; while (z > 0 && topAt(z) < y) z -= 0.02; return z; }; rod(g, V(0, 0.115 * H, zAt(0.12 * H)), V(0, 0.262 * H, zAt(0.262 * H)), 0.009, M.blk);   // the post in the middle of the windshield
       const wc = id === 'concorde' ? null : w.at(0.05), lift = y0 => (wc ? clamp(wc.y + wc.c * 0.085 - y0, 0, 0.36) : 0.16);
       const decks = id === 'a380' ? [[C.y, zA - 0.6, zB, '3-4-3'], [0.3 * H, zA - 1.5, zB + 4, '2-4-2']] : id === 'b748' ? [[C.y, zA - 0.6, zB, '3-4-3'], [0.42 * H, zA + 1.2, L2 - 0.29 * L, '3-3']] : [[C.y, zd - 1.0, zB, ROWS[id]]];
-      for (const [i, [yw, z0, z1, plan]] of decks.entries()) { const f0 = yw - (W < 2 ? 0.72 : 1.08), e = benches(g, { half, floor: f0 + (i ? 0 : lift(f0)), ceil: !i && decks.length > 1, z0, z1, plan: cargo ? null : plan, cargo, M, roof: i || decks.length < 2 ? topAt((z0 + z1) / 2) : decks[1][0] - 1.1 }); rooms.push([cargo ? 'Cargo hold' : decks.length > 1 ? (i ? 'Upper deck' : 'Main deck') : 'Cabin', e]); }
+      for (const [i, [yw, z0, z1, plan]] of decks.entries()) { const f0 = yw - (W < 2 ? 0.72 : 1.08); if (!i) inner.deck = { y: f0 + lift(f0), z0, z1, hold: W > 2.9 && !cargo && id !== 'concorde' }; const e = benches(g, { half, floor: f0 + (i ? 0 : lift(f0)), ceil: !i && decks.length > 1, z0, z1, plan: cargo ? null : plan, cargo, M, roof: i || decks.length < 2 ? topAt((z0 + z1) / 2) : decks[1][0] - 1.1 }); rooms.push([cargo ? 'Cargo hold' : decks.length > 1 ? (i ? 'Upper deck' : 'Main deck') : 'Cabin', e]); }
     } else if (hollow && C) {
       // rows must fit in front of the rear wall; the floor stays inside the belly
       while (C.rows > 1 && C.zp - 0.9 - C.pitch * (C.rows - 1) - (C.reclined ? 0.5 : 0.3) < C.end) { if (C.pitch > 0.62) C.pitch -= 0.03; else C.rows--; }
       for (let z = C.end; z < C.zp + 0.3; z += 0.1) C.floor = Math.max(C.floor, lowAt(z) + 0.055);
       const wc = w.at(0.01); if (wc.y < 0.15 * W && !f16 && wc.le > C.end && wc.le - wc.c < C.zp + 0.2) C.floor = Math.max(C.floor, wc.y + wc.c * 0.085);   // the wing passes under the seats
       if (C.pax && high) { const wc = w.at(0.3), zc = wc.le - wc.c * 0.5, y2 = wc.y - wc.c * 0.09; mesh(g, new THREE.BoxGeometry(insideAt(zc, y2) * 1.96, 0.04, wc.c * 1.12), M.in.clone(), 0, y2, zc).material.side = THREE.DoubleSide; }
+      if (C.pax) inner.deck = { y: C.floor, z0: C.pax[0], z1: C.pax[1] };
       if (C.pax) rooms.push(['Cabin', benches(g, { half: (z, y = 0) => insideAt(z, y) * 0.95, floor: C.floor, z0: C.pax[0], z1: C.pax[1], plan: '1-1', M, roof: topAt(C.pax[1]), bins: false })]);
       seat = cabin(g, { id, W, half: (z, y = 0) => insideAt(z, y) * 0.96, side: beside, M, ...C });
       if (C.solid) wall(C.zp + 0.1, lowAt(C.zp) + 0.03, topAt(C.zp) - 0.02);
@@ -403,9 +406,9 @@ function make(a, kL, kS, probe = false) {
     if (C) {
       while (C.rows > 1 && C.zp - 0.9 - C.pitch * (C.rows - 1) - 0.3 < C.end) { if (C.pitch > 0.7) C.pitch -= 0.04; else C.rows--; }
       seat = cabin(g, { id, W: w2 * 2, half: (z, y = 0) => Q.insideAt(z, y) * 0.95, side: true, heli: true, M, ...C }); Q.wall(C.end, Q.lowAt(C.end) + 0.02, Q.topAt(C.end) - 0.02);
-      if (tandem || id === 'mi26') { const z0 = C.end - 0.6, z1 = tandem ? -f2 + 4 : rows[5][0] + 1.5; rooms.push(['Cargo hold', benches(g, { half: (z, y = 0) => Q.insideAt(z, y) * 0.95, floor: Q.lowAt(0) + 0.18, z0, z1, plan: null, cargo: true, M, roof: Q.topAt((z0 + z1) / 2) })]); Q.wall(z1 - 0.3, Q.lowAt(z1 - 0.3) + 0.02, Q.topAt(z1 - 0.3) - 0.02); }
+      if (tandem || id === 'mi26') { const z0 = C.end - 0.6, z1 = tandem ? -f2 + 4 : rows[5][0] + 1.5; inner.deck = { y: Q.lowAt(0) + 0.18, z0, z1 }; rooms.push(['Cargo hold', benches(g, { half: (z, y = 0) => Q.insideAt(z, y) * 0.95, floor: Q.lowAt(0) + 0.18, z0, z1, plan: null, cargo: true, M, roof: Q.topAt((z0 + z1) / 2) })]); Q.wall(z1 - 0.3, Q.lowAt(z1 - 0.3) + 0.02, Q.topAt(z1 - 0.3) - 0.02); }
     }
-    const top = rows[3][1] + rows[3][3], zr = tandem ? 0 : f2 - F * (id === 'mi26' ? 0.4 : id === 'uh60' ? 0.36 : 0.31);
+    inner.C = C; const top = rows[3][1] + rows[3][3], zr = inner.zr = tandem ? 0 : f2 - F * (id === 'mi26' ? 0.4 : id === 'uh60' ? 0.36 : 0.31);
     const lift = wheels ? w2 * 0.35 : 0.5, bot = Math.min(...rows.map(r => r[1] - r[4])), ground = bot - lift; rotY = a.height && !tandem ? Math.max(top + 0.35, ground + a.height * (id === 'uh60' ? 0.74 : id === 'h145' || id === 'h125' ? 0.96 : 0.97)) : top + 0.6;
     part('Cockpit and cabin');
     const rotor = (x, y, z, r, n, dir, ch = r * 0.062) => { const p = as(r > R * 0.5 ? 'Main rotor' : 'Tail rotor', new THREE.Group()); p.position.set(x, y, z); g.add(p); const hr = r * (n === 2 ? 0.011 : 0.022); mesh(p, new THREE.CylinderGeometry(hr, hr * 1.25, r * 0.03, 20), M.steel); mesh(p, new THREE.SphereGeometry(hr * 0.95, 16, 8, 0, 2 * PI, 0, PI / 2), M.alu, 0, r * 0.014, 0); const st = nacaAirfoil(0.12, 0, 0.35, 10), b = loftRings([0.08, 0.14, 0.95, 1].map((t, i) => st.map(([xc, yc]) => [t * r, yc * ch - r * 0.02 * t * t, (0.3 - xc) * ch * (i === 0 ? 0.4 : i === 3 ? 0.6 : 1)])), { flip: true }), m = M.blade ||= mat(0x24272c, { r: 0.55, m: 0.1, x: { side: THREE.DoubleSide } }); for (let i = 0; i < n; i++) { const o = mesh(p, b, m); o.rotation.y = i / n * 2 * PI; mesh(o, pad(r * 0.1, r * 0.013, ch * 0.42), M.steel, r * 0.052, 0, 0); for (const d of [-0.12, 0.12]) mesh(o, new THREE.CylinderGeometry(r * 0.0032, r * 0.0032, r * 0.02, 8), M.alu, r * 0.088, 0, d * ch); const t = mesh(o, new THREE.BoxGeometry(r * 0.05, ch * 0.14, ch * 1.02), M.yelTip ||= mat(YEL, { r: 0.5 }), r * 0.95, -r * 0.018, -ch * 0.2); } spin.push([p, 'y', dir * 0.55]); return p; };
@@ -456,11 +459,19 @@ function make(a, kL, kS, probe = false) {
     const tags = []; for (const n of new Set(pieces.map(q => q.n))) { const L1 = pieces.filter(q => q.n === n).sort((u, v) => u.o.id - v.o.id), q = n === 'Body' ? L1[0] : L1.reduce((u, v) => (v.c.lengthSq() > u.c.lengthSq() ? v : u)); tags.push([n, q.c.clone().sub(q.at).toArray(), q]); }
     const holder = tags.map(([n, d, q]) => { const o = new THREE.Object3D(); o.position.copy(q.c); g.add(o); q.tag = o; return [n, [0, 0, 0], o]; });
     // one level deeper: open a wing or a tail part. Everything else steps aside until `shut`.
-    let open = null; const shut = () => { if (!open) return; for (const [o, v] of open.was) o.visible = v; g.remove(open.d.g); freeModel(open.d.g, true); open = null; };
-    const deep = n => { shut(); const q = inner[/wing$/.test(n) ? 'wing' : n]; if (!q || !opens(id, n)) return null; const sk = q.skin.clone(); sk.side = THREE.DoubleSide;
+    let open = null; const shut = () => { if (!open) return; open.d.release?.(g); for (const [o, v] of open.was) o.visible = v; g.remove(open.d.g); freeModel(open.d.g, true); open = null; };
+    const body = () => {
+      const { rows: R0, holes } = inner.Body, C = inner.C, nose = !heli && s.eng === 'nose' && !(a.eng.n > 1), push = !heli && s.eng === 'pusher'; for (const q of pieces) q.o.position.copy(q.at); g.updateWorldMatrix(true, true);
+      const D = section(densifyStations(R0.map(r => [...r, 2, 2].slice(0, 7)), 5)), of = re => pieces.filter(q => re.test(q.n)).map(q => q.o), cl = s.body === 'cabin' ? (L > 9 && id !== 'spirit' ? 0.2 : 0.18) : s.body === 'fighter' ? 0.24 : 0.2; D.half = Math.max(...R0.map(r => r[2])); D.high = Math.max(...R0.map(r => r[3] + r[4]));
+      const zTop = R0[0][0], end = C?.end ?? zTop - 0.5 * L;   // (a helicopter's body is shorter than its rotor)
+      return deepBody({ id, big, heli, D, L2: zTop, zF: nose ? zTop - cl * L : null, rearEng: push ? zTop - 0.76 * L : null, skins: of(/^Body$/), seats: of(/^Cockpit/), tops: of(/^(Canopy|Windshield)$/), holes, zp: C?.zp ?? zTop - 0.3 * L, end, back: big ? (C?.zB ?? -L2 + 3) - 0.5 : end - 0.05, floor: C?.floor, deck: inner.deck, wing: ['parasol', 'biplane'].includes(s.wing) || heli ? null : inner.wing?.at, zr: inner.zr, inv: g.matrixWorld.clone().invert() });
+    };
+    const deep = n => { shut(); if (n === 'Body') { if (!inner.Body || !opensBody(id)) return null; const was = pieces.map(p => [p.o, p.o.visible]), d = body(), mine = new Set(); d.g.traverse(o => mine.add(o)); open = { d, was }; for (const [o] of was) if (!mine.has(o)) o.visible = false; g.add(d.g); d.kind = 'body';
+        d.set(1); g.updateWorldMatrix(true, true); d.rise = Math.max(0, 0.12 - new THREE.Box3().setFromObject(d.g).min.y); return d; }   // nothing below the hangar floor
+      const q = inner[/wing$/.test(n) ? 'wing' : n]; if (!q || !opens(id, n)) return null; const sk = q.skin.clone(); sk.side = THREE.DoubleSide;
       const d = deepPart({ ...q, id, big, jet: big && /jet/.test(a.group), sides: q.kind === 'wing' ? [n[0] === 'L' ? 1 : -1] : q.kind === 'fin' ? [1] : [1, -1], skin: sk }); if (q.kind === 'fin') d.g.rotation.z = PI / 2;
       open = { d, was: pieces.map(p => [p.o, p.o.visible]) }; for (const [o] of open.was) o.visible = false; g.add(d.g); d.kind = q.kind; return d; };
-    return { tags: holder, names: tags.map(t => t[0]), deep, shut, opens: n => opens(id, n) && !!inner[/wing$/.test(n) ? 'wing' : n], set(k, hot = '', bump = 0) { g.position.y = p0 + lift * k; if (motor) motor.visible = k > 0.01; for (const q of pieces) { const f = k * (q.n === hot ? 1 + bump * 0.22 : 1); q.o.position.copy(q.at).addScaledVector(q.e, f); if (q.tag) q.tag.position.copy(q.c).addScaledVector(q.e, f); } } };
+    return { tags: holder, names: tags.map(t => t[0]), deep, shut, opens: n => (n === 'Body' ? opensBody(id) : opens(id, n)) && !!inner[/wing$/.test(n) ? 'wing' : n], set(k, hot = '', bump = 0) { g.position.y = p0 + lift * k; if (motor) motor.visible = k > 0.01; for (const q of pieces) { const f = k * (q.n === hot ? 1 + bump * 0.22 : 1); q.o.position.copy(q.at).addScaledVector(q.e, f); if (q.tag) q.tag.position.copy(q.c).addScaledVector(q.e, f); } } };
   }
   const tilt2 = z => (Math.abs(z) > L * 0.2 ? Math.sign(z) * L * 0.08 : 0);     // (two rotors move away from each other)
 

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildAircraft, freeModel, person } from './fleet-models.js';
 import { deepAbout, movesWhole } from './fleet-deep.js';
+import { bodyAbout } from './fleet-body.js';
 import { canvas, texture } from './plane-skin.js';
 import { $, labels, mat, mesh, stage, still, whenNear } from './lab3d.js';
 
@@ -106,14 +107,14 @@ function init(host) {
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
   // taken apart: the pieces fly out, names with lines, tap one to read what it does
   const Lb = labels(host, S, $('flLegend'), 104, [146, 84]); Lb.show(false); let ap = null, apK = 0, apTo = 0, hot = '', bump = 0; const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-  let dp = null, dK = 0; const ease = k => k * k * (3 - 2 * k);   // dp = the wing or tail part that is open right now
+  let dp = null, dK = 0; const ease = k => k * k * (3 - 2 * k);   // dp = the wing, tail part or body that is open right now
   function tell(n) {
-    hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(deepAbout(n, cur))}</p>`; return; }
+    hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(dp.kind === 'body' ? bodyAbout(n, cur) : deepAbout(n, cur))}</p>`; return; }
     const [w, l, id] = about(n, byId(cur)); el.innerHTML = `<b>${esc(n)}</b><p>${esc(w)} <a href="#${id}">${esc(l)} ›</a></p>${ap?.opens(n) ? `<button type="button" class="btn sm primary" data-open="${esc(n)}">Take this apart</button>` : ''}`;
   }
   function openUp(n) {
-    const d = ap?.deep(n); if (!d) return; dp = d; dK = 0; hot = ''; bump = 0; d.name = n; Lb.set(d.tags); $('flPart').innerHTML = `<b>Inside: ${esc(n.toLowerCase())}</b><p>${d.names.length} parts. Tap one to see what it does. Typical layout for this kind of airplane; the real one can differ.</p>`;
-    d.set(1); mods[0].g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(d.g), c = b.getCenter(new THREE.Vector3()), q = b.getSize(new THREE.Vector3()), v = (d.kind === 'fin' ? new THREE.Vector3(0.86, 0.22, 0.46) : d.kind === 'tailplane' ? new THREE.Vector3(0.42, 0.6, 0.68) : new THREE.Vector3(n[0] === 'L' ? 0.3 : -0.3, 0.62, 0.72)).normalize(), far = Math.max(q.length() * (d.kind === 'fin' ? 1.5 : 1.28), 1.5) * (host.clientWidth < 640 ? 0.74 : 1); d.set(still ? 1 : 0);
+    const d = ap?.deep(n); if (!d) return; dp = d; dK = 0; hot = ''; bump = 0; d.name = n; Lb.set(d.tags); $('flPart').innerHTML = `<b>Inside: ${esc(n.toLowerCase())}</b><p>${d.names.length} parts. Tap one to see what it does. Typical layout for this kind of aircraft; the real one can differ.</p>`;
+    d.set(1); mods[0].g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(d.g), c = b.getCenter(new THREE.Vector3()), q = b.getSize(new THREE.Vector3()), v = (d.kind === 'body' ? new THREE.Vector3(0.84, 0.3, 0.5) : d.kind === 'fin' ? new THREE.Vector3(0.86, 0.22, 0.46) : d.kind === 'tailplane' ? new THREE.Vector3(0.42, 0.6, 0.68) : new THREE.Vector3(n[0] === 'L' ? 0.3 : -0.3, 0.62, 0.72)).normalize(), far = Math.max(q.length() * (d.kind === 'fin' ? 1.5 : d.kind === 'body' ? 1.2 : 1.28), d.kind === 'body' ? q.y * 1.9 : 0, 1.5) * (host.clientWidth < 640 ? 0.74 : 1); d.set(still ? 1 : 0);
     S.controls.autoRotate = false; S.controls.minDistance = far * 0.18; v.multiplyScalar(far); S.look([c.x + v.x, c.y + v.y, c.z + v.z], [c.x, c.y - q.y * 0.06, c.z]); tools();
   }
   function closeUp(back = true) { if (!dp) return; const n = dp.name, a = byId(cur); ap.shut(); dp = null; S.controls.minDistance = Math.hypot(a.len, a.span) / 4; if (back) { Lb.set(ap.tags); view(true); tell(n); bump = 0; tools(); } }
