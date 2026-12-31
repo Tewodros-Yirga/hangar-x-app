@@ -58,13 +58,14 @@
 
     <section class="dz-card proj-card" id="fleet">
       <div class="dz-card-head"><h3>Aircraft library</h3><span class="pill" id="flCount"></span></div>
-      <div class="fl-top">
-        <div class="eng-3d-wrap">
-          <div class="eng-3d-canvas tall" id="flStage" role="img" aria-label="3D model of the chosen aircraft at its real size, with a person beside it"><p class="hint eng-3d-fail">Loading the aircraft…</p></div>
-          <div class="fl-name" id="flName" aria-live="polite"></div>
-          <div class="fl-step"><button class="btn sm" type="button" id="flPrev" aria-label="Previous aircraft">‹</button><button class="btn sm" type="button" id="flNext" aria-label="Next aircraft">›</button><button class="btn sm eng-tog" type="button" id="flDoor" aria-pressed="false" hidden aria-label="Open or close the doors">Doors</button><button class="btn sm eng-tog" type="button" id="flSeat" aria-pressed="false" hidden>Sit in</button><a class="btn sm fl-fly" id="flFly" href="fly.html">Fly it</a><button class="btn sm eng-tog" type="button" id="flRoom" hidden>Cabin</button><button class="btn sm eng-tog" type="button" id="flPack" aria-pressed="false" disabled>Side by side</button></div>
-        </div>
-        <div class="fl-facts" id="flFacts"></div>
+      <div class="fl-hero" id="flHero" tabindex="-1">
+        <div class="eng-3d-canvas fl-stage" id="flStage" role="img" aria-label="3D model of the chosen aircraft at its real size, with a person beside it"><p class="hint eng-3d-fail">Loading the aircraft…</p></div>
+        <i class="fl-c a"></i><i class="fl-c b"></i><i class="fl-c c"></i><i class="fl-c d"></i>
+        <div class="fl-name" id="flName" aria-live="polite"></div>
+        <button class="fl-arrow l" type="button" id="flPrev" aria-label="Previous aircraft">‹</button><button class="fl-arrow r" type="button" id="flNext" aria-label="Next aircraft">›</button>
+        <div class="fl-dials" id="flDials"></div>
+        <div class="fl-step"><button class="btn sm eng-tog" type="button" id="flDoor" aria-pressed="false" hidden aria-label="Open or close the doors">Doors</button><button class="btn sm eng-tog" type="button" id="flSeat" aria-pressed="false" hidden>Sit in</button><button class="btn sm eng-tog" type="button" id="flRoom" hidden>Cabin</button><button class="btn sm eng-tog" type="button" id="flMore" aria-pressed="false" aria-controls="flFacts">All figures</button><button class="btn sm eng-tog" type="button" id="flPack" aria-pressed="false" disabled hidden>Side by side</button><a class="btn sm fl-fly" id="flFly" href="fly.html">Fly it</a></div>
+        <div class="fl-facts" id="flFacts" hidden></div>
       </div>
       <div class="fl-quick"><span class="hint">Try</span><button class="eng-chip" type="button" data-fleet="c172,q400,b738,a380">Cessna to A380</button><button class="eng-chip" type="button" data-fleet="cricri,rv7,c172,da40,sr22">Small airplanes</button><button class="eng-chip" type="button" data-fleet="flyer,spirit,spitfire,concorde,sr71">Famous ones</button><button class="eng-chip" type="button" data-fleet="r22,h125,uh60,ch47,mi26">Helicopters</button></div>
       <div class="fl-cmp proj-table-wrap" id="flCmp" hidden></div>

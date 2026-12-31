@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildAircraft, freeModel, person } from './fleet-models.js';
 import { canvas, texture } from './plane-skin.js';
-import { $, mat, mesh, paint, stage, still, whenNear } from './lab3d.js';
+import { $, mat, mesh, stage, still, whenNear } from './lab3d.js';
 
 const DATA = HX_AIRCRAFT, byId = id => DATA.find(a => a.id === id), PI = Math.PI;
 const GROUPS = { all: 'All', home: 'Build at home', light: 'Light', utility: 'Work and regional', jet: 'Jets', special: 'Famous', heli: 'Helicopters' };
@@ -31,31 +31,24 @@ function filter() {
   list = [...list].sort((a, b) => get ? (get(b) ?? -1) - (get(a) ?? -1) : a.name.localeCompare(b.name)); if (k === 'year') list.reverse();
   $('flCount').textContent = `${list.length} of ${DATA.length}`;
   $('flGrid').innerHTML = list.map(a => { const v = k === 'name' ? `${num(a.span, 1)} m ${a.group === 'heli' ? 'rotor' : 'span'} · ${people(a)}` : k === 'year' ? `First flew ${a.year ?? 'not given'}` : `${ROW[k][1]}: ${get(a) == null ? 'not given' : ROW[k][3](get(a))}`;
-    return `<div class="fl-card${a.id === cur ? ' on' : ''}" data-id="${a.id}"><button type="button" class="fl-open" aria-label="Show the ${esc(a.name)} in 3D"><canvas width="2" height="2"></canvas><b>${esc(a.name)}</b><small>${esc(v)}</small></button><button type="button" class="fl-add" aria-pressed="${pack.includes(a.id)}" aria-label="Compare the ${esc(a.name)}" title="Compare">${pack.includes(a.id) ? '✓' : '+'}</button></div>`; }).join('') || '<p class="hint">Nothing found. Try another word.</p>';
-  $('flGrid').querySelectorAll('.fl-card').forEach(c => thumbs?.observe(c));
+    return `<div class="fl-card${a.id === cur ? ' on' : ''}" data-id="${a.id}"><button type="button" class="fl-open" aria-label="Show the ${esc(a.name)} in 3D"><i class="fl-pic" style="${pic(a)}"></i><b>${esc(a.name)}</b><small>${esc(v)}</small></button><button type="button" class="fl-add" aria-pressed="${pack.includes(a.id)}" aria-label="Compare the ${esc(a.name)}" title="Compare">${pack.includes(a.id) ? '✓' : '+'}</button></div>`; }).join('') || '<p class="hint">Nothing found. Try another word.</p>';
 }
 
-// ---- small pictures: the same 3D models, drawn once when the card comes near the screen
-const shots = new Map(); let thumbs = null, wait = [], busy = false;
-function shoot(a) {
-  const W = 320, H = 190, m = buildAircraft(a), b = new THREE.Box3().setFromObject(m.g), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2, T = shoot.T ||= (() => { const s = new THREE.Scene(); s.environment = view3.S.scene.environment; s.environmentIntensity = 0.95; s.add(new THREE.HemisphereLight(0xffffff, 0x3a352c, 0.5)); const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(30, 50, 40); s.add(l); return { s, cam: new THREE.PerspectiveCamera(24, W / H, 0.1, 900) }; })();
-  const o = canvas(W, H), el = 0.24, az = 0.85, d = r * (a.group === 'heli' ? 2.9 : 2.75); T.cam.position.set(c.x + d * Math.sin(az) * Math.cos(el), c.y + d * Math.sin(el), c.z + d * Math.cos(az) * Math.cos(el)); T.cam.lookAt(c); T.s.add(m.g); paint(T.s, T.cam, o.getContext('2d'), W, H); T.s.remove(m.g); freeModel(m.g); return o;
-}
-function pump() {
-  const c = wait.shift(); if (!c) { busy = false; return; } busy = true;
-  if (c.isConnected) { const id = c.dataset.id; if (!shots.has(id)) shots.set(id, shoot(byId(id))); const s = shots.get(id), k = c.querySelector('canvas'); k.width = s.width; k.height = s.height; k.getContext('2d').drawImage(s, 0, 0); c.classList.add('in'); }
-  setTimeout(pump, 12);
-}
+// ---- small pictures: one sheet with all of them (tools/make-fleet-pictures.mjs), in the order of the data file
+const pic = a => { const i = DATA.indexOf(a), n = Math.ceil(DATA.length / 8) - 1; return `background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / n * 100}%`; };
 
 // ---- the figures
 function facts() {
   const a = byId(cur), max = {}; for (const [k, , get] of ROWS) max[k] = Math.max(...DATA.map(x => get(x) || 0));
   const bar = (k, v) => `<i style="--w:${(Math.sqrt(v / max[k]) * 100).toFixed(1)}%"></i>`;
-  $('flName').innerHTML = `<b>${esc(a.name)}</b> <span>${esc(a.variant && a.variant !== a.name ? a.variant : '')}</span>`;
-  $('flFacts').innerHTML = `<p class="fl-note">${esc(a.note || '')}</p><dl>${[['First flight', a.year ?? null], ['Smallest crew', a.crew ?? null], ['Engine', power(a)], ['Engine name', a.eng.name || (a.eng.n ? null : '')], ['Made of', a.struct]].filter(x => x[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${v == null ? '<em>not given</em>' : esc(v)}</dd></div>`).join('')}${ROWS.map(([k, n, get, f]) => { const v = get(a); return k === 'load' && v == null ? '' : `<div class="fl-r"><dt>${k === 'span' && a.group === 'heli' ? 'Rotor diameter' : k === 'area' && a.group === 'heli' ? 'Rotor disc area' : k === 'seats' && ['jet', 'utility'].includes(a.group) && a.seats > 18 ? 'Passengers' : n}</dt><dd>${v == null ? '<em>not given</em>' : f(v)}</dd>${v == null ? '' : bar(k, v)}</div>`; }).join('')}</dl>${a.flag ? `<p class="fl-flag"><b>About these figures:</b> ${esc(a.flag)}</p>` : ''}<p class="hint">Facts: <a href="${esc(a.src)}" target="_blank" rel="noopener">Wikipedia</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>. For learning, never for flying.</p>`;
+  const at = list.findIndex(x => x.id === cur);
+  $('flName').innerHTML = `<small>${esc(GROUPS[a.group] || '')}${a.year ? ` · first flew ${a.year}` : ''}${at < 0 ? '' : ` · ${at + 1} / ${list.length}`}</small><b>${esc(a.name)}</b><span>${esc(a.note || '')}</span>`;
+  // the figures that matter, as dials (square-root scale: a Cessna and an A380 share it)
+  $('flDials').innerHTML = [['cruise', 'Cruise'], ['span', a.group === 'heli' ? 'Rotor' : 'Wingspan'], ['mtow', 'Takeoff weight'], ['seats', 'People'], ['range', 'Range'], ['climb', 'Climb'], ['vmax', 'Top speed'], ['ceil', 'Highest']].filter(([k]) => ROW[k][2](a) != null).slice(0, 5).map(([k, n]) => { const v = ROW[k][2](a), t = String(ROW[k][3](v)).split(' '); return `<div class="fl-dial"><svg viewBox="0 0 80 80" aria-hidden="true"><path class="t" d="M16.7 63.3A33 33 0 1 1 63.3 63.3"/><path class="v" pathLength="100" d="M16.7 63.3A33 33 0 1 1 63.3 63.3" style="--v:${Math.max(3, Math.sqrt(v / max[k]) * 100).toFixed(1)}"/></svg><b>${t[0]}</b><em>${t[1] || ''}</em><span>${n}</span></div>`; }).join('');
+  $('flFacts').innerHTML = `<p class="fl-note"><b>${esc(a.name)}</b> ${esc(a.variant && a.variant !== a.name ? a.variant : '')}</p><dl>${[['First flight', a.year ?? null], ['Smallest crew', a.crew ?? null], ['Engine', power(a)], ['Engine name', a.eng.name || (a.eng.n ? null : '')], ['Made of', a.struct]].filter(x => x[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${v == null ? '<em>not given</em>' : esc(v)}</dd></div>`).join('')}${ROWS.map(([k, n, get, f]) => { const v = get(a); return k === 'load' && v == null ? '' : `<div class="fl-r"><dt>${k === 'span' && a.group === 'heli' ? 'Rotor diameter' : k === 'area' && a.group === 'heli' ? 'Rotor disc area' : k === 'seats' && ['jet', 'utility'].includes(a.group) && a.seats > 18 ? 'Passengers' : n}</dt><dd>${v == null ? '<em>not given</em>' : f(v)}</dd>${v == null ? '' : bar(k, v)}</div>`; }).join('')}</dl>${a.flag ? `<p class="fl-flag"><b>About these figures:</b> ${esc(a.flag)}</p>` : ''}<p class="hint">Facts: <a href="${esc(a.src)}" target="_blank" rel="noopener">Wikipedia</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>. For learning, never for flying.</p>`;
 }
 function table() {
-  const A = pack.map(byId); $('flCmp').hidden = !A.length; $('flPack').textContent = A.length ? `Side by side (${A.length})` : 'Side by side'; $('flPack').disabled = A.length < 2;
+  const A = pack.map(byId); $('flCmp').hidden = !A.length; $('flPack').textContent = A.length ? `Side by side (${A.length})` : 'Side by side'; $('flPack').disabled = A.length < 2; $('flPack').hidden = A.length < 2;
   if (!A.length) return;
   $('flCmp').innerHTML = `<table class="proj-table"><thead><tr><th></th>${A.map(a => `<th>${esc(a.name)} <button type="button" class="fl-x" data-x="${a.id}" aria-label="Remove ${esc(a.name)}">×</button></th>`).join('')}</tr></thead><tbody><tr><th>Engine</th>${A.map(a => `<td>${esc(power(a))}</td>`).join('')}</tr>${ROWS.map(([, n, get, f]) => { const v = A.map(get), m = Math.max(...v.map(x => x ?? 0)); return `<tr><th>${n}</th>${v.map(x => `<td>${x == null ? '<em>not given</em>' : `${f(x)}<i class="fl-b" style="--w:${(x / m * 100).toFixed(0)}%"></i>`}</td>`).join('')}</tr>`; }).join('')}</tbody></table><p class="hint">Facts: Wikipedia, CC BY-SA. Open one aircraft for its page and for notes about its figures.</p>`;
 }
@@ -63,41 +56,55 @@ function table() {
 function init(host) {
   const S = stage(host, [14, 6, 18], [0, 1.2, 0], { min: 3, max: 420 }), hall = new THREE.Group(); S.scene.add(hall); S.camera.far = 2000; let mods = [], mode = 'one', spinT = true;
   // hangar floor with 10 m lines, so the size can be read off
-  const floor = canvas(1024, 1024), q = floor.getContext('2d'), gr = q.createRadialGradient(512, 512, 60, 512, 512, 512); gr.addColorStop(0, 'rgba(54,56,61,1)'); gr.addColorStop(0.6, 'rgba(30,32,35,.9)'); gr.addColorStop(1, 'rgba(20,21,23,0)'); q.fillStyle = gr; q.fillRect(0, 0, 1024, 1024);
-  const fl = mesh(S.scene, new THREE.CircleGeometry(1, 72), new THREE.MeshStandardMaterial({ map: texture(floor, true), transparent: true, roughness: 0.55, metalness: 0.1 }), 0, -0.02, 0, -PI / 2);
-  const lines = new THREE.GridHelper(200, 20, 0xf1ab15, 0x6b6f77); lines.material.transparent = true; lines.material.opacity = 0.28; S.scene.add(lines);
+  const floor = canvas(1024, 1024), q = floor.getContext('2d'), gr = q.createRadialGradient(512, 512, 60, 512, 512, 512); gr.addColorStop(0, 'rgba(30,31,35,1)'); gr.addColorStop(0.6, 'rgba(17,18,21,.92)'); gr.addColorStop(1, 'rgba(10,11,13,0)'); q.fillStyle = gr; q.fillRect(0, 0, 1024, 1024);
+  const fl = mesh(S.scene, new THREE.CircleGeometry(1, 72), new THREE.MeshStandardMaterial({ map: texture(floor, true), transparent: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.35 }), 0, -0.02, 0, -PI / 2);
+  const lines = new THREE.GridHelper(200, 20, 0xf1ab15, 0x6b6f77); lines.material.transparent = true; lines.material.opacity = 0.2; S.scene.add(lines);
   const sh = canvas(128, 128), sq = sh.getContext('2d'), sg = sq.createRadialGradient(64, 64, 4, 64, 64, 64); sg.addColorStop(0, 'rgba(0,0,0,.62)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); sq.fillStyle = sg; sq.fillRect(0, 0, 128, 128); const shT = texture(sh, false);
   const shade = (p, x, z, w, l) => { const o = mesh(p, new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false }), x, 0.012, z, -PI / 2); o.renderOrder = 1; };
+  // the turntable: a lit ring with marks, the size lines, and a sheet of light that "builds" each new aircraft
+  const glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+  const ring = new THREE.Group(), marks = new THREE.Group(); S.scene.add(ring); mesh(ring, new THREE.RingGeometry(0.995, 1.003, 160), glow(0xf1ab15, 0.9), 0, 0.006, 0, -PI / 2); mesh(ring, new THREE.RingGeometry(0.93, 0.995, 160), glow(0xf1ab15, 0.07), 0, 0.005, 0, -PI / 2); ring.add(marks);
+  { const n = 72, g = new THREE.PlaneGeometry(0.004, 0.03), im = new THREE.InstancedMesh(g, glow(0xf1ab15, 0.55), n), o = new THREE.Object3D(); for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, k = i % 6 ? 1 : 2; o.position.set(Math.sin(a) * (1.03 + k * 0.012), 0.006, Math.cos(a) * (1.03 + k * 0.012)); o.rotation.set(-PI / 2, 0, a); o.scale.set(k, k, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } marks.add(im); for (const a of [0, 2.1, 4.2]) mesh(marks, new THREE.RingGeometry(1.085, 1.092, 40, 1, a, 0.9), glow(0xffffff, 0.35), 0, 0.006, 0, -PI / 2); }
+  const cut = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e5), sheetT = (() => { const c = canvas(64, 128), k = c.getContext('2d'), l = k.createLinearGradient(0, 128, 0, 0); l.addColorStop(0, 'rgba(255,214,120,.95)'); l.addColorStop(0.25, 'rgba(241,171,21,.35)'); l.addColorStop(1, 'rgba(241,171,21,0)'); k.fillStyle = l; k.fillRect(0, 0, 64, 128); return texture(c, true); })();
+  const sheet = mesh(S.scene, new THREE.PlaneGeometry(1, 1), Object.assign(glow(0xffffff, 0.55), { map: sheetT }), 0, 0, 0); sheet.visible = false; let grow = null;
+  const dims = new THREE.Group(); S.scene.add(dims);
+  const tag = (txt, h) => { const c = canvas(256, 64), k = c.getContext('2d'); k.font = '700 40px Rajdhani, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillStyle = '#f1ab15'; k.fillText(txt, 128, 34); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(c, true), transparent: true, depthWrite: false, toneMapped: false })); s.scale.set(h * 4, h, 1); return s; };
+  function measure(a) {
+    for (const o of [...dims.children]) { o.material.map?.dispose(); o.material.dispose(); o.geometry?.dispose?.(); dims.remove(o); } if (!a) return;
+    const L = a.len / 2, B = a.span / 2, e = Math.max(a.len, a.span) * 0.02, r = Math.max(L, B) * 1.0, h = Math.max(0.28, Math.hypot(a.len, a.span) * 0.04), y = 0.012, X = -B - e * 2.5, Z = L + e * 2.5, P = [];
+    const seg = (x1, z1, x2, z2) => P.push(x1, y, z1, x2, y, z2); seg(X, -L, X, L); seg(X - e, -L, X + e, -L); seg(X - e, L, X + e, L); if (a.group !== 'heli') { seg(-B, Z, B, Z); seg(-B, Z - e, -B, Z + e); seg(B, Z - e, B, Z + e); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); dims.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf1ab15, transparent: true, opacity: 0.75, toneMapped: false }))); void r;
+    const t1 = tag(`${num(a.len, 1)} m`, h); t1.position.set(X - h * 1.4, h * 0.6, 0); dims.add(t1); if (a.group !== 'heli') { const t2 = tag(`${num(a.span, 1)} m`, h); t2.position.set(B * 0.82, h * 0.6, Z + h * 0.5); dims.add(t2); }
+  }
   const guy = person(); 
   const clear = () => { for (const m of mods) { freeModel(m.g); m.g.parent?.traverse(o => { if (o.geometry && o.material.map === shT) { o.geometry.dispose(); o.material.dispose(); } }); } hall.clear(); mods = []; };
-  const add = (a, x, z) => { const m = buildAircraft(a), h = new THREE.Group(); h.position.set(x, 0, z); h.add(m.g); shade(h, 0, 0, a.group === 'heli' ? a.len * 0.35 : a.span * 0.95, a.group === 'heli' ? a.len * 0.8 : a.len * 0.4); shade(h, 0, 0, Math.max(1.6, a.len * 0.2), a.len * 1.02); hall.add(h); mods.push(m); return m; };
+  const add = (a, x, z) => { const m = buildAircraft(a), h = new THREE.Group(); h.position.set(x, 0, z); h.add(m.g); m.g.traverse(o => { for (const q of [].concat(o.material || [])) q.clippingPlanes = [cut]; }); shade(h, 0, 0, a.group === 'heli' ? a.len * 0.35 : a.span * 0.95, a.group === 'heli' ? a.len * 0.8 : a.len * 0.4); shade(h, 0, 0, Math.max(1.6, a.len * 0.2), a.len * 1.02); hall.add(h); mods.push(m); return m; };
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
   // doors and the pilot's seat (small aircraft)
   let door = 0, doorTo = 0, inside = false, room = -1;
   const tools = () => { const m = mods[0], on = mode === 'one'; $('flFly').hidden = !on; $('flFly').href = `fly.html?fly=${cur}`; $('flDoor').hidden = !(on && m?.doors); $('flSeat').hidden = !(on && m?.seat); $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); const R = m?.rooms || [], nx = R[inside ? room + 1 : 0]; $('flRoom').hidden = !(on && (nx || (inside && room >= 0))); $('flRoom').textContent = nx ? nx[0] : 'Cockpit'; $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
   function sit(k = -1) {   // -1 = the pilot's seat, else one of the rooms (cabin, cargo hold)
-    const m = mods[0], P = k < 0 ? m?.seat : m?.rooms[k]?.[1]; if (!P) return; m.g.updateMatrixWorld(true); inside = true; room = k; for (const [, q] of m.rooms) q.lamp.visible = q === P; doorTo = 0; const E = P.eye.getWorldPosition(new THREE.Vector3()), T = P.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
+    const m = mods[0], P = k < 0 ? m?.seat : m?.rooms[k]?.[1]; if (!P) return; m.g.updateMatrixWorld(true); inside = true; room = k; dims.visible = ring.visible = false; grow = null; cut.constant = 1e5; sheet.visible = false; host.closest('.fl-hero').classList.add('in'); for (const [, q] of m.rooms) q.lamp.visible = q === P; doorTo = 0; const E = P.eye.getWorldPosition(new THREE.Vector3()), T = P.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
     S.controls.autoRotate = false; S.controls.minDistance = 0.02; S.controls.maxDistance = 0.6; T.copy(E).sub(d); S.camera.near = 0.03; S.camera.fov = 72; S.camera.updateProjectionMatrix(); S.controls.target.copy(T); S.camera.position.copy(E); S.look(E.toArray(), T.toArray(), true); S.camera.position.copy(E); guy.visible = false; tools();
   }
-  function out() { inside = false; room = -1; for (const m of mods) for (const [, q] of m.rooms) q.lamp.visible = false; S.controls.maxDistance = 420; S.camera.near = 0.1; S.camera.fov = 36; S.camera.updateProjectionMatrix(); guy.visible = true; }
+  function out() { inside = false; dims.visible = ring.visible = true; host.closest('.fl-hero').classList.remove('in'); room = -1; for (const m of mods) for (const [, q] of m.rooms) q.lamp.visible = false; S.controls.maxDistance = 420; S.camera.near = 0.1; S.camera.fov = 36; S.camera.updateProjectionMatrix(); guy.visible = true; }
   $('flDoor').onclick = () => { if (inside) { one(true); } doorTo = doorTo ? 0 : 1; if (doorTo) { const m = mods[0], a = byId(cur), r = Math.min(a.len, 15); S.controls.autoRotate = false; const p = m.seat.eye.getWorldPosition(new THREE.Vector3()); S.controls.minDistance = 0.8; S.look([p.x + r * 0.42, p.y + r * 0.13, p.z + r * 0.3], [0, p.y - 0.15, p.z]); } tools(); };
   $('flSeat').onclick = () => { if (inside) one(true); else sit(); };
   $('flRoom').onclick = () => { const n = mods[0]?.rooms.length || 0, k = inside ? room + 1 : 0; sit(k < n ? k : -1); };
   function one(now) {
-    out(); door = doorTo = 0; mode = 'one'; clear(); const a = byId(cur), r = Math.hypot(a.len, a.span) / 2, g = a.group === 'heli'; add(a, 0, 0); guy.position.set(g ? a.len * 0.17 + 1 : Math.max(1.6, a.span * 0.2), 0, a.len * (g ? 0.3 : 0.44)); guy.rotation.y = 0.5; hall.add(guy); place(r);
-    const d = r * 2.3, y = (a.height || a.len * 0.3) * 0.42; S.controls.minDistance = r * 0.5; S.look([d * 0.72, y + d * 0.24, d * 0.68], [0, y, 0], now);
+    out(); door = doorTo = 0; mode = 'one'; clear(); const a = byId(cur), r = Math.hypot(a.len, a.span) / 2, g = a.group === 'heli'; add(a, 0, 0); guy.position.set(g ? a.len * 0.17 + 1 : Math.max(1.6, a.span * 0.2), 0, a.len * (g ? 0.3 : 0.44)); guy.rotation.y = 0.5; hall.add(guy); place(r); ring.scale.setScalar(Math.max(a.len, a.span) * 0.5 * 1.16 + 0.3); measure(a); $('flDials').hidden = false; $('flFly').hidden = false; if (!still) { grow = { z: a.len / 2 + 0.6, end: -a.len / 2 - a.len * 0.25, v: a.len * 1.3 / 1.15 }; cut.constant = -grow.z; sheet.scale.set((g ? a.len * 0.5 : a.span) * 1.12, (a.height || a.len * 0.35) * 1.5, 1); sheet.position.set(0, sheet.scale.y / 2, grow.z); sheet.visible = true; }
+    const d = r * 1.95, y = (a.height || a.len * 0.3) * 0.42; S.controls.minDistance = r * 0.5; S.look([d * 0.72, y + d * 0.24, d * 0.68], [0, y, 0], now);
     S.controls.autoRotate = spinT && !still; $('flPack').setAttribute('aria-pressed', 'false'); facts(); tools(); document.querySelectorAll('.fl-card').forEach(c => c.classList.toggle('on', c.dataset.id === cur));
   }
   function side() {
-    out(); mode = 'side'; clear(); tools(); const A = pack.map(byId).sort((a, b) => a.span - b.span), gap = Math.max(1.5, A.at(-1).span * 0.06), W = A.reduce((t, a) => t + a.span + gap, gap); let x = -W / 2 + gap; const LL = Math.max(...A.map(a => a.len));
+    out(); mode = 'side'; clear(); tools(); measure(null); ring.visible = false; grow = null; cut.constant = 1e5; sheet.visible = false; $('flDials').hidden = true; $('flFacts').hidden = true; $('flMore').setAttribute('aria-pressed', 'false'); const A = pack.map(byId).sort((a, b) => a.span - b.span), gap = Math.max(1.5, A.at(-1).span * 0.06), W = A.reduce((t, a) => t + a.span + gap, gap); let x = -W / 2 + gap; const LL = Math.max(...A.map(a => a.len));
     guy.position.set(x - 0.6, 0, LL / 2); guy.rotation.y = 0; hall.add(guy); for (const a of A) { add(a, x + a.span / 2, LL / 2 - a.len / 2); x += a.span + gap; } place(W * 0.6);
     const d = Math.max(W * 0.86, LL * 1.7); S.controls.minDistance = W * 0.12; S.look([W * 0.12, d * 0.42, LL / 2 + d * 0.82], [0, LL * 0.04, 0]); S.controls.autoRotate = false; $('flPack').setAttribute('aria-pressed', 'true');
-    $('flName').innerHTML = `<b>Side by side</b> <span>true size, person 1.75 m</span>`; $('flFacts').innerHTML = `<p class="fl-note">All at the same scale. The lines on the floor are 10 m apart.</p>${A.map(a => `<button type="button" class="btn sm" data-show="${a.id}">${esc(a.name)}</button>`).join(' ')}<p class="hint">Their figures are in the table below.</p>`;
+    $('flName').innerHTML = `<small>True size · lines 10 m apart · person 1.75 m</small><b>Side by side</b>`; $('flFacts').innerHTML = `<p class="fl-note">All at the same scale. The lines on the floor are 10 m apart.</p>${A.map(a => `<button type="button" class="btn sm" data-show="${a.id}">${esc(a.name)}</button>`).join(' ')}<p class="hint">Their figures are in the table below.</p>`;
   }
   S.controls.addEventListener('start', () => { S.controls.autoRotate = false; });
-  S.run(dt => { if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
+  S.run(dt => { marks.rotation.y += dt * (still ? 0 : 0.06); if (grow) { grow.z -= grow.v * Math.min(dt, 0.05); cut.constant = -grow.z; sheet.position.z = grow.z; sheet.material.opacity = 0.55 * Math.min(1, (grow.z - grow.end) / (grow.v * 0.25)); if (grow.z <= grow.end) { grow = null; cut.constant = 1e5; sheet.visible = false; } } if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
   view3 = { S, one, side, get mode() { return mode; }, get mods() { return mods; }, sit };
-  thumbs = new IntersectionObserver(e => { for (const x of e) if (x.isIntersecting) { thumbs.unobserve(x.target); wait.push(x.target); } if (!busy && wait.length) pump(); }, { rootMargin: '200px' });
   one(true); filter(); table();
   (window.__lab ||= {}).fleet = { show, view: view3, compare: ids => { pack = ids; filter(); table(); side(); } };
 }
@@ -112,6 +119,8 @@ $('flGrid').onclick = e => {
   if (e.target.closest('.fl-add')) { if (pack.includes(id)) pack = pack.filter(x => x !== id); else if (pack.length >= 5) { UI.toast('Five at a time is the most.'); return; } else pack.push(id); const b = c.querySelector('.fl-add'), on = pack.includes(id); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : '+'; table(); if (view3.mode === 'side') { if (pack.length > 1) view3.side(); else view3.one(); } return; }
   show(id); $('fleet').scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
 };
+$('flMore').onclick = () => { const f = $('flFacts'); f.hidden = !f.hidden; $('flMore').setAttribute('aria-pressed', String(!f.hidden)); };
+$('flHero').addEventListener('keydown', e => { if (e.target.closest('input,select')) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else return; e.preventDefault(); });
 $('flPack').onclick = () => { if (view3.mode === 'side') view3.one(); else view3.side(); };
 $('flFacts').onclick = e => { const b = e.target.closest('[data-show]'); if (b) show(b.dataset.show); };
 $('flCmp').onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; pack = pack.filter(x => x !== b.dataset.x); filter(); table(); if (view3.mode === 'side') { if (pack.length > 1) view3.side(); else view3.one(); } };
