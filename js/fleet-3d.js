@@ -2,6 +2,7 @@
 // all its figures in one place, search / filter / sort, and a side-by-side line-up with a person as the ruler.
 import * as THREE from 'three';
 import { buildAircraft, freeModel, person } from './fleet-models.js';
+import { deepAbout, movesWhole } from './fleet-deep.js';
 import { canvas, texture } from './plane-skin.js';
 import { $, labels, mat, mesh, stage, still, whenNear } from './lab3d.js';
 
@@ -70,6 +71,7 @@ const PART = {
   'Upper wing': ['Two wings held by struts and wires make a light, stiff box.', 'Inside a wing', 'wing3d'], 'Lower wing': ['The engine and the pilot lie on this one. Twisting both wings with cables rolled the aircraft.', 'Inside a wing', 'wing3d'], 'Struts and wires': ['Wood takes the push, wire takes the pull.', 'Every part', 'parts3d'], 'Frame and skids': ['It landed on skids like a sled: there were no wheels.', 'Every part', 'parts3d'], Elevator: ['In front of the wings: it moves the nose up and down.', 'Balance', 'physics'], Rudder: ['Turns the nose left and right.', 'Every part', 'parts3d'], Pilot: ['Lay flat on the lower wing, to make less drag.', 'Library', 'fleet'],
 };
 function about(n, a) {
+  if (n === 'Tailplane' && movesWhole(a.id)) return ['Keeps the nose level. On this one the whole tailplane turns to move the nose up and down: there is no separate elevator.', 'Balance', 'physics'];
   if (n !== 'Engine') return PART[n] || PART[n.split(' ').at(-1)] || PART.Body; const t = a.eng.type, six = /540|550|3300/.test(a.eng.name || '');
   const w = { piston: 'Burns fuel in cylinders and turns the propeller.', turboprop: 'A small jet engine whose power goes into a gearbox and the propeller.', turbofan: 'The big fan in front makes most of the push. A small hot core turns it.', turbojet: 'All the air goes through the fire. Loud and thirsty, but good at high speed.', turboshaft: 'A jet engine that gives its power to a shaft, which turns the rotor.', electric: 'Electric motors: few moving parts, but heavy batteries.' }[t] || '';
   return [`${a.eng.name && t !== 'electric' ? `${a.eng.name}. ` : ''}${w}${six ? ' Drawn with four cylinders; this one has six.' : ''}`, 'See it running', t === 'piston' ? 'engine3d' : 'jet3d'];
@@ -104,14 +106,26 @@ function init(host) {
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
   // taken apart: the pieces fly out, names with lines, tap one to read what it does
   const Lb = labels(host, S, $('flLegend'), 104); Lb.show(false); let ap = null, apK = 0, apTo = 0, hot = '', bump = 0; const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-  function tell(n) { hot = n; bump = 1; const [w, l, id] = about(n, byId(cur)), el = $('flPart'); el.innerHTML = `<b>${esc(n)}</b><p>${esc(w)} <a href="#${id}">${esc(l)} ›</a></p>`; el.hidden = false; }
-  function whole() { apTo = apK = 0; ap = null; hot = ''; Lb.show(false); Lb.set([]); $('flLegend').hidden = $('flPart').hidden = true; host.closest('.fl-hero').classList.remove('apart'); }
+  let dp = null, dK = 0; const ease = k => k * k * (3 - 2 * k);   // dp = the wing or tail part that is open right now
+  function tell(n) {
+    hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(deepAbout(n, cur))}</p>`; return; }
+    const [w, l, id] = about(n, byId(cur)); el.innerHTML = `<b>${esc(n)}</b><p>${esc(w)} <a href="#${id}">${esc(l)} ›</a></p>${ap?.opens(n) ? `<button type="button" class="btn sm primary" data-open="${esc(n)}">Take this apart</button>` : ''}`;
+  }
+  function openUp(n) {
+    const d = ap?.deep(n); if (!d) return; dp = d; dK = 0; hot = ''; bump = 0; d.name = n; Lb.set(d.tags); $('flPart').innerHTML = `<b>Inside: ${esc(n.toLowerCase())}</b><p>${d.names.length} parts. Tap one to see what it does. Typical layout for this kind of airplane; the real one can differ.</p>`;
+    d.set(1); mods[0].g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(d.g), c = b.getCenter(new THREE.Vector3()), q = b.getSize(new THREE.Vector3()), v = (d.kind === 'fin' ? new THREE.Vector3(0.86, 0.22, 0.46) : d.kind === 'tailplane' ? new THREE.Vector3(0.42, 0.6, 0.68) : new THREE.Vector3(n[0] === 'L' ? 0.3 : -0.3, 0.62, 0.72)).normalize(), far = Math.max(q.length() * (d.kind === 'fin' ? 1.5 : 1.28), 1.5) * (host.clientWidth < 640 ? 0.74 : 1); d.set(still ? 1 : 0);
+    S.controls.autoRotate = false; S.controls.minDistance = far * 0.18; v.multiplyScalar(far); S.look([c.x + v.x, c.y + v.y, c.z + v.z], [c.x, c.y - q.y * 0.06, c.z]); tools();
+  }
+  function closeUp(back = true) { if (!dp) return; const n = dp.name, a = byId(cur); ap.shut(); dp = null; S.controls.minDistance = Math.hypot(a.len, a.span) / 4; if (back) { Lb.set(ap.tags); view(true); tell(n); bump = 0; tools(); } }
+  $('flPart').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openUp(b.dataset.open); });
+  $('flLegend').addEventListener('click', e => { const s = e.target.closest('#flLegend > span'); if (s && apTo) tell(s.lastChild.textContent); });
+  function whole() { closeUp(false); apTo = apK = 0; ap = null; hot = ''; Lb.show(false); Lb.set([]); $('flLegend').hidden = $('flPart').hidden = true; host.closest('.fl-hero').classList.remove('apart'); }
   function takeApart() {
-    const m = mods[0], a = byId(cur); if (!m) return; if (inside) one(true);
+    const m = mods[0]; if (!m) return; if (dp) return closeUp(); if (inside) one(true);
     if (apTo) { apTo = 0; Lb.show(false); $('flLegend').hidden = $('flPart').hidden = true; host.closest('.fl-hero').classList.remove('apart'); view(false); return tools(); }
     if (!ap || ap.of !== mods[0]) { ap = mods[0].takeApart(); ap.of = mods[0]; mods[0].g.traverse(o => { for (const q of [].concat(o.material || [])) q.clippingPlanes = [cut]; }); }
     apTo = 1; dims.visible = guy.visible = false; host.closest('.fl-hero').classList.add('apart'); Lb.set(ap.tags); Lb.show(true); $('flLegend').hidden = false; $('flFacts').hidden = true; $('flMore').setAttribute('aria-pressed', 'false');
-    $('flPart').innerHTML = `<b>${ap.names.length} main parts</b><p>Tap one to see what it does.</p>`; $('flPart').hidden = false; view(true); tools(); void a;
+    $('flPart').innerHTML = `<b>${ap.names.length} main parts</b><p>Tap one to see what it does.</p>`; $('flPart').hidden = false; view(true); tools();
   }
   function view(on) {   // taken apart: far enough back for all the pieces, a little lower so the tall ones stay under the name
     const a = byId(cur); if (!on) { const r = Math.hypot(a.len, a.span) / 2, y = (a.height || a.len * 0.3) * 0.42, d = r * 1.95; return S.look([d * 0.72, y + d * 0.24, d * 0.68], [0, y, 0]); }
@@ -120,12 +134,12 @@ function init(host) {
   }
   let down = null; host.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   host.addEventListener('pointerup', e => { if (!down || !apTo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || !mods[0]) return; const b = host.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(ptr, S.camera);
-    const hit = ray.intersectObject(mods[0].g, true).find(h => { let v = true; for (let o = h.object; o; o = o.parent) if (!o.visible) v = false; return v; }); let o = hit?.object; while (o && !o.userData.part) o = o.parent; if (o) tell(o.userData.part); });
+    const hit = ray.intersectObject(dp ? dp.g : mods[0].g, true).find(h => { let v = true; for (let o = h.object; o; o = o.parent) if (!o.visible) v = false; return v; }); let o = hit?.object; while (o && !o.userData.part) o = o.parent; if (o) tell(o.userData.part); });
   $('flApart').onclick = takeApart;
 
   // doors and the pilot's seat (small aircraft)
   let door = 0, doorTo = 0, inside = false, room = -1;
-  const tools = () => { const m = mods[0], on = mode === 'one'; $('flApart').hidden = !on || inside; $('flApart').textContent = apTo ? 'Put together' : 'Take apart'; $('flApart').setAttribute('aria-pressed', String(!!apTo)); $('flFly').hidden = !on; $('flFly').href = `fly.html?fly=${cur}`; $('flDoor').hidden = !(on && m?.doors) || !!apTo; $('flSeat').hidden = !(on && m?.seat); $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside || pack.length < 2; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); const R = m?.rooms || [], nx = R[inside ? room + 1 : 0]; $('flRoom').hidden = !(on && (nx || (inside && room >= 0))); $('flRoom').textContent = nx ? nx[0] : 'Cockpit'; $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
+  const tools = () => { const m = mods[0], on = mode === 'one'; $('flApart').hidden = !on || inside; $('flApart').textContent = dp ? '‹ All parts' : apTo ? 'Put together' : 'Take apart'; $('flApart').setAttribute('aria-pressed', String(!!apTo)); $('flFly').hidden = !on; $('flFly').href = `fly.html?fly=${cur}`; $('flDoor').hidden = !(on && m?.doors) || !!apTo; $('flSeat').hidden = !(on && m?.seat) || !!dp; $('flDoor').textContent = doorTo ? 'Close' : 'Doors'; $('flPack').hidden = inside || pack.length < 2; $('flDoor').setAttribute('aria-pressed', String(!!doorTo)); const R = m?.rooms || [], nx = R[inside ? room + 1 : 0]; $('flRoom').hidden = !!dp || !(on && (nx || (inside && room >= 0))); $('flRoom').textContent = nx ? nx[0] : 'Cockpit'; $('flSeat').textContent = inside ? 'Step out' : 'Sit in'; $('flSeat').setAttribute('aria-pressed', String(inside)); };
   function sit(k = -1) {   // -1 = the pilot's seat, else one of the rooms (cabin, cargo hold)
     const m = mods[0], P = k < 0 ? m?.seat : m?.rooms[k]?.[1]; if (!P) return; if (apTo) { ap.set(0); whole(); guy.visible = true; } m.g.updateMatrixWorld(true); inside = true; room = k; dims.visible = ring.visible = false; grow = null; cut.constant = 1e5; sheet.visible = false; host.closest('.fl-hero').classList.add('in'); for (const [, q] of m.rooms) q.lamp.visible = q === P; doorTo = 0; const E = P.eye.getWorldPosition(new THREE.Vector3()), T = P.to.getWorldPosition(new THREE.Vector3()), d = E.clone().sub(T).setLength(0.12);
     S.controls.autoRotate = false; S.controls.minDistance = 0.02; S.controls.maxDistance = 0.6; T.copy(E).sub(d); S.camera.near = 0.03; S.camera.fov = 72; S.camera.updateProjectionMatrix(); S.controls.target.copy(T); S.camera.position.copy(E); S.look(E.toArray(), T.toArray(), true); S.camera.position.copy(E); guy.visible = false; tools();
@@ -146,8 +160,8 @@ function init(host) {
     $('flName').innerHTML = `<small>True size · lines 10 m apart · person 1.75 m</small><b>Side by side</b>`; $('flFacts').innerHTML = `<p class="fl-note">All at the same scale. The lines on the floor are 10 m apart.</p>${A.map(a => `<button type="button" class="btn sm" data-show="${a.id}">${esc(a.name)}</button>`).join(' ')}<p class="hint">Their figures are in the table below.</p>`;
   }
   S.controls.addEventListener('start', () => { S.controls.autoRotate = false; });
-  S.run(dt => { marks.rotation.y += dt * (still ? 0 : 0.06); if (grow) { grow.z -= grow.v * Math.min(dt, 0.05); cut.constant = -grow.z; sheet.position.z = grow.z; sheet.material.opacity = 0.55 * Math.min(1, (grow.z - grow.end) / (grow.v * 0.25)); if (grow.z <= grow.end) { grow = null; cut.constant = 1e5; sheet.visible = false; } } if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } if (ap && (apK !== apTo || bump > 0)) { apK += Math.sign(apTo - apK) * Math.min(Math.abs(apTo - apK), dt * (still ? 99 : 0.95)); bump = Math.max(0, bump - dt * 1.6); ap.set(apK * apK * (3 - 2 * apK), hot, Math.sin(bump * PI)); if (!apK && !apTo) { ap.set(0); dims.visible = guy.visible = !inside; } } if (apTo) Lb.tick(); for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
-  view3 = { S, one, side, takeApart, tell, get apart() { return ap; }, get mode() { return mode; }, get mods() { return mods; }, sit };
+  S.run(dt => { marks.rotation.y += dt * (still ? 0 : 0.06); if (grow) { grow.z -= grow.v * Math.min(dt, 0.05); cut.constant = -grow.z; sheet.position.z = grow.z; sheet.material.opacity = 0.55 * Math.min(1, (grow.z - grow.end) / (grow.v * 0.25)); if (grow.z <= grow.end) { grow = null; cut.constant = 1e5; sheet.visible = false; } } if (door !== doorTo && mods[0]?.doors) { door += Math.sign(doorTo - door) * Math.min(Math.abs(doorTo - door), dt * (still ? 99 : 1.1)); mods[0].doors(door * door * (3 - 2 * door)); } if (dp) { if (dK < 1 || bump > 0) { dK = Math.min(1, dK + dt * (still ? 99 : 0.8)); bump = Math.max(0, bump - dt * 1.6); dp.set(ease(dK), hot, Math.sin(bump * PI)); } } else if (ap && (apK !== apTo || bump > 0)) { apK += Math.sign(apTo - apK) * Math.min(Math.abs(apTo - apK), dt * (still ? 99 : 0.95)); bump = Math.max(0, bump - dt * 1.6); ap.set(apK * apK * (3 - 2 * apK), hot, Math.sin(bump * PI)); if (!apK && !apTo) { ap.set(0); dims.visible = guy.visible = !inside; } } if (apTo) Lb.tick(); for (const m of mods) for (const [o, ax, sp] of m.spin) o.rotation[ax] += dt * sp * 2 * PI * (still ? 0 : 0.55); });
+  view3 = { S, one, side, takeApart, tell, openUp, get deep() { return dp; }, get apart() { return ap; }, get mode() { return mode; }, get mods() { return mods; }, sit };
   filter(); one(true); table();
   (window.__lab ||= {}).fleet = { show, view: view3, compare: ids => { pack = ids; filter(); table(); side(); } };
 }
