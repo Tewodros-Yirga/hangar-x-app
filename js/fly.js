@@ -2264,10 +2264,17 @@ new ResizeObserver(() => {
 
 // the valley's moving map (sim-map.js); other places keep the plain rings
 const far = m => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+// How far it glides with the engine off, from the same drag figures it flies with (js/big-sim.js).
+// 15 % off the best possible: nobody holds the best speed exactly, and a stopped propeller drags.
+const GLIDE = { 1: [5.7, 10], 2: [6.5, 11.6], 3: [5.7, 11] };   // our models: measured in the Sim in Level with the motor off (glide ratio, m/s)
+function glideOf() {
+  if (aircraft <= 0) return null; if (!big()) return { ld: GLIDE[aircraft][0], v: GLIDE[aircraft][1] };
+  const s = bigSpec(); return { ld: 0.85 / (2 * Math.sqrt(s.cd0 * s.k)), v: Math.sqrt(2 * s.m * 9.81 / (1.17 * s.S * Math.sqrt(s.cd0 / s.k))) };
+}
 const simMap = createSimMap({ canvas: mapEl, UI, data: () => (inValley() && world.on ? world.chart : null), pause: on => { if (on === paused || (on && replay.on)) return false; setPaused(on); return true; },
   state: () => { const { P } = viewScale(), O = org(), to = (e, n) => [-e * P + O.x, n * P + O.z], [x, z] = to(st?.east || 0, st?.north || 0); let home = null;
     if (st?.homeLat && st.lat0 && !replay.on) home = to((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180), (st.homeLat - st.lat0) * 111320);
-    return { x, z, P, hdg: st?.yaw || 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
+    return { x, z, P, hdg: st?.yaw || 0, wind: st && !replay.on ? [st.windE || 0, st.windN || 0] : null, kt: big(), glide: st && !replay.on && !st.onGround && !st.crashed ? glideOf() : null, h: Math.max(0, st?.height || 0), final: aircraft > 0 ? (big() ? Math.max(3000, Math.min(6500, bigSpec().vApp * 80)) : 270) : 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
 $('mapIn').onclick = () => simMap.zoom(.6); $('mapOut').onclick = () => simMap.zoom(1.67); $('mapBig').onclick = mapEl.onclick = e => simMap.openBig(e.currentTarget);
 
 // Motor output for the eye: the ESC's idle (armed, throttle down) shows as a slow turn.
@@ -2590,7 +2597,7 @@ function doingText() {
     if (!planeFc && !st.linkLost) return st.onGround ? `<b>Takeoff roll</b> · right pad gently <b>down</b> near 18 kt` : `<b>Airborne</b> · left pad throttle and rudder, right pad climb and turn`;
   }
   if (touchDev && onFinal && planeFc && st.armed && !st.onGround && !st.crashed && (st.phase === 11 || st.phase === 12)) return st.height > 5 ? '<b>On final</b> · right pad: small moves, runway in the middle' : '<b>Over the runway</b> · left pad down, right pad gently down';
-  if (unpowered && !replay.on) return `Battery <b>off</b> · ${cam === 'walk' ? 'walk with <b>W/S/A/D</b>, drag to look, tap parts to inspect' : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
+  if (unpowered && !replay.on) return `Battery <b>off</b> · ${cam === 'walk' ? `walk with ${touchDev ? 'the <b>right pad</b>' : '<b>W/S/A/D</b>'}, drag to look, tap parts to inspect` : 'choose <b>Walk</b> for a walk-around'} · plug in the battery (checklist) to power up`;
   if (replay.on) return `<b>Replay</b> · ${QuadSource.SHORT[st.phase] || (st.phase ? 'phase ' + st.phase : 'flying')} · drag the timeline, the sticks do nothing here`;
   if (aircraft > 0 && planeFc) {
     if (st.crashed) return '';
@@ -2612,7 +2619,7 @@ function doingText() {
     if (st.onGround) return `<b>Takeoff roll</b> · TAS ${num(st.tas)} m/s · use <b>A/D</b> rudder on the runway, gently pull <b>↓</b> near ${PLANE[aircraft].rot} to climb`;
     return `<b>Airborne (${PLANE[aircraft].short})</b> · TAS ${num(st.tas)} m/s · AOA ${num(st.aoa)}° · <b>W/S</b> throttle · <b>↑↓</b> elevator · <b>←→</b> aileron · <b>A/D</b> rudder`;
   }
-  if (!st.armed) return st.crashed ? '' : `Disarmed · throttle at the bottom, then the ARM switch${st.gpsFitted ? ' · for Return home, wait ~5 s after power-up (GPS saves home at arming)' : ''}`;
+  if (!st.armed) return st.crashed ? '' : touchDev ? `Left pad <b>down</b>, then tap <b>ARM</b>${st.gpsFitted && !(st.homeLat || st.sats >= 6) ? ' · Return home needs GPS first' : ''}` : `Disarmed · throttle at the bottom, then the ARM switch${st.gpsFitted ? ' · for Return home, wait ~5 s after power-up (GPS saves home at arming)' : ''}`;
   // AUX off and link fine, but it still lands: it waits for the throttle stick (handBack() in the FC)
   if (st.landing && st.phase === 8 && !st.linkLost && tx.aux < 1300 && tx.arm >= 1500 && tx.thr < 1500) return '<b>Raise the throttle to the middle to take over</b> · until then it keeps landing, and you can steer';
   if (st.landing) return `<b>Automatic</b> · ${QuadSource.PHASES[st.phase] || 'landing'} · ${(st.phase === 8 || st.phase === 2) && !st.linkLost ? 'the throttle is automatic, you can steer' : 'your sticks are ignored'}${st.linkLost ? '' : ' (AUX Off or MODE gives control back)'}`;

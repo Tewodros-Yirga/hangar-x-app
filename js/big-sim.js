@@ -113,7 +113,9 @@ export class BigSim {
     const s = this.s, W = s.m * G, al = V > 1 ? Math.atan2(va[2], Math.max(0.1, va[0])) : 0, be = V > 1 ? Math.asin(clamp(va[1] / V, -1, 1)) : 0; this.aoa = al / D2R; this.beta = be;
     const sig = Math.sqrt(RHO0 / r), vs = s.vs * sig, vsc = s.vsClean * sig, air = !this.contact;
     // flaps and wheels work by themselves, as a good co-pilot would do it
-    const fw = clamp((vsc * (this.lever > 0.6 ? 1.32 : 1.6) - V) / (vsc * 0.3), 0, 1); this.flap += clamp(fw - this.flap, -dt / 9, dt / 7); if (s.retract) { const down = !air || agl < 18 || V < vsc * 1.6 && this.v[2] > -0.5 && agl < 700 && (this.lever < 0.55 || this.v[2] > 1.5); this.gearPos = clamp(this.gearPos + (down ? dt : -dt) / 6, 0, 1); }
+    // engine off and still high: clean wing, wheels in, best glide speed (a glider: always, until it lands)
+    const high = (this.lever < 0.08 || (s.n && this.dead.slice(0, s.n).every(Boolean))) && !this.appr && agl > (s.glider ? 60 : 250), vg = Math.min(Math.sqrt(2 * W / (r * s.S * Math.sqrt(s.cd0 / s.k))), s.vMax * 0.8);
+    const fw = high ? 0 : clamp((vsc * (this.lever > 0.6 ? 1.32 : 1.6) - V) / (vsc * 0.3), 0, 1); this.flap += clamp(fw - this.flap, -dt / 9, dt / 7); if (s.retract) { const down = !air || agl < 18 || V < vsc * 1.6 && this.v[2] > -0.5 && agl < 700 && !high && (this.lever < 0.55 || this.v[2] > 1.5); this.gearPos = clamp(this.gearPos + (down ? dt : -dt) / 6, 0, 1); }
     // lift and drag
     const cl0 = s.cl0 + s.flap * this.flap, clOf = a => { const m = s.stallA, L = cl0 + s.a * a; if (Math.abs(a) < m * 0.86) return L; const top = cl0 + s.a * sgn(a) * m * 0.93, x = (Math.abs(a) - m * 0.86) / m; return x < 0.14 ? L - (L - top) * (x / 0.14) ** 2 : top * Math.max(0.3, 1 - (x - 0.14) * 2.2); };
     let CL = clOf(al), ge = clamp(agl / s.span, 0.03, 1.2), phi = (16 * ge) ** 2 / (1 + (16 * ge) ** 2); const M = V / 335, stall = clamp((Math.abs(al) - s.stallA * 0.93) / 0.08, 0, 1);
@@ -142,7 +144,7 @@ export class BigSim {
       this.trimA = 0.06; this.hold = 0.6;
     } else {
       // the nose never asks for more than the wing can give; close to the stall speed it goes down by itself
-      const low = agl < s.span * 0.5 + 6 && c.thr < 0.5; if (lvl && !low) gw = Math.min(gw, gw - Math.max(0, vs * 1.17 - V) / vs * 1.3); if (lvl && !low && gw > -0.01) gw = Math.max(-0.05, gw - Math.max(0, Math.min(vs * 1.38, s.vMax * 0.8) - V) / vs * 1.4); gw = Math.max(gw, -0.6);
+      const low = agl < s.span * 0.5 + 6 && c.thr < 0.5; if (lvl && !low) gw = Math.min(gw, gw - Math.max(0, vs * 1.17 - V) / vs * 1.3); if (lvl && !low && (gw > -0.01 || (high && !c.pitch))) gw = Math.max(high ? (s.fast || s.fighter ? -0.24 : -0.16) : -0.05, gw - Math.max(0, (high ? Math.max(vg, vs * 1.25) : Math.min(vs * 1.38, s.vMax * 0.8)) - V) / vs * 1.4); gw = Math.max(gw, -0.6);
       let aw; if (lvl) {
         let flare = 0; if (this.gearPos > 0.5 && this.v[2] > 0.4 && agl < Math.max(6, this.v[2] * (s.fast ? 7 : 4.5)) && c.thr < 0.75) flare = clamp(1.15 - agl / Math.max(6, this.v[2] * (s.fast ? 7 : 4.5)), 0, 1) * 0.8;   // a little help in the last metres
         gw += (Math.max(gw, -0.012) - gw) * flare; const n = clamp(Math.cos(gam) / Math.max(0.35, cph) + V / G * (gw - gam) * (0.55 / s.tau ** 0.3), -0.3, s.fighter ? 6 : 2.4); aw = clamp((n * W / Math.max(1, q * s.S) - cl0) / s.a, -0.22, s.stallA * 0.86);

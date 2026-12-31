@@ -105,7 +105,7 @@ function init(host) {
   const add = (a, x, z) => { const m = buildAircraft(a), h = new THREE.Group(); h.position.set(x, 0, z); h.add(m.g); m.g.traverse(o => { for (const q of [].concat(o.material || [])) q.clippingPlanes = [cut]; }); shade(h, 0, 0, a.group === 'heli' ? a.len * 0.35 : a.span * 0.95, a.group === 'heli' ? a.len * 0.8 : a.len * 0.4); shade(h, 0, 0, Math.max(1.6, a.len * 0.2), a.len * 1.02); hall.add(h); mods.push(m); return m; };
   const place = r => { fl.scale.setScalar(r * 2.6); lines.scale.setScalar(1); lines.visible = true; };
   // taken apart: the pieces fly out, names with lines, tap one to read what it does
-  const Lb = labels(host, S, $('flLegend'), 104); Lb.show(false); let ap = null, apK = 0, apTo = 0, hot = '', bump = 0; const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+  const Lb = labels(host, S, $('flLegend'), 104, [146, 84]); Lb.show(false); let ap = null, apK = 0, apTo = 0, hot = '', bump = 0; const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let dp = null, dK = 0; const ease = k => k * k * (3 - 2 * k);   // dp = the wing or tail part that is open right now
   function tell(n) {
     hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(deepAbout(n, cur))}</p>`; return; }

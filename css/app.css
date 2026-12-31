@@ -2422,6 +2422,7 @@ body.fly-full.fly-clean :is(.fly-hud, .fly-status, .fly-doing, .fly-sticks) { op
 body.cam-cockpit .fly-doing { top: 12px !important; bottom: auto !important; font-size: 11.5px; opacity: .85; max-width: min(560px, 60%); }
 /* touch screens: no keyboard labels under the sticks; phones: no hint over the cockpit instruments */
 @media (pointer: coarse) { .fly-pad small { display: none; } }
+@media (max-width: 700px) { .fly-pad small { display: none; } }   /* they lay over the credit line in a narrow window */
 @media (max-width: 700px) { body.cam-cockpit .fly-doing { display: none; } }
 
 
@@ -2915,5 +2916,5 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .modal.map-modal { width: min(1100px, calc(100vw - 24px)); max-width: none; } .map-modal .modal-body { min-height: 0; } .bm-wrap { position: relative; } .bm-cv { display: block; width: 100%; height: min(68vh, 720px); height: min(68dvh, 720px); border-radius: 12px; border: 1px solid var(--line); touch-action: none; cursor: grab; } .bm-cv:active { cursor: grabbing; } .bm-cv:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
 .bm-tools { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; } .bm-tools .btn { min-width: 46px; height: 42px; padding: 0 10px; font: 700 17px/1 var(--display); background: rgba(10,12,17,.86); }
 .bm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; min-height: 38px; font-size: 14px; color: #d3d7df; } .bm-foot .btn { flex: none; }
-@media (max-width: 700px) { .bm-cv { height: 58vh; height: 58dvh; } .bm-foot { min-height: 58px; } }
+@media (max-width: 700px) { .bm-cv { height: 54vh; height: 54dvh; } .bm-foot { flex-direction: column; align-items: stretch; min-height: 112px; justify-content: flex-start; gap: 8px; } .bm-foot > div { justify-content: flex-end; } }
 .bm-foot > div { display: flex; gap: 8px; flex: none; }
