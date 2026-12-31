@@ -1,12 +1,11 @@
 // physics-lab.js — "Why it flies": ten experiments. Every picture and number comes from aero-math.js; move a slider and watch.
 // Tasks ("Try this") tick themselves when reached; localStorage hangarx.physics = { done: {id: 1} }. Test hook: __phys.show(id) / set(key, value) / get().
 (() => {
-  const A = window.AeroMath, host = document.getElementById('physics'); if (!A || !host) return;
-  const Y = '#f1ab15', B = '#6cb8ff', R = '#ff7a66', GR = '#8b9099', KEY = 'hangarx.physics', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let done = {}; try { done = JSON.parse(localStorage.getItem(KEY))?.done || {}; } catch {}
+  const A = window.AeroMath; if (!A || !document.getElementById('physics')) return;
+  const Y = '#f1ab15', B = '#6cb8ff', R = '#ff7a66', GR = '#8b9099', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const f0 = v => Math.round(v).toLocaleString('en-US'), f1 = v => v.toFixed(1), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), kt = v => v * A.KT, ft = v => v * 196.85;
 
-  const wide = () => host.clientWidth && host.clientWidth < 620 ? 430 : 640;   // phones: a narrower drawing, so the words stay readable
+  const wide = () => (document.getElementById('projMain')?.clientWidth || 999) < 660 ? 430 : 640;   // phones: a narrower drawing, so the words stay readable
   // ---- one chart: lines with a name at their end, marks, colored areas; the pointer reads the values
   function chart(o) {
     const W = wide(), H = o.h || 330, l = 54, r = 14, t = 16, b = 40, [x0, x1, xn] = o.x, [y0, y1, yn] = o.y, X = v => l + (v - x0) / (x1 - x0) * (W - l - r), Yy = v => H - b - (v - y0) / (y1 - y0) * (H - t - b);
@@ -31,6 +30,41 @@
   const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => { const x = a + (b - a) * i / n; return [x, f(x)]; });
   const plane = (x, y, rot, s = 1, c = '#fff') => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})" fill="${c}"><path d="M-46 -3C-30 -7 -8 -9 6 -9C10 -17 26 -17 31 -8C40 -7 47 -3 47 1C47 5 36 8 22 8C2 8 -30 3 -46 1Z"/><path d="M-47 -2L-54 -22L-45 -22L-34 -4Z"/><rect x="-6" y="-19" width="32" height="4" rx="2" fill="${Y}"/><rect x="-55" y="-3" width="17" height="3" rx="1.5" fill="${Y}"/><circle cx="28" cy="14" r="4" fill="#777"/><circle cx="4" cy="14" r="4" fill="#777"/><rect x="48" y="-12" width="2" height="26" rx="1" opacity=".55"/></g>`;
   const big = rows => `<div class="ph-out">${rows.map(([n, v, w]) => `<div class="${w || ''}"><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
+
+  // ---- the bench: tabs, picture, sliders, task. Used by the ten experiments here and by systems-lab.js
+  function bench(host, P, KEY, title, E) {
+  let done = {}; try { done = JSON.parse(localStorage.getItem(KEY))?.done || {}; } catch {}
+  host.innerHTML = `<div class="dz-card-head"><h3>${title}</h3><span class="ph-score" id="${P}Score"></span></div><div class="ph-tabs" role="group" aria-label="Experiment">${E.map(e => `<button type="button" data-ph="${e.id}"><i aria-hidden="true">${e.ico}</i><span>${e.n}</span></button>`).join('')}</div>
+    <div class="ph-body"><div class="ph-pic" id="${P}Pic"></div><div class="ph-side"><h4 id="${P}Q"></h4><div id="${P}Ctl"></div><button type="button" class="ph-try" id="${P}Try"></button><p class="ph-see" id="${P}See"></p><details><summary>The formula</summary><p id="${P}Math"></p></details></div></div><div id="${P}Out" aria-live="off"></div>`;
+  const $ = id => document.getElementById(id); let e = null, v = {}, t0 = 0, raf = 0, seen = false, lastOut = '';
+  const score = () => { const n = E.filter(x => done[x.id]).length; $(P + 'Score').textContent = n ? `${n} of ${E.length} tasks done` : 'Every experiment has a small task'; host.querySelectorAll('[data-ph]').forEach(b => { b.classList.toggle('ok', !!done[b.dataset.ph]); b.setAttribute('aria-pressed', String(b.dataset.ph === e?.id)); }); };
+  const task = () => { $(P + 'Try').innerHTML = `<i aria-hidden="true">${done[e.id] ? '✓' : '◎'}</i><span><small>${done[e.id] ? 'Done' : 'Try this'}</small>${e.tri[0]}</span>`; $(P + 'Try').classList.toggle('ok', !!done[e.id]); };
+  function paint() {
+    const d = e.draw(v, still && e.live ? 1 : (performance.now() - t0) / 1000); $(P + 'Pic').innerHTML = d.art + (d.chart ? d.chart.svg : ''); if (d.chart && !e.live) hover($(P + 'Pic'), d.chart);
+    const h = big(d.out); if (h !== lastOut) $(P + 'Out').innerHTML = lastOut = h;
+  }
+  const busy = () => e.live && !still || e.run && (performance.now() - t0) / 1000 < 16;
+  function loop() { raf = 0; if (!seen || document.hidden) return; paint(); if (busy()) raf = requestAnimationFrame(loop); }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  const restart = () => { e.init?.(v); t0 = performance.now() - (still && e.run ? 20000 : 0); kick(); };
+  function changed(byHand) { for (const q of e.s) { const o = $(P + '_' + q[0] + '_v'); if (o) o.textContent = q[6](v[q[0]]); } if (e.run) restart(); else kick(); if (byHand && !done[e.id] && e.tri[1](v)) { done[e.id] = 1; try { localStorage.setItem(KEY, JSON.stringify({ done })); } catch {} score(); task(); window.labProgress?.(); UI.toast(`Done: ${e.n}`, 2600, { icon: 'check' }); } }
+  function show(id) {
+    e = E.find(x => x.id === id) || E[0]; v = Object.fromEntries(e.s.map(q => [q[0], q[5]])); lastOut = '';
+    $(P + 'Q').textContent = e.q; $(P + 'See').innerHTML = e.see; $(P + 'Math').innerHTML = e.math;
+    $(P + 'Ctl').innerHTML = e.s.map(q => q[7] ? `<button type="button" class="ph-sw" role="switch" data-sw="${q[0]}" aria-checked="${!!q[5]}"><i aria-hidden="true"></i><span>${q[1]}</span><b id="${P}_${q[0]}_v"></b></button>` : `<label class="eng-field"><span>${q[1]} <b id="${P}_${q[0]}_v"></b></span><input type="range" data-k="${q[0]}" min="${q[2]}" max="${q[3]}" step="${q[4]}" value="${q[5]}"></label>`).join('') + (e.btn ? `<button type="button" class="btn sm primary" id="${P}Go">${e.btn}</button>` : '');
+    if (e.btn) $(P + 'Go').onclick = restart; score(); task(); t0 = performance.now(); changed(false); if (!seen) { e.init?.(v); paint(); }
+    const b = host.querySelector(`[data-ph="${e.id}"]`), row = b.parentElement; row.scrollLeft = b.offsetLeft - row.clientWidth / 2 + b.offsetWidth / 2;
+  }
+  $(P + 'Ctl').addEventListener('input', x => { const k = x.target.dataset.k; if (k) { v[k] = Number(x.target.value); changed(true); } });
+  $(P + 'Ctl').addEventListener('click', x => { const b = x.target.closest('[data-sw]'); if (b) { const k = b.dataset.sw; v[k] = v[k] ? 0 : 1; b.setAttribute('aria-checked', String(!!v[k])); changed(true); } });
+  $(P + 'Try').onclick = () => $(P + 'Ctl').querySelector('input, button').focus();
+  host.addEventListener('click', x => { const b = x.target.closest('[data-ph]'); if (b) show(b.dataset.ph); });
+  document.addEventListener('click', x => { const a = x.target.closest('[data-ph-open]'); if (a && E.some(x => x.id === a.dataset.phOpen)) show(a.dataset.phOpen); });   // links from the quiz and the videos
+  new IntersectionObserver(x => { seen = x[0].isIntersecting; if (seen) { if (e.run) restart(); kick(); } }, { rootMargin: '80px' }).observe(host);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+  show(E[0].id);
+  return { E, show, ids: E.map(x => x.id), set(k, x) { v[k] = x; const i = $(P + 'Ctl').querySelector(`[data-k="${k}"]`); if (i) i.value = x; $(P + 'Ctl').querySelector(`[data-sw="${k}"]`)?.setAttribute('aria-checked', String(!!x)); changed(true); }, get: () => ({ ...v }), done: () => done, still(sec) { cancelAnimationFrame(raf); raf = 1; t0 = performance.now() - sec * 1000; paint(); } };
+  }
 
   // ---- the experiments: s = sliders [key, name, min, max, step, start, text], draw(v, t) returns { art, chart, out }, live = draws every frame
   const E = [
@@ -125,33 +159,6 @@
           out: [['Gets there in', r.rise == null ? 'never' : r.rise.toFixed(2) + ' s', r.rise == null ? 'bad' : ''], ['Shoots past by', f0(Math.min(9.99, r.over) * 100) + ' %', r.over > .15 ? 'bad' : ''], ['Ends at', flip ? 'upside down' : f1(r.end) + '°', flip || Math.abs(r.end - 20) > 1 ? 'warn' : '']] }; } },
   ];
 
-  host.innerHTML = `<div class="dz-card-head"><h3>Why it flies: ten experiments</h3><span class="ph-score" id="phScore"></span></div><div class="ph-tabs" role="group" aria-label="Experiment">${E.map(e => `<button type="button" data-ph="${e.id}"><i aria-hidden="true">${e.ico}</i><span>${e.n}</span></button>`).join('')}</div>
-    <div class="ph-body"><div class="ph-pic" id="phPic"></div><div class="ph-side"><h4 id="phQ"></h4><div id="phCtl"></div><button type="button" class="ph-try" id="phTry"></button><p class="ph-see" id="phSee"></p><details><summary>The formula</summary><p id="phMath"></p></details></div></div><div id="phOut" aria-live="off"></div>`;
-  const $ = id => document.getElementById(id); let e = null, v = {}, t0 = 0, raf = 0, seen = false, lastOut = '';
-  const score = () => { const n = E.filter(x => done[x.id]).length; $('phScore').textContent = n ? `${n} of ${E.length} tasks done` : 'Every experiment has a small task'; host.querySelectorAll('[data-ph]').forEach(b => { b.classList.toggle('ok', !!done[b.dataset.ph]); b.setAttribute('aria-pressed', String(b.dataset.ph === e?.id)); }); };
-  const task = () => { $('phTry').innerHTML = `<i aria-hidden="true">${done[e.id] ? '✓' : '◎'}</i><span><small>${done[e.id] ? 'Done' : 'Try this'}</small>${e.tri[0]}</span>`; $('phTry').classList.toggle('ok', !!done[e.id]); };
-  function paint() {
-    const d = e.draw(v, still && e.live ? 1 : (performance.now() - t0) / 1000); $('phPic').innerHTML = d.art + (d.chart ? d.chart.svg : ''); if (d.chart && !e.live) hover($('phPic'), d.chart);
-    const h = big(d.out); if (h !== lastOut) $('phOut').innerHTML = lastOut = h;
-  }
-  const busy = () => e.live && !still || e.run && (performance.now() - t0) / 1000 < 16;
-  function loop() { raf = 0; if (!seen || document.hidden) return; paint(); if (busy()) raf = requestAnimationFrame(loop); }
-  const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
-  const restart = () => { e.init?.(v); t0 = performance.now() - (still && e.run ? 20000 : 0); kick(); };
-  function changed(byHand) { for (const q of e.s) { const o = $('ph_' + q[0] + '_v'); if (o) o.textContent = q[6](v[q[0]]); } if (e.run) restart(); else kick(); if (byHand && !done[e.id] && e.tri[1](v)) { done[e.id] = 1; try { localStorage.setItem(KEY, JSON.stringify({ done })); } catch {} score(); task(); window.labProgress?.(); UI.toast(`Done: ${e.n}`, 2600, { icon: 'check' }); } }
-  function show(id) {
-    e = E.find(x => x.id === id) || E[0]; v = Object.fromEntries(e.s.map(q => [q[0], q[5]])); lastOut = '';
-    $('phQ').textContent = e.q; $('phSee').innerHTML = e.see; $('phMath').innerHTML = e.math;
-    $('phCtl').innerHTML = e.s.map(q => `<label class="eng-field"><span>${q[1]} <b id="ph_${q[0]}_v"></b></span><input type="range" data-k="${q[0]}" min="${q[2]}" max="${q[3]}" step="${q[4]}" value="${q[5]}"></label>`).join('') + (e.btn ? `<button type="button" class="btn sm primary" id="phGo">${e.btn}</button>` : '');
-    if (e.btn) $('phGo').onclick = restart; score(); task(); t0 = performance.now(); changed(false); if (!seen) { e.init?.(v); paint(); }
-    const b = host.querySelector(`[data-ph="${e.id}"]`), row = b.parentElement; row.scrollLeft = b.offsetLeft - row.clientWidth / 2 + b.offsetWidth / 2;
-  }
-  $('phCtl').addEventListener('input', x => { const k = x.target.dataset.k; if (k) { v[k] = Number(x.target.value); changed(true); } });
-  $('phTry').onclick = () => $('phCtl').querySelector('input').focus();
-  host.addEventListener('click', x => { const b = x.target.closest('[data-ph]'); if (b) show(b.dataset.ph); });
-  document.addEventListener('click', x => { const a = x.target.closest('[data-ph-open]'); if (a) show(a.dataset.phOpen); });   // links from the quiz and the videos
-  new IntersectionObserver(x => { seen = x[0].isIntersecting; if (seen) { if (e.run) restart(); kick(); } }, { rootMargin: '80px' }).observe(host);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
-  show(E[0].id);
-  window.__phys = { E, show, ids: E.map(x => x.id), set(k, x) { v[k] = x; const i = $('phCtl').querySelector(`[data-k="${k}"]`); if (i) i.value = x; changed(true); }, get: () => ({ ...v }), done: () => done, still(sec) { cancelAnimationFrame(raf); raf = 1; t0 = performance.now() - sec * 1000; paint(); } };
+  window.__phys = bench(document.getElementById('physics'), 'ph', 'hangarx.physics', 'Why it flies: ten experiments', E);
+  window.LabBench = { bench, chart, span, plane, f0, f1, clamp, Y, B, R, GR };
 })();

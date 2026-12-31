@@ -25,6 +25,11 @@
     ['In a PID controller, D is…', ['the brake', 'the memory', 'the gas pedal'], 'It works against fast change, so it stops the swing.', 'ph:pid'],
     ['The quad leans a little into the wind forever. Which part fixes that?', ['I', 'P', 'D'], 'I adds up a small steady error until it is gone.', 'ph:pid'],
     ['You raise P and the quad starts to shake fast. You…', ['lower P', 'raise P more', 'add weight'], 'The motors chase their own delay. Find the edge, then back off.', 'ph:pid'],
+    ['Why do airliners have two or three hydraulic systems?', ['One can leak empty and you still steer', 'To move everything faster', 'Each pilot has one'], 'Everything you need to fly is fed twice.', 'ph:hyd'],
+    ['Nobody can open the cabin door at cruise height because…', ['the air inside presses it shut with tons', 'it is locked by a key', 'the handle is frozen'], 'About half a bar on 1.5 m²: some eight tons.', 'ph:cabin'],
+    ['The hydraulic oil is gone. How do the wheels come down?', ['Release the locks and let them fall', 'They cannot', 'The pilot pumps for an hour'], 'Weight and wind do it, and a brace locks them.', 'ph:gear'],
+    ['The main danger of ice on a wing is…', ['its rough shape spoils the air flow', 'its weight', 'the cold metal'], 'Less than a millimeter, as rough as sandpaper, can take about a third of the lift.', 'ph:ice'],
+    ['Three sensors, one goes wild. The best answer is…', ['the middle value', 'the average', 'the highest value'], 'A wild value pulls the average, but not the middle.', 'ph:vote'],
     ['An engine quits at takeoff, low height. The usual teaching is…', ['land about straight ahead', 'turn back at once', 'pull the nose up'], 'A tight turn back, low and slow, is a classic stall accident. Every airplane and field needs its own plan with an instructor.', '#safety'],
   ];
   const KEY = 'hangarx.quiz'; let right = {}; try { right = JSON.parse(localStorage.getItem(KEY))?.right || {}; } catch {}
@@ -41,11 +46,11 @@
     box.querySelectorAll('[data-a]').forEach(x => { x.disabled = true; if (x.dataset.a === '0') { x.classList.add('ok'); x.innerHTML = '✓ ' + x.innerHTML; } else if (x === b) { x.classList.add('no'); x.innerHTML = '✕ ' + x.innerHTML; } });
     if (okk) { right[i] = 1; streak++; } else { streak = 0; line.splice(Math.min(3, line.length), 0, i); } try { localStorage.setItem(KEY, JSON.stringify({ right })); } catch {}
     box.querySelector('.qz-bar i').style.width = count() / Q.length * 100 + '%';
-    box.querySelector('.qz-why').innerHTML = `<p><b>${okk ? 'Right.' : 'Not quite.'}</b> ${why}</p><div class="qz-go"><button type="button" class="btn primary" data-qz="next">Next</button><a class="btn" href="${go.startsWith('ph:') ? '#physics' : go}" ${go.startsWith('ph:') ? `data-ph-open="${go.slice(3)}"` : ''}>Show me</a></div>`; box.querySelector('[data-qz]').focus({ preventScroll: true }); window.labProgress?.();
+    box.querySelector('.qz-why').innerHTML = `<p><b>${okk ? 'Right.' : 'Not quite.'}</b> ${why}</p><div class="qz-go"><button type="button" class="btn primary" data-qz="next">Next</button><a class="btn" href="${go.startsWith('ph:') ? window.__sys?.ids.includes(go.slice(3)) ? '#syslab' : '#physics' : go}" ${go.startsWith('ph:') ? `data-ph-open="${go.slice(3)}"` : ''}>Show me</a></div>`; box.querySelector('[data-qz]').focus({ preventScroll: true }); window.labProgress?.();
   });
   window.LabQuiz = { Q, count };
   next();
   // one line on the first page: how far you are
-  window.labProgress = () => { const p = document.getElementById('labDone'); if (!p) return; const x = window.__phys, d = x ? x.ids.filter(k => x.done()[k]).length : 0, rows = [['Experiments', d, x?.ids.length || 10, '#physics'], ['Questions', count(), Q.length, '#quiz'], ['Videos', window.LabVideos?.count() || 0, window.LabVideos?.V.length || 0, '#videos']]; p.innerHTML = rows.map(([n, a, b, h]) => `<a href="${h}" style="--p:${b ? a / b * 100 : 0}"><i aria-hidden="true"></i><span><b>${a} / ${b}</b>${n}</span></a>`).join(''); };
+  window.labProgress = () => { const p = document.getElementById('labDone'); if (!p) return; const x = [window.__phys, window.__sys].filter(Boolean), d = x.reduce((n, q) => n + q.ids.filter(k => q.done()[k]).length, 0), rows = [['Experiments', d, x.reduce((n, q) => n + q.ids.length, 0) || 15, '#physics'], ['Questions', count(), Q.length, '#quiz'], ['Videos', window.LabVideos?.count() || 0, window.LabVideos?.V.length || 0, '#videos']]; p.innerHTML = rows.map(([n, a, b, h]) => `<a href="${h}" style="--p:${b ? a / b * 100 : 0}"><i aria-hidden="true"></i><span><b>${a} / ${b}</b>${n}</span></a>`).join(''); };
   window.labProgress();
 })();

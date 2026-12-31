@@ -43,9 +43,9 @@
     ['w0CJ4saWatg', "Why Rockets Don't Fly Straight Up", '', 'Rockets and orbits', 1, 'The slow lean after launch.', 'ph:orbit'],
     ['M4dAmjXRZ_M', 'How Does Multi-Stage Rocket Separation Work?', '', 'Rockets and orbits', 2, 'A second without any push.', 'ph:rocket'],
     ['6lY15RJDiyU', 'How to Get to Orbit: Spaceflight 101', '', 'Rockets and orbits', 2, 'Where the losses come from.', 'ph:rocket'],
-    ['P23PA_sZlYE', "Understanding an Airplane's Pressurization System", '', 'Systems', 2, 'One valve at the back sets the cabin height.', '#systems'],
-    ['M1UddxRAjbc', 'Aircraft Systems: Hydraulic System', '', 'Systems', 2, 'Small pump, big force.', '#systems'],
-    ['3TtEwXgN-5c', 'Introduction to Airbus: FBW Principle (Control Laws)', '', 'Systems', 3, 'What the computers refuse to do.', '#avionicsBus'],
+    ['P23PA_sZlYE', "Understanding an Airplane's Pressurization System", '', 'Systems', 2, 'One valve at the back sets the cabin height.', 'ph:cabin'],
+    ['M1UddxRAjbc', 'Aircraft Systems: Hydraulic System', '', 'Systems', 2, 'Small pump, big force.', 'ph:hyd'],
+    ['3TtEwXgN-5c', 'Introduction to Airbus: FBW Principle (Control Laws)', '', 'Systems', 3, 'What the computers refuse to do.', 'ph:vote'],
     ['jeA18yKYxjA', 'How Fly-By-Wire Changed Aviation Forever', '', 'Systems', 2, 'No cable between stick and wing.', '#avionicsBus'],
     ['uritzp2u7MM', 'ILS Approach in Garmin G1000', '', 'Flying', 3, 'Two diamonds: left-right and up-down.', '#avionicsBus'],
     ['OpI0QhLhl3k', 'How to Use Vor in G1000', '', 'Flying', 3, 'You choose the line, the needle shows the side.', '#avionicsBus'],
@@ -72,7 +72,7 @@
     tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vcat === topic))); bar.querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.lv === level)));
     const w = q.toLowerCase().split(/\s+/).filter(Boolean), hit = V.filter(v => (topic === 'All' || v[3] === topic) && (!level || v[4] === level) && w.every(x => (v[1] + v[2] + v[3] + v[5]).toLowerCase().includes(x))), n = V.filter(v => seen[v[0]]).length, cut = all || topic !== 'All' || q ? hit : hit.slice(0, 9);
     document.getElementById('vidN').textContent = `${hit.length === V.length ? '' : hit.length + ' found · '}${n} of ${V.length} watched`;
-    host.innerHTML = cut.map(([id, t, by, c, l, look, go], i) => `<article class="vid${seen[id] ? ' seen' : ''}"><button type="button" class="vid-pic v${i % 3}" data-vid="${id}" aria-label="Play: ${esc(t)}"><span aria-hidden="true">▶</span><em>${esc(c)}</em></button><b>${esc(t)}</b><p>Think about: ${esc(look)}</p><small>${LV[l]}${by ? ' · ' + esc(by) : ''} · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">YouTube ↗</a>${go ? ` · ${go.startsWith('ph:') ? `<a href="#physics" data-ph-open="${go.slice(3)}">Try it</a>` : `<a href="${go}">In 3D</a>`}` : ''}</small><button type="button" class="vid-ok" data-ok="${id}" aria-pressed="${!!seen[id]}" aria-label="Watched: ${esc(t)}">✓</button></article>`).join('') + (cut.length < hit.length ? `<button type="button" class="btn vid-more">Show all ${hit.length}</button>` : '') || '<p class="hint">Nothing found. Try another word.</p>';
+    host.innerHTML = cut.map(([id, t, by, c, l, look, go], i) => `<article class="vid${seen[id] ? ' seen' : ''}"><button type="button" class="vid-pic v${i % 3}" data-vid="${id}" aria-label="Play: ${esc(t)}"><span aria-hidden="true">▶</span><em>${esc(c)}</em></button><b>${esc(t)}</b><p>Think about: ${esc(look)}</p><small>${LV[l]}${by ? ' · ' + esc(by) : ''} · <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">YouTube ↗</a>${go ? ` · ${go.startsWith('ph:') ? `<a href="${window.__sys?.ids.includes(go.slice(3)) ? '#syslab' : '#physics'}" data-ph-open="${go.slice(3)}">Try it</a>` : `<a href="${go}">In 3D</a>`}` : ''}</small><button type="button" class="vid-ok" data-ok="${id}" aria-pressed="${!!seen[id]}" aria-label="Watched: ${esc(t)}">✓</button></article>`).join('') + (cut.length < hit.length ? `<button type="button" class="btn vid-more">Show all ${hit.length}</button>` : '') || '<p class="hint">Nothing found. Try another word.</p>';
     window.labProgress?.();
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {} };
