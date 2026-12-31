@@ -874,7 +874,7 @@ function makeBbSteps(board, A) {
     steps.push({ phase: 'Test', title: 'Test: sticks (calibration)', view: 'top', off: 'ls', frame: 'off',
       text: 'Hold <b>BOOT</b> on the ESP32 for 2 s and follow the 3 steps in the serial monitor (rest, all corners, one pose). It ends with <b>Calibration saved</b>. Then the status line shows <b>thr / roll / pitch / yaw</b> moving between about 1000 and 2000 as you move the sticks.<br><br><b>Calibration REJECTED</b> names the stick: check its 3 wires (output in the GPIO row, each end in its resistor\'s row). "Reaches 0 V" = its 470 Ω resistor is missing or bypassed.', done: 'All four numbers follow the sticks.' });
     steps.push({ phase: 'Test', title: 'Test: switches in the Sim', view: 'top', off: 'arm', frame: 'off',
-      text: 'Close the serial monitor. In the app open <b>Sim</b> → <b>TX / RX Bench Test</b> → <b>Connect TX (ESP32)</b>. Your sticks now fly the simulated aircraft. Push the switch wires\' free ends into the − rail: ARM, MODE and AUX change on screen.', done: 'Sticks and all three switches work in the Sim.' });
+      text: 'Close the serial monitor. In the app open <b>Sim</b> → <b>Radio</b> → <b>TX / RX Bench Test</b> → <b>Connect TX (ESP32)</b>. Your sticks now fly the simulated aircraft. Push the switch wires\' free ends into the − rail: ARM, MODE and AUX change on screen.', done: 'Sticks and all three switches work in the Sim.' });
   } else {
     steps.push({ phase: 'Test', title: 'Upload and start', view: 'top', frame: 'all',
       text: 'Plug USB into the Nano. Upload <b>rc-link-new</b>, environment <b>rx_ppm</b>, from the Windows PC' + (board.led === 'ca' ? ', with <b>STATUS_LED_COMMON_ANODE</b> set to <b>1</b> in include/status_led.h' : '') + '. You should hear the power-on chirp (3 quick rising beeps).', done: 'Chirp, then the light comes on.' });
@@ -883,7 +883,7 @@ function makeBbSteps(board, A) {
     steps.push({ phase: 'Test', title: 'Test: link with the transmitter', view: 'top', frame: 'all',
       text: 'Switch the transmitter on (on its own breadboard or USB). Within a second the receiver\'s light turns <b>green</b>, and the transmitter\'s screen shows <b>RX</b> near 100%. Then switch the transmitter off: red fast flashing and, after a while, the lost-model alarm.', done: 'Green with the transmitter on, red with it off.' });
     steps.push({ phase: 'Test', title: 'Test: both radios in the Sim', view: 'top', frame: 'all',
-      text: 'In the app open <b>Sim</b> → <b>TX / RX Bench Test</b> → <b>Connect RX (Nano)</b>. The transmitter\'s sticks now reach the Sim <b>over the radio</b>: the link % shows how well the pair talks. Walk away with the transmitter to see it drop.', done: 'The Sim flies from the transmitter, through the receiver.' });
+      text: 'In the app open <b>Sim</b> → <b>Radio</b> → <b>TX / RX Bench Test</b> → <b>Connect RX (Nano)</b>. The transmitter\'s sticks now reach the Sim <b>over the radio</b>: the link % shows how well the pair talks. Walk away with the transmitter to see it drop.', done: 'The Sim flies from the transmitter, through the receiver.' });
   }
   return steps;
 }

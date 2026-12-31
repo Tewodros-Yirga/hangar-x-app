@@ -149,7 +149,7 @@ const usbRadio = {
     if (sim?.tx) {                                   // your real radio takes over: the virtual transmitter is switched off
       $('hwRealTx').checked = false;
       await powerUp();
-      UI.toast('Using your real radio: the simulated transmitter is switched off (Power-up).', 4000);
+      UI.toast('Using your real radio: the simulated transmitter is switched off (Setup).', 4000);
     }
     try {
       await port.open({ baudRate: role === 'rx' ? 38400 : 115200 });
@@ -2082,6 +2082,19 @@ function resetCamView() {
 }
 // in the cockpit the camera buttons fold into one 'View' button, so they never cover the gauges
 function camMenuOpen(open) { const b = $('camMenu'); if (!b) return; b.parentElement.classList.toggle('open', open); b.setAttribute('aria-expanded', open); b.textContent = open ? 'Close' : 'View'; }
+// The right panel: the switches stay on top, the rest is in tabs (the last one you used comes back).
+{
+  const tabs = [...document.querySelectorAll('[data-ftab]')];
+  const show = k => { const t = tabs.find(b => b.dataset.ftab === k) || tabs[0];
+    for (const b of tabs) { const on = b === t; b.setAttribute('aria-selected', on); $('fp-' + b.dataset.ftab).hidden = !on; }
+    try { localStorage.setItem('hx.simTab', t.dataset.ftab); } catch { /* private mode */ } };
+  for (const b of tabs) b.onclick = () => show(b.dataset.ftab);      // (no arrow keys here: they fly the aircraft)
+  let first = null; try { first = localStorage.getItem('hx.simTab'); } catch { /* private mode */ }
+  show(first);
+  // a dot on a tab: something is going on in there (a fault is active, a drill is running, wind is blowing, a real radio is connected)
+  const dot = (k, on) => { const i = $('ft-' + k).querySelector('i'); if (i.hidden === !!on) i.hidden = !on; };
+  setInterval(() => { dot('faults', document.querySelector('#fp-faults button.on') || +$('loss').value > 0); dot('practice', !$('drillStop').hidden); dot('weather', +$('wind').value > 0 || +$('gust').value > 0); dot('radio', !$('usbDisc').hidden); }, 400);
+}
 $('camMore').onclick = () => { const b = $('camMore'), on = b.parentElement.classList.toggle('more'); b.setAttribute('aria-expanded', on); b.textContent = on ? 'Less' : 'More'; };
 $('camMenu').onclick = () => camMenuOpen($('camMenu').getAttribute('aria-expanded') !== 'true');
 function syncCockpitOverlay() {
@@ -2712,7 +2725,7 @@ function updateUi(nowMs = performance.now()) {
   // map: cached dimensions & throttled ~12 Hz to eliminate layout reflow / stutter
   const p = [st.east, st.north];
   if (!track.length || Math.hypot(p[0] - track[track.length - 1][0], p[1] - track[track.length - 1][1]) > 0.5) { track.push(p); if (track.length > 1500) track.shift(); }
-  if (nowMs - lastMapAt >= 80) {
+  if (nowMs - lastMapAt >= 80 && mapEl.offsetParent) {   // (its tab is open)
     lastMapAt = nowMs;
     Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true });
     setT('mapHint', st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
@@ -2927,7 +2940,7 @@ function txHdData() {
   let title = word('1 0 12') || 'No transmitter program', msg = (L.find(l => /^7 -?\d+ 62 /.test(l)) || '').split(' ').slice(3).join(' '), lines = null;
   if (/^(Link|Flight|Sticks|Timers|Model)$/.test(title)) title = s.armed > 0 ? 'ARMED' : 'Disarmed';
   else if (/^(CALIB|BINDING|ADD F|LEARN|PHONE|RX FW|Booting)/.test(title)) lines = L.filter(l => /^[089] /.test(l) && !/^. \d+ 11 /.test(l)).map(l => l.split(' ').slice(3).join(' '));
-  if (!t) lines = ['Tick “Real transmitter program”', 'in Power-up, then power up again'];
+  if (!t) lines = ['Tick “Real transmitter firmware”', 'in Power-up, then power up again'];
   if (paused) msg = 'paused';
   return { title, msg, lines, doing: big() ? '' : $('rMode').textContent, armed: s.armed > 0, ever: s.ever > 0, link: s.link || 0, rxLink: s.rxLink || 0, linkState: s.linkState | 0, ch: s.channel || 0, txV: s.battState === 3 ? 0 : (s.battMv || 0) / 1000, battState: s.battState | 0,
     fuel: Number.isFinite(z.fuel) && z.fuel >= 0 ? z.fuel : null, volts: z.fcVolts || 0, tlm: Number.isFinite(z.baroH), alt: Math.abs(z.baroH || 0) < .05 ? 0 : z.baroH, vs: Number.isFinite(z.baroVs) ? z.baroVs : z.vUp || 0, roll: z.roll || 0, pitch: z.pitch || 0, hdg: z.yaw || 0,
@@ -2967,7 +2980,7 @@ const txModelStep = d => {
 $('txModelDown').onclick = () => txModelStep(-1);
 $('txModelUp').onclick = () => txModelStep(1);
 $('txBind').onclick = () => {
-  if (!sim?.tx) { UI.toast('Binding needs the real transmitter firmware: tick it in Power-up'); return; }
+  if (!sim?.tx) { UI.toast('Binding needs the real transmitter firmware: tick it under Setup'); return; }
   if (sim.tx.state({}).armed > 0) { UI.toast('Disarm first: binding pauses the link'); return; }
   sim.rxRebind();                                    // receiver powered up with A5 to GND = bind mode
   sim.tx.key('b\n');                                // transmitter: send its link ID (serial b / page 6, hold BOOT 5 s)

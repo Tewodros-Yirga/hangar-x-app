@@ -203,8 +203,35 @@
         <ol class="pre-list" id="preList"></ol>
         <div class="btns"><button type="button" id="batBtn" class="wide">Plug in the flight battery</button></div>
       </div>
-      <div class="card tx-card">
-        <h3><span class="rc-only">Transmitter</span><span class="big-only">Controls</span> <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
+      <div class="card fly-pin">
+        <h3>Controls <span class="hint" id="inputHint">touch · keys · gamepad</span></h3>
+        <div class="btns"><button type="button" id="arm" class="wide fly-arm">ARM switch: OFF</button></div>
+        <div class="fly-seg fc-only" role="group" aria-label="MODE switch">
+          <small>MODE</small>
+          <button type="button" data-mode="1000" class="on">Stabilize</button><button type="button" data-mode="1500">Alt hold</button><button type="button" data-mode="2000">Pos hold</button>
+        </div>
+        <div class="fly-seg fc-only" role="group" aria-label="AUX switch">
+          <small>AUX</small>
+          <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
+        </div>
+        <div class="btns fly-run">
+          <button type="button" id="restart" title="Start this flight again (Backspace)">Restart</button>
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="speed" title="Simulation speed">1×</button>
+          <button type="button" id="simVoice" aria-pressed="false" title="Spoken callouts: armed, modes, home set, link, battery">Voice off</button>
+          <button type="button" class="restart-other" hidden></button>
+        </div>
+      </div>
+      <div class="fly-tabs" role="tablist" aria-label="Sim panels">
+        <button type="button" role="tab" id="ft-radio" data-ftab="radio" aria-controls="fp-radio" aria-selected="false"><span class="rc-only">Radio</span><span class="big-only">Map</span><i hidden></i></button>
+        <button type="button" role="tab" id="ft-practice" data-ftab="practice" aria-controls="fp-practice" aria-selected="false">Practice<i hidden></i></button>
+        <button type="button" role="tab" id="ft-weather" data-ftab="weather" aria-controls="fp-weather" aria-selected="false">Weather<i hidden></i></button>
+        <button type="button" role="tab" id="ft-faults" data-ftab="faults" aria-controls="fp-faults" aria-selected="false">Faults<i hidden></i></button>
+        <button type="button" role="tab" id="ft-setup" data-ftab="setup" aria-controls="fp-setup" aria-selected="false">Setup<i hidden></i></button>
+      </div>
+      <div class="fly-panel" role="tabpanel" id="fp-radio" aria-labelledby="ft-radio" hidden>
+      <div class="card tx-card rc-only">
+        <h3>Transmitter <span class="hint">the real program, running here</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
         <div class="tx-face rc-only" id="txFace">
           <div class="tx-screen">
             <button type="button" class="tx-screen-btn" id="txScreen" title="Tap = next page (like the BOOT button)" aria-label="Transmitter screen: tap for the next page"><canvas id="txOled" width="640" height="320" aria-label="Transmitter status screen (drawn by its real firmware)"></canvas></button>
@@ -227,20 +254,10 @@
             </div>
           </div>
         </div>
-        <div class="btns"><button type="button" id="arm" class="wide fly-arm">ARM switch: OFF</button></div>
-        <div class="fly-seg fc-only" role="group" aria-label="MODE switch">
-          <small>MODE</small>
-          <button type="button" data-mode="1000" class="on">Stabilize</button><button type="button" data-mode="1500">Alt hold</button><button type="button" data-mode="2000">Pos hold</button>
-        </div>
-        <div class="fly-seg fc-only" role="group" aria-label="AUX switch">
-          <small>AUX</small>
-          <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
-        </div>
         <div class="btns tx-tools" id="txTools">
           <button type="button" id="txBoot" class="tx-boot rc-only" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>page · hold: cal</small></button>
           <button type="button" id="txSerialBtn" class="rc-only" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
-          <button type="button" id="txPhoneBtn" class="rc-only" title="Change the transmitter's settings the way your phone does over Bluetooth">Phone settings</button>
-          <button type="button" id="simVoice" aria-pressed="false" title="Spoken callouts: armed, modes, home set, link, battery">Voice off</button>
+          <button type="button" id="txPhoneBtn" class="rc-only wide" title="Change the transmitter's settings the way your phone does over Bluetooth">Phone settings</button>
         </div>
         <div class="tx-bind rc-only" id="txBindRow">
           <small>Model</small>
@@ -269,7 +286,10 @@
           </form>
         </div>
       </div>
-
+      <div class="card">
+        <h3>Map <span class="hint" id="mapHint">meters from home</span></h3>
+        <canvas id="map" class="fly-map"></canvas>
+      </div>
       <div class="card rc-only">
         <h3>TX / RX Bench Test <span class="hint" id="usbHint">disconnected</span><button type="button" class="info-btn" data-info="usb" aria-label="TX/RX bench test info">i</button></h3>
         <div class="btns" id="usbBtns">
@@ -295,14 +315,41 @@
         </div>
       </div>
 
+      </div>
+      <div class="fly-panel" role="tabpanel" id="fp-practice" aria-labelledby="ft-practice" hidden>
       <div class="card fly-practice">
         <h3>Practice <span class="hint" id="drillNow"></span><button type="button" class="info-btn" data-info-title="Practice" data-info-body="Every landing gets a report: sink rate, speed, bank, crab, distance from the center line (or the pad) and bounces, with a score out of 100. The drills are short real RC skills with one goal each; your best score is kept on this device." aria-label="Practice info">i</button></h3>
         <ul class="drill-list" id="drillList"></ul>
         <button type="button" class="restart-final land-now" hidden><b>Practice a landing</b><span>Start in the air, lined up with the runway</span></button>
-        <div class="btns"><button type="button" id="drillStop" class="wide" hidden>Stop the drill</button><button type="button" id="restart" title="Start this flight again (Backspace)">Restart</button><button type="button" class="restart-other" hidden></button></div>
+        <div class="btns"><button type="button" id="drillStop" class="wide" hidden>Stop the drill</button></div>
       </div>
+      </div>
+      <div class="fly-panel" role="tabpanel" id="fp-weather" aria-labelledby="ft-weather" hidden>
       <div class="card">
-        <h3>Faults &amp; Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
+        <h3>Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
+        <div class="fly-sky">
+          <label>Time <select id="simTime" aria-label="Time of day"><option value="now">Now (real sun)</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Noon</option><option value="afternoon">Afternoon</option><option value="golden">Golden hour</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
+          <label>Weather <select id="simWeather" aria-label="Weather"><option value="clear">Clear</option><option value="few">A few clouds</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="mist">Mist</option></select></label>
+          <label class="wide">Brightness <b id="simBrightV">120</b>%
+            <input type="range" id="simBright" min="0.6" max="2.4" step="0.05" value="1.2" aria-label="Brightness">
+          </label>
+          <label class="wide" title="Thinner air at a high field (Bole ~2,300 m: ~79 % of sea-level density: less thrust and lift, longer take-off). Ground effect near the ground. Wind weaker near the ground, stronger higher up; gusts push up and down. Planes: engine torque, P-factor, a wing drops in a stall. Quad: vortex-ring sink when descending straight down fast."><input type="checkbox" id="simAir" checked> Real air (thin air at the field's height, ground effect, wind near the ground)</label>
+          <label class="wide" title="Warm air rises over sunny land (not over water, not at night or in rain) and sinks around it. Wind blowing against a hill goes up. Birds circle where it rises: fly there with little power. Needs Real air."><input type="checkbox" id="simLift" checked> Rising air (thermals, hillsides)</label>
+        </div>
+        <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
+          <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
+          <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
+        </label>
+        <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
+          <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
+        </label>
+      </div>
+
+      </div>
+      <div class="fly-panel" role="tabpanel" id="fp-faults" aria-labelledby="ft-faults" hidden>
+      <div class="card">
+        <h3>Faults <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
+        <p class="fly-note">Break something in flight and see what the flight controller does. Tap again to repair it.</p>
         <div class="btns fly-faults">
           <button type="button" data-link="1" class="rc-only" title="The radio link drops: the receiver tells the flight controller (quad lands / flies home; plane flies home, then glides down)">Radio link lost</button>
           <button type="button" data-link="2" class="fc-only rc-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
@@ -319,38 +366,23 @@
           <button type="button" id="drain" class="wide rc-only" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
           <button type="button" id="txBreak" class="wide tx-only rc-only" title="The throttle pot's 3.3 V wire breaks: the transmitter must spot it and ask the quad to land">TX throttle wire breaks</button>
         </div>
-        <div class="fly-sky">
-          <label>Time <select id="simTime" aria-label="Time of day"><option value="now">Now (real sun)</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Noon</option><option value="afternoon">Afternoon</option><option value="golden">Golden hour</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
-          <label>Weather <select id="simWeather" aria-label="Weather"><option value="clear">Clear</option><option value="few">A few clouds</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="mist">Mist</option></select></label>
-          <label class="wide">Brightness <b id="simBrightV">120</b>%
-            <input type="range" id="simBright" min="0.6" max="2.4" step="0.05" value="1.2" aria-label="Brightness">
-          </label>
-          <label class="wide" title="Thinner air at a high field (Bole ~2,300 m: ~79 % of sea-level density: less thrust and lift, longer take-off). Ground effect near the ground. Wind weaker near the ground, stronger higher up; gusts push up and down. Planes: engine torque, P-factor, a wing drops in a stall. Quad: vortex-ring sink when descending straight down fast."><input type="checkbox" id="simAir" checked> Real air (thin air at the field's height, ground effect, wind near the ground)</label>
-          <label class="wide" title="Warm air rises over sunny land (not over water, not at night or in rain) and sinks around it. Wind blowing against a hill goes up. Birds circle where it rises: fly there with little power. Needs Real air."><input type="checkbox" id="simLift" checked> Rising air (thermals, hillsides)</label>
-        </div>
-        <label class="fly-slider"><span>Wind <b id="windV">0</b> m/s from</span>
-          <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
-          <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
-        </label>
         <label class="fly-slider rc-only"><span title="Share of radio tries lost (distance, noise).">Radio interference <b id="lossV">0</b> %</span>
           <input type="range" id="loss" min="0" max="90" step="10" value="0">
-        </label>
-        <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
-          <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
         </label>
         <label class="fly-slider tx-only rc-only"><span title="The transmitter's 4×AA pack. Low below 4.6 V, critical below 4.4 V.">TX batteries <b id="txPackV">5.6</b> V</span>
           <input type="range" id="txPack" min="4.0" max="6.4" step="0.1" value="5.6">
         </label>
       </div>
-
+      </div>
+      <div class="fly-panel" role="tabpanel" id="fp-setup" aria-labelledby="ft-setup" hidden>
       <div class="card">
-        <h3>Power-up <span class="hint">needs cycle</span><button type="button" class="info-btn" data-info="sim" aria-label="About the simulator">i</button></h3>
+        <h3>Power-up <span class="hint">then tap Power cycle</span><button type="button" class="info-btn" data-info="sim" aria-label="About the simulator">i</button></h3>
         <div class="fly-checks">
           <label class="rc-only"><input type="checkbox" id="hwBaro" checked> Barometer</label>
           <label class="rc-only"><input type="checkbox" id="hwGps" checked> GPS</label>
           <label class="quad-only rc-only"><input type="checkbox" id="hwMag" checked> Compass</label>
           <label class="rc-only"><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
-          <label class="fc-only rc-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+          <label class="wide fc-only rc-only"><input type="checkbox" id="hw6050"> MPU-6050 sensor (off = MPU-6500)</label>
           <label class="wide plane-only no-twin rc-only"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
           <label class="wide rc-only"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
           <label class="rc-only"><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
@@ -366,15 +398,15 @@
         <div class="btns">
           <button type="button" id="power" class="wide">Power cycle</button>
           <button type="button" id="startAgain" class="wide" title="Quick flight, Explore or Full flight">Start again…</button>
-          <button type="button" id="pause">Pause</button>
-          <button type="button" id="speed" title="Simulation speed">1×</button>
-          <button type="button" id="replayBtn" class="wide primary" title="Replay a recorded flight (blackbox file or the flight log) in 3D">Replay a flight</button>
         </div>
       </div>
 
       <div class="card">
-        <h3>Map <span class="hint" id="mapHint">meters from home</span></h3>
-        <canvas id="map" class="fly-map"></canvas>
+        <h3>Recorded flights</h3>
+        <div class="btns">
+          <button type="button" id="replayBtn" class="wide" title="Replay a recorded flight (blackbox file or the flight log) in 3D">Replay a flight</button>
+        </div>
+      </div>
       </div>
     </aside>
   </main>

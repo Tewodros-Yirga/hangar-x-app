@@ -2886,3 +2886,25 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 @media (max-width: 700px) { .fly-doing { font-size: 12px; line-height: 1.35; } .fly-hud .fly-hud-col canvas { height: 142px; } .fly-doing, .fly-atc { top: calc(196px + var(--ft)); } }
 @media (max-height: 500px) and (min-width: 701px) { .fly-atc { left: 346px; max-width: calc(100% - 346px - 130px); } }
 @media (max-width: 700px) { body:not(.fly-full):not(.cam-cockpit) .fly-doing { top: auto; bottom: 158px; } }   /* below the aircraft, above the sticks */
+
+/* the Sim's right panel: switches on top, the rest in five tabs */
+.fly-side > *, .fly-panel > .card { flex-shrink: 0; }      /* (the map at the bottom used to be squeezed flat) */
+.fly-panel { display: flex; flex-direction: column; gap: 12px; } .fly-panel[hidden] { display: none; }
+.fly-side .card h3 { font-size: 14px; } .fly-side .card h3 .hint { font-size: 11.5px; }
+.fly-pin .fly-arm { font: 700 17px var(--display); letter-spacing: .6px; padding: 10px; }
+.fly-seg small { font: 600 12px var(--display); letter-spacing: .5px; } .fly-seg button { font: 600 13.5px var(--display); padding: 8px 2px; }
+.fly-side .fly-run { grid-template-columns: 1.1fr 1.1fr .7fr 1.2fr; gap: 5px; } .fly-side .fly-run button { font: 600 13px var(--display); padding: 7px 2px; white-space: nowrap; } .fly-side .fly-run .restart-other { grid-column: 1 / -1; }
+.fly-tabs { display: grid; grid-template-columns: repeat(5, auto); gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #0c0e13; position: sticky; top: 0; z-index: 3; }
+.fly-side .fly-tabs button { position: relative; border: 0; background: none; color: #b9bfca; font: 600 14px var(--display); padding: 8px 4px; border-radius: 9px; min-width: 0; }
+.fly-side .fly-tabs button:hover { color: #fff; } .fly-side .fly-tabs button[aria-selected=true] { background: var(--y); color: #000; }
+.fly-tabs i { position: absolute; top: 4px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--y); box-shadow: 0 0 6px var(--y); } .fly-tabs [aria-selected=true] i { background: #000; box-shadow: none; }
+.fly-note { margin: 0 0 4px; font-size: 12.5px; line-height: 1.45; color: #b9bfca; }
+.fly-side .fly-panel button, .fly-panel :is(select, input, label) { font-size: 12.5px; }
+.fly-checks { gap: 0; font-size: 13px; } .fly-checks label { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-top: 1px solid rgba(255,255,255,.07); } .fly-checks label:has(select) { flex-direction: column; align-items: stretch; gap: 5px; color: #b9bfca; }
+.fly-checks select, .fly-sky select, .fly-slider select { background: #12151b; color: var(--fg); border: 1px solid #353947; border-radius: 8px; padding: 7px 8px; font: inherit; }
+.fly-side input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: #2a2f3a radial-gradient(circle at 9px 50%, #c8cdd6 6px, transparent 6.5px); cursor: pointer; transition: background-color .15s; }
+.fly-side input[type=checkbox]:checked { background: var(--y) radial-gradient(circle at 23px 50%, #000 6px, transparent 6.5px); } .fly-side input[type=checkbox]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fly-side input[type=range] { accent-color: var(--y); } .fly-slider { font-size: 13px; } .drill-list b { font-size: 14px; } .drill-list span { font-size: 12.5px; } .drill-list em { font: 600 12.5px var(--display); }
+#map.fly-map { display: block; position: static; height: auto; aspect-ratio: 1.25; }   /* (the Live page hides ITS offline map with #map: that hid this one too) */
+@media (max-width: 900px) { body:not(.fly-full) .fly { align-content: start; grid-template-rows: auto auto; overflow-y: auto; } .fly-side { overflow: visible; min-height: auto; padding-right: 0; } .fly-tabs { top: -10px; } }   /* phones: one scroll for the whole page */
+@media (max-height: 500px) and (min-width: 701px) { .fly-atc { max-width: calc(100% - 346px - 160px); } }
