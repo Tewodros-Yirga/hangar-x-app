@@ -71,6 +71,23 @@ export function createSimAudio(ctx) {
     }
   }
 
+  // full-size engines: a jet's roar and fan whine, a helicopter's blade slap (noise chopped by the blades)
+  const jet = loopNoise(), jetF = ctx.createBiquadFilter(), jetG = ctx.createGain(); jetF.type = 'lowpass'; jetF.frequency.value = 300; jetG.gain.value = 0; jet.connect(jetF).connect(jetG).connect(acGain);
+  const slap = loopNoise(), slapF = ctx.createBiquadFilter(), slapA = ctx.createGain(), slapG = ctx.createGain(), slapO = ctx.createOscillator(), slapD = ctx.createGain(); slapF.type = 'lowpass'; slapF.frequency.value = 420; slapA.gain.value = 0.5; slapG.gain.value = 0; slapO.type = 'sawtooth'; slapO.frequency.value = 12; slapD.gain.value = -0.5; slapO.connect(slapD).connect(slapA.gain); slapO.start(); slap.connect(slapF).connect(slapA).connect(slapG).connect(acGain);
+  // e = { type: jet | prop | piston | heli | glider, blades, hz (blade passes a second at full speed) }: sets the same voices to a real engine's notes
+  function realEngine(e, outs, dop) {
+    const n = Math.max(1, Math.min(2, outs.length)), avg = outs.length ? outs.reduce((a, b) => a + b, 0) / outs.length : 0, on = avg > 0.005 ? 1 : 0;
+    voices.forEach((v, i) => {
+      const f = i < n ? outs[i] || 0 : 0, k = f > 0.005 ? 1 : 0, det = 1 + (i - 0.5) * 0.008; let bp = 40, wh = 200, gb = 0, gw = 0, sh = 900;
+      if (e.type === 'jet') { wh = 420 + 2900 * f; gw = 0.02 + 0.016 * f; bp = 60 + 90 * f; gb = 0.02 * f; sh = 300; }
+      else if (e.type === 'prop') { bp = e.hz * (0.7 + 0.3 * Math.min(1, f * 3)); gb = 0.09 + 0.12 * f; sh = 520 + 500 * f; wh = 2600 + 900 * f; gw = 0.006; }
+      else if (e.type === 'piston') { const r = 0.24 + 0.76 * Math.pow(f, 0.7); bp = e.hz * r; gb = 0.1 + 0.15 * f; sh = 420 + 900 * f; wh = e.hz * r * 0.5; gw = 0.09 + 0.08 * f; }
+      else if (e.type === 'heli') { wh = 1500 + 700 * f; gw = 0.011; bp = e.hz * 5 * Math.max(0.1, f); gb = 0.03; sh = 500; }
+      T(v.bp.frequency, Math.max(8, bp * det * dop), 0.08); T(v.wh.frequency, Math.max(20, wh * det * dop), 0.08); T(v.sh.frequency, sh, 0.1); T(v.gBp.gain, k * gb / Math.sqrt(n), 0.1); T(v.gWh.gain, k * gw / Math.sqrt(n), 0.1);
+    });
+    const J = e.type === 'jet'; T(jetF.frequency, 220 + 900 * avg * avg, 0.15); T(jetG.gain, on * (J ? 0.2 + 0.95 * avg ** 1.6 : 0), 0.15);
+    T(slapO.frequency, Math.max(2, (e.hz || 12) * avg * dop), 0.1); T(slapG.gain, e.type === 'heli' ? on * 0.75 * avg * avg : 0, 0.15); T(washF.frequency, 400 + avg * 700, 0.1); T(washG.gain, e.type === 'heli' || J || e.type === 'glider' ? 0 : 0.14 * avg, 0.1);
+  }
   const prev = { onGround: true };
   const T = (p, v, k = 0.06) => p.setTargetAtTime(v, ctx.currentTime, k);
   return {
@@ -80,7 +97,7 @@ export function createSimAudio(ctx) {
       if (s.muted) {
         T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05); T(bufG.gain, 0, 0.05);
         T(ambG.gain, 0, 0.05); T(rainG.gain, 0, 0.05); T(hornG.gain, 0, 0.05);
-        prev.onGround = s.onGround;
+        T(jetG.gain, 0, 0.05); T(slapG.gain, 0, 0.05); prev.onGround = s.onGround;
         return;
       }
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
@@ -90,9 +107,10 @@ export function createSimAudio(ctx) {
       T(acGain.gain, (s.cockpit ? 0.55 : 1) * near * (s.armed || rolling || outs.some(o => o > 0.01) ? 1 : 0), 0.08);
       T(muffle.frequency, s.cockpit ? 1100 : 18000 - Math.min(14000, Math.max(0, s.dist || 0) * 22), 0.1);
       T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX || 0)), 0.05);
-      const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(60, s.radialV || 0)));
+      const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(s.engine ? 250 : 60, s.radialV || 0)));
       const plane = s.kind > 0, n = plane ? (s.kind === 3 ? 2 : 1) : 4, revMax = s.kind === 3 ? 165 : plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
-      let total = 0;
+      if (s.engine) realEngine(s.engine, outs, dop); else {
+      T(jetG.gain, 0, 0.1); T(slapG.gain, 0, 0.1); let total = 0;
       voices.forEach((v, i) => {
         const f = i < n ? Math.max(0, outs[i] || 0) : 0; total += f;
         const rev = revMax * vk * Math.pow(f, 0.75) * (1 + (i - 1.5) * (s.kind === 3 ? 0.009 : 0.004));   // slightly different motors beat
@@ -104,17 +122,17 @@ export function createSimAudio(ctx) {
         T(v.gWh.gain, on * (plane ? 0.035 : 0.02) * (0.3 + f * 1.4), 0.06);
       });
       const avg = total / n;
-      T(washF.frequency, 500 + avg * 1600, 0.1); T(washG.gain, (plane ? 0.18 : 0.22) * Math.pow(avg, 1.3), 0.1);
+      T(washF.frequency, 500 + avg * 1600, 0.1); T(washG.gain, (plane ? 0.18 : 0.22) * Math.pow(avg, 1.3), 0.1); }
       // airflow: only with the camera on board / just behind
       const tas = Math.max(0, s.tas || 0), wind = Math.max(0, s.wind || 0), rainAmt = Math.max(0, s.rain || 0);
       const rollAmt = s.onGround ? Math.min(1, tas / 22) : 0;
       T(rollF.frequency, 90 + rollAmt * 140, 0.08);
       T(rollG.gain, (plane ? 0.14 : 0.05) * Math.pow(rollAmt, 1.3), 0.08);
-      T(flowF.frequency, 250 + tas * 40, 0.2); T(flowF.Q, 0.65 + Math.min(1.4, Math.max(0, tas - 18) / 20), 0.25); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / 20) ** 2), 0.2);
+      T(flowF.frequency, 250 + Math.min(40, s.engine ? tas * 0.3 : tas) * 40, 0.2); T(flowF.Q, 0.65 + Math.min(1.4, Math.max(0, (s.engine ? tas * 0.3 : tas) - 18) / 20), 0.25); T(flowG.gain, (s.cockpit ? 0.05 : s.chase ? 0.03 : 0) * Math.min(1.5, (tas / (s.engine ? Math.max(20, s.vMax * 0.55) : 20)) ** 2), 0.2);
       T(ambG.gain, 0.05 * Math.min(1.6, wind / 6) ** 1.5, 0.5); T(ambF.frequency, 200 + wind * 40, 0.5);
       T(rainG.gain, 0.06 * rainAmt * (s.cockpit ? 1.6 : 1), 0.6);
       // stall horn + pre-stall aerodynamic buffet rumble inside a plane's cockpit
-      const aoaNow = s.aoa || 0, bufAmt = s.cockpit && plane && !s.onGround && aoaNow > 7.5 ? Math.min(1, (aoaNow - 7.5) / 5) : 0;
+      const aoaNow = s.aoa || 0, bufAmt = s.cockpit && plane && !s.onGround && aoaNow > (s.engine ? s.stallAoa - 1 : 7.5) ? Math.min(1, (aoaNow - (s.engine ? s.stallAoa - 1 : 7.5)) / 5) : 0;
       T(bufG.gain, bufAmt * 0.14 * Math.min(1.2, tas / 16), 0.08);
       T(hornG.gain, s.cockpit && plane && !s.onGround && aoaNow > (s.stallAoa || 11) ? 0.05 : 0, 0.03);
       // touchdown: a thump (and a chirp for wheels at speed, scaled by impact firmness)

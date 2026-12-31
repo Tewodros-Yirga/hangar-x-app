@@ -26,6 +26,7 @@
       <button type="button" class="seg-btn" data-craft="1">Cessna 172</button>
       <button type="button" class="seg-btn" data-craft="2">DA-40</button>
       <button type="button" class="seg-btn" data-craft="3">Q400</button>
+      <button type="button" class="seg-btn fly-more" data-more aria-haspopup="dialog">More…</button>
     </div>
     <div class="spacer"></div>
     <div class="phase" id="phase">Starting…</div>
@@ -45,7 +46,7 @@
       <div class="fly-hud">
         <div class="fly-hud-col">
           <canvas id="flyAi" width="300" height="300" aria-label="Attitude indicator"></canvas>
-          <div class="fly-fc-mini fc-only">
+          <div class="fly-fc-mini fc-only rc-only">
             <div class="fly-fc-head"><span>FC USB</span><button type="button" class="info-btn" data-info-title="FC USB Serial" data-info-body="Live startup and setup messages from the flight controller. Self test checks the sensors, receiver, sticks, switches and battery. Or type h, s, params, set NAME VALUE, defaults or b (while disarmed)." aria-label="FC USB info">i</button></div>
             <pre class="fly-console" id="console"></pre>
             <form id="cmdForm" class="fly-cmd">
@@ -70,10 +71,10 @@
       </div>
 
       <div class="fly-status">
-        <span class="fly-led" id="led" title="The flight controller's status light"></span><span id="ledText">FC light</span>
-        <span class="fly-buzz" id="buzz" title="Buzzer">♪</span>
-        <span class="fly-sep"></span>
-        <span class="fly-led" id="rxLed" title="The receiver's status light (its real firmware)"></span><span id="rxText">RX</span>
+        <span class="fly-led rc-only" id="led" title="The flight controller's status light"></span><span id="ledText" class="rc-only">FC light</span>
+        <span class="fly-buzz rc-only" id="buzz" title="Buzzer">♪</span>
+        <span class="fly-sep rc-only"></span>
+        <span class="fly-led rc-only" id="rxLed" title="The receiver's status light (its real firmware)"></span><span id="rxText" class="rc-only">RX</span>
         <span class="fly-tag" id="srcTag" hidden></span><span class="fly-tag" id="airTag" hidden title="The air itself is rising (▲) or sinking (▼), in m/s. Birds circle where it rises."></span><span class="fly-tag" id="trimTag" hidden title="Elevator trim: ] nose up, [ nose down"></span>
       </div>
 
@@ -157,7 +158,7 @@
           <h2 id="startTitle">How do you want to start?</h2>
           <button type="button" data-start="quick"><b>Quick flight</b><span>Powered up and ready: arm and go.</span></button>
           <button type="button" data-start="explore"><b>Explore</b><span>Walk around the aircraft and the field, tap parts to inspect them, then enter the cockpit.</span></button>
-          <button type="button" data-start="full"><b>Full flight</b><span>Like a day at the field: transmitter on, walk-around, plug in the battery, control check, arm.</span></button>
+          <button type="button" data-start="full" class="rc-only"><b>Full flight</b><span>Like a day at the field: transmitter on, walk-around, plug in the battery, control check, arm.</span></button>
         </div>
       </div>
       <div class="fly-booting" id="booting" hidden>
@@ -185,6 +186,7 @@
           <button type="button" data-fscraft="1">C172</button>
           <button type="button" data-fscraft="2">DA-40</button>
           <button type="button" data-fscraft="3">Q400</button>
+          <button type="button" class="fly-more" data-more aria-haspopup="dialog">More…</button>
         </div>
         <button type="button" id="fsArm" class="fs-arm">ARM: OFF</button>
         <div class="fs-grp fc-only" role="group" aria-label="MODE switch">
@@ -209,8 +211,8 @@
         <div class="btns"><button type="button" id="batBtn" class="wide">Plug in the flight battery</button></div>
       </div>
       <div class="card tx-card">
-        <h3>Transmitter <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
-        <div class="tx-face" id="txFace">
+        <h3><span class="rc-only">Transmitter</span><span class="big-only">Controls</span> <span class="hint" id="inputHint">touch · keys · gamepad</span><button type="button" class="info-btn" data-info="tx" aria-label="Transmitter & controls info">i</button></h3>
+        <div class="tx-face rc-only" id="txFace">
           <div class="tx-screen">
             <canvas id="txOled" width="128" height="64" aria-label="Transmitter status screen (drawn by its real firmware)"></canvas>
             <span class="tx-screen-tag" id="txFwTag">REAL FIRMWARE</span>
@@ -241,31 +243,31 @@
           <button type="button" data-aux="1000" class="on">Off</button><button type="button" data-aux="1500">Return home</button><button type="button" data-aux="2000">Land now</button>
         </div>
         <div class="btns tx-tools" id="txTools">
-          <button type="button" id="txBoot" class="tx-boot" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>page · hold: cal</small></button>
-          <button type="button" id="txSerialBtn" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
-          <button type="button" id="txPhoneBtn" title="Change the transmitter's settings the way your phone does over Bluetooth">Phone settings</button>
+          <button type="button" id="txBoot" class="tx-boot rc-only" title="The ESP32's BOOT button. Tap = next screen page; hold 2 s (disarmed) = calibrate the sticks.">BOOT <small>page · hold: cal</small></button>
+          <button type="button" id="txSerialBtn" class="rc-only" title="What the transmitter prints on USB (type s for a band scan)">USB serial</button>
+          <button type="button" id="txPhoneBtn" class="rc-only" title="Change the transmitter's settings the way your phone does over Bluetooth">Phone settings</button>
           <button type="button" id="simVoice" aria-pressed="false" title="Spoken callouts: armed, modes, home set, link, battery">Voice off</button>
         </div>
-        <div class="tx-bind" id="txBindRow">
+        <div class="tx-bind rc-only" id="txBindRow">
           <small>Model</small>
           <button type="button" id="txModelDown" aria-label="Previous model number">−</button><b id="txModelV" title="The transmitter's model number (0-7): each aircraft's receiver is bound to one">M0</b><button type="button" id="txModelUp" aria-label="Next model number">+</button>
           <button type="button" id="txBind" title="Power the receiver up with A5 wired to GND (bind mode), then the transmitter sends its link ID: the receiver learns this transmitter + model">Bind receiver</button>
           <span class="tx-bind-st" id="txBindSt"></span>
         </div>
-        <div class="tx-bind" id="txLockRow" hidden>
+        <div class="tx-bind rc-only" id="txLockRow" hidden>
           <small>Finger</small>
           <button type="button" id="txFinger1" title="Touch the transmitter's fingerprint sensor with the saved finger">Your finger</button>
           <button type="button" id="txFinger2" title="Somebody else touches the sensor">Someone else</button>
           <span class="tx-bind-st" id="txLockSt" role="status"></span>
         </div>
-        <div class="tx-bind" id="txTagRow" hidden>
+        <div class="tx-bind rc-only" id="txTagRow" hidden>
           <small>Tags</small>
           <button type="button" id="txTag1" title="Hold the quad's tag to the reader">Quad tag</button>
           <button type="button" id="txTag2" title="Hold the plane's tag to the reader">Plane tag</button>
           <button type="button" id="txTagLearn" title="Ties the next tag to the model number shown above (serial t)">Learn</button>
           <span class="tx-bind-st" id="txTagSt" role="status"></span>
         </div>
-        <div class="tx-serial" id="txSerial" hidden>
+        <div class="tx-serial rc-only" id="txSerial" hidden>
           <pre class="fly-console" id="txConsole"></pre>
           <form id="txCmdForm" class="fly-cmd">
             <input id="txCmd" autocomplete="off" spellcheck="false" placeholder="s = band scan" aria-label="Transmitter serial command">
@@ -274,7 +276,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card rc-only">
         <h3>TX / RX Bench Test <span class="hint" id="usbHint">disconnected</span><button type="button" class="info-btn" data-info="usb" aria-label="TX/RX bench test info">i</button></h3>
         <div class="btns" id="usbBtns">
           <button type="button" id="usbRx" title="Arduino Nano RX on USB (38400 baud) — tests both TX and RX over RF">Connect RX (Nano)</button>
@@ -308,18 +310,18 @@
       <div class="card">
         <h3>Faults &amp; Weather <button type="button" class="info-btn" data-info="faults" aria-label="Faults and weather info">i</button></h3>
         <div class="btns fly-faults">
-          <button type="button" data-link="1" title="The radio link drops: the receiver tells the flight controller (quad lands / flies home; plane flies home, then glides down)">Radio link lost</button>
-          <button type="button" data-link="2" class="fc-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
-          <button type="button" data-fault="4" class="fc-only" title="GPS loses its fix">GPS lost</button>
-          <button type="button" data-fault="2" class="fc-only" title="The barometer stops answering">Barometer fails</button>
-          <button type="button" data-fault="3" class="quad-only" title="The compass stops answering">Compass fails</button>
-          <button type="button" data-fault="1" class="fc-only" title="The IMU stops answering">IMU fails</button>
-          <button type="button" data-motor="weak" class="quad-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
-          <button type="button" data-motor="dead" class="quad-only" title="Motor 1 stops in flight">Motor 1 stops</button>
+          <button type="button" data-link="1" class="rc-only" title="The radio link drops: the receiver tells the flight controller (quad lands / flies home; plane flies home, then glides down)">Radio link lost</button>
+          <button type="button" data-link="2" class="fc-only rc-only" title="The PPM wire to the FC comes off">Receiver wire off</button>
+          <button type="button" data-fault="4" class="fc-only rc-only" title="GPS loses its fix">GPS lost</button>
+          <button type="button" data-fault="2" class="fc-only rc-only" title="The barometer stops answering">Barometer fails</button>
+          <button type="button" data-fault="3" class="quad-only rc-only" title="The compass stops answering">Compass fails</button>
+          <button type="button" data-fault="1" class="fc-only rc-only" title="The IMU stops answering">IMU fails</button>
+          <button type="button" data-motor="weak" class="quad-only rc-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
+          <button type="button" data-motor="dead" class="quad-only rc-only" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" data-motor="left" class="twin-only" title="The left motor stops: fly on with the other one">Left engine fails</button>
           <button type="button" data-motor="right" class="twin-only" title="The right motor stops: fly on with the other one">Right engine fails</button>
-          <button type="button" id="drain" class="wide" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
-          <button type="button" id="txBreak" class="wide tx-only" title="The throttle pot's 3.3 V wire breaks: the transmitter must spot it and ask the quad to land">TX throttle wire breaks</button>
+          <button type="button" id="drain" class="wide rc-only" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
+          <button type="button" id="txBreak" class="wide tx-only rc-only" title="The throttle pot's 3.3 V wire breaks: the transmitter must spot it and ask the quad to land">TX throttle wire breaks</button>
         </div>
         <div class="fly-sky">
           <label>Time <select id="simTime" aria-label="Time of day"><option value="now">Now (real sun)</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Noon</option><option value="afternoon">Afternoon</option><option value="golden">Golden hour</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
@@ -334,13 +336,13 @@
           <select id="windDir" aria-label="Wind from"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270" selected>W</option><option value="315">NW</option></select>
           <input type="range" id="wind" min="0" max="8" step="0.5" value="0">
         </label>
-        <label class="fly-slider"><span title="Share of radio tries lost (distance, noise).">Radio interference <b id="lossV">0</b> %</span>
+        <label class="fly-slider rc-only"><span title="Share of radio tries lost (distance, noise).">Radio interference <b id="lossV">0</b> %</span>
           <input type="range" id="loss" min="0" max="90" step="10" value="0">
         </label>
         <label class="fly-slider"><span>Gusts <b id="gustV">0</b></span>
           <input type="range" id="gust" min="0" max="3" step="0.25" value="0">
         </label>
-        <label class="fly-slider tx-only"><span title="The transmitter's 4×AA pack. Low below 4.6 V, critical below 4.4 V.">TX batteries <b id="txPackV">5.6</b> V</span>
+        <label class="fly-slider tx-only rc-only"><span title="The transmitter's 4×AA pack. Low below 4.6 V, critical below 4.4 V.">TX batteries <b id="txPackV">5.6</b> V</span>
           <input type="range" id="txPack" min="4.0" max="6.4" step="0.1" value="5.6">
         </label>
       </div>
@@ -348,22 +350,22 @@
       <div class="card">
         <h3>Power-up <span class="hint">needs cycle</span><button type="button" class="info-btn" data-info="sim" aria-label="About the simulator">i</button></h3>
         <div class="fly-checks">
-          <label><input type="checkbox" id="hwBaro" checked> Barometer</label>
-          <label><input type="checkbox" id="hwGps" checked> GPS</label>
-          <label class="quad-only"><input type="checkbox" id="hwMag" checked> Compass</label>
-          <label><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
-          <label class="fc-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
-          <label class="wide plane-only no-twin"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
-          <label class="wide"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
-          <label><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
-          <label><input type="checkbox" id="hwTxOled" checked> TX screen</label>
-          <label class="wide"><input type="checkbox" id="hwTxLock"> Pilot lock (fingerprint sensor on the transmitter)</label>
-          <label class="wide"><input type="checkbox" id="hwTxTag" checked> Aircraft tags (RC522 reader on the transmitter)</label>
+          <label class="rc-only"><input type="checkbox" id="hwBaro" checked> Barometer</label>
+          <label class="rc-only"><input type="checkbox" id="hwGps" checked> GPS</label>
+          <label class="quad-only rc-only"><input type="checkbox" id="hwMag" checked> Compass</label>
+          <label class="rc-only"><input type="checkbox" id="hwBatt" checked> Battery sensing</label>
+          <label class="fc-only rc-only"><input type="checkbox" id="hw6050"> MPU-6050 (else 6500)</label>
+          <label class="wide plane-only no-twin rc-only"><input type="checkbox" id="hwPlaneFc" checked> Plane flight controller</label>
+          <label class="wide rc-only"><input type="checkbox" id="hwRealTx" checked> Real transmitter firmware</label>
+          <label class="rc-only"><input type="checkbox" id="hwTxCal" checked> TX sticks calibrated</label>
+          <label class="rc-only"><input type="checkbox" id="hwTxOled" checked> TX screen</label>
+          <label class="wide rc-only"><input type="checkbox" id="hwTxLock"> Pilot lock (fingerprint sensor on the transmitter)</label>
+          <label class="wide rc-only"><input type="checkbox" id="hwTxTag" checked> Aircraft tags (RC522 reader on the transmitter)</label>
           <label class="wide"><input type="checkbox" id="hwWorld" checked> Real 3D world (terrain, buildings)</label>
           <label class="wide">Start at <select id="hwPlace"><option value="valley">Hangar-X Valley (mountains, lake, city)</option><option value="field">My field (Settings)</option><option value="haab">Bole airport (HAAB), runway</option></select></label>
-          <label class="wide">Planes start <select id="hwFrom"><option value="hangar">In the hangar: taxi to the runway</option><option value="runway">On the runway, ready to go</option></select></label>
-          <label class="wide">Aircraft shown <select id="hwSize"><option value="full">Full size (like the real aircraft)</option><option value="model">RC model size (what you will build)</option></select></label>
-          <label class="wide"><input type="checkbox" id="hwSat"> Satellite photo ground (practice field only)</label>
+          <label class="wide rc-only">Planes start <select id="hwFrom"><option value="hangar">In the hangar: taxi to the runway</option><option value="runway">On the runway, ready to go</option></select></label>
+          <label class="wide rc-only">Aircraft shown <select id="hwSize"><option value="full">Full size (like the real aircraft)</option><option value="model">RC model size (what you will build)</option></select></label>
+          <label class="wide rc-only"><input type="checkbox" id="hwSat"> Satellite photo ground (practice field only)</label>
         </div>
         <div class="btns">
           <button type="button" id="power" class="wide">Power cycle</button>
@@ -393,6 +395,7 @@
   <script src="js/oled-font.js"></script>
   <script src="js/quad-source.js"></script>
   <script src="js/callouts.js"></script>
+  <script src="js/aircraft-library-data.js"></script>
   <script src="js/fc-sim.js"></script>
   <script src="js/tx-settings.js"></script>
   <script type="module" src="js/fly.js"></script>

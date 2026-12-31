@@ -14,7 +14,7 @@ export function createAtc(THREE, L, tower) {
   let say = 0, call = 'HX172', t = 0, entered = false, rested = false;   // rested: switched off since it parked
   const msg = (from, s) => { if (A.text === s) return; A.from = from; A.text = s; A.n++; say = t; };
   function stop() { tower.drop('you'); A.on = false; A.st = 'off'; A.text = ''; A.cleared = false; A.show = false; entered = rested = false; say = -1e9; greens.visible = false; }
-  function start(kind, inHangar) { stop(); A.reset?.(); call = ['HX', 'HX172', 'HX40', 'HX400'][kind] || 'HX172'; A.on = true; A.st = inHangar ? 'gate' : 'runway'; if (!inHangar) { tower.ask('you', ['rwy1'], null); A.cleared = true; entered = true; msg('Tower', `${call}, runway 36 left, cleared for take-off.`); } }
+  function start(kind, inHangar, name) { stop(); A.reset?.(); A.big = !!name; call = name || ['HX', 'HX172', 'HX40', 'HX400'][kind] || 'HX172'; A.on = true; A.st = inHangar ? 'gate' : 'runway'; if (!inHangar) { tower.ask('you', ['rwy1'], null); A.cleared = true; entered = true; msg('Tower', `${call}, runway 36 left, cleared for take-off.`); } }
   // the page put you in the air, lined up: you already have your clearance
   function final() { if (!A.on) return; A.st = 'air'; A.cleared = true; entered = rested = false; msg('Tower', `${call}, runway 36 left, cleared to land.`); }
   // p: { x, y, z, v (m/s over the ground), vs, onGround, armed }
@@ -28,7 +28,8 @@ export function createAtc(THREE, L, tower) {
       const fin = Math.abs(p.x) < 170 && p.z > -3600 && p.z < 400 && p.y < 320 && p.vs < 1.5;
       if (fin && !A.cleared) { if (tower.ask('you', ['rwy1', 'exit'], null)) { A.cleared = true; msg('Tower', `${call}, runway 36 left, cleared to land.`); } else msg('Tower', `${call}, traffic on the runway. Go around.`); }
       else if (!fin && A.cleared && p.y > 30) { tower.free('you', ['rwy1', 'exit']); A.cleared = false; }
-    } else if (A.st === 'down') { if (tower.ask('you', ['taxi', 'exit'], null)) { A.st = 'home'; msg('Ground', `${call}, welcome back. Leave the runway at C and taxi to the hangar. Follow the green lights.`); } else msg('Tower', `${call}, welcome back. Leave the runway at C and hold short of the taxiway.`); }
+    } else if (A.st === 'down' && A.big) { A.st = 'runway'; msg('Tower', `${call}, welcome back. The runway stays yours: depart again when ready.`); }   // (a full-size aircraft doesn't fit the club hangar)
+    else if (A.st === 'down') { if (tower.ask('you', ['taxi', 'exit'], null)) { A.st = 'home'; msg('Ground', `${call}, welcome back. Leave the runway at C and taxi to the hangar. Follow the green lights.`); } else msg('Tower', `${call}, welcome back. Leave the runway at C and hold short of the taxiway.`); }
     else if (A.st === 'home') { if (Math.abs(p.x) > 45) tower.free('you', ['rwy1']); if (p.x > 262) tower.free('you', ['exit']); if (p.x > 395) { tower.drop('you'); A.st = 'parked'; msg('Ground', `${call}, parked. Switch off, and arm again when ready to depart.`); } }
     if (!p.onGround && p.y > 14 && A.st !== 'air') { tower.drop('you'); A.st = 'air'; A.cleared = false; msg('Tower', `${call}, airborne. Stay clear of the airliners on the runway to your right. Call again on final.`); }
     if (A.st === 'air' && p.onGround && p.v < 14) { if (Math.abs(p.x) < 60) A.st = 'down'; else { tower.drop('you'); A.cleared = false; A.st = 'parked'; } }

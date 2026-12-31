@@ -96,7 +96,7 @@ export function createCoach(ctx) {
     const kind = ctx.aircraft(), plane = kind > 0;
     ul.innerHTML = '';
     for (const d of DRILLS) {
-      if (d.craft === 'plane' && !plane || d.craft === 'quad' && plane || d.craft === 'twin' && kind !== 3) continue;
+      if (d.craft === 'plane' && !plane || d.craft === 'quad' && plane || d.craft === 'twin' && kind !== 3 || Math.abs(kind) >= 10 && !['smooth', 'xwind', 'hover'].includes(d.id)) continue;
       const li = document.createElement('li'), b = S.best[`${d.id}.${kind}`];
       li.innerHTML = `<button type="button" class="${S.drill?.id === d.id ? 'on' : ''}"><b></b><span></span><em>${b != null ? `best ${b}` : 'not tried'}</em></button>`;
       li.querySelector('b').textContent = d.name; li.querySelector('span').textContent = d.goal;

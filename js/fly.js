@@ -14,10 +14,13 @@ import { createSimAudio } from './sim-audio.js';
 import { createCoach } from './coach.js';
 import { createWreck } from './wreck.js';
 import { HANGAR } from './worldgen/atc.js';
+import { BigSim } from './big-sim.js';
+import * as Fleet from './fly-fleet.js';
 
 const $ = id => document.getElementById(id);
 const S = FcSim.S;
 const SET = Settings.get();
+const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 8, P: 5 }, { S: 12, P: 3.2 }, { S: 12, P: 3.2 }, { S: 20, P: 5 }];   // (explained at viewScale)
 const CRAFT_NAMES = ['Hangar-X F450 Quad', 'Hangar-X Cessna 172', 'Hangar-X Diamond DA-40', 'Hangar-X Dash 8 Q400'];
 // What differs between the planes: approach speed (m/s) and stick position, touchdown speed, stall horn, chase camera
 const PLANE = {
@@ -25,12 +28,16 @@ const PLANE = {
   2: { short: 'DA-40', tag: 'HX-40', app: 14, thrY: -0.68, vRef: 10, horn: 11.5, back: 1.48, up: 0.44, walk: 2.6, rot: '~9.5 m/s (18 kt)', card: ['VR   18 KT', 'VX   22 KT', 'VY   26 KT', 'VAPP 20 KT', 'VS0  14 KT'] },
   3: { short: 'Q400', tag: 'HX-400', app: 13.5, thrY: -0.5, vRef: 10.5, horn: 11.5, back: 2.65, up: 0.78, walk: 3.4, rot: '~11 m/s (21 kt)', card: ['VR   21 KT', 'V2   23 KT', 'VAPP 26 KT', 'VREF 21 KT', '1 ENG 25+KT'] },
 };
-const twin = () => aircraft === 3;
+// The real aircraft of the library (js/fly-fleet.js): planes are 10, 11…, helicopters -10, -11…; flown by js/big-sim.js, not by our firmware
+const big = () => Fleet.isBig(aircraft), bigSpec = () => (big() ? Fleet.info(aircraft).spec : null);
+const twin = () => aircraft === 3 || aircraft > 0 && big() && bigSpec().n > 1;
 // Which engines you failed (Faults card), and what each motor of the twin really does: 1000 = stopped
 const engDead = k => !!document.querySelector(`[data-motor="${k}"].on`);
 const engUs = k => (twin() && engDead(k) ? 1000 : k === 'right' ? st.escR || 1000 : st.esc3);
 let aircraft = Math.abs(Math.trunc(+new URLSearchParams(location.search).get('aircraft')) || 0) % 4;
 if (aircraft < 0 || !Number.isFinite(aircraft)) aircraft = 0;
+function bigSetup(k) { const I = Fleet.info(k); PLANE[k] = I; CRAFT_NAMES[k] = I.rec.name; FULL[k] = I.scale; }
+let bigModel = null;                                          // the 3D model of a library aircraft, with its moving parts
 
 // ------------------------------------------------------------ transmitter ---
 const tx = { roll: 1500, pitch: 1500, thr: 1000, yaw: 1500, arm: 1000, mode: 1000, aux: 1000 };
@@ -484,7 +491,7 @@ function setArm(on, byTaxi = false) {
   if (on && replay.on) { UI.toast('This is a recording: exit the replay to fly'); return; }
   if (!byTaxi && autoTaxi.on) { stopTaxi(); pads.thrY = -1; }                         // the ARM switch is yours: "Taxi for me" ends and never switches it back on
   tx.arm = on ? 2000 : 1000;
-  $('arm').textContent = `ARM switch: ${on ? 'ON' : 'OFF'}`;
+  $('arm').textContent = big() ? (bigSpec().glider ? 'No engine: you glide' : `ENGINES: ${on ? 'ON' : 'OFF'}`) : `ARM switch: ${on ? 'ON' : 'OFF'}`;
   $('arm').classList.toggle('on', on);
   if (typeof syncFsBar === 'function') syncFsBar();
 }
@@ -522,6 +529,7 @@ const PLANE_MODES = ['Manual', 'Level', 'Cruise'];
 // (from the OpenStreetMap runway in world/addis/index.json), lined up with it.
 let startHeading = 0, onRealRunway = false, fieldElev = 0;   // field elevation (m above sea level): the air's density
 async function startPlace() {
+  if (big() && ($('hwPlace').value === 'field' || !$('hwWorld').checked)) { $('hwPlace').value = 'valley'; $('hwWorld').checked = true; UI.toast('A full-size aircraft needs a real runway: starting in Hangar-X Valley', 4000); }
   const f = { ...(SET.field || { lat: 9, lon: 38.75 }), heading: 0 };
   onRealRunway = false;
   const gen = $('hwPlace').value === 'valley' && $('hwWorld').checked; pickWorld(gen);
@@ -535,7 +543,7 @@ async function startPlace() {
         const hd = Math.atan2(dE, dN) * 180 / Math.PI;           // true heading along the runway
         f.lat = rw.a[0] + dN / L * 60 / 111320; f.lon = rw.a[1] + dE / L * 60 / (111320 * c);   // 60 m in from the threshold
         f.heading = (hd + 360) % 360; onRealRunway = true;
-        if (aircraft === 0) {                                  // the quad: a helipad on the grass beside the runway
+        if (aircraft <= 0) {                                  // the quad and the helicopters: a helipad on the grass beside the runway
           const un = dN / L, ue = dE / L; f.lat += (un * 200 - ue * 75) / 111320; f.lon += (ue * 200 + un * 75) / (111320 * c);
         }
       }
@@ -549,8 +557,19 @@ let groundLoad = null, powerGen = 0, supersede = null;                          
 // "On final approach": the same power-up on the runway (gyro, GPS, home saved, armed), then the aircraft is put in the
 // air in front of the runway, at the height, speed and power of a normal approach. Stays on for "Land again".
 let onFinal = false;
-const finalPossible = () => aircraft > 0 && !usbRadio.connected;
+const finalPossible = () => aircraft > 0 && !usbRadio.connected, startsInAir = () => aircraft > 0 && !!bigSpec()?.glider;
+// a library plane: 3 degrees down to the runway, trimmed; a glider without 'on final' starts 700 m up, as if just released
+function putBigOnFinal(high) {
+  const s = bigSpec(), h = startHeading * Math.PI / 180, w = +$('wind').value || 0, wd = (+$('windDir').value || 0) * Math.PI / 180, head = w * Math.cos(wd - h), O = org();
+  if (world.on) sim.ground(world.groundAt(O.x, O.z).ground);
+  Object.assign(tx, { roll: 1500, pitch: 1500, yaw: 1500, aux: 1000 }); trimE = 0;
+  const lever = sim.final(s.glider ? 1500 : Math.max(1800, Math.min(4200, s.vApp * 48)), head);
+  if (high) { sim.u += 620; sim.appr = 0; }
+  pads.thrY = lever * 2 - 1; tx.thr = us(pads.thrY); setArm(true); st = sim.state(); flown = true; prevSt = null; clockT = null; clearTrail(); track.length = 0; coach.fresh(); if (!high) world.atc?.final?.();
+  return true;
+}
 function putOnFinal() {
+  if (big()) return putBigOnFinal(false);
   const h = startHeading * Math.PI / 180, val = inValley(), P = viewScale().P, go = ms => { const e = st.t + ms / 1000; for (let i = 0; i < ms && st.t < e; i++) { sim.sticks(tx); if (sim.tx) sim.tx.input(tx); sim.run(4); st = sim.state(); } };
   if (world.on) { const O = org(), g = world.groundAt(-st.east * P + O.x, st.north * P + O.z, st.height * P); sim.ground(g.ground / P); }
   Object.assign(tx, { roll: 1500, pitch: 1500, yaw: 1500, thr: 1000, aux: 1000 }); trimE = 0;
@@ -578,9 +597,10 @@ async function powerUp() {
   $('phase').textContent = 'Powering up…';
   $('bootingWhat').textContent = `flight controller · receiver${$('hwRealTx').checked ? ' · transmitter' : ''}`;
   $('booting').hidden = false;
+  if (big()) $('bootingWhat').textContent = CRAFT_NAMES[aircraft];
   const f = await startPlace();
   try {
-    const made = await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
+    const made = big() ? new BigSim(Fleet.recOf(aircraft), { lat: f.lat, lon: f.lon, heading: f.heading || 0 }) : await FcSim.create({ aircraft, baro: $('hwBaro').checked, gps: $('hwGps').checked, compass: $('hwMag').checked,
                                battery: $('hwBatt').checked, mpu6050: $('hw6050').checked, lat: f.lat, lon: f.lon, heading: f.heading || 0, soc: 1,
                                realTx: $('hwRealTx').checked, txCalibrated: $('hwTxCal').checked, txOled: $('hwTxOled').checked, txLock: $('hwTxLock').checked, txTags: $('hwTxTag').checked,
                                planeFc: $('hwPlaneFc').checked || twin() });
@@ -595,12 +615,13 @@ async function powerUp() {
   }
   Object.assign(fault, { link: 0, gps: false, baro: false, compass: false, imu: false, weak: false, dead: false });
   for (const b of document.querySelectorAll('.fly-faults button')) b.classList.remove('on');
+  if (big() && inValley()) sim.leash(16500);
   applyWind();
   sim.fault(FcSim.FAULT.RADIO_LOSS, +$('loss').value / 100);
   setArm(false); pads.thrY = -1; seg('aux', document.querySelector('[data-aux="1000"]'));   // (AUX left on Return home or Land refused to arm after a restart)
-  planeFc = aircraft > 0 && ($('hwPlaneFc').checked || twin());   // (the twin needs its flight controller: two motors, one throttle)
+  planeFc = aircraft > 0 && (big() || $('hwPlaneFc').checked || twin());   // (the twin needs its flight controller: two motors, one throttle)
   syncSwitchLabels();
-  if (planeFc) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
+  if (planeFc || big()) document.querySelector('[data-mode="1500"]')?.click();   // planes start in Level: the easiest to fly
   txUi.reset();
   track.length = 0; lastConsole = ''; clearTrail(); wasArmed = false; resetAt = 0; prevSt = null; clockT = null;
   { // the physics starts only on the final ground: the world (and an airport's graded field) can raise or lower the
@@ -613,13 +634,13 @@ async function powerUp() {
     await Promise.race([groundLoad, superseded]); clearInterval(tick); clearTimeout(skip); if (gen !== powerGen) return; }   // (a second power-up waits for the same load)
   $('bootSkip').hidden = true;
   runway.rotation.y = -startHeading * Math.PI / 180; padGroup.rotation.y = runway.rotation.y;
-  runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft === 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
+  runway.visible = aircraft > 0 && !onRealRunway; padGroup.visible = aircraft <= 0 && !inValley(); { const k = viewScale().S > 1 ? 11 : onRealRunway ? 3 : 1; padGroup.scale.set(k, 1, k); } fieldPosts.visible = sock.visible = !onRealRunway;
   st = sim.state(); if (powerGen > 1) coach.fresh();
   wreck.clear(); crashAt = 0; crashInto = ''; autoTaxi.on = false; flown = false; syncRestart();
   { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
-  if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg); else world.atc.stop(); }
+  if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg, big() ? PLANE[aircraft].tag.replace('-', '') : ''); else world.atc.stop(); }
   if (onFinal && !finalPossible()) onFinal = false;
-  if (onFinal) { if (putOnFinal()) { if (!planeFc) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); } else onFinal = false; }   // (with the flight controller the line at the bottom already says it)
+  if (onFinal) { if (putOnFinal()) { if (!planeFc) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); } else onFinal = false; } else if (startsInAir()) putBigOnFinal(true);   // (with the flight controller the line at the bottom already says it)
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
   // on foot, and the aircraft now stands somewhere else (other aircraft, hangar or runway, other field): go there too
@@ -633,7 +654,7 @@ function restartFrom(where) {
   return powerUp();
 }
 function syncRestart() {
-  for (const b of document.querySelectorAll('.restart-final')) { b.hidden = aircraft === 0; b.onclick = () => { if (!finalPossible()) { UI.toast('Unplug the USB radio first: its throttle and ARM switch are the real ones', 4000); return; } coach.stopDrill(); restartFrom('final'); }; }
+  for (const b of document.querySelectorAll('.restart-final')) { b.hidden = aircraft <= 0; b.onclick = () => { if (!finalPossible()) { UI.toast('Unplug the USB radio first: its throttle and ARM switch are the real ones', 4000); return; } coach.stopDrill(); restartFrom('final'); }; }
   const f = $('hwFrom'), v = f.value; f.value = 'hangar'; const can = fromHangar(); f.value = v;
   for (const b of document.querySelectorAll('.restart-other:not(.restart-final)')) { b.hidden = !can; b.textContent = v === 'hangar' ? 'From the runway' : 'From the hangar'; b.onclick = () => restartFrom(v === 'hangar' ? 'runway' : 'hangar'); }
 }
@@ -1215,10 +1236,11 @@ const blobSize = { w: 0.75, l: 0.75 };
 // Nav lights / strobes (planes), arm LEDs (quad): a tiny bulb + an additive halo
 const navLights = new THREE.Group(); quad.add(navLights);
 function navLight(color, halo) {
+  if (big()) halo *= Math.min(1, 14 / FULL[aircraft].S);
   const g = new THREE.Group();
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
   const hs = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  hs.scale.setScalar(halo); g.add(core, hs); g.userData = { core, hs, halo }; navLights.add(g); return g;
+  hs.scale.setScalar(halo); if (big()) core.scale.setScalar(Math.min(1, 9 / FULL[aircraft].S)); g.add(core, hs); g.userData = { core, hs, halo }; navLights.add(g); return g;
 }
 const lights = { nav: [], strobes: [], beacon: null, leds: [] };
 const _lv = new THREE.Vector3();
@@ -1231,6 +1253,7 @@ function setupLife(kind) {
   let L = null, R = null, T = null, minZ = Infinity, maxZ = -Infinity;
   body.traverse(o => {
     if (!o.isMesh || o.isSprite || !shown(o)) return;   // (the cockpit is hidden here)
+    if (kind < 0) for (let q = o; q; q = q.parent) if (q.userData.ctrl || bigModel?.moving.includes(q)) return;   // (not on the turning rotor)
     // reflections: glass and metal pick up the sky more
     for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial) m.envMapIntensity = m.roughness < 0.15 ? 1.8 : m.metalness > 0.6 ? 1.3 : 0.9;
     const p = o.geometry.attributes.position; if (!p) return;
@@ -1242,7 +1265,7 @@ function setupLife(kind) {
       if (_lv.z < minZ) minZ = _lv.z; if (_lv.z > maxZ) maxZ = _lv.z;
     }
   });
-  if (kind > 0 && L && R) {
+  if (kind !== 0 && L && R) {
     const red = navLight(0xff2a2a, 0.22), green = navLight(0x2bff6a, 0.22);   // left wingtip red, right green (RIGHT = -x)
     red.position.copy(L).x += 0.01; green.position.copy(R).x -= 0.01;
     lights.nav.push(red, green);
@@ -1880,7 +1903,7 @@ function disposeTree(obj) {
     for (const m of mats) {
       if (!m || seenMat.has(m)) continue;
       seenMat.add(m);
-      for (const k of ['map', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+      for (const k of ['map', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'normalMap']) {
         const t = m[k];
         if (t && t !== propBlurTex && !t.userData?.shared && !seenTex.has(t)) { seenTex.add(t); t.dispose(); }
       }
@@ -1895,10 +1918,11 @@ function markAircraftLayer1() {
 function loadAircraftModel(kind) {
   disposeTree(body); body.clear(); hubs = []; discs = [];
   planeCtrls = { ailL: null, ailR: null, ele: null, rud: null, nose: null, prop: null, propDisc: null, propR: null, propDiscR: null };
-  const m = kind === 1 ? buildCessna() : kind === 2 ? buildDa40() : kind === 3 ? buildQ400() : buildQuad();
+  bigModel = Fleet.isBig(kind) ? Fleet.build(kind, propBlurTex) : null;
+  const m = bigModel || (kind === 1 ? buildCessna() : kind === 2 ? buildDa40() : kind === 3 ? buildQ400() : buildQuad());
   m.root.traverse(o => {
     if (o.userData.helper || o.isSprite) o.visible = false;
-    if (o.isMesh) o.castShadow = true;
+    if (o.isMesh) o.castShadow = !o.userData.disc;
     if (kind === 0) {
       const mp = /^Propeller (\d)/.exec(o.userData.partName || '');
       if (mp) hubs[+mp[1] - 1] = o.children[0];
@@ -1907,7 +1931,7 @@ function loadAircraftModel(kind) {
     }
   });
   body.add(m.root);
-  ck = kind > 0 ? buildCockpit(kind) : null;
+  ck = kind > 0 && !bigModel ? buildCockpit(kind) : null;
   if (ck) {
     m.root.add(ck.g);
     // The RC model carries its battery, ESC, servos and electronics in the cabin: from the
@@ -1924,19 +1948,23 @@ function loadAircraftModel(kind) {
   bladeSets = kind === 0 ? hubs.map(h => h ? h.children.slice(0, 2).flatMap(c => bladeMeshes(c)) : [])
     : [planeCtrls.prop, planeCtrls.propR].filter(Boolean).map(p => bladeMeshes(p));
   for (const d of [planeCtrls.propDisc, planeCtrls.propDiscR]) if (d) { const m = d.material; m.map = kind === 3 ? propBlurTex6 : propBlurTex; m.color.set(kind === 3 ? 0xaab0b8 : 0x262b33); m.needsUpdate = true; }
-  padGroup.visible = kind === 0 && !inValley();     // (the valley has its own helipad)
+  padGroup.visible = kind <= 0 && !inValley();     // (the valley has its own helipad)
   runway.visible = kind > 0 && !onRealRunway;
   document.body.classList.toggle('is-plane', kind > 0);
   document.body.classList.toggle('ac-c172', kind === 1);
   document.body.classList.toggle('ac-da40', kind === 2);
-  document.body.classList.toggle('is-twin', kind === 3);
+  document.body.classList.toggle('is-twin', twin());
+  document.body.classList.toggle('is-big', !!bigModel); document.body.classList.toggle('is-heli', !!bigModel && kind < 0);
+  for (const b of document.querySelectorAll('[data-more]')) { b.classList.toggle('on', !!bigModel); b.textContent = bigModel ? PLANE[kind].short : 'More…'; b.title = bigModel ? `${CRAFT_NAMES[kind]} · choose another aircraft` : 'Airliners, helicopters, fighters, gliders…'; }
+  { const u = bigModel ? ['ft', 'ft/min', 'kt'] : ['m', 'm/s', 'm/s']; ['rAlt', 'rVs', 'rGs'].forEach((id, i) => { $(id).nextElementSibling.textContent = u[i]; }); $('rBatt').previousElementSibling.textContent = bigModel ? 'FUEL' : 'BATT'; $('rBatt').nextElementSibling.firstChild.textContent = bigModel ? '% ' : 'V '; }
   $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
-  const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : ['4', '1', '3', '2'];
+  const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : bigModel ? ['ROL', 'PIT', 'COL', 'PED'] : ['4', '1', '3', '2'];
   ['ml4', 'ml1', 'ml3', 'ml2'].forEach((id, idx) => { $(id).textContent = labels[idx]; });
   for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === kind);
   setupLife(kind);
+  if (bigModel) for (const o of bigModel.moving) o.userData.ctrl = 'big';   // (moving parts stay parts)
   mergeAircraft(m.root);
   markAircraftLayer1();
 }
@@ -1952,7 +1980,7 @@ function mergeAircraft(root) {
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.children.length || moving(o)) return;
     const m = o.material, g = o.geometry;
-    if (Array.isArray(m) || m.transparent || !g.attributes.position || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return;
+    if (Array.isArray(m) || m.transparent || m.alphaMap || m.alphaTest > 0 || m.transmission > 0 || o.userData.live || !g.attributes.position || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return;
     // untextured parts merge across colours (the colour goes into the vertices); finish is bucketed (matte/satin/metal/gloss)
     const q = v => Math.round((v ?? 0.5) * 4) / 4, plain = !m.map && !m.vertexColors && !g.attributes.color;
     const key = plain ? ['plain', m.type, q(m.roughness), q(m.metalness), m.emissive?.getHex(), m.emissiveIntensity, m.side, m.flatShading].join('|')
@@ -1990,16 +2018,21 @@ function mergeAircraft(root) {
     root.add(mesh);
   }
 }
-function selectAircraft(kind) {
+let pickGen = 0;
+async function selectAircraft(kind) {
+  const g = ++pickGen; if (Fleet.isBig(kind)) { $('booting').hidden = false; $('bootingWhat').textContent = Fleet.recOf(kind).name; try { await Fleet.ready(); } catch { UI.toast('That aircraft could not be loaded: check the connection'); $('booting').hidden = true; return; } if (g !== pickGen) return; bigSetup(kind); if (unpowered) { unpowered = false; ckSwitch.bat = true; } $('preCard').hidden = true; }
   stopReplay();
   if (rec.on) stopRec();                           // (before the switch: the flight belongs to the aircraft that flew it)
   aircraft = kind; trimE = 0; onFinal = false;
   coach.stopDrill();                                 // also shows the drills of the new aircraft
   loadAircraftModel(kind);
-  resetCamView();
-  powerUp();
+  resetCamView(); if (typeof walker !== 'undefined') walker.placed = false;
+  return powerUp();
 }
+async function moreAircraft() { const id = await Fleet.pick(aircraft); if (id) selectAircraft(Fleet.kindOf(id)); }
+for (const b of document.querySelectorAll('[data-more]')) b.onclick = moreAircraft;
 for (const b of document.querySelectorAll('[data-craft]')) b.onclick = () => selectAircraft(+b.dataset.craft);
+{ const id = new URLSearchParams(location.search).get('fly'), k = id && Fleet.kindOf(id); if (k) { try { await Fleet.ready(); aircraft = k; bigSetup(k); } catch { UI.toast('That aircraft could not be loaded: check the connection'); } } }
 loadAircraftModel(aircraft);
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
 shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   // (real shadows instead; kept for reference)
@@ -2007,16 +2040,16 @@ shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);   /
 // world that model looked like a toy, so there it is SHOWN full size: the aircraft S times bigger, and the
 // ground it covers P times further (15 m/s of model flight looks like 60 m/s = 117 kt, a real 172's cruise).
 // All camera maths below stays in the model's own metres; draw3d turns the result into world metres.
-const NO_SCALE = { S: 1, P: 1 }, FULL = [{ S: 8, P: 5 }, { S: 12, P: 3.2 }, { S: 12, P: 3.2 }, { S: 20, P: 5 }];
-const viewScale = () => world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
+
+const viewScale = () => big() ? FULL[aircraft] : world.on && onRealRunway && $('hwSize').value !== 'model' ? FULL[aircraft] || FULL[1] : NO_SCALE;
 // where the aircraft powers up, in world metres: the quad has its own helipad beside the runway
-const NO_ORG = { x: 0, z: 0 };
-const org = () => replay.on && replay.org ? replay.org : aircraft === 0 && inValley() ? HELIPAD : hangarOrg && inValley() ? hangarOrg : NO_ORG;
+const NO_ORG = { x: 0, z: 0 }, BIG_ORG = { x: 0, z: -50 };      // (long aircraft start nearer the end of the runway)
+const org = () => replay.on && replay.org ? replay.org : aircraft <= 0 && inValley() ? HELIPAD : big() && inValley() ? BIG_ORG : hangarOrg && inValley() ? hangarOrg : NO_ORG;
 // planes start parked in their hangar (Power-up: Start from), unless you ask for the runway or fly the RC-size model
 let hangarOrg = null;
-function fromHangar() { return !onFinal && aircraft > 0 && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar' && !twin(); }   // (the airliner is too big for the club hangar)
+function fromHangar() { return !onFinal && aircraft > 0 && !big() && $('hwPlace').value === 'valley' && $('hwWorld').checked && !!renderer && inValley() && $('hwSize').value !== 'model' && $('hwFrom').value === 'hangar' && !twin(); }   // (the airliner is too big for the club hangar)
 // where the pilot stands in the Pilot view: behind the aircraft, or beside the hangar door (model metres)
-function pilotSpot() { if (hangarOrg && !replay.on) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
+function pilotSpot() { if (big()) { const L = PLANE[aircraft].size, h = startHeading * Math.PI / 180, side = L * 0.95 + 10, fwd = aircraft < 0 ? L * 0.7 : L * 1.1; return { x: Math.cos(h) * side - Math.sin(h) * fwd, z: Math.sin(h) * side + Math.cos(h) * fwd }; } if (hangarOrg && !replay.on) { const { P } = viewScale(); return { x: (446 - hangarOrg.x) / P, z: (1122 - hangarOrg.z) / P }; } const d = aircraft > 0 ? -19 : -6, h = startHeading * Math.PI / 180; return { x: -Math.sin(h) * d, z: Math.cos(h) * d }; }
 // after a crash: pieces, splash, sinking (js/wreck.js); the sim stands still, this shows what happens next
 const wreck = createWreck(THREE, scene); let crashAt = 0, crashInto = '', lastVel = new THREE.Vector3(), testVel = null;
 const onDeck = (x, z) => { if (!world.on) return Math.hypot(x, z) < 1.4; if (!inValley()) return onRealRunway && Math.hypot(x, z) < 220; return pavedAt(x, z); };   // hard, swept ground: no dust
@@ -2212,15 +2245,15 @@ const armedOut = f => (st && st.armed ? Math.max(0.04, f) : f);
 // world is drawn first (near ~ the eye's height above the ground) and then the aircraft and cockpit
 // (layer 1) on top with a millimetre near plane — the RC-scale panel is centimetres from your eye.
 function setNear(n) { if (Math.abs(camera.near - n) > n * 0.12) { camera.near = n; camera.updateProjectionMatrix(); } }
-const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (twin() ? 1.3 : aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
+const drawScene = () => { if (inValley() && world.on) { quad.userData.steadyR = cam === 'cockpit' || wreck.on ? 0 : (big() ? .7 : twin() ? 1.3 : aircraft > 0 ? .75 : .42) * quad.scale.x; world.follow(quad); world.render(camera); } else renderer.render(scene, camera); };
 function renderFrame() {
   if (noPicture()) return;
   const p = camera.position, gy = world.on ? world.groundAt(p.x, p.z).ground : 0, hag = Math.max(0.02, p.y - gy);
   if (cam === 'cockpit' && !window.__camOverride && !wreck.on) {
-    setNear(Math.max(0.15, Math.min(hag * 0.35, 3)));
+    setNear(Math.max(0.15, Math.min(hag * 0.35, big() ? 5 : 3)));
     camera.layers.set(0); drawScene();
     renderer.autoClear = false; renderer.clearDepth();
-    const far0 = camera.far; camera.far = 200; camera.near = (aircraft > 0 ? 0.003 : 0.02) * quad.scale.x; camera.updateProjectionMatrix();
+    const far0 = camera.far; camera.far = 200; camera.near = big() ? 0.07 : (aircraft > 0 ? 0.003 : 0.02) * quad.scale.x; camera.updateProjectionMatrix();
     camera.layers.set(1); renderer.render(scene, camera);
     camera.far = far0; camera.updateProjectionMatrix();
     renderer.autoClear = true; camera.layers.enableAll();
@@ -2244,7 +2277,8 @@ function draw3d(dtS) {
   quad.position.set(x, Math.max(y, gy), z); qSmall.copy(quad.position); camera.position.copy(camSmall);
   if (quad.scale.x !== S) { quad.scale.setScalar(S); sun.shadow.normalBias = 0.03 * S; Object.assign(sun.shadow.camera, { left: -4 * S, right: 4 * S, top: 4 * S, bottom: -4 * S, near: 1, far: 200 * Math.max(1, S / 3) }); sun.shadow.camera.updateProjectionMatrix(); landLight.distance = 120 * S; clearTrail(); }
   quad.rotation.set(-L(p.pitch, st.pitch) * Math.PI / 180, -yawP * Math.PI / 180, L(p.roll, st.roll) * Math.PI / 180);
-  if (aircraft > 0) {
+  if (bigModel) bigModel.animate(st, paused ? 0 : dtS, cam === 'cockpit');
+  else if (aircraft > 0) {
     // Animate single front propeller + blur disc and live aileron / elevator / rudder / nosewheel deflections
     const fThr = Math.max(0, (engUs('left') - 1040) / 960);
     if (planeCtrls.prop && planeCtrls.propDisc) {
@@ -2305,10 +2339,11 @@ function draw3d(dtS) {
     camera.up.set(0, 1, 0); camera.lookAt(_vLook); setFov(62);
   } else if (cam === 'cockpit') {
     // True onboard perspective: Cessna/DA-40 inside cockpit behind windshield, Quad nose-mounted FPV
-    if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
+    if (bigModel) _vEye.copy(bigModel.eye);
+    else if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
     else _vEye.set(0, 0.125, 0.155);
     cockpitShake(_vEye, y, dtS);
-    const headAz = -camOff.az, headEl = -camOff.el - (aircraft > 0 ? 0.2 : 0);   // a pilot looks a little down: panel + horizon
+    const headAz = -camOff.az, headEl = -camOff.el - (aircraft !== 0 ? (big() ? 0.12 : 0.2) : 0);   // a pilot looks a little down: panel + horizon
     _vLook.set(_vEye.x + Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
     _vEye.applyQuaternion(quad.quaternion).add(quad.position);
     _vLook.applyQuaternion(quad.quaternion).add(quad.position);
@@ -2322,7 +2357,7 @@ function draw3d(dtS) {
     camera.position.copy(_vEye);
     camera.up.copy(_vUp);
     camera.lookAt(_vLook);
-    const asp = camera.aspect || 1.6, baseFov = aircraft > 0 ? Math.min(74, Math.max(60, 60 + (1.7 - asp) * 22)) : 84;
+    const asp = camera.aspect || 1.6, baseFov = aircraft !== 0 ? Math.min(74, Math.max(60, 60 + (1.7 - asp) * 22)) : 84;
     setFov(baseFov / Math.max(0.6, Math.min(2.0, zoom)));
   } else {
     const panWX = cam === 'chase' ? Math.cos(h) * camOff.panX - Math.sin(h) * camOff.panZ : camOff.panX;
@@ -2344,7 +2379,7 @@ function draw3d(dtS) {
         liveAz = az; liveDist = r0;
         camera.position.set(_vTarget.x + r0 * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y + r0 * Math.sin(el)), _vTarget.z + r0 * Math.cos(az) * Math.cos(el));
         const dist = camera.position.distanceTo(_vTarget);
-        const want = Math.max(6, 2 * Math.atan((twin() ? 1.1 : aircraft > 0 ? 0.62 : 0.45) * (S / P) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
+        const want = Math.max(6, 2 * Math.atan((big() ? 0.17 : twin() ? 1.1 : aircraft > 0 ? 0.62 : 0.45) * (S / P) * 5 / zoom / Math.max(1, dist)) * 180 / Math.PI);
         setFov(camera.fov + (want - camera.fov) * (1 - Math.exp(-dtS * 4)));
       }
     } else if (cam === 'chase') {
@@ -2355,7 +2390,7 @@ function draw3d(dtS) {
       _vWant.set(_vTarget.x + r * Math.sin(az) * Math.cos(el), Math.max(FL, _vTarget.y - 0.1 + r * Math.sin(el)), _vTarget.z + r * Math.cos(az) * Math.cos(el));
       // a follower that trails by a fixed time (0.05 s) whatever the frame rate: a plain "move part of the way each
       // frame" shook the aircraft back and forth on screen whenever one frame took longer than the last
-      if (draggingCam || hasCamOffset() || !chaseWant.on || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
+      if (big() || draggingCam || hasCamOffset() || !chaseWant.on || camera.position.distanceTo(_vWant) > 8) camera.position.copy(_vWant);
       else if (dtS > 0) {
         const TAU = 0.05, k = Math.exp(-dtS / TAU);
         for (const c of ['x', 'y', 'z']) { const v = (_vWant[c] - chaseWant[c]) / dtS, lag = v * TAU; camera.position[c] = _vWant[c] - lag + (camera.position[c] - (chaseWant[c] - lag)) * k; }
@@ -2406,8 +2441,9 @@ function draw3d(dtS) {
     landLight.angle = ckSwitch.land ? 0.32 : 0.55;
     landLight.intensity = lOn ? (ckSwitch.land ? 60 : 28) * nk * S : 0;   // dusk/night, LAND or TAXI switch on
     // the quad has no landing light: the same lamp is the floodlight of its pad, fading as it flies away
-    const atPad = aircraft === 0 && nk > 0.05 ? Math.max(0, 1 - Math.hypot(qSmall.x, qSmall.y, qSmall.z) / 9) : 0;
-    if (aircraft === 0) { landLight.position.set(-1.1, 2.2, -1.7); landLight.target.position.set(0, 0, 0); landLight.angle = 0.7; landLight.intensity = 8 * S * nk * atPad; }
+    const atPad = aircraft <= 0 && nk > 0.05 ? Math.max(0, 1 - Math.hypot(qSmall.x, qSmall.y, qSmall.z) / (big() ? 60 : 9)) : 0;
+    if (aircraft <= 0) { landLight.position.set(-1.1, 2.2, -1.7); landLight.target.position.set(0, 0, 0); landLight.angle = 0.7; landLight.intensity = 8 * S * nk * atPad; }
+    else if (bigModel) { const S1 = quad.scale.x; landLight.position.set(0, 1.4 / S1, bigModel.box.max.z / S1 * 0.5 + 0.55); landLight.target.position.set(0, -0.35, 10); }
     else { landLight.position.set(0, twin() ? 0.05 : 0.14, twin() ? 0.84 : 0.40); landLight.target.position.set(0, -0.35, 10); }   // in the nose, ahead of the cockpit
     if (ck?.face) {
       const batOn = ckSwitch.bat && !unpowered, pOn = batOn && ckSwitch.avn;
@@ -2420,7 +2456,7 @@ function draw3d(dtS) {
       }
     }
     // wingtip condensation vortices (high AOA / bank or humid air)
-    const vxWant = aircraft > 0 && !st.onGround && !st.crashed && st.tas > 14 && lights.nav.length === 2 && (Math.abs(st.roll) > 22 || (st.aoa || 0) > 8 || atmos.mist > 0.2 || atmos.rain > 0.2);
+    const vxWant = aircraft > 0 && !st.onGround && !st.crashed && st.tas > (big() ? 45 : 14) && lights.nav.length === 2 && (Math.abs(st.roll) > (big() ? 40 : 22) || (st.aoa || 0) > (big() ? 13 : 8) || atmos.mist > 0.2 || atmos.rain > 0.2);
     vxFade += ((vxWant ? 1 : 0) - vxFade) * Math.min(1, dtS * 3);
     if (vxFade > 0.02 && lights.nav.length === 2) {
       if (vxFill === 0) lights.nav.forEach((n, i) => { n.getWorldPosition(_lv); const a = vxPos[i]; for (let k = 0; k < VX_N; k++) { const o = k * 3; a[o] = _lv.x; a[o + 1] = _lv.y; a[o + 2] = _lv.z; } });
@@ -2457,7 +2493,7 @@ function draw3d(dtS) {
     } else if (rainCv.style.display !== 'none') rainCv.style.display = 'none';
     if (aircraft > 0 && !prevTireGround && st.onGround && !st.crashed && st.tas > 6) {
       for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
-        const i = tsIdx++ % tsN, wx = quad.position.x + Math.cos(h) * side * 0.14 * S, wz = quad.position.z + Math.sin(h) * side * 0.14 * S;
+        const i = tsIdx++ % tsN, wx = quad.position.x + Math.cos(h) * side * (big() ? 0.06 : 0.14) * S, wz = quad.position.z + Math.sin(h) * side * (big() ? 0.06 : 0.14) * S;
         tsPos.set([wx + (Math.random() - 0.5) * 0.4, quad.position.y + 0.12 * S / 3, wz + (Math.random() - 0.5) * 0.4], i * 3);
         tsVel[i] = [(Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4]; tsLife[i] = 1.1;
       }
@@ -2473,7 +2509,7 @@ function draw3d(dtS) {
   if (sound.on && sound.sim) {
     const d = camera.position.distanceTo(quad.position) / S;
     _vProj.copy(quad.position).project(camera);
-    const vx = -(st.vE || 0), vy = st.vUp || 0, vz = st.vN || 0;
+    const vx = -(st.vE || 0), vy = st.vUp || 0, vz = st.vN || 0, E = bigSpec();
     const radial = d > 0.01 ? (vx * (quad.position.x - camera.position.x) + vy * (quad.position.y - camera.position.y) + vz * (quad.position.z - camera.position.z)) / d / S : 0;
     const out = us => Math.max(0, ((us || 1000) - 1040) / 960);
     if (!st.onGround) audioVs = Math.abs(Math.min(0, st.vUp || 0));
@@ -2484,6 +2520,7 @@ function draw3d(dtS) {
       tas: aircraft > 0 ? st.tas : Math.hypot(st.vN || 0, st.vE || 0), aoa: st.aoa || 0, stallAoa: PLANE[aircraft]?.horn ?? 12.5,   // the horn sounds a few degrees before the stall
       dist: d, panX: _vProj.z < 1 ? _vProj.x : 0, radialV: radial, cockpit: cam === 'cockpit', chase: cam === 'chase',
       wind: Math.hypot(st.windN || 0, st.windE || 0), rain: atmos.rain,
+      ...(E ? { engine: E.engine, vMax: E.vMax, outs: E.heli ? [st.rotor] : E.n > 1 ? [out(engUs('left')), out(engUs('right'))] : [out(st.esc3)] } : {}),
     });
   }
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
@@ -2510,7 +2547,26 @@ function fmtTime(s) { const m = Math.floor(s / 60); return `${String(m).padStart
 const num = (v, d = 1) => { if (!Number.isFinite(v)) return '--'; const s = v.toFixed(d); return +s === 0 ? (0).toFixed(d) : s; };   // (never "-0.0")
 
 // One line: what the flight controller is doing with your sticks right now.
+function bigDoing() {
+  const I = PLANE[aircraft], s = I.spec, pull = touchDev ? 'right pad gently <b>down</b>' : 'pull <b>↓</b> gently', thr = touchDev ? 'left pad' : '<b>W/S</b>';
+  if (st.crashed) return ''; if (st.event === 30) return '<b>Edge of the valley</b> · it turns back by itself';
+  if (s.heli) {
+    if (!st.armed) return st.event === 15 ? '<b>Landed</b> · engines off' : `Engines off · ${touchDev ? 'tap <b>ENGINES</b>' : '<b>Space</b>'} starts them, wait for the rotor, then ${touchDev ? 'left pad <b>up</b>' : 'lever up (<b>W</b>)'}`;
+    if (st.rotor < 0.85 && st.onGround) return `<b>Rotor speeding up</b> · ${Math.round(st.rotor * 100)} %`;
+    if (st.landing) return `<b>${QuadSource.PHASES[st.phase] || 'Automatic'}</b> · AUX Off gives control back`;
+    if (st.vrs > 0.15) return '<b>Sinking into your own downwash!</b> · fly forward to get out of it';
+    return ['<b>Stabilize</b> · lever = lift, about the middle to hover', '<b>Alt hold</b> · lever in the middle holds the height', '<b>Pos hold</b> · let everything go and it stays there'][st.mode] + ` · right stick tilts the way you want to go`;
+  }
+  if (!s.glider && !st.armed) return `Engines off · ${touchDev ? 'tap <b>ENGINES</b>, then left pad <b>up</b>' : '<b>Space</b> starts them, then full power (<b>W</b>)'} · ${pull} at <b>${I.rot}</b>`;
+  if (st.phase === 14) return '<b>Return home</b> · AUX Off gives control back'; if (st.phase === 15) return '<b>Circling over home</b> · AUX Off gives control back';
+  if (st.onGround) return st.tas > 2 ? (st.thrNow > 1500 ? `<b>Takeoff roll</b> · ${Math.round(st.tas * 1.944)} kt · ${pull} at <b>${I.rot}</b>` : '<b>Rolling out</b> · brakes on by themselves with the power off') : `Ready · full power, ${pull} at <b>${I.rot}</b>`;
+  if (st.tas < s.vs * 1.12) return `<b>Too slow!</b> · nose down${s.glider ? '' : ', power up'}`;
+  if (onFinal && st.mode < 2 && st.height < 400) return st.height > 14 ? `<b>On final</b> · it follows the glide path, keep the runway in the middle · about ${Math.round(s.vApp * 1.944)} kt with ${thr}` : `<b>Over the runway</b> · power off, then ${pull} until the wheels touch`;
+  if (s.glider) return '<b>Gliding</b> · circle under the birds, the air rises there · stick forward = faster';
+  return ['<b>Manual</b> · no help: the stick sets the wing angle and the roll, as in the real one', '<b>Level</b> · stick = bank and climb, let go and it flies straight', '<b>Cruise</b> · holds height and heading, the stick changes them'][st.mode];
+}
 function doingText() {
+  if (big() && !unpowered && !replay.on) return bigDoing();
   if (touchDev && !unpowered && !replay.on && aircraft > 0 && !st.crashed) {   // no keyboard on a phone: name the pads
     if (!st.armed && !(planeFc && st.event === 15)) return 'Left pad <b>down</b>, tap <b>ARM</b>, then left pad <b>up</b> · lift off near 18 kt';
     if (!planeFc && !st.linkLost) return st.onGround ? `<b>Takeoff roll</b> · right pad gently <b>down</b> near 18 kt` : `<b>Airborne</b> · left pad throttle and rudder, right pad climb and turn`;
@@ -2572,15 +2628,15 @@ function updateUi(nowMs = performance.now()) {
   }
   const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
   if (slow) {
-  setT('rAlt', num(st.baroH));
+  setT('rAlt', big() ? String(Math.round(st.baroH * 3.28084)) : num(st.baroH));
   { const s = $('srcTag'), t = $('trimTag'); s.hidden = !ctlSource; if (ctlSource) setT('srcTag', ctlSource); t.hidden = !trimE; if (trimE) setT('trimTag', `TRIM ${trimE > 0 ? '+' : '−'}${Math.abs(Math.round(trimE * 100))} %`); }
   if (world.on && inValley()) setT('satCredit', worldCredit());
-  setT('rVs', num(st.baroVs));
+  setT('rVs', big() ? String(Math.round(st.baroVs * 19.685) * 10) : num(st.baroVs));
   { const a = $('airTag'), v = airUp.now, show = Math.abs(v) > 0.25 && !st.onGround && !replay.on; a.hidden = !show; if (show) setT('airTag', `AIR ${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}`); }
-  setT('rGs', num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
+  setT('rGs', big() ? String(Math.round((aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)) * 1.94384)) : num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
   setT('rHome', aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--'));
-  setT('rBatt', num(st.fcVolts, 2));
-  setT('rFuel', Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '');
+  setT('rBatt', big() ? (bigSpec().glider ? '--' : String(Math.round(st.fuel))) : num(st.fcVolts, 2));
+  setT('rFuel', !big() && Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '');
   $('rBatt').parentElement.classList.toggle('warn', !!(st.battLow || st.battCrit));
   const SHORT = ['Stab', 'Alt', 'Pos'];
   const modeTxt = replay.on ? (QuadSource.SHORT[st.phase] || 'Flying') : aircraft > 0 && planeFc ? (st.posActive ? 'Auto' : PLANE_MODES[st.mode] || '--') : aircraft > 0 ? (st.linkLost ? 'Failsafe' : st.armed ? 'Manual' : 'Ready') : (st.landing ? 'Auto' : st.mode < st.modeWanted ? `${SHORT[st.mode]} (${SHORT[st.modeWanted]} n/a)` : MODES[st.mode]);
@@ -2597,8 +2653,8 @@ function updateUi(nowMs = performance.now()) {
   }
   for (const b of (modeBtns ||= [...document.querySelectorAll('[data-mode]')])) b.classList.toggle('na', st.armed && !st.landing && +b.dataset.mode === tx.mode && st.mode < st.modeWanted);
   setH('doing', doingText());
-  { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < (viewScale().S > 1 ? 9 : 4);
-    $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft > 0 ? 'Enter the cockpit' : 'FPV camera view'; }
+  { const near = cam === 'walk' && Math.hypot(walker.x - quad.position.x, walker.z - quad.position.z) < (big() ? PLANE[aircraft].size * 0.62 + 4 : viewScale().S > 1 ? 9 : 4);
+    $('enterBtn').hidden = !near; if (near) $('enterBtn').textContent = aircraft !== 0 ? 'Enter the cockpit' : 'FPV camera view'; }
   updatePreflight();
   }
   if (st && !replay.on && !unpowered) {
@@ -2643,7 +2699,7 @@ function updateUi(nowMs = performance.now()) {
   else if (autoPhase) msg = (QuadSource.PHASES[st.phase] || '') + (ev ? ` · ${QuadSource.EVENTS[ev]}` : '');
   else if (ev && (QuadSource.WARN_EVENTS.has(ev) || !st.armed)) msg = QuadSource.EVENTS[ev];
   else if (st.battCrit) msg = 'Battery critical';
-  else if (st.battLow) msg = 'Battery low · land soon';
+  else if (st.battLow) msg = big() ? 'Fuel low · land soon' : 'Battery low · land soon';
   if (msg !== alertMsg) {
     alertMsg = msg;
     setT('alert', msg);
@@ -2704,6 +2760,7 @@ function cockpitUi(nowMs) {
   const hdg = ((st.yaw % 360) + 360) % 360;
   if (ckHdg != null && dt < 0.5) { let d = hdg - ckHdg; if (d > 180) d -= 360; if (d < -180) d += 360; ckTurn += (d / dt - ckTurn) * Math.min(1, dt * 4); }
   ckHdg = hdg;
+  if (bigModel) { if (cam === 'cockpit' || camBlend.t < 1) bigModel.panel(st, nowMs, big() && st.posActive ? 'AUTO' : ((aircraft > 0 ? PLANE_MODES : MODES)[st.mode] || '').toUpperCase(), !unpowered && ckSwitch.bat); return; }
   if (aircraft > 0) {
     const thr = Math.max(0, ((aircraft > 0 ? engUs('left') : st.esc3) - 1000) / 1000);
     const g = 9.81, v = Math.max(1, st.tas);
@@ -3015,9 +3072,10 @@ async function startReplay(session) {
   if (rec.on) stopRec();
   const plane = session.source === 'plane' || /plane|cessna|da-?40|q-?400/i.test(session.aircraft || '');
   const want = !plane ? 0 : /q-?400/i.test(session.aircraft || '') ? 3 : /da-?40/i.test(session.aircraft || '') ? 2 : aircraft > 0 ? aircraft : 1;
-  if (want !== aircraft) {                           // the right 3D model (the simulator idles underneath)
-    aircraft = want; trimE = 0; coach.stopDrill(); loadAircraftModel(want); resetCamView(); await powerUp();
-    for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === want);
+  const bk = Fleet.kindByName(session.aircraft || ''); if (bk) { await Fleet.ready(); bigSetup(bk); }
+  if ((bk || want) !== aircraft) {                           // the right 3D model (the simulator idles underneath)
+    aircraft = bk || want; trimE = 0; coach.stopDrill(); loadAircraftModel(aircraft); resetCamView(); await powerUp();
+    for (const b of document.querySelectorAll('[data-craft]')) b.classList.toggle('on', +b.dataset.craft === aircraft);
   }
   // keep missing positions where they were (a quad blackbox has no GPS: it replays on the spot)
   let n = 0, e = 0;
@@ -3290,7 +3348,7 @@ let lastT = performance.now(), uiCount = 0, flown = false;
 // toes were on the pedals); throttle up lets them go. The RC-size model has none, like the real one you build.
 let braking = 0;
 function brakes(dtS) {
-  const want = aircraft > 0 && viewScale().S > 1 && st && st.onGround && !autoTaxi.on && Math.max(st.esc3 || 0, twin() ? st.escR || 0 : 0) < 1080 ? 1 : 0;
+  const want = aircraft > 0 && viewScale().S > 1 && (big() || !sim?.big) && st && st.onGround && !autoTaxi.on && Math.max(st.esc3 || 0, twin() ? st.escR || 0 : 0) < 1080 ? 1 : 0;
   braking += Math.max(-dtS * 5, Math.min(dtS * 1.2, want - braking)); sim.brake(braking);
 }
 function frame(now) {
@@ -3346,4 +3404,4 @@ powerUp().then(async () => {
     catch { UI.toast('Could not open that flight'); }
   }
 });
-window.__fly = { wreck, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, ckSwitch, coach };   // for testing
+window.__fly = { wreck, autoTaxi, wxz, restartFrom, get ctlSource() { return ctlSource; }, get trim() { return trimE; }, set trim(v) { trimE = v; }, get valley() { return valley; }, sound, rec, get started() { return started; }, get org() { return org(); }, setOrg(o) { hangarOrg = o; }, setCrash(n, v) { crashInto = n; testVel = v ? new THREE.Vector3(...v) : null; sim.crash(); }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get quadPos() { return quad.position; }, get sim() { return sim; }, get st() { return st; }, get aircraft() { return aircraft; }, selectAircraft, usbRadio, tx, pads, drawnY: () => quad.position.y, satLayers, camera, camOff, resetCamView, get cam() { return cam; }, get pilotLock() { return pilotLock; }, startReplay, replay, world, atmos, get ck() { return ck; }, get big() { return bigModel; }, Fleet, ckSwitch, coach };   // for testing
