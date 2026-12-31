@@ -79,7 +79,7 @@ export function createSimAudio(ctx) {
     const n = Math.max(1, Math.min(2, outs.length)), avg = outs.length ? outs.reduce((a, b) => a + b, 0) / outs.length : 0, on = avg > 0.005 ? 1 : 0;
     voices.forEach((v, i) => {
       const f = i < n ? outs[i] || 0 : 0, k = f > 0.005 ? 1 : 0, det = 1 + (i - 0.5) * 0.008; let bp = 40, wh = 200, gb = 0, gw = 0, sh = 900;
-      if (e.type === 'jet') { wh = 420 + 2900 * f; gw = 0.02 + 0.016 * f; bp = 60 + 90 * f; gb = 0.02 * f; sh = 300; }
+      if (e.type === 'jet') { wh = 420 + 2900 * f; gw = 0.02 + 0.016 * f; const buzz = Math.max(0, (f - 0.78) / 0.22); bp = 60 + 90 * f; gb = 0.02 * f + 0.03 * buzz; sh = 300 + 900 * buzz; }   // (near full power the fan tips are faster than sound: the "buzz saw")
       else if (e.type === 'prop') { bp = e.hz * (0.7 + 0.3 * Math.min(1, f * 3)); gb = 0.09 + 0.12 * f; sh = 520 + 500 * f; wh = 2600 + 900 * f; gw = 0.006; }
       else if (e.type === 'piston') { const r = 0.24 + 0.76 * Math.pow(f, 0.7); bp = e.hz * r; gb = 0.1 + 0.15 * f; sh = 420 + 900 * f; wh = e.hz * r * 0.5; gw = 0.09 + 0.08 * f; }
       else if (e.type === 'heli') { wh = 1500 + 700 * f; gw = 0.011; bp = e.hz * 5 * Math.max(0.1, f); gb = 0.03; sh = 500; }
@@ -87,6 +87,18 @@ export function createSimAudio(ctx) {
     });
     const J = e.type === 'jet'; T(jetF.frequency, 220 + 900 * avg * avg, 0.15); T(jetG.gain, on * (J ? 0.2 + 0.95 * avg ** 1.6 : 0), 0.15);
     T(slapO.frequency, Math.max(2, (e.hz || 12) * avg * dop), 0.1); T(slapG.gain, e.type === 'heli' ? on * 0.75 * avg * avg : 0, 0.15); T(washF.frequency, 400 + avg * 700, 0.1); T(washG.gain, e.type === 'heli' || J || e.type === 'glider' ? 0 : 0.14 * avg, 0.1);
+  }
+  // reheat and thrust reversers (a deep, rough roar), a glider's vario, wheels and flaps running, a slow rotor's horn
+  const deep = loopNoise(), deepF = ctx.createBiquadFilter(), deepA = ctx.createGain(), deepG = ctx.createGain(), deepO = ctx.createOscillator(), deepD = ctx.createGain(); deepF.type = 'lowpass'; deepF.frequency.value = 170; deepA.gain.value = 0.75; deepG.gain.value = 0; deepO.frequency.value = 23; deepD.gain.value = 0.25; deepO.connect(deepD).connect(deepA.gain); deepO.start(); deep.connect(deepF).connect(deepA).connect(deepG).connect(acGain);
+  const tone = type => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; g.gain.value = 0; o.connect(g).connect(master); o.start(); return { o, g }; }, vario = tone('triangle'), motor = tone('sawtooth'), low = tone('square'); let gear0 = null, flap0 = null, motorTill = 0, beep = 0;
+  const T2 = () => { for (const x of [vario, motor, low]) T(x.g.gain, 0, 0.03); T(deepG.gain, 0, 0.1); };
+  function extras(s) {
+    const e = s.engine, now = ctx.currentTime, f = s.outs?.length ? Math.max(...s.outs) : 0; if (!e) return T2();
+    T(deepG.gain, Math.max(s.reheat || 0, (s.rev ? 0.9 : 0)) * 0.75, 0.25); T(deepF.frequency, s.rev ? 420 : 170, 0.2);
+    // climbing: beeps that get higher and quicker; sinking: a low steady tone. Only in the cockpit of a glider
+    if (e.type === 'glider' && s.cockpit && !s.onGround) { const v = Math.max(-5, Math.min(6, s.vs || 0)); beep = (now * (1.6 + Math.max(0, v) * 0.9)) % 1; T(vario.o.frequency, v > 0.2 ? 560 * 2 ** (v / 5) : 330 * 2 ** (v / 9), 0.03); T(vario.g.gain, v > 0.2 ? (beep < 0.5 ? 0.045 : 0) : v < -1.5 ? 0.018 : 0, 0.012); } else T(vario.g.gain, 0, 0.03);
+    const moved = gear0 != null && (Math.abs(s.gear - gear0) > 1e-4 || Math.abs(s.flap - flap0) > 1e-4), wheels = gear0 != null && Math.abs(s.gear - gear0) > 1e-4; if (moved) motorTill = now + 0.15; gear0 = s.gear ?? 0; flap0 = s.flap ?? 0; T(motor.o.frequency, wheels ? 96 : 178, 0.05); T(motor.g.gain, now < motorTill && s.cockpit ? 0.011 : 0, 0.05);
+    T(low.o.frequency, 640 + (now * 5 % 1 > 0.5 ? 90 : 0), 0.01); T(low.g.gain, e.type === 'heli' && s.cockpit && s.armed && !s.onGround && f < 0.9 ? 0.02 : 0, 0.02);
   }
   const prev = { onGround: true };
   const T = (p, v, k = 0.06) => p.setTargetAtTime(v, ctx.currentTime, k);
@@ -97,7 +109,7 @@ export function createSimAudio(ctx) {
       if (s.muted) {
         T(acGain.gain, 0, 0.05); T(rollG.gain, 0, 0.05); T(flowG.gain, 0, 0.05); T(bufG.gain, 0, 0.05);
         T(ambG.gain, 0, 0.05); T(rainG.gain, 0, 0.05); T(hornG.gain, 0, 0.05);
-        T(jetG.gain, 0, 0.05); T(slapG.gain, 0, 0.05); prev.onGround = s.onGround;
+        T(jetG.gain, 0, 0.05); T(slapG.gain, 0, 0.05); T2(); prev.onGround = s.onGround;
         return;
       }
       // distance and where it is: closer = louder; away/towards = Doppler; behind glass = muffled
@@ -109,7 +121,7 @@ export function createSimAudio(ctx) {
       T(pan.pan, s.cockpit ? 0 : Math.max(-0.9, Math.min(0.9, s.panX || 0)), 0.05);
       const dop = C_SOUND / (C_SOUND + Math.max(-60, Math.min(s.engine ? 250 : 60, s.radialV || 0)));
       const plane = s.kind > 0, n = plane ? (s.kind === 3 ? 2 : 1) : 4, revMax = s.kind === 3 ? 165 : plane ? 205 : 145, vk = Math.max(0.6, (s.volts || 12.4) / 12.6);
-      if (s.engine) realEngine(s.engine, outs, dop); else {
+      extras(s); if (s.engine) realEngine(s.engine, outs, dop); else {
       T(jetG.gain, 0, 0.1); T(slapG.gain, 0, 0.1); let total = 0;
       voices.forEach((v, i) => {
         const f = i < n ? Math.max(0, outs[i] || 0) : 0; total += f;

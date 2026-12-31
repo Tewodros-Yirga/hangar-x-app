@@ -43,7 +43,7 @@ export class BigSim {
   constructor(rec, o = {}) {
     this.big = true; this.tx = null; this.rec = rec; const s = this.s = specOf(rec); this.o = o; this.x = {};
     Object.assign(this, { t: 0, n: 0, e: 0, u: 0, v: [0, 0, 0], w: [0, 0, 0], yaw0: o.heading || 0, g: 0, gN: 0, contact: true, impact: 0, crashed: 0, armed: false, spool: Array(Math.max(1, s.n)).fill(0), dead: [], fuel: 86,
-      c: { roll: 0, pitch: 0, thr: 0, yaw: 0, mode: 0, aux: 0 }, sw: false, linkBad: 0, wind0: [0, 0, 0], real: true, elev: 0, up: 0, brk: 0, gust: [0, 0, 0], flap: 1, gearPos: 1, alt: 0, altRef: null, hdgRef: null, pos: null, trimA: 0.05, phase: 0, event: 0, home: null, autoThr: null, lever: 0, tas: 0, aoa: 0, beta: 0, nz: 1, acc: [0, 0, 0], hold: 0, log: '', lock: false, seed: o.seed || 1 });
+      c: { roll: 0, pitch: 0, thr: 0, yaw: 0, mode: 0, aux: 0 }, sw: false, linkBad: 0, wind0: [0, 0, 0], real: true, elev: 0, up: 0, brk: 0, gust: [0, 0, 0], flap: 1, gearPos: 1, alt: 0, altRef: null, hdgRef: null, pos: null, trimA: 0.05, phase: 0, event: 0, home: null, autoThr: null, lever: 0, tas: 0, aoa: 0, beta: 0, nz: 1, acc: [0, 0, 0], hold: 0, log: '', lock: false, seed: o.seed || 1, om: 0, spin: 0, wetR: 0, shear: 0, burstOn: null });
     this.setAtt(0, 0, this.yaw0);
   }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647 * 2 - 1; }
@@ -62,7 +62,9 @@ export class BigSim {
   wind(n, e, g) { this.wind0 = [n, e, g]; } ground(h) { if (Number.isFinite(h)) { if (this.contact && Math.abs(h - this.g) < 3 && Math.hypot(...this.v) < 0.3) this.u += h - this.g; this.g = h; } }
   crash() { this.crashed = 1; this.armed = false; this.v = [0, 0, 0]; this.w = [0, 0, 0]; }
   place(p) { this.n = p.north; this.e = p.east; this.u = p.up; this.v = [p.vN, p.vE, -p.vUp]; this.w = [0, 0, 0]; this.contact = false; this.setAtt(0, p.pitch, p.yaw); this.altRef = this.hdgRef = null; return true; }
-  air(on, elev = 0) { this.real = !!on; this.elev = elev; } lift(v) { this.up = v || 0; } brake(v) { this.brk = v; }
+  air(on, elev = 0) { this.real = !!on; this.elev = elev; } lift(v) { this.up = v || 0; } brake(v) { this.brk = v; } wet(v) { this.wetR = v || 0; }
+  // a microburst: air falling out of a storm and spreading along the ground. First a headwind, then a strong tailwind.
+  burst(on, ahead = 1100) { const vh = Math.hypot(this.v[0], this.v[1]), b = vh > 5 ? Math.atan2(this.v[1], this.v[0]) : this.yaw; this.burstOn = on ? { n: this.n + Math.cos(b) * ahead, e: this.e + Math.sin(b) * ahead, t: this.t, R: 750, V: 12 } : null; if (!on) this.shear = 0; }
   fault(id, v) { if (id === 20) this.fuel = v * 100; if (id === 10 || id === 11) { const side = id === 10 ? 0 : 1; for (let i = 0; i < this.s.n; i++) if (this.s.n === 1 ? id === 10 : (i % 2) === side) this.dead[i] = v < 0.5; } }
   key() {} console() { return this.log; } clearConsole() { this.log = ''; } landResult() { return ''; }
   rho() { return this.real || this.u > 500 ? RHO0 * (1 - 2.25577e-5 * Math.max(0, (this.real ? this.elev : 0) + this.u)) ** 4.2559 : RHO0; }
@@ -84,8 +86,15 @@ export class BigSim {
     const c = this.turnBack && !this.contact ? { ...this.c, aux: 1 } : this.linkBad ? { roll: 0, pitch: 0, yaw: 0, thr: this.lever, mode: 1, aux: 1 } : this.c;
     // air: wind weaker near the ground, gusts as slow noise, thermals from the page
     const agl = Math.max(0, this.u - this.g), wk = this.real ? clamp((Math.max(1, agl) / 10) ** 0.14, 0.6, 1.35) : 1, gs = this.wind0[2] || 0;
-    for (let i = 0; i < 3; i++) this.gust[i] += (-this.gust[i] * 0.45 + this.rnd() * gs * 9) * dt * (s.heli || s.m < 3000 ? 1 : 0.7);
-    this.wN = this.wind0[0] * wk + this.gust[0]; this.wE = this.wind0[1] * wk + this.gust[1]; const wU = this.up + this.gust[2] * 0.5 * Math.min(1, agl / 20);
+    const gr = this.real ? clamp(this.tas / clamp(60 + agl * 0.5, 60, 260), 0.15, 1.3) : 0.45;   // the size of the swirls grows with height; flying faster, you cross them quicker
+    for (let i = 0; i < 3; i++) this.gust[i] += (-this.gust[i] * gr + this.rnd() * gs * 9 * Math.sqrt(gr / 0.45)) * dt * (s.heli || s.m < 3000 ? 1 : 0.7);
+    this.wN = this.wind0[0] * wk + this.gust[0]; this.wE = this.wind0[1] * wk + this.gust[1]; let wU = this.up + this.gust[2] * 0.5 * Math.min(1, agl / 20);
+    if (this.burstOn) {
+      const B = this.burstOn, dn = this.n - B.n, de = this.e - B.e, d = Math.hypot(dn, de), x = d / B.R, k = clamp((this.t - B.t) / 4, 0, 1) * clamp((150 - this.t + B.t) / 20, 0, 1) * clamp(1.6 - agl / 700, 0.15, 1), o = d > 1 ? B.V * k * x * Math.exp(0.5 * (1 - x * x)) / d : 0, dw = B.V * 0.55 * k * Math.exp(-x * x) * Math.min(1, agl / 150);
+      this.wN += dn * o; this.wE += de * o; wU -= dw; if (this.t - B.t > 150 || d > 6000) this.burst(false);
+      // how much performance the air takes away, as real windshear computers work it out: growing tailwind + sinking air
+      const vh = Math.max(1, Math.hypot(this.v[0], this.v[1])), tw = (this.wN * this.v[0] + this.wE * this.v[1]) / vh, F = (this.tw0 == null ? 0 : (tw - this.tw0) / dt / G) + dw / Math.max(20, this.tas); this.tw0 = tw; this.shear += (clamp(F, -1, 1) - this.shear) * Math.min(1, dt / 0.8);
+    } else this.tw0 = null;
     const va = this.rot([this.v[0] - this.wN, this.v[1] - this.wE, this.v[2] + wU], true), V = Math.hypot(...va), r = this.rho(), q = r / 2 * V * V; this.tas = V;
     // engines
     const auto = this.autoThr != null ? this.autoThr : c.thr; this.lever = auto;
@@ -93,6 +102,7 @@ export class BigSim {
     if (this.armed && s.n) this.fuel = Math.max(0, this.fuel - dt * (0.0035 + 0.011 * auto));
     s.heli ? this.heli(dt, c, va, V, r, agl) : this.plane(dt, c, va, V, r, q, agl);
     const k = 0.5 * dt, [w, x, y, z] = this.q, [p, qq, rr] = this.w; this.q = [w - k * (x * p + y * qq + z * rr), x + k * (w * p + y * rr - z * qq), y + k * (w * qq - x * rr + z * p), z + k * (w * rr + x * qq - y * p)]; const l = Math.hypot(...this.q); this.q = this.q.map(v => v / l); this.euler();
+    if (agl > 30) this.wasUp = true; else if (this.contact && this.tas < 3) this.wasUp = false;
     this.n += this.v[0] * dt; this.e += this.v[1] * dt; this.u -= this.v[2] * dt;
   }
   // height hold / speed hold / way home, shared by the automatic modes
@@ -107,6 +117,7 @@ export class BigSim {
     // lift and drag
     const cl0 = s.cl0 + s.flap * this.flap, clOf = a => { const m = s.stallA, L = cl0 + s.a * a; if (Math.abs(a) < m * 0.86) return L; const top = cl0 + s.a * sgn(a) * m * 0.93, x = (Math.abs(a) - m * 0.86) / m; return x < 0.14 ? L - (L - top) * (x / 0.14) ** 2 : top * Math.max(0.3, 1 - (x - 0.14) * 2.2); };
     let CL = clOf(al), ge = clamp(agl / s.span, 0.03, 1.2), phi = (16 * ge) ** 2 / (1 + (16 * ge) ** 2); const M = V / 335, stall = clamp((Math.abs(al) - s.stallA * 0.93) / 0.08, 0, 1);
+    if (air && this.real) CL *= 1 + 0.07 * Math.exp(-agl / Math.min(4, s.span * 0.18)) * (s.vs > 14 ? 1 : 0);   // the cushion of air close to the ground
     if (!air && c.thr < 0.06 && V > 8 && al < 0.06) CL *= 0.35;   // lift dumpers after landing
     const CD = s.cd0 + 0.03 * this.flap + (s.retract ? 0.018 * this.gearPos : 0) + s.k * CL * CL * phi + stall * 0.25 + Math.abs(be) * 0.25 + (M > s.mCrit ? 14 * (M - s.mCrit) ** 2 : 0) + (s.fast && M > 0.95 ? 0.012 : 0) + (this.auto && this.airbrake ? 0.03 : 0);
     const T = this.spool.map((x, i) => (this.dead[i] ? 0 : this.armed || x > 0.05 ? this.thrust(x, V) * (this.armed ? 1 : x) : 0)), Tt = T.reduce((a, b) => a + b, 0), asym = s.n > 1 ? T.reduce((a, b, i) => a + (i % 2 ? -b : b), 0) / Math.max(1, s.T0 * s.n) : 0;
@@ -137,8 +148,17 @@ export class BigSim {
         gw += (Math.max(gw, -0.012) - gw) * flare; const n = clamp(Math.cos(gam) / Math.max(0.35, cph) + V / G * (gw - gam) * (0.55 / s.tau ** 0.3), -0.3, s.fighter ? 6 : 2.4); aw = clamp((n * W / Math.max(1, q * s.S) - cl0) / s.a, -0.22, s.stallA * 0.86);
       } else { if (!c.pitch) this.trimA += clamp((W / Math.max(1, q * s.S) * Math.cos(gam) - cl0) / s.a - this.trimA, -0.2, 0.2) * dt * 0.5; this.trimA = clamp(this.trimA, -0.05, s.stallA * 0.75); aw = this.trimA + (c.pitch > 0 ? c.pitch * (s.stallA * 1.15 - this.trimA) : c.pitch * 0.16); }
       const nl = clamp(nN, -2, 7); qd = clamp((aw - al) * wa * Math.min(1, auth), -0.6, 0.6) + (V > 5 ? G / V * (nl - Math.cos(this.pitch) * cph) : 0); if (stall > 0.2) qd -= stall * 0.25;
+      // a spin: one wing stalled deeper than the other. It starts from a stall with rudder (or a wing dropping fast) in Manual;
+      // full opposite rudder and the stick forward stop it. Fly-by-wire aircraft don't let you get there.
+      if (!lvl && !s.fast) {
+        const dir = this.spin ? sgn(this.spin) : sgn(c.yaw || this.w[2]); let S = Math.abs(this.spin);
+        if (!S) { if ((stall > 0.3 || c.pitch > 0.6 && al > s.stallA * 0.86) && (Math.abs(c.yaw) > 0.4 || Math.abs(this.w[2]) > 0.45)) S = 0.02; }
+        else { const out = c.yaw * dir < -0.3 && c.pitch < 0.1 ? 0.9 : c.pitch < -0.3 ? 0.45 : Math.abs(c.yaw) < 0.2 && c.pitch < 0.1 ? 0.28 : c.yaw * dir > 0.2 || c.pitch > 0.3 ? -0.55 : 0; S = clamp(S - out * dt, 0, 1); if (S < 0.012 || stall < 0.05 && S < 0.35) S = 0; }
+        this.spin = dir * S; if (S > 0.25) { const k = 34 / (s.span + 20) * S; qd = clamp((s.stallA * 1.75 - al) * 1.6, -0.7, 0.7) + 0.12 * S; this.spinP = dir * 2.4 * k; this.spinR = dir * 1.9 * k; } else this.spinP = this.spinR = 0;
+      } else this.spin = this.spinP = this.spinR = 0;
       const pm = s.roll * D2R * Math.min(1.2, auth); p = lvl ? clamp(this.wrap(phw - this.roll) * clamp(1.6 / s.tau ** 0.5, 1.3, 3), -pm, pm) : c.roll * pm; p -= be * 0.5 * auth; p += (this.gust[1] * 0.012 + stall * Math.sin(this.t * 1.7) * 0.5) * (30 / (s.span + 20));
       rd = (V > 5 ? G / V * Math.sin(this.roll) * Math.cos(this.pitch) : 0) + be * 1.5 * Math.min(1, auth) + c.yaw * 0.22 * Math.min(1, auth) + asym * (lvl ? 0.03 : 0.3);
+      if (this.spinP) { p = p * 0.2 + this.spinP; rd = rd * 0.2 + this.spinR; }
     }
     const K = i => Math.min(1, dt / (s.tau * [0.55, 0.45, 0.6][i])); this.w[0] += (p - this.w[0]) * K(0); this.w[1] += (qd - this.w[1]) * K(1); this.w[2] += (rd - this.w[2]) * K(2);
     this.surf = { ail: clamp(lvl ? (p - this.w[0]) * 1.5 + c.roll * 0.4 : c.roll, -1, 1), ele: clamp(c.pitch + (qd - this.w[1]) * 2, -1, 1), rud: clamp(c.yaw + asym * 0.7, -1, 1) };
@@ -150,7 +170,7 @@ export class BigSim {
     if (h < dl) { const vd = this.v[2], k = G / dl; if (!was && !this.crashed) { this.impact = vd; const deg = 1 / D2R, bad = vd > (s.heli ? 4.5 : 5.2) || Math.abs(this.roll * deg) > (s.heli ? 25 : 22) || this.pitch * deg < -11 || !s.heli && s.retract && this.gearPos < 0.5; if (bad) { this.crash(); this.impact = Math.max(3.1, vd); return; } } N = Math.max(0, k * (dl - h) + 2 * 0.75 * Math.sqrt(k) * vd); a[2] -= N; this.contact = true; }
     else this.contact = h < dl * 1.5 && was;
     if (N > 0) {
-      const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), fw = this.v[0] * cy + this.v[1] * sy, sd = -this.v[0] * sy + this.v[1] * cy, idle = this.lever < 0.06, mu = s.heli ? 0.55 : 0.018 + this.brk * 0.34 + (idle && fw > 22 && s.n ? 0.12 : 0), fa = Math.min(mu * N, Math.abs(fw) / dt), sa = Math.min((s.heli ? 0.6 : 0.75) * N, Math.abs(sd) / dt);
+      const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), fw = this.v[0] * cy + this.v[1] * sy, sd = -this.v[0] * sy + this.v[1] * cy, idle = this.lever < 0.06, aqua = this.wetR > 0.5 && fw > (s.m > 5700 ? 62 : 26) ? 0.35 : 1, mu = s.heli ? 0.55 : 0.018 + this.brk * 0.34 * (1 - 0.42 * this.wetR) * aqua + (idle && fw > 22 && s.n ? 0.12 : 0), fa = Math.min(mu * N, Math.abs(fw) / dt), sa = Math.min((s.heli ? 0.6 : 0.75) * N, Math.abs(sd) / dt);
       let ax = a[0] * cy + a[1] * sy, ay = -a[0] * sy + a[1] * cy; if (Math.abs(fw) < 0.05 && Math.abs(ax) < mu * N) { ax = 0; this.v[0] -= fw * cy; this.v[1] -= fw * sy; } else ax -= sgn(fw) * fa; ay = clamp(ay - sd / dt * 1, -sa, sa) + (Math.abs(ay) < sa ? 0 : 0);
       a[0] = ax * cy - ay * sy; a[1] = ax * sy + ay * cy;
     }
@@ -158,9 +178,9 @@ export class BigSim {
   }
 
   heli(dt, c, va, V, r, agl) {
-    const s = this.s, air = !this.contact, rpm = Math.max(...this.spool), W = s.m * G, vUp = -this.v[2], vh = Math.hypot(this.v[0], this.v[1]), T0 = this.linkBad ? 1 : c.aux, mode = c.mode; let roll = sgn(c.roll) * Math.abs(c.roll) ** 1.2 * s.tilt * D2R, pit = sgn(c.pitch) * Math.abs(c.pitch) ** 1.2 * s.tilt * D2R, yr = c.yaw * s.yawRate * D2R, vz = null; this.phase = 0; this.auto = false;
+    const s = this.s, air = !this.contact, W = s.m * G, vUp = -this.v[2], vh = Math.hypot(this.v[0], this.v[1]), T0 = this.linkBad ? 1 : c.aux, mode = c.mode; let roll = sgn(c.roll) * Math.abs(c.roll) ** 1.2 * s.tilt * D2R, pit = sgn(c.pitch) * Math.abs(c.pitch) ** 1.2 * s.tilt * D2R, yr = c.yaw * s.yawRate * D2R, vz = null; this.phase = 0; this.auto = false;
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), go = (vn, ve, k = 0.09) => { const an = clamp((vn - this.v[0]) * k * 3, -3, 3), ae = clamp((ve - this.v[1]) * k * 3, -3, 3); pit = clamp(-(an * cy + ae * sy) / G, -0.3, 0.3); roll = clamp((-an * sy + ae * cy) / G, -0.3, 0.3); };
-    const eng = this.armed && s.n && [...Array(s.n)].some((_, i) => !this.dead[i]);
+    const eng = this.armed && s.n && [...Array(s.n)].some((_, i) => !this.dead[i]) && this.fuel > 0; if (eng) this.om = Math.max(...this.spool); else if (!air) this.om = Math.max(0, this.om - dt * 0.12 * (0.3 + this.om)); const rpm = this.om;
     if (air && T0) {
       this.auto = true; const h = this.goHome(); this.stage ??= T0 === 1 ? 0 : 3; if (T0 === 2) this.stage = 3; this.altRef ??= Math.max(this.u, this.g + 60);
       if (this.stage < 3 && !(this.stage === 2)) { this.stage = this.u < this.altRef - 6 && h.d > 40 ? 0 : 1; const v = Math.min(s.cruise * 0.6, h.d * 0.12); go(Math.cos(h.brg) * v, Math.sin(h.brg) * v); if (h.d > 60) yr = clamp(this.wrap(h.brg - this.yaw) * 0.9, -0.6, 0.6); vz = clamp((this.altRef - this.u) * 0.5, -3, 5); if (h.d < 3 && vh < 1.2) this.stage = 2; }
@@ -175,7 +195,13 @@ export class BigSim {
     const kT = 1.15 + 0, damp = -vUp / (s.vh * 2.2), etl = 0.16 * clamp(vh / 18, 0, 1), gef = 0.14 * Math.exp(-Math.max(0, agl) / (s.R * 0.6)), cc = Math.max(0.5, Math.cos(this.roll) * Math.cos(this.pitch)); let t;
     if (vz != null) t = (1 + clamp((vz - vUp) * 0.45, -0.5, 0.6)) / cc; else t = (c.thr < 0.5 ? c.thr * 2 : 1 + (c.thr - 0.5) * 2 * 0.42) + damp * 0.9 + (etl + gef) * Math.min(1, c.thr * 2.5);
     this.lever = vz != null ? clamp(t / 2, 0.2, 0.9) : c.thr; const vrs = air && vUp < -s.vh * 0.62 && vh < 9 ? clamp((-vUp / s.vh - 0.62) * 2, 0, 1) : 0; this.vrs = vrs; t *= 1 - 0.32 * vrs;
-    const dead = this.dead.slice(0, s.n).filter(Boolean).length, lim = Math.max(1.13, s.tw * (r / RHO0) ** 0.7) * (1 + etl) * (s.n > 1 && dead ? 0.62 : 1); t = Math.min(t, lim); if (!eng && air) { this.auto2 = true; t = clamp(1 + damp * 1.6 - 1.02 + c.thr * 0.7 + (agl < 14 ? c.thr * 0.5 : 0), 0.15, 1.35); } else t *= rpm * rpm;
+    const dead = this.dead.slice(0, s.n).filter(Boolean).length, lim = Math.max(1.13, s.tw * (r / RHO0) ** 0.7) * (1 + etl) * (s.n > 1 && dead ? 0.62 : 1); t = Math.min(t, lim); if (!eng && air) {
+      // no engine: the air coming up through the rotor keeps it turning. Lever down = it speeds up; pulling the lever near
+      // the ground spends that energy to stop the descent, once. In the holding modes the flight computer does both.
+      const sink = -vUp, vd = 1.05 * s.vh * (1 - 0.35 * clamp(vh / 25, 0, 1)); let tc = 0.2 + c.thr * 1.7 + 0.6 * damp;
+      if (mode > 0 || T0) { const low = agl < Math.max(12, sink * 1.5), ws = 0.6 + agl * 0.42; tc = low ? clamp((1 + (sink - ws) * 0.5) / Math.max(0.2, rpm * rpm), 0.3, 1.9) : clamp(1 + (rpm - 1) * 3 + (sink - vd) * 0.1, 0.25, 1.4); }
+      t = clamp(tc, 0.1, 1.95) * rpm * rpm; this.om = clamp(rpm + dt * 0.2 * (rpm * (0.45 + 0.55 * t) * Math.max(-2, sink) / vd - 0.72 * rpm ** 3 - 0.28 * t), 0, 1.12); this.lever = clamp(tc / 2, 0, 1);
+    } else t *= rpm * rpm;
     if (!air && vz != null) t *= 0.2;
     const F = [0, 0, -t * W], kD = Math.tan(13 * D2R) * W / s.vMax ** 2; for (let i = 0; i < 3; i++) F[i] -= va[i] * (kD * [1, 2.2, 2.6][i] * V + W * 0.0016);
     // attitude: the rotor follows the stick with a delay that grows with its size
@@ -193,6 +219,6 @@ export class BigSim {
       mode: this.c.mode, modeWanted: this.c.mode, altOn: s.heli && this.altOn ? 1 : 0, posActive: s.heli ? (this.posOn ? 1 : 0) : this.auto && !this.crashed ? 1 : 0, fcRoll: this.roll * D, fcPitch: this.pitch * D, fcHeading: yaw, baroH: this.u, baroVs: -this.v[2], volts: 12.6, fcVolts: 12.6, battLow: this.fuel < 12 ? 1 : 0, battCrit: 0,
       lat: la + this.n / 111320, lon: lo + this.e / kl, lat0: la, lon0: lo, hasHome: h ? 1 : 0, homeM: h ? Math.hypot(h[0] - this.n, h[1] - this.e) : -1, homeLat: h ? la + h[0] / 111320 : 0, homeLon: h ? lo + h[1] / kl : 0, sats: 14, lostAlarm: 0, crashed: this.crashed, impact: this.impact, onGround: this.contact ? 1 : 0, buzzer: 0,
       ledRed: this.crashed || this.linkBad ? 1 : 0, ledGreen: this.crashed ? 0 : 1, hoverThr: 1500, imuFailed: 0, linkLost: this.linkBad ? 1 : 0, rxOk: 1, soc: 1, amps: 0, mah: 0, thrNow: 1000 + 1000 * this.lever, rcThr: 1000 + 1000 * this.c.thr, tlmFlags: 0, tlmFrames: 0, windN: this.wN || 0, windE: this.wE || 0, gyroMoved: 0, baroFitted: 1, magFitted: 1, gpsFitted: 1,
-      rxQuality: this.linkBad ? 0 : 100, rxFailsafe: this.linkBad ? 1 : 0, rxLedRed: this.linkBad ? 1 : 0, rxLedGreen: this.linkBad ? 0 : 1, rxBuzzer: 0, txAckPct: 100, rxChannel: 0, radioLoss: 0, aircraft: 9, tas: this.tas, aoa: this.aoa, planeHomeM: 0, fuel: this.fuel, brake: this.brk, flap: this.flap, gear: this.gearPos, n1: (s.n ? Math.max(...this.spool) : 0) * 100, rotor: Math.max(...this.spool), vrs: this.vrs || 0, nz: this.nz, slip: this.beta * D });
+      rxQuality: this.linkBad ? 0 : 100, rxFailsafe: this.linkBad ? 1 : 0, rxLedRed: this.linkBad ? 1 : 0, rxLedGreen: this.linkBad ? 0 : 1, rxBuzzer: 0, txAckPct: 100, rxChannel: 0, radioLoss: 0, aircraft: 9, tas: this.tas, aoa: this.aoa, planeHomeM: 0, fuel: this.fuel, brake: this.brk, flap: this.flap, gear: this.gearPos, n1: (s.n ? Math.max(...this.spool) : 0) * 100, rotor: s.heli ? this.om : Math.max(...this.spool), spin: this.spin, shear: this.shear, engOut: s.heli && s.n && [...Array(s.n)].every((_, i) => this.dead[i]) ? 1 : 0, rev: s.jet && this.contact && this.armed && this.lever < 0.06 && this.tas > 24 && this.wasUp ? 1 : 0, vrs: this.vrs || 0, nz: this.nz, slip: this.beta * D });
   }
 }

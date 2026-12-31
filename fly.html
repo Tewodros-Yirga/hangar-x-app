@@ -311,6 +311,8 @@
           <button type="button" data-motor="dead" class="quad-only rc-only" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" data-motor="left" class="twin-only" title="The left motor stops: fly on with the other one">Left engine fails</button>
           <button type="button" data-motor="right" class="twin-only" title="The right motor stops: fly on with the other one">Right engine fails</button>
+          <button type="button" data-motor="one" id="engFail" class="big-only" hidden title="The engine stops: glide, or autorotate in a helicopter">Engine stops</button>
+          <button type="button" data-motor="burst" id="burstBtn" class="big-only" hidden title="A microburst in front of you: headwind, sinking air, then a strong tailwind">Windshear ahead</button>
           <button type="button" id="drain" class="wide rc-only" title="Jump the battery to 12 % charge">Drain battery to 12 %</button>
           <button type="button" id="txBreak" class="wide tx-only rc-only" title="The throttle pot's 3.3 V wire breaks: the transmitter must spot it and ask the quad to land">TX throttle wire breaks</button>
         </div>
@@ -387,6 +389,7 @@
   <script src="js/oled-view.js"></script>
   <script src="js/quad-source.js"></script>
   <script src="js/callouts.js"></script>
+  <script src="js/flight-warnings.js"></script>
   <script src="js/aircraft-library-data.js"></script>
   <script src="js/fc-sim.js"></script>
   <script src="js/tx-settings.js"></script>

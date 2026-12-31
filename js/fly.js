@@ -303,7 +303,7 @@ const SIM_INFO = {
   faults: {
     title: 'Faults & Weather Simulation',
     sections: [
-      { items: ['Radio link lost: the real receiver flags it to the flight controller (quad lands / flies home; plane flies home and circles, then glides down with the motor off).', 'Radio interference % drops real RF packets across hopping channels.', 'Wind & gusts use the same 3D atmosphere model for quad and fixed-wing aerodynamics.'] },
+      { items: ['Radio link lost: the real receiver flags it to the flight controller (quad lands / flies home; plane flies home and circles, then glides down with the motor off).', 'Radio interference % drops real RF packets across hopping channels.', 'Wind & gusts use the same 3D atmosphere model for quad and fixed-wing aerodynamics.', 'Library aircraft: “Windshear ahead” puts a microburst in front of you (headwind, sinking air, then tailwind). “Engine stops” in a helicopter: in Alt hold the flight computer glides it down on the turning rotor; in Stabilize you do it: lever down at once, then pull just above the ground.', 'Spins (Manual mode, light airplanes): stall it with full rudder. Out again: opposite rudder, stick forward.'] },
     ],
   },
   sim: {
@@ -690,6 +690,7 @@ for (const b of document.querySelectorAll('[data-fault]')) b.onclick = () => {
 for (const b of document.querySelectorAll('[data-motor]')) b.onclick = () => {
   const on = !b.classList.contains('on'); b.classList.toggle('on', on);
   if (b.dataset.motor === 'weak') sim?.fault(FcSim.FAULT.MOTOR1 + 2, on ? 0.8 : 1);
+  else if (b.dataset.motor === 'burst') { sim?.burst?.(on); if (on) UI.toast('A microburst ahead: a headwind first, then a strong tailwind. Full power, nose up'); }
   else if (b.dataset.motor === 'right') sim?.fault(FcSim.FAULT.MOTOR2, on ? 0 : 1);
   else sim?.fault(FcSim.FAULT.MOTOR1, on ? 0 : 1);
 };
@@ -1950,7 +1951,7 @@ function loadAircraftModel(kind) {
   document.body.classList.toggle('is-plane', kind > 0);
   document.body.classList.toggle('ac-c172', kind === 1);
   document.body.classList.toggle('ac-da40', kind === 2);
-  document.body.classList.toggle('is-twin', twin());
+  document.body.classList.toggle('is-twin', twin()); { const E = bigSpec(); $('engFail').hidden = !E || twin() || !E.n; $('burstBtn').hidden = !E || E.heli; }
   document.body.classList.toggle('is-big', !!bigModel); document.body.classList.toggle('is-heli', !!bigModel && kind < 0);
   for (const b of document.querySelectorAll('[data-craftname]')) b.textContent = Fleet.nameOf(kind);
   { const u = bigModel ? ['ft', 'ft/min', 'kt'] : ['m', 'm/s', 'm/s']; ['rAlt', 'rVs', 'rGs'].forEach((id, i) => { $(id).nextElementSibling.textContent = u[i]; }); $('rBatt').previousElementSibling.textContent = bigModel ? 'FUEL' : 'BATT'; $('rBatt').nextElementSibling.firstChild.textContent = bigModel ? '% ' : 'V '; }
@@ -2501,7 +2502,7 @@ function draw3d(dtS) {
       tas: aircraft > 0 ? st.tas : Math.hypot(st.vN || 0, st.vE || 0), aoa: st.aoa || 0, stallAoa: PLANE[aircraft]?.horn ?? 12.5,   // the horn sounds a few degrees before the stall
       dist: d, panX: _vProj.z < 1 ? _vProj.x : 0, radialV: radial, cockpit: cam === 'cockpit', chase: cam === 'chase',
       wind: Math.hypot(st.windN || 0, st.windE || 0), rain: atmos.rain,
-      ...(E ? { engine: E.engine, vMax: E.vMax, outs: E.heli ? [st.rotor] : E.n > 1 ? [out(engUs('left')), out(engUs('right'))] : [out(st.esc3)] } : {}),
+      ...(E ? { engine: E.engine, vMax: E.vMax, outs: E.heli ? [st.rotor] : E.n > 1 ? [out(engUs('left')), out(engUs('right'))] : [out(st.esc3)], vs: st.vUp, gear: st.gear, flap: st.flap, rev: st.rev, reheat: ['f16', 'sr71', 'concorde'].includes(E.id) ? Math.max(0, (out(st.esc3) - 0.88) / 0.12) : 0 } : {}),
     });
   }
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(...o.pos); camera.up.set(0, 1, 0); camera.lookAt(...o.look); if (o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }   // (tests / screenshots)
@@ -2741,6 +2742,7 @@ function cockpitUi(nowMs) {
   const hdg = ((st.yaw % 360) + 360) % 360;
   if (ckHdg != null && dt < 0.5) { let d = hdg - ckHdg; if (d > 180) d -= 360; if (d < -180) d += 360; ckTurn += (d / dt - ckTurn) * Math.min(1, dt * 4); }
   ckHdg = hdg;
+  warnings(nowMs);
   if (bigModel) { if (cam === 'cockpit' || camBlend.t < 1) bigModel.panel(st, nowMs, big() && st.posActive ? 'AUTO' : ((aircraft > 0 ? PLANE_MODES : MODES)[st.mode] || '').toUpperCase(), !unpowered && ckSwitch.bat, panelWorld(nowMs)); return; }
   if (aircraft > 0) {
     const thr = Math.max(0, ((aircraft > 0 ? engUs('left') : st.esc3) - 1000) / 1000);
@@ -3308,7 +3310,17 @@ let lastT = performance.now(), uiCount = 0, flown = false;
 let braking = 0;
 function brakes(dtS) {
   const want = aircraft > 0 && viewScale().S > 1 && (big() || !sim?.big) && st && st.onGround && !autoTaxi.on && Math.max(st.esc3 || 0, twin() ? st.escR || 0 : 0) < 1080 ? 1 : 0;
-  braking += Math.max(-dtS * 5, Math.min(dtS * 1.2, want - braking)); sim.brake(braking);
+  braking += Math.max(-dtS * 5, Math.min(dtS * 1.2, want - braking)); sim.brake(braking); sim.wet?.(atmos.rain);
+}
+// what a real cockpit says out loud (js/flight-warnings.js): with the sound or the voice switched on
+const warn = { of: null, W: null, at: 0 };
+function warnings(now) {
+  const E = bigSpec(); if (!E || now - warn.at < 60 || !st || replay.on || paused || wreck.on) return; warn.at = now;
+  if (warn.of !== aircraft) { warn.of = aircraft; warn.W = FlightWarnings.create({ heli: E.heli, jet: E.jet, big: !E.heli && !E.fighter && E.m > 4000 && E.n > 0, airbus: /^a3/.test(E.id) }); }
+  const g = world.on ? pw.ground : 0; if (cam !== 'cockpit') panelWorld(now);
+  const w = warn.W.feed({ agl: Math.max(0, st.height - g) * 3.28084, vs: st.vUp * 196.85, roll: st.roll, shear: st.shear, aoa: st.aoa, stall: (E.alpha || 15) - 2, rotor: st.rotor, lever: ((st.esc3 || 1000) - 1040) / 960, ground: st.onGround, crashed: st.crashed }, now / 1000); if (!w) return;
+  if (w[1] && w[0].length > 10) UI.toast(w[0].split(',')[0].toUpperCase());
+  if ((sound.on || Callouts.enabled) && 'speechSynthesis' in window) { if (w[1]) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(w[0]); u.rate = 1.25; u.pitch = 0.8; speechSynthesis.speak(u); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
