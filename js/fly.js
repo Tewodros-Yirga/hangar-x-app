@@ -598,7 +598,7 @@ function putOnFinal() {
   return true;
 }
 async function powerUp() {
-  stopReplay(); if (rec.on) stopRec(); setPaused(false);   // every power-up ends a replay, a recording and a pause
+  stopReplay(); if (rec.on) stopRec(); setPaused(false); simMap.restart();   // every power-up ends a replay, a recording and a pause
   const gen = ++powerGen;
   booting = true;
   supersede?.(); const superseded = new Promise(r => { supersede = r; });
@@ -2251,10 +2251,11 @@ new ResizeObserver(() => {
 }).observe(mapEl);
 
 // the valley's moving map (sim-map.js); other places keep the plain rings
+const far = m => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 const simMap = createSimMap({ canvas: mapEl, UI, data: () => (inValley() && world.on ? world.chart : null), pause: on => { if (on === paused || (on && replay.on)) return false; setPaused(on); return true; },
   state: () => { const { P } = viewScale(), O = org(), to = (e, n) => [-e * P + O.x, n * P + O.z], [x, z] = to(st?.east || 0, st?.north || 0); let home = null;
     if (st?.homeLat && st.lat0 && !replay.on) home = to((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180), (st.homeLat - st.lat0) * 111320);
-    return { x, z, hdg: st?.yaw || 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
+    return { x, z, P, hdg: st?.yaw || 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
 $('mapIn').onclick = () => simMap.zoom(.6); $('mapOut').onclick = () => simMap.zoom(1.67); $('mapBig').onclick = mapEl.onclick = e => simMap.openBig(e.currentTarget);
 
 // Motor output for the eye: the ESC's idle (armed, throttle down) shows as a slow turn.
@@ -2629,8 +2630,8 @@ function updateUi(nowMs = performance.now()) {
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
     const cv = $('flyAi'); if (nowMs - (cv.__at || 0) >= (touchDev ? 30 : 15) && !document.body.classList.contains('cam-cockpit')) { cv.__at = nowMs;
-      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI } : null, W = simMap.target && inValley() ? simMap.way() : null;
-      Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home: W ? { brg: W.brg, text: W.dist >= 1000 ? `${(W.dist / 1000).toFixed(1)} km` : `${Math.round(W.dist)} m` } : home },
+      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI, text: far(st.homeM) } : null, W = simMap.target && inValley() ? simMap.way() : null;
+      Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home: W ? { brg: W.brg, text: `${W.of > 1 ? `#${W.n} ` : ''}${far(W.dist / viewScale().P)}` } : home },
         { U: B ? HUD_BIG : HUD_RC, speedUnit: `${gt} ${B ? 'kt' : 'm/s'}`, bands: [], altMin: -1000, compact: true }); }
   }
   const slow = nowMs - lastSlowAt >= 100; if (slow) lastSlowAt = nowMs;   // text, lights, banners: 10 Hz is plenty for the eye (phones: the page, not the 3D, was the cost)
@@ -2737,7 +2738,11 @@ function updateUi(nowMs = performance.now()) {
     lastMapAt = nowMs;
     const real = simMap.draw(mapW, mapH), W = real && simMap.way(); if ($('mapBig').hidden === real) { $('mapBig').hidden = $('mapTools').hidden = !real; }
     if (!real) { const d = mapEl.width / mapW; mapCtx.setTransform(d, 0, 0, d, 0, 0); Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true }); }
-    setT('mapHint', W ? `your mark: ${W.dist >= 1000 ? (W.dist / 1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m'}` : big() ? 'tap for the big map' : st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
+    setT('mapHint', W ? `${W.of > 1 ? `mark ${W.n} of ${W.of}` : 'your mark'}: ${far(W.dist / viewScale().P)}` : big() ? 'tap for the big map' : st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
+  }
+  if (slow && !paused && !replay.on && simMap.target && inValley() && !st.onGround) {   // the route: on to the next mark when you reach one
+    const n = simMap.way().n, end = simMap.pass(big() ? 300 : aircraft > 0 ? 60 : 30);
+    if (end) { const m = end === 'done' ? 'Last mark reached' : `Mark ${n} reached`; UI.toast(end === 'done' ? `${m}: the arrow points home` : `${m}, on to ${n + 1}`, 2600); Callouts.say(end === 'done' ? `${m}. Fly home` : `Next, mark ${n + 1}`); }
   }
   if (slow) usbRadio.updateBenchUi();
   txUi.update(nowMs, slow);

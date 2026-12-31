@@ -2916,3 +2916,4 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .bm-tools { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; } .bm-tools .btn { min-width: 46px; height: 42px; padding: 0 10px; font: 700 17px/1 var(--display); background: rgba(10,12,17,.86); }
 .bm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; min-height: 38px; font-size: 14px; color: #d3d7df; } .bm-foot .btn { flex: none; }
 @media (max-width: 700px) { .bm-cv { height: 58vh; height: 58dvh; } .bm-foot { min-height: 58px; } }
+.bm-foot > div { display: flex; gap: 8px; flex: none; }
