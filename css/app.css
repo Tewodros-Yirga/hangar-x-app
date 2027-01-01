@@ -2917,3 +2917,24 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .step-guides p{margin:0;color:#b9bdc6;flex:1}
 .step-guides span{display:flex;gap:8px;flex-wrap:wrap}
 .step-guides .btn{min-height:42px;display:inline-flex;align-items:center}
+
+/* =====================================================================
+   hx-v351: a light backdrop. Only small things move, and only by sliding or
+   fading (the graphics chip does that alone); nothing page-sized is painted again.
+   ===================================================================== */
+.fx-runs { position: absolute; inset: 0; }
+.fx-run { position: absolute; left: -44px; top: -1.5px; width: 44px; height: 3px; border-radius: 2px; transform-origin: 100% 50%; will-change: transform;
+  background: linear-gradient(90deg, rgba(241,171,21,0), rgba(255,211,107,.9) 70%, #ffe9b0); box-shadow: 4px 0 9px -1px rgba(241,171,21,.55); }
+b.fx-led { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #ffd36b; will-change: opacity; }
+.fx-mark { animation: none; }
+.fx-tr .fx-rot { animation: none; }                       /* at this size a turning rotor is a disc */
+.fx-pilot, .fx-front .fx-crowd .fx-pilot { filter: none; }
+.proj-hero::before { animation: none; }
+.kpi-meter i, .buy-meter i { animation: hxMeterGlow 3.6s linear 2; }
+html.fx-lite .fx-run { box-shadow: none; }
+html.fx-lite .kpi-meter i, html.fx-lite .buy-meter i, html.fx-lite .fly-led, html.fx-lite .pd-led { animation: none; }
+@media (max-width: 700px) { .topbar { padding-right: 10px; } }
+@media (max-width: 560px) { .bk-t { display: none; } }
+/* settings: room under the profile buttons, hint text readable over the backdrop */
+.set-list-gap { margin-bottom: 10px; }
+p.count { background: rgba(10, 12, 17, .82); border-radius: 8px; padding: 4px 8px; width: fit-content; }

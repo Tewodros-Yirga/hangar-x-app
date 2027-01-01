@@ -367,19 +367,30 @@ function blockedGrid() {
 }
 // Track usage per grid cell, by net: a horizontal run, a vertical run, a corner.
 // -1 = free, n = used by net n, -2 = used by several nets.
+const ROUTE = { best: new Float64Array(GW * GH * 4), prev: new Int32Array(GW * GH * 4), stamp: new Int32Array(GW * GH * 4), run: 0, hf: new Float64Array(4096), hs: new Int32Array(4096) };
 function astar(start, goal, blocked, U, net, strict) {
-  const N = GW * GH, best = new Float64Array(N * 4).fill(Infinity), prev = new Int32Array(N * 4).fill(-1);
-  const heap = [];
-  const push = (f, s) => { heap.push([f, s]); let i = heap.length - 1; while (i > 0) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } } return top; };
+  const { best, prev, stamp } = ROUTE, run = ++ROUTE.run;     // the same tables every time (run = which entries belong to this search)
+  const at = s => (stamp[s] === run ? best[s] : Infinity), put = (s, v, p) => { stamp[s] = run; best[s] = v; prev[s] = p; };
+  let hf = ROUTE.hf, hs = ROUTE.hs, n = 0;                     // a heap in two plain number lists
+  const push = (f, s) => {
+    if (n === hf.length) { const a = new Float64Array(n * 2), b = new Int32Array(n * 2); a.set(hf); b.set(hs); hf = ROUTE.hf = a; hs = ROUTE.hs = b; }
+    let i = n++; while (i > 0) { const j = (i - 1) >> 1; if (hf[j] <= f) break; hf[i] = hf[j]; hs[i] = hs[j]; i = j; } hf[i] = f; hs[i] = s;
+  };
+  let topF = 0, topS = 0;
+  const pop = () => {
+    topF = hf[0]; topS = hs[0]; n--; if (!n) return;
+    const f = hf[n], s = hs[n]; let i = 0;
+    for (;;) { const l = 2 * i + 1, r = l + 1; let m = i, v = f; if (l < n && hf[l] < v) { m = l; v = hf[l]; } if (r < n && hf[r] < v) m = r; if (m === i) break; hf[i] = hf[m]; hs[i] = hs[m]; i = m; }
+    hf[i] = f; hs[i] = s;
+  };
   const D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const other = v => v !== -1 && v !== net;               // used by a different net
   const si = start[1] * GW + start[0], gi = goal[1] * GW + goal[0];
   const h = i => Math.abs(i % GW - goal[0]) + Math.abs(((i / GW) | 0) - goal[1]);
-  for (let d = 0; d < 4; d++) { best[si * 4 + d] = 0; push(h(si), si * 4 + d); }
+  for (let d = 0; d < 4; d++) { put(si * 4 + d, 0, -1); push(h(si), si * 4 + d); }
   let found = -1, guard = 0;
-  while (heap.length && guard++ < 400000) {
-    const [f, s] = pop(), i = s >> 2, d = s & 3, g0 = best[s];
+  while (n && guard++ < 400000) {
+    pop(); const f = topF, s = topS, i = s >> 2, d = s & 3, g0 = best[s];
     if (f - h(i) > g0 + 1e-9) continue;
     if (i === gi) { found = s; break; }
     const x = i % GW, y = (i / GW) | 0;
@@ -399,7 +410,7 @@ function astar(start, goal, blocked, U, net, strict) {
       if (other(across)) cost += 2;                        // a plain crossing is fine, just not too many
       if (U.h[ni] === net || U.v[ni] === net) cost -= 0.3; // the same net may share a track (a bus)
       const ns = ni * 4 + nd;
-      if (cost < best[ns]) { best[ns] = cost; prev[ns] = s; push(cost + h(ni), ns); }
+      if (cost < at(ns)) { put(ns, cost, s); push(cost + h(ni), ns); }
     }
   }
   if (found < 0) return null;

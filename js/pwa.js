@@ -16,9 +16,15 @@ const PWA = (() => {
   }
 
   if (status().supported) {
-    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(notify)
-      .catch(e => console.warn('Offline mode unavailable:', e.message));
-    navigator.serviceWorker.addEventListener('controllerchange', notify);
+    // after the page itself has loaded, so the two don't share a slow line
+    const start = () => setTimeout(() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(notify)
+      .catch(e => console.warn('Offline mode unavailable:', e.message)), 1500);
+    if (document.readyState === 'complete') start(); else addEventListener('load', start);
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      notify();
+      if (had && typeof UI !== 'undefined') UI.toast('New version saved: you get it on the next page you open', 5000, { icon: 'check' });
+    });
   }
 
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; notify(); });

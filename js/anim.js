@@ -8,6 +8,8 @@
 // that show one. Animations play while on screen, pause off screen / hidden tab, and
 // show a still frame when the system asks for reduced motion.
 const Anim = (() => {
+  // elsewhere on a phone: an animation plays for a few seconds when it comes into view, then rests (each frame is drawn by the processor)
+  const REST = matchMedia('(pointer: coarse)').matches ? 7000 : 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // phones in the Sim: decorations stay still, the 3D world needs the processor
   const busy = matchMedia('(pointer: coarse)').matches && /fly\.html/.test(location.pathname), calm = () => reduced.matches || busy;
@@ -26,12 +28,13 @@ const Anim = (() => {
     return r.json();
   }).catch(err => { delete data[name]; throw err; }));
 
+  const rest = (el, a) => { if (REST && a.loop && !el.hasAttribute('data-busy')) el.__rest = setTimeout(() => { if (live.get(el) === a) a.pause(); }, REST); };
   const seen = new IntersectionObserver(entries => {
     for (const e of entries) {
       const a = live.get(e.target);
       if (!a) continue;
       e.target.__visible = e.isIntersecting;
-      if (e.isIntersecting && !document.hidden && !calm()) a.play(); else a.pause();
+      clearTimeout(e.target.__rest); if (e.isIntersecting && !document.hidden && !calm()) { a.play(); rest(e.target, a); } else a.pause();
     }
   });
 

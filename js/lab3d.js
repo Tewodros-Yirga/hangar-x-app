@@ -49,6 +49,7 @@ export function rod(g, a, b, r, m, r2 = r) {
 }
 export const wire = (g, pts, r, m) => mesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), pts.length * 10, r, 6), m);
 
+let scrolled = -1e9; addEventListener('scroll', () => { scrolled = performance.now(); }, { capture: true, passive: true });
 // ------------------------------------------------------------------ Stage ---
 // One canvas. It draws only while it is on screen and no panel covers it.
 export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}) {
@@ -56,7 +57,7 @@ export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1.6, 0.1, 900);
   shared();
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2);
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, touch ? 2.2 : 2);
   cv.style.cssText = 'display:block;width:100%;height:100%';
   host.innerHTML = ''; host.appendChild(cv);
   const controls = new OrbitControls(camera, cv);
@@ -85,11 +86,13 @@ export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}
     const T = V(...t), C = V(...c).sub(T).multiplyScalar(fit).add(T);
     if (now || still) { camera.position.copy(C); controls.target.copy(T); goal = null; } else goal = { C, T };
   };
-  controls.addEventListener('start', () => { goal = null; });
-  let last = performance.now();
+  let hand = -1e9; controls.addEventListener('start', () => { goal = null; hand = 1e12; }); controls.addEventListener('end', () => { hand = performance.now(); });
+  let last = performance.now(), odd = false;
   const run = step => {
     const tick = now => {
       requestAnimationFrame(tick);
+      // phones: full speed while you turn the model, half speed when it only turns by itself, and it waits while the page scrolls
+      if (touch) { if (now - scrolled < 140) return; odd = !odd; if (odd && !goal && now - hand > 1500) return; }
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (!seen || document.hidden || document.body.classList.contains('modal-open')) return;
       if (goal) {

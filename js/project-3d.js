@@ -407,14 +407,18 @@ function loadIntoScene(k, opts = { xray }) {
 }
 
 const isoOf = k => (OWN[k] ? OWN[k].iso.clone() : k === 'hxtx' ? new THREE.Vector3(0.42, 1.15, 1.1) : k === 'hxquad' ? new THREE.Vector3(...VIEWS.iso) : new THREE.Vector3(0.95, 0.48, 1.05));
+// The preview pictures are ready-made files (tools/make-project-pictures.mjs): building both models just for
+// them froze a phone for two seconds. The model itself is built when it is opened.
 function renderThumbnail(k, targetId) {
-  if (!renderer) return;
+  const box = $(targetId); if (!box || !renderer) return;
+  const i = new Image(); i.alt = `${k} 3D preview`; i.decoding = 'async'; i.onerror = () => drawThumbnail(k, box); i.src = `img/p3d/${k}.webp`; box.replaceChildren(i);
+}
+function drawThumbnail(k, box) {
   loadIntoScene(k, { xray: false });
   const dir = isoOf(k);
   frameModel(dir, 560, 420);
   renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/png');
-  const box = $(targetId);
+  const url = renderer.domElement.toDataURL('image/webp', 0.9);
   if (box) box.innerHTML = `<img src="${url}" alt="${k} 3D preview">`;
 }
 
@@ -582,7 +586,7 @@ window.addEventListener('resize', () => {
 
 // Initial crisp 2-up thumbnails
 refreshThumbs();
-if (window.OledView) OledView.film.load().then(() => { if (modal.hidden) refreshThumbs(); });   // the screen lights up once its pages are here
+window.OledView?.film.load();   // the transmitter's screen pages
 // Testing / automation: select a part by (the start of) its name, like a click would
 function selectByName(name) {
   const b = baseParts.find(p => p.obj.userData.partName.startsWith(name));
@@ -590,4 +594,4 @@ function selectByName(name) {
   selectPart(b.obj);
   return true;
 }
-window.__p3d = { openInspector, closeInspector, applyExplode, animateExplode, selectByName, parts: () => baseParts.map(b => b.obj.userData.partName), get craftKey() { return craftKey; } };
+window.__p3d = { drawThumbnail, models: () => [FIRST[0], ...CRAFTS.map(c => c[0])], openInspector, closeInspector, applyExplode, animateExplode, selectByName, parts: () => baseParts.map(b => b.obj.userData.partName), get craftKey() { return craftKey; } };

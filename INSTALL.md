@@ -148,6 +148,8 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 The public site is a copy of `companion-app/`, published from the private Hangar-X repository with `tools/publish-app.sh`. See `tools/PUBLISHING.md` there.
 
+The published app opens from the copy saved on the device, so it is fast even on a slow line. A new version is fetched in the background; a short message says when it is saved, and the next page you open uses it. On a laptop server (localhost or a home address) files always come from the server first.
+
 ## First power-up guide
 **Settings → Bench (USB) → First power-up**: takes new boards from "uploaded" to "ready for the arm test", one step at a time (stick calibration, directions, switches, binding, sensors, mounting, level, lost link). The boards answer over USB, so a step is ticked only when it really works. It never spins a motor. Your progress is saved in this browser.
 

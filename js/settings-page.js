@@ -230,7 +230,7 @@
     let c = card('Aircraft');
     const pr = Settings.profiles();
     segmented(c, 'Profile', pr.current, pr.list.map(x => ({ value: x.id, label: x.name })), id => { Settings.switchProfile(id); render(); UI.toast('Aircraft switched'); });
-    const pb = el('div', 'btn-row');
+    const pb = el('div', 'btn-row set-list-gap');
     const nb = el('button', 'btn', '+ New aircraft'); nb.type = 'button';
     nb.onclick = async () => {
       const v = await UI.prompt({ title: 'New aircraft', message: 'Then change what differs.', fields: [{ key: 'name', label: 'Name', type: 'text', value: '', maxlength: 40 },

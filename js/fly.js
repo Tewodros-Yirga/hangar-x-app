@@ -985,8 +985,9 @@ let valley = null, curWorld = earth;
 const inValley = () => curWorld === valley && !!valley;
 const world = new Proxy({}, { get: (_, k) => { const v = curWorld[k]; return typeof v === 'function' ? v.bind(curWorld) : v; } });
 function pickWorld(gen) {
-  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl,
+  const next = gen && renderer ? (valley ||= createValley(THREE, { scene, renderer, quality: () => LIFE.q, ultra: () => LIFE.ultra, phone: touchDev, sunDir: SUN_DIR, weather: () => atmos.weather, sunEl: () => atmos.sunEl,
     onError: () => { if (inValley()) worldMsg('Part of the valley could not be built.', 'Reload the world', () => location.reload()); } })) : earth;
+  if (valley && touchDev && LIFE.q === 'medium' && !LIFE.ultra) valley.tune.rs ||= PHONE_RS;
   if (next !== curWorld) { curWorld.disable(); curWorld = next; satGen++; satFor = ''; }   // (a load still running for the old place no longer counts)
 }
 let worldBuilding = null;                              // the footprint the aircraft is over (walls vs roofs)
@@ -1172,7 +1173,9 @@ const touchDev = matchMedia('(pointer: coarse)').matches;
 // Auto on a full screen (far more pixels than the window): no more than the chip can fill smoothly. High and Ultra draw them all.
 const PIXELS = { high: 3.5e6, medium: 2.6e6, low: 1.6e6 };
 const resNow = () => { const d = qualDpr(LIFE.q), h = document.getElementById('scene'), px = h ? h.clientWidth * h.clientHeight * d * d : 0; return d * (touchDev || !px || LIFE.choice !== 'auto' ? 1 : Math.min(1, Math.sqrt(PIXELS[LIFE.q] / px))) * (inValley() ? LIFE.res || 1 : 1); };   // (the valley trims resolution in small steps, see updateLife)
-const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? { high: 1.75, medium: 1.4, low: 1.1 } : { high: 2, medium: 1.75, low: 1.25 }; if (LIFE.ultra) return touchDev ? Math.min(d, 2.5) : Math.min(3, Math.max(2, d * 1.2)); return Math.min(cap[q] || cap.medium, d); };   // (native crispness on High; Ultra supersamples)
+const qualDpr = q => { const d = devicePixelRatio || 1; const cap = touchDev ? (inValley() ? { high: 2.2, medium: 2, low: 1.5 } : { high: 1.75, medium: 1.5, low: 1.2 }) : { high: 2, medium: 1.75, low: 1.25 }; if (LIFE.ultra) return touchDev ? Math.min(d, 2.5) : Math.min(3, Math.max(2, d * 1.2)); return Math.min(cap[q] || cap.medium, d); };   // (native crispness on High; Ultra supersamples)
+const RES_MIN = touchDev ? 0.62 : 0.84;
+const PHONE_RS = 0.62;   // share of the picture's width and height drawn fresh each frame on a phone; the rest comes from the frames before
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1331,6 +1334,7 @@ const birds = new THREE.Group(); scene.add(birds);
 }
 
 function setQuality(q) {
+  if (touchDev && inValley()) world.tune.rs = q === 'medium' && !LIFE.ultra ? PHONE_RS : 0;
   LIFE.q = q; LIFE.slowFor = LIFE.fastFor = 0; LIFE.t0 = performance.now();
   if (!renderer) return;
   const low = q === 'low';
@@ -1363,15 +1367,20 @@ function updateLife(dtS, x, y, z, hdg) {
   // frame timing (FPS counter: F key) and Auto quality: under ~35 fps for 3 s = one tier down
   if (dtS > 0 && dtS < 0.25) {
     LIFE.ema += (dtS - LIFE.ema) * (1 - Math.exp(-dtS * 3)); LIFE.fps = 1 / LIFE.ema;
-    if (dtS < 0.09 && now - LIFE.t0 > (LIFE.warm ? 5000 : 20000) && LIFE.choice === 'auto') {
+    if (dtS < 0.09 && now - LIFE.t0 > (LIFE.warm ? 5000 : touchDev ? 9000 : 20000) && LIFE.choice === 'auto') {
       LIFE.warm = true;                                 // (the first 20 s are loading, not flying)
       LIFE.slowFor = LIFE.ema > 0.029 ? LIFE.slowFor + dtS : 0;
       LIFE.fastFor = LIFE.ema < 0.019 ? (LIFE.fastFor || 0) + dtS : 0;
-      if (inValley()) {                                 // keep it smooth without a visible jump: resolution moves by a few percent
+      if (inValley() && touchDev && LIFE.q !== 'low') {  // phones: the picture stays sharp (the screen size never changes), only how much of it is drawn fresh each frame moves
+        const T = world.tune; T.rs ||= PHONE_RS; LIFE.dn = LIFE.ema > 1 / 40 ? (LIFE.dn || 0) + dtS : 0; LIFE.up = LIFE.ema < 1 / 56 ? (LIFE.up || 0) + dtS : 0;
+        if (LIFE.dn > 0.9 && T.rs > 0.45) { T.rs = Math.max(0.45, T.rs * 0.9); LIFE.dn = 0; LIFE.hold = now + 12000; }
+        else if (LIFE.up > 4 && T.rs < 0.85 && now > (LIFE.hold || 0)) { T.rs = Math.min(0.85, T.rs * 1.07); LIFE.up = 0; }
+        if (T.rs > 0.45) LIFE.slowFor = 0;
+      } else if (inValley()) {                          // keep it smooth without a visible jump: resolution moves by a few percent
         LIFE.res ||= 1; LIFE.dn = LIFE.ema > 1 / 43 ? (LIFE.dn || 0) + dtS : 0; LIFE.up = LIFE.ema < 1 / 57 ? (LIFE.up || 0) + dtS : 0;
-        if (LIFE.dn > 1 && LIFE.res > 0.84) { LIFE.res = Math.max(0.84, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
+        if (LIFE.dn > 1 && LIFE.res > RES_MIN) { LIFE.res = Math.max(RES_MIN, LIFE.res * 0.93); LIFE.dn = 0; LIFE.hold = now + 9000; renderer.setPixelRatio(resNow()); }
         else if (LIFE.up > 3 && LIFE.res < 1 && now > (LIFE.hold || 0)) { LIFE.res = Math.min(1, LIFE.res * 1.06); LIFE.up = 0; renderer.setPixelRatio(resNow()); }
-        if (LIFE.res > 0.84) LIFE.slowFor = 0;
+        if (LIFE.res > RES_MIN) LIFE.slowFor = 0;
       }
       const top = touchDev ? 'medium' : 'high', floor = touchDev ? 'low' : 'medium';
       if (LIFE.slowFor > 6 && LIFE.q !== floor) { LIFE.wait = Math.min(240, (LIFE.wait || 12) * 2); setQuality(LIFE.q === 'high' ? 'medium' : 'low'); }

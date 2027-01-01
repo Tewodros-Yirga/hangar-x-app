@@ -168,6 +168,30 @@
   // (click-through, dimmer than the content) so aircraft and pilots are never
   // hidden by a panel. The simulator page gets the back layer only.
   const fly = body.classList.contains('fly-page');
+  // Lights running along the board. Each one is a tiny element that the graphics chip slides
+  // along its trace: nothing is painted again, so they cost next to nothing. (Until v350 they
+  // were drawn inside one page-sized picture, which was painted again 60 times a second.)
+  function signals(box) {
+    const paths = BUS.map(d => { const pts = []; let x = 0, y = 0; for (const [, c, a] of d.matchAll(/([MLHV])?\s*(-?\d+(?:\s+-?\d+)?)/g)) { const n = a.split(/\s+/).map(Number); if (c === 'H') x = n[0]; else if (c === 'V') y = n[0]; else [x, y] = n; pts.push([x, y]); } return pts; });
+    const lay = () => {
+      box.textContent = '';
+      const k = Math.max(innerWidth / 1600, innerHeight / 900), ox = (innerWidth - 1600 * k) / 2, oy = (innerHeight - 900 * k) / 2, at = ([x, y]) => [ox + x * k, oy + y * k];
+      const on = ([x, y]) => x > -60 && y > -60 && x < innerWidth + 60 && y < innerHeight + 60;
+      if (!lite) for (const [i, q] of LEDS.entries()) { const [x, y] = at(q); if (on([x, y])) box.insertAdjacentHTML('beforeend', `<b class="fx-led" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--d:${(i * 0.73 % 5).toFixed(2)}s;--t:${(2.4 + (i % 4) * 0.9).toFixed(1)}s"></b>`); }
+      if (reduce) return;
+      // on a phone: only the three traces with most of their length on the screen
+      const inside = P => { let n = 0; for (let q = 1; q < P.length; q++) for (let e = 0; e < 12; e++) { const x = P[q - 1][0] + (P[q][0] - P[q - 1][0]) * e / 12, y = P[q - 1][1] + (P[q][1] - P[q - 1][1]) * e / 12; if (x > 0 && y > 0 && x < innerWidth && y < innerHeight) n += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]) / 12; } return n; };
+      const best = lite ? paths.map((p, i) => [inside(p.map(at)), i]).sort((a, b) => b[0] - a[0]).slice(0, 3).map(a => a[1]) : null;
+      paths.forEach((p, i) => {
+        if (best && !best.includes(i)) return; const P = p.map(at);
+        const L = [0]; for (let q = 1; q < P.length; q++) L.push(L[q - 1] + Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]));
+        const f = []; for (let q = 1; q < P.length; q++) { const a = Math.atan2(P[q][1] - P[q - 1][1], P[q][0] - P[q - 1][0]); for (const e of [q - 1, q]) f.push({ offset: L[e] / L.at(-1), transform: `translate(${P[e][0].toFixed(1)}px,${P[e][1].toFixed(1)}px) rotate(${a.toFixed(3)}rad)` }); }
+        const el = document.createElement('i'); el.className = 'fx-run'; box.appendChild(el);
+        el.animate(f, { duration: (5 + (i % 5) * 1.2) * 1000 * Math.max(.6, k), delay: -i * 1300, iterations: Infinity });
+      });
+    };
+    lay(); let t = 0, w = innerWidth; addEventListener('resize', () => { if (lite && innerWidth === w) return; /* (a phone's address bar sliding away is no new size) */ w = innerWidth; clearTimeout(t); t = setTimeout(lay, 250); });
+  }
   {
     const fx = document.createElement('div');
     fx.className = 'fx-sky' + (busy ? ' fx-quiet' : '');
@@ -175,13 +199,14 @@
     fx.innerHTML = `
       <svg class="fx-pcb" width="100%" height="100%"><defs>${pcbTile}${pcbTile2}</defs><rect width="100%" height="100%" fill="url(#fxPcb)" /><rect class="fx-pcb2" width="100%" height="100%" fill="url(#fxPcb2)" /></svg>
       <svg class="fx-bus" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        ${BUS.map((d, i) => `<path d="${d}" />${(busy && i > 8) || (lite && i % 2) ? '' : `${lite ? '' : `<path class="fx-sig fx-glow" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}<path class="fx-sig" d="${d}" pathLength="1000" style="--d:${(i * 1.3).toFixed(1)}s;--t:${(5 + (i % 5) * 1.2).toFixed(1)}s" />`}`).join('')}
-        ${busy || lite ? '' : LEDS.map(([x, y], i) => `<circle class="fx-led" cx="${x}" cy="${y}" r="4" style="--d:${(i * 0.73 % 5).toFixed(2)}s;--t:${(2.4 + (i % 4) * 0.9).toFixed(1)}s" />`).join('')}
+        ${BUS.map(d => `<path d="${d}" />`).join('')}
       </svg>
-      <div class="fx-radar"><i class="fx-sweep"></i></div>
+      <div class="fx-runs"></div>
+      <div class="fx-radar"></div>
       <div class="fx-traffic"></div>
       <svg class="fx-mark" viewBox="0 0 100 100"><path d="${PLANE}" /></svg>`;
     body.prepend(fx);
+    if (!busy) signals(fx.querySelector('.fx-runs'));
     if (!busy) {
       const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260"><g fill="none" stroke="#f1ab15" stroke-width="1.2" stroke-opacity=".16">${pcbTile.replace(/^<pattern[^>]*>|<\/pattern>$/g, '').replace(/class="via"/g, 'fill="#f1ab15" fill-opacity=".22" stroke="none"')}</g></svg>`;
       document.documentElement.style.setProperty('--fx-pcb-img', `url("data:image/svg+xml,${encodeURIComponent(tile)}")`);
@@ -232,7 +257,7 @@
     const sky = fx.querySelector('.fx-traffic');
     // No traffic over working surfaces: the live instruments and the editors' canvases.
     const live0 = /(?:\/|index\.html)$/.test(location.pathname);
-    const MAX = lite ? 7 : busy ? 16 : 44, MAX_F = fly || busy || live0 || lite ? 0 : 9;
+    const MAX = fly && lite ? 0 : lite ? 3 : fly ? 6 : busy ? 12 : 30, MAX_F = fly || busy || live0 || lite ? 0 : 9;
     let live = 0, liveF = 0;
     const launch = (progress = 0, top = false) => {
       if (document.hidden) return;
@@ -264,7 +289,7 @@
       a.onfinish = a.oncancel = finish;
     };
     if (!reduce) {
-      for (let i = 0; i < (lite ? 6 : busy ? 12 : 34); i++) launch(rnd(0.05, 0.95));
+      for (let i = 0; i < (lite ? 2 : fly ? 4 : busy ? 8 : 24); i++) launch(rnd(0.05, 0.95));
       if (MAX_F) for (let i = 0; i < 5; i++) launch(rnd(0.1, 0.9), true);
       const next = () => { launch(); setTimeout(next, rnd(lite ? 2600 : busy ? 1500 : 450, lite ? 5200 : busy ? 3000 : 1000)); };
       const nextF = () => { launch(0, true); setTimeout(nextF, rnd(busy ? 5000 : 1800, busy ? 9000 : 3800)); };

@@ -2,7 +2,7 @@
 // ground tiles, where each tree stands, city meshes, roads, water, mountain shadows, cloud noise.
 import * as G from './ground.js';
 import { makeNoise, rng, clamp, mix, smooth } from './noise.js';
-import { Mesh, noMesh, S, hex, rect } from './mesh.js';
+import { Mesh, noMesh, FarMesh, S, hex, rect } from './mesh.js';
 import { carInto, bigInto } from './cars.js';
 import { network } from './signals.js';
 import { building, setBlocked } from './architecture.js';
@@ -94,8 +94,8 @@ const blocked2 = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <=
 const fence = () => setBlocked((x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of hash.get(key(x + i * HC, z + j * HC)) || []) if (!o.b && Math.hypot(o.x - x, o.z - z) < o.r + .5) return true; return false; });
 function city() {
   // the shapes for the whole city now; close-up detail (balconies, gardens, roof plant) later, block by block
-  const cells = new Map(), none = noMesh(); const det = {}; for (const b of map.buildings) { const k = Math.floor(b[0] / 900) + '_' + Math.floor(b[1] / 900), q = det[cellOf(b)] ??= [0, 0, 0, 0]; q[0] += b[0]; q[1] += b[8]; q[2] += b[1]; q[3]++; if (!cells.has(k)) cells.set(k, new Mesh()); building(cells.get(k), none, b); }
-  return { c: [...cells].map(([k, m]) => ({ k, a: m.out() })), det };
+  const cells = new Map(), none = noMesh(); const det = {}; for (const b of map.buildings) { const k = Math.floor(b[0] / 900) + '_' + Math.floor(b[1] / 900), q = det[cellOf(b)] ??= [0, 0, 0, 0]; q[0] += b[0]; q[1] += b[8]; q[2] += b[1]; q[3]++; if (!cells.has(k)) cells.set(k, [new Mesh(), new FarMesh()]); for (const m of cells.get(k)) building(m, none, b); }
+  return { c: [...cells].map(([k, m]) => ({ k, a: m[0].out(), f: m[1].out() })), det };
 }
 const cellOf = b => Math.floor(b[0] / 250) + '_' + Math.floor(b[1] / 250); let byCell = null;
 function detail(k) { if (!byCell) { byCell = new Map(); for (const b of map.buildings) { const c = cellOf(b); byCell.has(c) ? byCell.get(c).push(b) : byCell.set(c, [b]); } fence(); } const D = new Mesh(), none = noMesh(); for (const b of byCell.get(k) || []) { building(none, D, b); } furnish(D, k); return D.out();
@@ -263,7 +263,7 @@ function groundTex(n = 256) {
 self.onmessage = async ({ data: q }) => {
   try {
     if (q.t === 'init') { await init(q.base); const { A, B } = masks(), c = cloudNoise(), g = groundTex(); post(q.id, { A, B, D: c.D, W: c.W, g, map }, [A.buffer, B.buffer, c.D.buffer, c.W.buffer, g.buffer]); }
-    else if (q.t === 'city') { const { c, det } = city(); post(q.id, { c, det }, c.flatMap(o => Object.values(o.a).map(v => v.buffer))); }
+    else if (q.t === 'city') { const { c, det } = city(); post(q.id, { c, det }, c.flatMap(o => [...Object.values(o.a), ...Object.values(o.f)].map(v => v.buffer))); }
     else if (q.t === 'detail') { const d = detail(q.k); post(q.id, { d }, Object.values(d).map(v => v.buffer)); }
     else if (q.t === 'roads') { const o = roads(); post(q.id, o, [o.st.buffer, o.J.buffer, o.doors.buffer, o.lamps.buffer, ...Object.values(o.br).map(v => v.buffer), ...o.tiles.flatMap(t => [t.p.buffer, t.f.buffer])]); }
     else if (q.t === 'water') { const o = water(); post(q.id, o, [o.P.buffer, o.F.buffer, o.ix.buffer]); }

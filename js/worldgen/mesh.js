@@ -27,6 +27,12 @@ export class Mesh {
   }
   out() { return { p: this.p.slice(0, this.nv * 3), n: this.n.slice(0, this.nv * 4), c: this.c.slice(0, this.nv * 4), f: this.f.slice(0, this.nv * 4), i: this.nv < 65536 ? new Uint16Array(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni) }; }
 }
+// the same building seen from far away: whatever is narrower than about 1.7 m is left out (half the triangles)
+export class FarMesh extends Mesh {
+  constructor() { super(); this.far = true; }
+  quad(a, b, c, d, ...r) { if (Math.min(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(a[0] - d[0], a[1] - d[1], a[2] - d[2])) >= 1.7) super.quad(a, b, c, d, ...r); }
+  tri(a, b, c, ...r) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], X = c[0] - a[0], Y = c[1] - a[1], Z = c[2] - a[2]; if (Math.hypot(y * Z - z * Y, z * X - x * Z, x * Y - y * X) >= 14) super.tri(a, b, c, ...r); }
+}
 // takes shapes and forgets them: for the half of a building that is not wanted now
 export const noMesh = () => Object.assign(new Mesh(), { skip: true, v: () => 0, ix() {}, tri() {}, quad() {}, sq() {}, skin() {}, prism() {} });
 export const hex = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255].map(v => v ** 2.2);
