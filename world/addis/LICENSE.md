@@ -9,3 +9,7 @@ This derived database (index.json, b/*.bin, r/*.bin, l/*.bin) is made available 
 ## Hills (e/*.png)
 
 Unchanged copies from Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), made by tools/make-hills.mjs. Sources for this area include SRTM (NASA/USGS); full attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+## Map overview (city.bin)
+
+Made from the files above with tools/make-city-map.mjs; same terms (ODbL 1.0).

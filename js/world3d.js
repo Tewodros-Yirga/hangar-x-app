@@ -13,10 +13,13 @@
 // first, never blocking a frame. A coarse 57 km "far" terrain gives the horizon
 // (Entoto, the hills around Addis). groundAt()/hit() feed the flight physics.
 import { createAirport } from './airport3d.js';
+import { createCityMap } from './city-map.js';
 const K = 111320;
 const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 // hills: tile ranges that come with the app (tools/make-hills.mjs), so a region starts without the server abroad
-const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86], hills: { 13: [4975, 3886, 4981, 3892], 11: [1243, 970, 1246, 973] } }];
+const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86], hills: { 13: [4975, 3886, 4981, 3892], 11: [1243, 970, 1246, 973] },
+  // the Sim's map: middle, and names (0 water or hills, 1 a quarter, 2 close up only)
+  map: [9.025, 38.77], places: [['Bole Airport', 8.9800, 38.7990, 1], ['Terminal', 8.98175, 38.79268, 2], ['Meskel Square', 9.0105, 38.7605, 1], ['Kazanchis', 9.0195, 38.7700, 1], ['Piazza', 9.0345, 38.7520, 1], ['Bole Road', 8.9975, 38.7855, 1], ['Lideta', 9.0050, 38.7420, 1], ['Entoto hills', 9.0900, 38.7630, 0]] }];
 export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Land cover, roads and buildings © OpenStreetMap contributors · Buildings: Google Open Buildings';
 
 const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
@@ -1244,6 +1247,16 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       return r;
     },
     credit: WORLD_CREDIT,
+    // the city as a flat map (js/city-map.js), made when somebody asks for it
+    get chart() {
+      if (!W.on || W.loading || !W.region?.map || !W.bIndex) return null;
+      if (W.map?.gen !== W.gen) {
+        W.map?.it.dispose(); const r = W.region, h = r.hills[13], jobs = []; for (let x = h[0]; x <= h[2]; x++) for (let y = h[1]; y <= h[3]; y++) jobs.push(elevTile(13, x, y).p);
+        W.map = { gen: W.gen, it: createCityMap({ name: r.name, lat0: r.map[0], lon0: r.map[1], toXZ, toLatLon, hills: Promise.all(jobs), height: (a, o) => { const e = elevAt(a, o); return e == null ? null : e - W.e0; }, index: W.bIndex, places: r.places,
+          runways: W.bIndex.runways.map(q => ({ a: toXZ(...q.a), b: toXZ(...q.b), half: q.width / 2, name: q.ref ? q.ref.split('/') : [] })) }) };
+      }
+      return W.map.it.failed ? null : W.map.it;
+    },
   };
   return api;
 }

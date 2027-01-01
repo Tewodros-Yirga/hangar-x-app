@@ -1129,7 +1129,7 @@ const markLight = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true
   fragmentShader: 'uniform float t, a, day; varying float h; varying vec3 n, v; void main() { float c = abs(dot(normalize(n), normalize(v))), core = smoothstep(.35, 1., c), up = pow(1. - h, 1.6), w = .75 + .25 * sin(h * 60. - t * 5.); gl_FragColor = vec4(mix(vec3(1., .62, .05), vec3(1., .9, .62), core * core * (1. - .75 * day)), a * up * (.18 + .62 * core + day * .3 * smoothstep(.1, .5, c)) * w); }' }));
 markLight.visible = false; markLight.frustumCulled = false; markLight.renderOrder = 9; scene.add(markLight);
 function markBeam(x, z) {
-  const m = !replay.on && inValley() && world.on && simMap.target; markLight.visible = !!m; if (!m) return;
+  const m = !replay.on && world.on && simMap.target; markLight.visible = !!m; if (!m) return;
   if (markLight.userData.at !== m) { markLight.userData.at = m; markLight.userData.y = world.groundAt(m.x, m.z).terrain; }
   const cd = Math.hypot(camera.position.x - m.x, camera.position.z - m.z), near = Math.hypot(x - m.x, z - m.z), r = Math.min(26, Math.max(0.6, cd * (0.0032 + 0.0018 * (1 - atmos.night))));
   markLight.position.set(m.x, markLight.userData.y, m.z); markLight.scale.set(r, 260 + Math.min(900, cd * 0.16), r);
@@ -2271,7 +2271,7 @@ function glideOf() {
   if (aircraft <= 0) return null; if (!big()) return { ld: GLIDE[aircraft][0], v: GLIDE[aircraft][1] };
   const s = bigSpec(); return { ld: 0.85 / (2 * Math.sqrt(s.cd0 * s.k)), v: Math.sqrt(2 * s.m * 9.81 / (1.17 * s.S * Math.sqrt(s.cd0 / s.k))) };
 }
-const simMap = createSimMap({ canvas: mapEl, UI, data: () => (inValley() && world.on ? world.chart : null), pause: on => { if (on === paused || (on && replay.on)) return false; setPaused(on); return true; },
+const simMap = createSimMap({ canvas: mapEl, UI, data: () => (world.on ? world.chart : null), pause: on => { if (on === paused || (on && replay.on)) return false; setPaused(on); return true; },
   state: () => { const { P } = viewScale(), O = org(), to = (e, n) => [-e * P + O.x, n * P + O.z], [x, z] = to(st?.east || 0, st?.north || 0); let home = null;
     if (st?.homeLat && st.lat0 && !replay.on) home = to((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180), (st.homeLat - st.lat0) * 111320);
     return { x, z, P, hdg: st?.yaw || 0, wind: st && !replay.on ? [st.windE || 0, st.windN || 0] : null, kt: big(), glide: st && !replay.on && !st.onGround && !st.crashed ? glideOf() : null, h: Math.max(0, st?.height || 0), final: aircraft > 0 ? (big() ? Math.max(3000, Math.min(6500, bigSpec().vApp * 80)) : 270) : 0, track, world: to, home, traffic: (world.air?.movers || []).filter(m => m.on && m.y > 12) }; } });
@@ -2650,7 +2650,7 @@ function updateUi(nowMs = performance.now()) {
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
     const cv = $('flyAi'); if (nowMs - (cv.__at || 0) >= (touchDev ? 30 : 15) && !document.body.classList.contains('cam-cockpit')) { cv.__at = nowMs;
-      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI, text: far(st.homeM) } : null, W = simMap.target && inValley() ? simMap.way() : null;
+      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI, text: far(st.homeM) } : null, W = simMap.target ? simMap.way() : null;
       Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home: W ? { brg: W.brg, text: `${W.of > 1 ? `#${W.n} ` : ''}${far(W.dist / viewScale().P)}` } : home },
         { U: B ? HUD_BIG : HUD_RC, speedUnit: `${gt} ${B ? 'kt' : 'm/s'}`, bands: [], altMin: -1000, compact: true }); }
   }
@@ -2760,7 +2760,7 @@ function updateUi(nowMs = performance.now()) {
     if (!real) { const d = mapEl.width / mapW; mapCtx.setTransform(d, 0, 0, d, 0, 0); Instruments.map(mapCtx, mapW, mapH, { track, pos: p, heading: st.yaw, stale: false, quad: true }); }
     setT('mapHint', W ? `${W.of > 1 ? `mark ${W.n} of ${W.of}` : 'your mark'}: ${far(W.dist / viewScale().P)}` : big() ? 'tap for the big map' : st.hasHome ? 'meters from home' : st.gpsFitted ? (st.armed ? 'no home this flight (armed too soon)' : 'home is saved at arming, after 5 s of steady GPS') : 'no GPS fitted');
   }
-  if (slow && !paused && !replay.on && simMap.target && inValley() && !st.onGround) {   // the route: on to the next mark when you reach one
+  if (slow && !paused && !replay.on && simMap.target && !st.onGround) {   // the route: on to the next mark when you reach one
     const n = simMap.way().n, end = simMap.pass(big() ? 300 : aircraft > 0 ? 60 : 30);
     if (end) { const m = end === 'done' ? 'Last mark reached' : `Mark ${n} reached`; UI.toast(end === 'done' ? `${m}: the arrow points home` : `${m}, on to ${n + 1}`, 2600); Callouts.say(end === 'done' ? `${m}. Fly home` : `Next, mark ${n + 1}`); }
   }
