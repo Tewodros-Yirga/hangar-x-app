@@ -51,3 +51,9 @@ export function gear(r, n, w) {
   if (r > 0.3) for (let i = 0; i < 6; i++) { const h = new THREE.Path(), a = i * PI / 3; h.absarc(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.17, 0, 2 * PI, true); s.holes.push(h); }
   const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -w / 2); g.rotateY(PI / 2); return g;
 }
+
+// the painted end of a blade that points along +y: the blade's own skin above y0, a hair thicker
+export function bladeTip(geo, y0) {
+  const g = geo.clone(), P = g.attributes.position, I = g.index, keep = []; for (let j = 0, n = I ? I.count : P.count; j < n; j += 3) { const v = [0, 1, 2].map(q => I ? I.getX(j + q) : j + q); if (v.every(q => P.getY(q) >= y0)) keep.push(...v); }
+  g.setIndex(keep); g.computeBoundingSphere(); g.scale(1.03, 1.004, 1.2); return g;
+}
