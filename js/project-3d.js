@@ -435,10 +435,10 @@ function openInspector(k) {
     : k === 'hxda40' ? 'Diamond DA-40 · 3D Inspector'
     : k === 'hxq400' ? 'Dash 8 Q400 · 3D Inspector'
     : 'F450 Quadcopter · 3D Inspector';
-  $('p3dSolder').hidden = !!OWN[k];
+  $('p3dSolder').hidden = !!OWN[k] && !OWN[k].solder;
   $('p3dXray').hidden = (k !== 'hxc172' && k !== 'hxda40' && k !== 'hxq400');
   $('p3dXray').classList.toggle('on', xray);
-    $('p3dSolder').querySelector('span').textContent = k === 'hxtx' ? 'Solder it step by step' : 'Solder its boards step by step';
+    $('p3dSolder').querySelector('span').textContent = k === 'hxtx' || OWN[k] ? 'Solder it step by step' : 'Solder its boards step by step';
   if (controls) { controls.autoRotate = false; controls.autoRotateSpeed = 1.6; }
   $('p3dSpin')?.classList.remove('on');
   studioPad.material.opacity = 1;
@@ -541,7 +541,7 @@ if (!document.querySelector('link[data-solder-css]')) {
 }
 $('p3dSolder').onclick = async () => {
   const btn = $('p3dSolder'); btn.disabled = true;
-  try { const m = await import('./solder-guide.js'); m.openSolderGuide(activeKey === 'hxtx' ? 'tx' : activeKey === 'hxquad' ? 'fc' : 'pfc', CRAFT[activeKey] || CRAFT[craftKey]); }
+  try { const m = await import('./solder-guide.js'); m.openSolderGuide(OWN[activeKey]?.solder || (activeKey === 'hxtx' ? 'tx' : activeKey === 'hxquad' ? 'fc' : 'pfc'), CRAFT[activeKey] || CRAFT[craftKey], OWN[activeKey] ? 'pb' : null); }
   catch (err) { console.error(err); if (typeof UI !== 'undefined') UI.toast('Could not open the soldering guide'); }
   finally { btn.disabled = false; }
 };

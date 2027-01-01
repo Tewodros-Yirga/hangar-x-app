@@ -11,7 +11,7 @@
 <title>Hangar-X · LoRa long-range link</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
-<style>.rc{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:18px;align-items:start}.rc .lora-calc{min-width:0}.rc .seg-btn{min-height:40px;padding:8px 6px}.rc .lora-calc>.seg{width:100%}.rc-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rc-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0}.rc-tile h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:1px;color:#b9bbc2}.rc-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y);overflow-wrap:anywhere}.rc-tile p{margin:6px 0 0;font-size:12.5px;color:#a3a5ad}.rc-say{margin:12px 0 0;font-size:14px}@media(max-width:1000px){.rc-out{grid-template-columns:1fr 1fr}}@media(max-width:720px){.rc{grid-template-columns:1fr}.rc-out{grid-template-columns:1fr}}</style>
+<style>.lora-guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.lora-guides>div{display:flex;flex-direction:column;gap:8px;border:1px solid #333;border-radius:10px;padding:14px;background:#111317}.lora-guides b{display:flex;gap:9px;align-items:center;font-size:1.02rem}.lora-guides i{flex:none;width:26px;height:26px;border-radius:50%;background:#f1ab15;color:#000;font-style:normal;display:grid;place-items:center}.lora-guides p{margin:0;color:#b9bdc6;flex:1}.lora-guides span{display:flex;gap:8px;flex-wrap:wrap}.lora-guides .btn{min-height:42px;display:inline-flex;align-items:center}.rc{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:18px;align-items:start}.rc .lora-calc{min-width:0}.rc .seg-btn{min-height:40px;padding:8px 6px}.rc .lora-calc>.seg{width:100%}.rc-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rc-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0}.rc-tile h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:1px;color:#b9bbc2}.rc-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y);overflow-wrap:anywhere}.rc-tile p{margin:6px 0 0;font-size:12.5px;color:#a3a5ad}.rc-say{margin:12px 0 0;font-size:14px}@media(max-width:1000px){.rc-out{grid-template-columns:1fr 1fr}}@media(max-width:720px){.rc{grid-template-columns:1fr}.rc-out{grid-template-columns:1fr}}</style>
 </head>
 <body class="design-page project-page" data-project="lora">
   <header class="topbar">
@@ -43,7 +43,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#module">My module</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#module">My module</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#guides">Step by step</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="plan.html?example=hxlora">Budget plan</a>
@@ -165,6 +165,19 @@
       <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <p class="proj-total" id="buyChecked"></p>
       <div id="buyList"></div>
+    </section>
+
+    <!-- Step-by-step guides -->
+    <section class="dz-card proj-card" id="guides">
+      <div class="dz-card-head"><h3>Build it, step by step</h3><button type="button" class="info-btn" data-info-title="The guides" data-info-body="Each guide shows one part or one wire at a time in 3D, in the exact hole, and remembers where you stopped. Every wire comes from the schematics below and is checked against them: no hole used twice, no two connections touching. Nobody has built these boards yet, so measure as the steps tell you." aria-label="About the guides">i</button></div>
+      <div class="lora-guides">
+        <div><b><i>1</i>Try it without soldering</b><p>Both units on a breadboard. Proves that your two radios work and hear each other.</p>
+          <span><button class="btn primary" type="button" data-solder="lair" data-solder-mode="bb">Aircraft unit</button><button class="btn primary" type="button" data-solder="lground" data-solder-mode="bb">Ground unit</button></span></div>
+        <div><b><i>2</i>Solder the two boards</b><p>From the first resistor to the finished unit: in its box, or in the aircraft.</p>
+          <span><button class="btn primary" type="button" data-solder="lair">Aircraft unit</button><button class="btn primary" type="button" data-solder="lground">Ground unit</button></span></div>
+        <div><b><i>3</i>Later: control receiver</b><p>Bench only, never flown. The transmitter side needs no new board: see Wiring.</p>
+          <span><button class="btn" type="button" data-solder="lrx">Solder the receiver</button><a class="btn" href="#wiring">Transmitter wires</a></span></div>
+      </div>
     </section>
 
     <section class="dz-card proj-card" id="steps">

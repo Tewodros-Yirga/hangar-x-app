@@ -3,8 +3,8 @@
 .sg-modal[hidden] { display: none; }
 .sg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: rgba(10,12,16,.96); border-bottom: 1px solid rgba(241,171,21,.5); }
 .sg-title { font: 700 18px var(--display, system-ui); letter-spacing: 1px; text-transform: uppercase; color: #f1ab15; }
-.sg-bar .spacer { flex: 1; }
-.sg-check { font: 600 12.5px system-ui, sans-serif; }
+.sg-bar .spacer { flex: 0; }
+.sg-check { flex: 1 1 0; min-width: 110px; font: 600 12.5px/1.25 system-ui, sans-serif; }
 .sg-check .ok { color: #f1ab15; }
 .sg-check .bad { color: #ff6b5b; cursor: help; }
 .sg-stage { position: relative; min-height: 0; overflow: hidden; }
@@ -52,7 +52,7 @@
   .sg-card h3 { font-size: 17px; }
   .sg-bar { gap: 7px; padding: 8px 10px; } .sg-bar .spacer { display: none; }
   .sg-title { order: -3; flex: 1; } #sgClose { order: -1; } #sgDone { order: -2; }
-  .sg-check:has(.ok) { display: none; } .sg-check { order: 9; width: 100%; }
+  .sg-check:has(.ok) { display: none; } .sg-check { order: 9; flex: 1 0 100%; }
   .sg-bar .seg-btn { padding: 6px 9px; }
   .sg-title { font-size: 15px; }
 }
