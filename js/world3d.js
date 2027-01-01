@@ -15,7 +15,8 @@
 import { createAirport } from './airport3d.js';
 const K = 111320;
 const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86] }];
+// hills: tile ranges that come with the app (tools/make-hills.mjs), so a region starts without the server abroad
+const REGIONS = [{ name: 'addis', bbox: [8.93, 38.68, 9.12, 38.86], hills: { 13: [4975, 3886, 4981, 3892], 11: [1243, 970, 1246, 973] } }];
 export const WORLD_CREDIT = 'Terrain: Terrain Tiles (SRTM et al.) · Land cover, roads and buildings © OpenStreetMap contributors · Buildings: Google Open Buildings';
 
 const lon2tx = (lon, z) => (lon + 180) / 360 * 2 ** z;
@@ -26,6 +27,11 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 
 function loadImage(url) {
   return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+}
+// hill data: the app's own copy first, then the server abroad, twice
+async function hillImage(z, x, y) {
+  const r = REGIONS.find(q => { const h = q.hills?.[z]; return h && x >= h[0] && y >= h[1] && x <= h[2] && y <= h[3]; });
+  return (r && await loadImage(`world/${r.name}/e/${z}_${x}_${y}.png`)) || await loadImage(TERRAIN_URL(z, x, y)) || (await new Promise(res => setTimeout(res, 700)), loadImage(TERRAIN_URL(z, x, y)));
 }
 // a small queue so a hundred tile requests never jam the network or the frame
 function limiter(n) {
@@ -61,7 +67,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
     const key = `${z}/${x}/${y}`;
     if (!W.elev.has(key)) {
       const p = net(async () => {
-        const im = await loadImage(TERRAIN_URL(z, x, y)); if (!im) return null;
+        const im = await hillImage(z, x, y); if (!im) return null;
         cv.width = cv.height = 256; cx2.drawImage(im, 0, 0);
         const d = cx2.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
         for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
@@ -1144,7 +1150,7 @@ export function createWorld(THREE, { scene, renderer, quality = () => 'high' }) 
       W.region = REGIONS.find(r => lat >= r.bbox[0] && lat <= r.bbox[2] && lon >= r.bbox[1] && lon <= r.bbox[3]) || null;
       if (W.region) {
         try {
-          const r = await fetch(`world/${W.region.name}/index.json`);
+          const get = () => fetch(`world/${W.region.name}/index.json`).catch(() => ({})); let r = await get(); if (!r.ok) r = await get();
           const ix = r.ok ? await r.json() : null;
           if (still() && ix && ix.format === 2) {
             W.bIndex = ix;
