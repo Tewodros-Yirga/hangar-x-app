@@ -42,7 +42,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#guides">Step by step</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="fly.html?aircraft=1">Fly C172 Sim</a>
@@ -91,6 +91,19 @@
       <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <p class="proj-total" id="buyChecked"></p>
       <div id="buyList"></div>
+    </section>
+
+    <!-- Step-by-step guides -->
+    <section class="dz-card proj-card" id="guides">
+      <div class="dz-card-head"><h3>Build it, step by step</h3><button type="button" class="info-btn" data-info-title="The guides" data-info-body="Each guide shows one part or one wire at a time in 3D and remembers where you stopped. Every wire comes from the schematics below and is checked against them. Nobody has built these yet, so measure as the steps tell you." aria-label="About the guides">i</button></div>
+      <div class="step-guides">
+        <div><b><i>1</i>Try the radio without soldering</b><p>Transmitter and receiver on a breadboard. Proves that your parts work before anything is permanent.</p>
+          <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="bb" data-solder-craft="cessna">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="bb" data-solder-craft="cessna">Receiver</button></span></div>
+        <div><b><i>2</i>Solder the radio</b><p>From the first resistor until the case is closed. Already built for another aircraft? Use the same transmitter.</p>
+          <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="pb" data-solder-craft="cessna">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="pb" data-solder-craft="cessna">Receiver</button></span></div>
+        <div><b><i>3</i>Solder the flight controller</b><p>The same board for both planes. The last steps show where it goes in yours.</p>
+          <span><button class="btn primary" type="button" data-solder="pfc" data-solder-mode="pb" data-solder-craft="cessna">Cessna 172</button><button class="btn primary" type="button" data-solder="pfc" data-solder-mode="pb" data-solder-craft="da40">DA-40</button></span></div>
+      </div>
     </section>
 
     <section class="dz-card proj-card" id="steps">

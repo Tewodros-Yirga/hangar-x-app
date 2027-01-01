@@ -57,3 +57,9 @@
   .sg-title { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .sg-card { animation: none; } .sg-progress i { transition: none; } }
+/* airframe guide (js/airframe-guide.js): name tags on the new parts, links to the cut plans */
+.af-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.af-tags span { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 5px; background: rgba(8,10,14,.86); border: 1px solid rgba(241,171,21,.7); color: #fff; font: 600 12.5px/1.3 system-ui, sans-serif; white-space: nowrap; transition: opacity .25s; }
+.af-plans { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .af-plans:empty { display: none; }
+.af-modal .btn.on { border-color: #f1ab15; color: #f1ab15; }
+@media (max-width: 640px) { .af-modal .sg-title { flex: 1 1 calc(100% - 120px); } .af-modal .sg-bar .btn:not(#sgClose) { flex: 1 1 28%; white-space: nowrap; } .af-tags span { font-size: 11.5px; padding: 2px 7px; } }

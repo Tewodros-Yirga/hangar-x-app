@@ -43,7 +43,7 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#materials">Weight + balance</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
+      <a href="#overview">Overview</a><a href="#materials">Weight + balance</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#guides">Step by step</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
       <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="fly.html?aircraft=3">Fly in the Sim</a>
@@ -132,6 +132,21 @@
       <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
       <p class="proj-total" id="buyChecked"></p>
       <div id="buyList"></div>
+    </section>
+
+    <!-- Step-by-step guides -->
+    <section class="dz-card proj-card" id="guides">
+      <div class="dz-card-head"><h3>Build it, step by step</h3><button type="button" class="info-btn" data-info-title="The guides" data-info-body="Each guide shows one part or one wire at a time in 3D and remembers where you stopped. Every wire comes from the schematics below and is checked against them. Nobody has built these yet, so measure as the steps tell you." aria-label="About the guides">i</button></div>
+      <div class="step-guides">
+        <div><b><i>1</i>Build the airframe</b><p>Score, fold, glue and join, until it balances on two fingers. In 3D, with the sizes of the 1:1 cut plans.</p>
+          <span><button class="btn primary" type="button" data-airframe="q400">Start building</button></span></div>
+        <div><b><i>2</i>Try the radio without soldering</b><p>Transmitter and receiver on a breadboard. Proves that your parts work before anything is permanent.</p>
+          <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="bb" data-solder-craft="q400">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="bb" data-solder-craft="q400">Receiver</button></span></div>
+        <div><b><i>3</i>Solder the radio</b><p>From the first resistor until the case is closed. Already built for another aircraft? Use the same transmitter.</p>
+          <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="pb" data-solder-craft="q400">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="pb" data-solder-craft="q400">Receiver</button></span></div>
+        <div><b><i>4</i>Solder the electronics</b><p>The flight controller with its two motor plugs, until it sits in the plane.</p>
+          <span><button class="btn primary" type="button" data-solder="pfc" data-solder-mode="pb" data-solder-craft="q400">Flight controller</button></span></div>
+      </div>
     </section>
 
     <section class="dz-card proj-card" id="steps">

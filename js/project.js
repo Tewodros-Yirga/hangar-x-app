@@ -630,6 +630,10 @@
       });
     } catch (e) { UI.toast(`Download failed: ${e.message}`, 3500); }
   }
+  document.querySelectorAll('[data-airframe]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { (await import('./airframe-guide.js')).openAirframeGuide(b.dataset.airframe); } catch (e) { console.error(e); UI.toast('Could not open the guide. Check the connection and try again.'); } finally { b.disabled = false; }
+  });
   // Every sheet that has a wiring guide shows its button right here, not only inside the full-screen viewer
   document.querySelectorAll('.proj-sheet-card').forEach(c => {
     const sheet = c.querySelector('[data-sheet]'), bar = c.querySelector('.proj-sheet-actions'); if (!sheet || !bar || !window.BuildSteps?.has(sheet.dataset.sheet)) return;
@@ -639,7 +643,7 @@
   // Soldering / breadboard guide (js/solder-guide.js), opened from the page itself
   document.querySelectorAll('[data-solder]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { (await import('./solder-guide.js')).openSolderGuide(b.dataset.solder, 'quad', b.dataset.solderMode || 'pb'); } catch (e) { console.error(e); UI.toast('Could not open the guide. Check the connection and try again.'); } finally { b.disabled = false; }
+    try { (await import('./solder-guide.js')).openSolderGuide(b.dataset.solder, b.dataset.solderCraft || 'quad', b.dataset.solderMode || 'pb'); } catch (e) { console.error(e); UI.toast('Could not open the guide. Check the connection and try again.'); } finally { b.disabled = false; }
   });
   document.querySelectorAll('[data-dl-sheet]').forEach(b => b.onclick = () =>
     downloadSheet(b.dataset.dlSheet, b.dataset.dlName || 'hangarx-schematic', b.dataset.dlFmt || 'svg'));

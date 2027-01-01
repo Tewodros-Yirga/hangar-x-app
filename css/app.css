@@ -2918,3 +2918,12 @@ html:not(.fx-lite) body:has(> .fx-sky:not(.fx-quiet)) :is(.card, .dz-card, .proj
 .bm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; min-height: 38px; font-size: 14px; color: #d3d7df; } .bm-foot .btn { flex: none; }
 @media (max-width: 700px) { .bm-cv { height: 54vh; height: 54dvh; } .bm-foot { flex-direction: column; align-items: stretch; min-height: 112px; justify-content: flex-start; gap: 8px; } .bm-foot > div { justify-content: flex-end; } }
 .bm-foot > div { display: flex; gap: 8px; flex: none; }
+
+/* Step-by-step guide cards on the project pages */
+.step-guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.step-guides>div{display:flex;flex-direction:column;gap:8px;border:1px solid #333;border-radius:10px;padding:14px;background:#111317}
+.step-guides b{display:flex;gap:9px;align-items:center;font-size:1.02rem}
+.step-guides i{flex:none;width:26px;height:26px;border-radius:50%;background:#f1ab15;color:#000;font-style:normal;display:grid;place-items:center}
+.step-guides p{margin:0;color:#b9bdc6;flex:1}
+.step-guides span{display:flex;gap:8px;flex-wrap:wrap}
+.step-guides .btn{min-height:42px;display:inline-flex;align-items:center}
