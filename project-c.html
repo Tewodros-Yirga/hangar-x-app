@@ -60,11 +60,13 @@
           <button type="button" class="info-btn" data-info-title="About Project-C" data-info-body="A foam-board high-wing Cessna 172 trainer (or composite-look low-wing DA-40) powered by a 2814 motor and 30 A ESC whose 5 V BEC feeds the Nano receiver (rc-link-new, target rx_ppm), ESP32 flight controller (plane-new, target fc), and all four 9 g servos — flown with the same ESP32 + nRF24 transmitter. Firmware &amp; calibration files live in plane-new/." aria-label="Project-C info">i</button>
         </h1>
         <div class="proj-actions" style="margin:12px 0">
-          <a class="btn primary" href="sketch.html?template=c172-fuse">C172 Fuse &amp; Tail (1:1)</a>
-          <a class="btn" href="sketch.html?template=c172-wing">C172 Wing &amp; Ribs</a>
-          <a class="btn" href="sketch.html?template=da40-body">DA-40 Body &amp; T-Tail</a>
+          <a class="btn primary" href="sketch.html?template=c172-fuse">C172 Body (1:1)</a>
+          <a class="btn" href="sketch.html?template=c172-wing">C172 Wing</a>
+          <a class="btn" href="sketch.html?template=c172-tail">C172 Tail</a>
+          <a class="btn primary" href="sketch.html?template=da40-body">DA-40 Body (1:1)</a>
           <a class="btn" href="sketch.html?template=da40-wing">DA-40 Wing</a>
-          <a class="btn" href="sketch.html?template=hw-pack">Firewall &amp; Horns (A4)</a>
+          <a class="btn" href="sketch.html?template=da40-tail">DA-40 Tail</a>
+          <a class="btn" href="sketch.html?template=hw-pack">Horns (A4)</a>
         </div>
         <div class="proj-progress" id="progress"></div>
       </div>
@@ -97,11 +99,13 @@
     <section class="dz-card proj-card" id="guides">
       <div class="dz-card-head"><h3>Build it, step by step</h3><button type="button" class="info-btn" data-info-title="The guides" data-info-body="Each guide shows one part or one wire at a time in 3D and remembers where you stopped. Every wire comes from the schematics below and is checked against them. Nobody has built these yet, so measure as the steps tell you." aria-label="About the guides">i</button></div>
       <div class="step-guides">
-        <div><b><i>1</i>Try the radio without soldering</b><p>Transmitter and receiver on a breadboard. Proves that your parts work before anything is permanent.</p>
+        <div><b><i>1</i>Build the airframe</b><p>Foam board to a finished plane: body, tail, wing, wheels, motor and balance. Every part moves into place, with sizes from the cut plans.</p>
+          <span><button class="btn primary" type="button" data-airframe="c172">Cessna 172</button><button class="btn primary" type="button" data-airframe="da40">DA-40</button></span></div>
+        <div><b><i>2</i>Try the radio without soldering</b><p>Transmitter and receiver on a breadboard. Proves that your parts work before anything is permanent.</p>
           <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="bb" data-solder-craft="cessna">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="bb" data-solder-craft="cessna">Receiver</button></span></div>
-        <div><b><i>2</i>Solder the radio</b><p>From the first resistor until the case is closed. Already built for another aircraft? Use the same transmitter.</p>
+        <div><b><i>3</i>Solder the radio</b><p>From the first resistor until the case is closed. Already built for another aircraft? Use the same transmitter.</p>
           <span><button class="btn primary" type="button" data-solder="tx" data-solder-mode="pb" data-solder-craft="cessna">Transmitter</button><button class="btn primary" type="button" data-solder="rx" data-solder-mode="pb" data-solder-craft="cessna">Receiver</button></span></div>
-        <div><b><i>3</i>Solder the flight controller</b><p>The same board for both planes. The last steps show where it goes in yours.</p>
+        <div><b><i>4</i>Solder the flight controller</b><p>The same board for both planes. The last steps show where it goes in yours.</p>
           <span><button class="btn primary" type="button" data-solder="pfc" data-solder-mode="pb" data-solder-craft="cessna">Cessna 172</button><button class="btn primary" type="button" data-solder="pfc" data-solder-mode="pb" data-solder-craft="da40">DA-40</button></span></div>
       </div>
     </section>

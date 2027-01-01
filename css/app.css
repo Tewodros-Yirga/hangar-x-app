@@ -350,8 +350,6 @@ html, body {
 .timer { font: 700 20px/1 var(--display); letter-spacing: 1px; }
 .badge { font: 700 13px/1 var(--display); letter-spacing: 1.5px; padding: 6px 12px; background: rgba(255,255,255,0.03); }
 .rec, .topbar .btn { font: 700 15px/1 var(--display); letter-spacing: 1.5px; text-transform: uppercase; padding: 9px 14px; border-radius: 8px; }
-.install-btn { margin-left: 4px; white-space: nowrap; flex-shrink: 0; }
-@media (max-width: 860px) { .topbar .install-btn { display: none; } }   /* (also in Settings) */
 
 /* Headings in the display font */
 h1, .log-head h1, .pb-head h1 { font-family: var(--display); font-weight: 700; letter-spacing: 1px; font-size: 26px; }
@@ -388,7 +386,7 @@ h1, .log-head h1, .pb-head h1 { font-family: var(--display); font-weight: 700; l
 /* Phone portrait: one clean row; Install lives in Settings → App */
 @media (max-width: 700px) {
   .topbar { flex-wrap: nowrap; gap: 8px; }
-  .topbar .install-btn, .topbar .timer, .topbar .aircraft, .topbar .phase { display: none !important; }
+  .topbar .timer, .topbar .aircraft, .topbar .phase { display: none !important; }
   .topbar .spacer { min-width: 0; }
   .tabs a { padding: 0 8px; letter-spacing: 1px; }
   .badge { font-size: 11px; padding: 5px 8px; letter-spacing: 1px; white-space: nowrap; }
@@ -445,7 +443,6 @@ main.pb > * + * { margin-top: 12px; }
 .brand { order: -1; margin-left: 0; margin-right: 6px; }
 .tabs { order: 99; margin-right: 0; margin-left: 6px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,0.08); }
 .tabs a:first-child { padding-left: 14px; }
-.install-btn { order: 98; }
 @media (max-width: 700px) {
   .brand { display: flex; }
   .brand span { display: none; }
@@ -471,7 +468,7 @@ main.pb > * + * { margin-top: 12px; }
 /* Top bar never wraps: drop the least important items as space runs out */
 .topbar { flex-wrap: nowrap; }
 @media (max-width: 1250px) { .topbar .aircraft { display: none; } }
-@media (max-width: 1000px) { .topbar .phase { display: none; } .install-btn { padding: 9px 10px; } }
+@media (max-width: 1000px) { .topbar .phase { display: none; } }
 @media (min-width: 901px) { .pfd { grid-template-rows: auto 64px; align-content: center; row-gap: 14px; } }
 main.pb > *, main.log > section, main.log > .log-head { width: 100%; }
 
@@ -1278,10 +1275,8 @@ html.daylight body { font-weight: 500; }
 .fly-page .topbar { gap: 12px; }
 .fly-page .topbar .phase { min-width: 118px; text-align: right; white-space: nowrap; }
 .fly-page .topbar .badge { min-width: 108px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
-.fly-page .topbar .install-btn { white-space: nowrap; flex-shrink: 0; }
 /* the Sim's bar also holds the aircraft buttons: drop the least needed things first, so the tabs always fit
-   (Install app is also in Settings, the armed state is also on the transmitter's screen) */
-@media (max-width: 1539px) { .fly-page .topbar .install-btn { display: none; } }
+   (the armed state is also on the transmitter's screen) */
 @media (max-width: 1395px) { .fly-page .topbar .phase { display: none; } }
 @media (max-width: 1260px) { .fly-page .topbar .timer { display: none; } }
 @media (max-width: 1185px) { .fly-page .topbar .brand span { display: none; } }
@@ -1998,11 +1993,6 @@ body.tab-hidden .fx-sky * { animation-play-state: paused !important; }
 @keyframes fxLevel { from { transform: rotate(-38deg) translateY(16px); } 60% { transform: rotate(6deg) translateY(-3px); } to { transform: none; } }
 
 /* Install button: a light sheen passes over on hover (primary buttons already have one) */
-.install-btn { position: relative; overflow: hidden; }
-.install-btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
-  background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-18deg); opacity: 0; }
-.install-btn:hover::after { animation: fxShine .7s ease; }
-@keyframes fxShine { from { left: -60%; opacity: 1; } to { left: 130%; opacity: 1; } }
 
 /* Main tabs: the underline grows in from the centre on hover */
 .tabs a { position: relative; }

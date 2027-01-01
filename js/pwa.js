@@ -1,5 +1,5 @@
-// PWA: registers the service worker (offline copy) and shows an "Install"
-// button in the top bar when the browser offers installing the app.
+// PWA: registers the service worker (offline copy) and keeps the browser's
+// offer to install the app for the button in Settings (Setup, App).
 const PWA = (() => {
   let deferred = null;
   const listeners = new Set();
@@ -31,18 +31,6 @@ const PWA = (() => {
     deferred = null; notify();
     return outcome === 'accepted';
   }
-
-  // Top-bar Install button, shown only when installing is possible
-  addEventListener('DOMContentLoaded', () => {
-    const bar = document.querySelector('.topbar');
-    if (!bar) return;
-    const b = document.createElement('button');
-    b.className = 'btn primary install-btn'; b.type = 'button'; b.textContent = 'Install app'; b.hidden = true;
-    b.onclick = install;
-    bar.appendChild(b);
-    const sync = s => { b.hidden = !s.canInstall || s.installed; };
-    listeners.add(sync); sync(status());
-  });
 
   return { status, install, onChange: fn => { listeners.add(fn); fn(status()); return () => listeners.delete(fn); } };
 })();

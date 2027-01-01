@@ -24,7 +24,7 @@ This guide lives in `companion-app/`. The project's other folders are at `~/Code
 The app is published at **https://tewodros-yirga.github.io/hangar-x-app/**
 
 1. Open that address in Chrome on your phone (or laptop).
-2. Tap **Install app** (or ⋮ → **Add to Home screen**).
+2. Open **Settings → Setup → App** and tap **Install app** (or ⋮ → **Add to Home screen**).
 
 That's all: no laptop server and no Chrome flag. It's real HTTPS, so phone sensors, GPS, installing and offline mode all work directly. After the first visit it works offline.
 

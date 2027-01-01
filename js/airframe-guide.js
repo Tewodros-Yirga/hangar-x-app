@@ -3,6 +3,7 @@
 // World: cm, nose +z, up +y, left wing +x (as js/q400-model.js); z = 80 - x/10, the body's top line is y = 19.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
+import { trainer } from './airframe-trainers.js';
 
 export const DIM = { dia: 135, foam: 5, len: 1640, cut1: 400, cut2: 1000, tailDia: 40, nose: [[25, 62], [60, 92], [110, 120], [170, 135]],
   root: 175, tip: 90, straight: 260, span: 1420, airfoil: '4415', wingX: 653, cg: 48, nacelleY: 220, nacelleW: 56 };
@@ -64,13 +65,15 @@ function halfSkin(st, sx, { petal = false, cuts = [], only = null, table = 17 } 
   set(0, 0); o.userData.set = set; return o;
 }
 
-// ---- wing
+// ---- wing. wingKit(w) gives the same tools for any wing: w = { chord, le, dih, foil, wy } in cm
 const chord = s => (s <= D.straight / 10 ? D.root : D.root - (D.root - D.tip) * (s * 10 - D.straight) / (D.span / 2 - D.straight)) / 10;
 const le = s => Z(D.wingX) - 0.3 * (D.root / 10 - chord(s)), dih = s => Math.max(0, s - D.straight / 10) * Math.tan(2.5 * DEG);
 const foil = (() => { const m = +D.airfoil[0] / 100, p = +D.airfoil[1] / 10, t = +D.airfoil.slice(2) / 100;
   return x => { const th = 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4), c = x < p ? m / (p * p) * (2 * p * x - x * x) : m / (1 - p) ** 2 * (1 - 2 * p + 2 * p * x - x * x); return [c + th, c - th]; }; })();
 const N = 26, xs = Array.from({ length: N + 1 }, (_, i) => 0.5 * (1 - Math.cos(Math.PI * i / N)));
 const LOW = Math.min(...xs.map(x => foil(x)[1])), WY = TOP - LOW * D.root / 10;                       // the wing's belly rests on the body's top line
+const mid = x => (foil(x)[0] + foil(x)[1]) / 2;
+export function wingKit({ chord, le, dih, foil, wy: WY }) {
 const mid = x => (foil(x)[0] + foil(x)[1]) / 2;
 // the skin as one sheet: bottom rear edge → leading edge → top rear edge; close 0 = flat, 1 = round the ribs
 const SHEET = [...xs.slice().reverse().map(x => [x, foil(x)[1]]), ...xs.slice(1).map(x => [x, foil(x)[0]])];
@@ -95,6 +98,9 @@ function rib(s, sx, th, c, holes = []) {
   const ch = chord(s), U = [], L = []; for (let x = 0.5; x <= ch - 0.4; x += 0.3) { const [u, d] = foil(x / ch).map(v => v * ch), a = u - 0.5, b = d + 0.5; if (a - b > 0.15) { U.push([x, a]); L.push([x, b]); } }
   return plate([...U, ...L.reverse()], th, c, [sx * s - th / 2, WY + dih(s), le(s)], BACK, Y1, X1, holes.map(([x, d]) => [x / 10, mid(x / 10 / ch) * ch, d / 20]));
 }
+return { wingSkin, rib, mid };
+}
+const { wingSkin, rib } = wingKit({ chord, le, dih, foil, wy: WY });
 // turns about a hinge: p = point on it, ax = its direction
 function hinged(o, p, ax) { const g = new THREE.Group(); g.position.set(...p); o.position.sub(g.position); g.add(o); const A = new THREE.Vector3(...ax).normalize(); g.userData.turn = a => g.quaternion.setFromAxisAngle(A, a); return g; }
 const swing = (g, a = 0.35) => k => g.userData.turn(Math.sin(k * Math.PI * 4) * a * (1 - k * 0.999) ** 0.3);
@@ -241,14 +247,19 @@ function q400(add, groups) {
     text: 'Round every outside edge with fine sandpaper and close gaps with tape. Paint adds weight: one thin coat, and balance it again.<br><br><b>Next, with both propellers still off:</b> phases 6 and 7 under Build steps, setup of the flight controller and the checks only a twin needs. Propellers go on in phase 8.', done: 'Everything on the plane is firm. Shake it gently: no rattle.' });
   return S;
 }
-const CRAFTS = { q400: { title: 'Build the Q400 airframe', make: q400 } };
+export const KIT = { M, C, mesh, soft, grp, boxAt, rodAt, wireAt, plate, wingKit, hinged, swing, servo, X1, Y1, Z1, BACK, DEG, lerp, clamp };
+const CRAFTS = {
+  q400: { title: 'Build the Q400 airframe', make: q400, plan: PLAN, floor: FLOOR },
+  c172: { title: 'Build the Cessna 172 airframe', ...trainer('c172') },
+  da40: { title: 'Build the DA-40 airframe', ...trainer('da40') },
+};
 
 // ---------------------------------------------------------------- the screen
 const KEY = 'hangarx.airframe', load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save = o => { try { localStorage.setItem(KEY, JSON.stringify({ ...load(), ...o })); } catch { /* full or blocked */ } };
-let ui = null;
+const ui = {};
 export function openAirframeGuide(craft = 'q400') {
   if (!document.querySelector('link[href*="solder.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/solder.css'; document.head.appendChild(l); }
-  (ui ||= build(craft)).show();
+  (ui[craft] ||= build(craft)).show();
 }
 function build(craft) {
   const root = document.createElement('div'); root.className = 'sg-modal af-modal'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', CRAFTS[craft].title);
@@ -277,7 +288,7 @@ function build(craft) {
   const mats = new Map(); items.forEach(it => it.obj.traverse(o => { if (o.isMesh) { if (!mats.has(o)) mats.set(o, o.material); o.userData.step ??= it.step; } }));
   const born = new Map(); items.forEach(it => { if (!born.has(it.obj)) born.set(it.obj, it); });
   const skins = new Set(items.filter(it => it.obj.userData.set && it.group !== 'wing').map(it => it.obj));
-  let idx = clamp(load()[craft] || 0, 0, steps.length - 1), t = 0, seen = null, open = false, xray = false, goal = null, floorY = FLOOR;
+  let idx = clamp(load()[craft] || 0, 0, steps.length - 1), t = 0, seen = null, open = false, xray = false, goal = null, floorY = CRAFTS[craft].floor;
 
   const DUR = s => (items.some(it => it.step === s && it.long) ? 5.2 : items.some(it => it.step === s) ? 3 : 0.6);
   // everything of step i at time k (0..1); earlier steps are at rest
@@ -285,7 +296,7 @@ function build(craft) {
     const s = steps[idx], show = new Set(s.show);
     for (const n in groups) groups[n].visible = show.has(n);
     const j = idx < joinAt ? 1 : idx > joinAt ? 0 : 1 - ease(clamp(k / 0.5)); if (groups.nose) groups.nose.position.z = s.show.length > 1 ? 16 * j : 0; if (groups.aft) groups.aft.position.z = s.show.length > 1 ? -16 * j : 0;
-    const w = idx === wingAt ? 26 * (1 - ease(clamp(k / 0.5))) : 0; for (const n of ['wing', 'nac']) if (groups[n]) groups[n].position.y = w;
+    const w = idx === wingAt ? 26 * (+s.wingDown) * (1 - ease(clamp(k / 0.5))) : 0; for (const n of ['wing', 'nac']) if (groups[n]) groups[n].position.y = w;
     for (const it of items) {                                                   // in order: a later step may move an earlier part
       if (it.step > idx) { if (!it.again) it.obj.visible = false; continue; }
       const past = it.step < idx, f = past ? 1 : clamp((k - it.late * 0.6) / (1 - it.late * 0.6));
@@ -331,9 +342,9 @@ function build(craft) {
   function go(i, now) {
     rest = 0; idx = clamp(i, 0, steps.length - 1); save({ [craft]: idx }); const s = steps[idx];
     t = 1; pose(1); look(); const end = s.floor; frame(now); setTags(); if (!still()) t = 0; pose(t);
-    floorY = end === null ? -60 : end ?? FLOOR; if (now) table.position.y = floorY;
+    floorY = end === null ? -60 : end ?? CRAFTS[craft].floor; if (now) table.position.y = floorY;
     q('.sg-phase').textContent = s.phase; q('.sg-count').textContent = `Step ${idx + 1} of ${steps.length}`; q('h3').textContent = s.title; q('.sg-text').innerHTML = s.text; q('.sg-donewhen').innerHTML = `<b>Done when:</b> ${s.done}`;
-    q('.sg-progress i').style.width = `${(idx + 1) / steps.length * 100}%`; q('.af-plans').innerHTML = (s.plans || []).map(p => `<a class="btn sm" target="_blank" rel="noopener" href="sketch.html?template=${PLAN[p][0]}">1:1 plan: ${PLAN[p][1]}</a>`).join('');
+    q('.sg-progress i').style.width = `${(idx + 1) / steps.length * 100}%`; q('.af-plans').innerHTML = (s.plans || []).map(p => `<a class="btn sm" target="_blank" rel="noopener" href="sketch.html?template=${CRAFTS[craft].plan[p][0]}">1:1 plan: ${CRAFTS[craft].plan[p][1]}</a>`).join('');
     A('back').disabled = !idx; A('next').textContent = idx === steps.length - 1 ? 'Finish ✓' : 'Next →'; q('.sg-card').scrollTop = 0; if (!q('.sg-listpanel').hidden) listSteps();
   }
   function listSteps() {
@@ -353,12 +364,12 @@ function build(craft) {
     if (goal) { const k = 1 - Math.exp(-dt * 4.5); camera.position.lerp(goal.c, k); controls.target.lerp(goal.t, k); if (camera.position.distanceTo(goal.c) < 0.05) goal = null; }
     controls.update(); const far = camera.position.distanceTo(controls.target); scene.fog.near = far * 1.7 + 60; scene.fog.far = far * 3.5 + 260; sun.target.position.copy(controls.target); sun.position.copy(controls.target).add(v.set(70, 170, 90)); renderer.render(scene, camera); placeTags();
   };
-  const show = () => { before = document.activeElement; root.hidden = false; document.body.classList.add('modal-open'); open = true; last = performance.now(); size(); go(idx, true); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); A('next').focus({ preventScroll: true }); };
+  const hook = () => { window.__airframe = { craft, steps, items, groups, go, scene, renderer, get idx() { return idx; }, end: () => { t = 1; pose(1); } }; };   // for testing
+  const show = () => { hook(); before = document.activeElement; root.hidden = false; document.body.classList.add('modal-open'); open = true; last = performance.now(); size(); go(idx, true); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); A('next').focus({ preventScroll: true }); };
   const hide = () => { playAll(false); open = false; root.hidden = true; document.body.classList.remove('modal-open'); before?.focus?.({ preventScroll: true }); };
   A('close').onclick = hide; A('back').onclick = () => { playAll(false); go(idx - 1); }; A('next').onclick = () => playAll(false) || (idx === steps.length - 1 ? hide() : go(idx + 1)); A('all').onclick = () => { if (!all && idx === steps.length - 1) go(0); playAll(!all); }; A('again').onclick = () => { t = still() ? 1 : 0; pose(t); };
   A('xray').onclick = () => { xray = !xray; look(); }; A('list').onclick = () => { const L = q('.sg-listpanel'); L.hidden = !L.hidden; if (!L.hidden) listSteps(); };
   addEventListener('resize', () => { if (open) size(); });
   addEventListener('keydown', e => { if (!open) return; const a = { ArrowRight: 'next', ArrowLeft: 'back', Escape: 'close' }[e.key]; if (a && !A(a).disabled) { e.preventDefault(); e.stopPropagation(); A(a).click(); } else if (e.key === 'Tab') { const f = [...root.querySelectorAll('button:not([disabled]),a[href]')].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); } } }, true);
-  window.__airframe = { steps, items, groups, go, scene, renderer, get idx() { return idx; }, end: () => { t = 1; pose(1); } };   // for testing
   return { show };
 }

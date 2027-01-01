@@ -24,19 +24,21 @@
   let state;
   try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { state = null; }
   const CUT_PLANS = {
-    'c172-fuse': { label: 'Cessna 172 · Fuselage & Tail (A1)', size: 'A1', orient: 'landscape', build: buildC172Fuse },
-    'c172-wing': { label: 'Cessna 172 · 108 cm Wing & Ribs (A1)', size: 'A1', orient: 'landscape', build: buildC172Wing },
-    'da40-body': { label: 'DA-40 · Pod, Boom & T-Tail (A1)', size: 'A1', orient: 'landscape', build: buildDa40Body },
-    'da40-wing': { label: 'DA-40 · Tapered Wing & Winglets (A1)', size: 'A1', orient: 'landscape', build: buildDa40Wing },
+    'c172-fuse': { label: 'Cessna 172 · Body (A1, version 2)', size: 'A1', orient: 'landscape', ver: 2, build: () => buildTrainerBody('c172') },
+    'c172-wing': { label: 'Cessna 172 · 108 cm wing + ribs (A1, version 2)', size: 'A1', orient: 'landscape', ver: 2, build: () => buildTrainerWing('c172') },
+    'c172-tail': { label: 'Cessna 172 · Tail + plywood (A2)', size: 'A2', orient: 'landscape', ver: 2, build: () => buildTrainerTail('c172') },
+    'da40-body': { label: 'DA-40 · Body (A1, version 2)', size: 'A1', orient: 'landscape', ver: 2, build: () => buildTrainerBody('da40') },
+    'da40-wing': { label: 'DA-40 · Wing, winglets + ribs (A1, version 2)', size: 'A1', orient: 'landscape', ver: 2, build: () => buildTrainerWing('da40') },
+    'da40-tail': { label: 'DA-40 · Tail + plywood (A2)', size: 'A2', orient: 'landscape', ver: 2, build: () => buildTrainerTail('da40') },
     'q400-body': { label: 'Q400 · Nose + center tube, formers (A1)', size: 'A1', orient: 'landscape', build: buildQ400Body },
     'q400-aft':  { label: 'Q400 · Tail cone, formers, nose gear (A1)', size: 'A1', orient: 'landscape', build: buildQ400Aft },
     'q400-wing': { label: 'Q400 · 142 cm Wing & Ribs (A1)', size: 'A1', orient: 'landscape', build: buildQ400Wing },
     'q400-tail': { label: 'Q400 · T-Tail, Nacelles & Firewalls (A1)', size: 'A1', orient: 'landscape', build: buildQ400Tail },
-    'hw-pack':   { label: 'Project-C · Firewall, Horns & Servos (A4)', size: 'A4', orient: 'landscape', build: buildHwPack },
+    'hw-pack':   { label: 'Motor drill patterns, horns + servo pockets (A4)', size: 'A4', orient: 'landscape', build: buildHwPack },
   };
   function makeSketch(name, template = 'blank') {
     const plan = CUT_PLANS[template];
-    const s = { id: uid('k'), name, created: Date.now(), page: { size: plan ? plan.size : 'A4', orient: plan ? plan.orient : 'landscape' }, units: 'mm', snap: 5, objs: [], template };
+    const s = { id: uid('k'), name, created: Date.now(), page: { size: plan ? plan.size : 'A4', orient: plan ? plan.orient : 'landscape' }, units: 'mm', snap: 5, objs: [], template, ...(plan?.ver ? { planVer: plan.ver } : {}) };
     if (template === 'rib') s.objs = ribTemplate(170, '2412');
     else if (plan) s.objs = plan.build();
     return s;
@@ -607,194 +609,72 @@
     return { out, base, dash, fold, ctr, poly, ln, rect, circ, dim, txt, cross, ribCut, stamp };
   }
 
-  function buildC172Fuse() {
-    const c = cutHelpers();
-    c.stamp(20, 22, 'PROJECT-C · CESSNA 172 SKYHAWK — FUSELAGE & TAIL (1:1)',
-      '5 mm foam board (sides, tail, bulkheads). Solid = cut · Red dashed = bevel/score/hinge · Blue dashed = internal tray / slot.');
-    // 2x Fuselage side profiles (770 mm long: nose x=30, tail x=800)
-    const fuseSide = (ox, oy, mir = 1, lbl = '') => {
-      const y = dy => oy + mir * dy;
-      c.poly([
-        [ox, y(-22)], [ox + 22, y(-32)], [ox + 130, y(-36)], [ox + 175, y(-82)],   // nose + 42° windshield
-        [ox + 390, y(-82)],                                                         // cabin wing saddle top
-        [ox + 425, y(-58)], [ox + 490, y(-52)], [ox + 770, y(-22)],                 // Omni-Vision rear window -> tailcone
-        [ox + 770, y(8)], [ox + 455, y(34)], [ox + 160, y(46)], [ox + 15, y(34)], [ox, y(22)],
-      ]);
-      // Wing saddle notch & cockpit side window cut guide
-      c.rect(ox + 215, Math.min(y(-82), y(-68)), 175, 14, c.dash);
-      c.poly([[ox + 195, y(-36)], [ox + 235, y(-70)], [ox + 370, y(-70)], [ox + 370, y(-36)]], true, c.dash);
-      c.poly([[ox + 382, y(-36)], [ox + 382, y(-64)], [ox + 445, y(-54)], [ox + 472, y(-44)]], true, c.dash);
-      // Battery tray line + firewall gluing tab line
-      c.ln(ox + 140, y(10), ox + 340, y(10), c.dash);
-      c.ln(ox + 8, y(-24), ox + 8, y(24), c.fold);
-      c.txt(ox + 38, y(-6), `${lbl} · 770 mm length`, 4);
-    };
-    fuseSide(25, 145, 1, 'Fuselage Left Side');
-    fuseSide(25, 290, 1, 'Fuselage Right Side (mirror bevel edges)');
-    c.dim(25, 145, 795, 145, -72, '770 mm overall fuselage');
-
-    // Bottom / belly floor sheet (tapering 68 mm cabin -> 22 mm tail)
-    const bx = 25, by = 405;
-    c.poly([[bx, by - 25], [bx + 150, by - 34], [bx + 410, by - 34], [bx + 765, by - 11], [bx + 765, by + 11], [bx + 410, by + 34], [bx + 150, by + 34], [bx, by + 25]]);
-    c.ln(bx, by, bx + 765, by, c.ctr);
-    c.ln(bx + 120, by - 32, bx + 120, by + 32, c.fold); // fold up at nose
-    c.txt(bx + 18, by - 3, 'Fuselage Bottom / Belly Plate (765 mm × 68 mm max)', 3.8);
-
-    // Tail surfaces (Bottom-left to bottom-right)
-    // Vertical fin + hinged rudder (165 mm tall)
-    const fx = 40, fy = 555;
-    c.poly([[fx, fy], [fx + 145, fy - 12], [fx + 165, fy - 52], [fx + 95, fy - 96], [fx + 20, fy - 86], [fx, fy - 36]]);
-    c.ln(fx + 132, fy - 12, fx + 150, fy - 52, c.fold);
-    c.txt(fx + 24, fy - 24, 'Vertical Fin + Dorsal + Rudder (bevel hinge)', 3.5);
-
-    // Horizontal stabilizer + hinged elevator (360 × 96 mm)
-    const hx = 280, hy = 515;
-    c.poly([[hx, hy - 44], [hx + 140, hy - 48], [hx + 220, hy - 48], [hx + 360, hy - 44],
-            [hx + 360, hy + 28], [hx + 220, hy + 48], [hx + 140, hy + 48], [hx, hy + 44]]);
-    c.ln(hx, hy + 18, hx + 360, hy + 18, c.fold);
-    c.ln(hx + 180, hy - 48, hx + 180, hy + 48, c.ctr);
-    c.dim(hx, hy - 48, hx + 360, hy - 48, -10, '360 mm tail span');
-    c.txt(hx + 88, hy + 6, 'Horizontal Tail + Elevator (30 mm chord hinge)', 3.5);
-
-    // Nose firewall bulkhead
-    c.rect(710, 470, 62, 68, c.base, 3);
-    c.txt(712, 548, 'F1 Nose Former\n62×68 mm', 3.2);
-    return c.out;
-  }
-
-  function buildC172Wing() {
-    const c = cutHelpers();
-    c.stamp(20, 22, 'PROJECT-C · CESSNA 172 — 1080 MM WING, RIBS & STRUTS (1:1)',
-      'Cut TWO wing half skins (540 mm each) to build a 1080 mm span cambered wing. Tape top LE crease cleanly before folding.');
-    // One 540 mm half-wing unfolded skin (350 mm blank width: 175 mm bottom + 175 mm top cambered wrap)
-    const wx = 30, wy = 60, hw = 540, ch = 175, tip = 122;
-    c.poly([
-      [wx, wy], [wx + 255, wy], [wx + hw, wy + (ch - tip) * 0.5],     // bottom TE edge
-      [wx + hw, wy + ch + (ch - tip) * 0.5],                           // tip LE nose
-      [wx + hw, wy + ch * 2 - (ch - tip) * 0.5],                       // top TE edge
-      [wx + 255, wy + ch * 2], [wx, wy + ch * 2],                      // inner top TE
-    ]);
-    c.ln(wx, wy + ch, wx + hw, wy + ch, c.fold);                        // Leading Edge fold score
-    c.ln(wx, wy + ch - 44, wx + hw, wy + ch - 44, c.dash);              // Bottom spar line (25% MAC)
-    c.ln(wx, wy + ch + 44, wx + hw, wy + ch + 44, c.dash);              // Top spar line (25% MAC)
-    c.ln(wx, wy + ch + 51, wx + hw, wy + ch + 51, c.ctr);               // 29% MAC CG balance line!
-    // Flap (inner 65..250) + Frise Aileron (outer 262..508) hinged on top skin
-    c.rect(wx + 65, wy + ch * 2 - 44, 185, 44, c.fold);
-    c.poly([[wx + 262, wy + ch * 2 - 40], [wx + 508, wy + ch * 2 - (ch - tip) * 0.5 - 30],
-            [wx + 508, wy + ch * 2 - (ch - tip) * 0.5], [wx + 262, wy + ch * 2]], true, c.fold);
-    // Servo bay cutout in wing underside
-    c.rect(wx + 240, wy + ch - 95, 24, 13, c.dash);
-    c.dim(wx, wy, wx + hw, wy, -10, '540 mm half-span (cut 2× for 1080 mm total)');
-    c.dim(wx, wy, wx, wy + ch * 2, -16, '350 mm unfolded');
-    c.txt(wx + 12, wy + ch - 5, 'LEADING EDGE FOLD (score 3× bevel cuts inside) · Spar @ 25% · CG @ 29% (51 mm)', 3.5);
-    c.txt(wx + 75, wy + ch * 2 - 22, 'Flap (fixed or optional servo)', 3.2);
-    c.txt(wx + 310, wy + ch * 2 - 26, 'Aileron (40->30 mm · tape top hinge)', 3.2);
-    c.txt(wx + 225, wy + ch - 102, 'SG90 Servo Pocket', 3);
-
-    // True-size NACA 2412 ribs below & right
-    c.ribCut(40,  475, 175, '2412', 'Root Rib #1');
-    c.ribCut(245, 475, 175, '2412', 'Strut Station Rib #2');
-    c.ribCut(450, 475, 175, '2412', 'Root Dihedral Rib #3');
-    c.ribCut(655, 475, 122, '2412', 'Wingtip Rib #4');
-    c.ribCut(655, 535, 122, '2412', 'Wingtip Rib #5');
-
-    // Wing struts + main landing gear bend template
-    c.rect(620, 95, 18, 190, c.base, 3); c.rect(650, 95, 18, 190, c.base, 3);
-    c.txt(620, 296, '2 × Wing Struts\n190 × 18 mm', 3.2);
-    // Landing gear 2.5 mm wire bend guide
-    c.poly([[715, 100], [790, 100], [820, 215], [705, 215]], false);
-    c.ln(715, 100, 695, 130, c.dash);
-    c.txt(700, 232, 'Main Gear 2.5 mm Wire Guide\n75 mm fuselage saddle, 125 mm legs', 3.2);
-    return c.out;
-  }
-
-  function buildDa40Body() {
-    const c = cutHelpers();
-    c.stamp(20, 22, 'PROJECT-C · DIAMOND DA-40 — POD, TAILBOOM & T-TAIL (1:1)',
-      'Sleek composite-look tadpole pod with low-wing saddle, slender 780 mm tailboom, T-tail fin/elevator & wheel pants.');
-    // 2x DA-40 pod + slender tailboom profiles
-    const pod = (ox, oy, lbl) => {
-      c.poly([
-        [ox, oy - 18], [ox + 26, oy - 28], [ox + 100, oy - 34], [ox + 150, oy - 54],  // sleek cowling + windshield
-        [ox + 335, oy - 54], [ox + 410, oy - 32], [ox + 475, oy - 16],                // tapered rear canopy -> boom pinch
-        [ox + 775, oy - 11], [ox + 775, oy + 12], [ox + 475, oy + 18],                // slender tailboom
-        [ox + 405, oy + 34], [ox + 135, oy + 40], [ox + 18, oy + 28], [ox, oy + 18],  // deep oval cockpit belly
-      ]);
-      // Low-wing saddle cutout near bottom belly!
-      c.rect(ox + 195, oy + 24, 164, 16, c.dash);
-      c.poly([[ox + 115, oy - 32], [ox + 170, oy - 48], [ox + 355, oy - 48], [ox + 425, oy - 28]], true, c.dash);
-      c.txt(ox + 28, oy - 6, `${lbl} · low-wing cutout below belly · 775 mm`, 3.8);
-    };
-    pod(30, 130, 'DA-40 Left Pod + Boom');
-    pod(30, 255, 'DA-40 Right Pod + Boom');
-    c.dim(30, 130, 805, 130, -56, '775 mm DA-40 length');
-
-    // Bottom / top deck
-    const bx = 30, by = 365;
-    c.poly([[bx, by - 22], [bx + 150, by - 38], [bx + 360, by - 38], [bx + 475, by - 14], [bx + 770, by - 10],
-            [bx + 770, by + 10], [bx + 475, by + 14], [bx + 360, by + 38], [bx + 150, by + 38], [bx, by + 22]]);
-    c.ln(bx, by, bx + 770, by, c.ctr);
-    c.txt(bx + 20, by - 3, 'DA-40 Belly Plate (5 mm foam, 770 mm × 76 mm pod waist)', 3.5);
-
-    // Swept T-tail vertical fin + rudder
-    const vx = 40, vy = 550;
-    c.poly([[vx, vy], [vx + 150, vy], [vx + 165, vy - 55], [vx + 145, vy - 135], [vx + 85, vy - 135], [vx + 15, vy - 28]]);
-    c.ln(vx + 132, vy - 15, vx + 144, vy - 125, c.fold);
-    c.txt(vx + 22, vy - 22, 'Swept T-Tail Fin + Rudder (135 mm tall)', 3.5);
-
-    // High T-Tail horizontal stabilizer + elevator (330 × 84 mm)
-    const hx = 285, hy = 510;
-    c.poly([[hx, hy - 38], [hx + 140, hy - 42], [hx + 190, hy - 42], [hx + 330, hy - 38],
-            [hx + 330, hy + 26], [hx + 190, hy + 42], [hx + 140, hy + 42], [hx, hy + 38]]);
-    c.ln(hx, hy + 16, hx + 330, hy + 16, c.fold);
-    c.dim(hx, hy - 42, hx + 330, hy - 42, -10, '330 mm T-tail span');
-    c.txt(hx + 80, hy + 4, 'DA-40 High T-Tail + Elevator (24 mm chord)', 3.5);
-
-    // 2x Main wheel pant blanks + 1x nose wheel pant blank (tear-drop)
-    for (let k = 0; k < 2; k++) {
-      const px = 665, py = 465 + k * 48;
-      c.poly([[px, py], [px + 30, py - 18], [px + 72, py - 16], [px + 92, py], [px + 70, py + 15], [px + 18, py + 12]]);
-      c.txt(px + 14, py + 3, `Main Wheel Pant #${k + 1}`, 3);
+  // ------------------------------------------- Project-C: Cessna 172 and DA-40 ---
+  // Every size comes from js/trainer-plans.js, which the 3D building guide uses too.
+  const tPart = (c, part, cut = 1, ply = false) => ({ ...c.base, part, cut, ...(ply ? { ply: true } : {}) });
+  function buildTrainerBody(key) {
+    const c = cutHelpers(), T = HXTrainer.craft(key), { S, slant } = T, J = S.joint;
+    c.stamp(20, 22, `PROJECT-C · ${S.name.toUpperCase()} · BODY (1:1)`, '5 mm foam board. Solid = cut. Red dashed = score inside and fold. Blue dashed = where another part goes. The covers fit BETWEEN the two sides.');
+    const topY = Math.max(...S.top.map(p => p[1])), h = topY - Math.min(...S.bot.map(p => p[1]));
+    let y = 54;
+    for (let k = 0; k < 2; k++) {                                // the two sides, each in two lengths
+      const o = y + topY;
+      for (const [a, b, ox, nm] of [[0, J, 25, 'Side, front'], [J, S.len, 37, 'Side, rear']]) c.poly(T.flat(T.side(a, b)).map(([u, v]) => [ox + u, o - v]), true, tPart(c, `${nm} ${k ? 'right' : 'left'}`));
+      c.txt(25 + 140, o + 4, `${k ? 'RIGHT' : 'LEFT'} SIDE, front · x 0 to ${J}${k ? ' · turn it over: lines on the inside' : ''}`, 3.6); c.txt(37 + slant(J) + 40, o - 6, `${k ? 'RIGHT' : 'LEFT'} SIDE, rear`, 3.4);
+      for (const f of T.formers) { const u = slant(f.x), ox = f.x < J ? 25 : 37; c.ln(ox + u, o - (f.y + f.h / 2), ox + u, o - (f.y - f.h / 2), c.dash); c.txt(ox + u + 2, o - f.y - (f.name.includes('below') ? 0 : 14), f.name, 3); }
+      for (const [x] of S.wide.slice(1, -1)) c.ln((x < J ? 25 : 37) + slant(x), o - T.top(x), (x < J ? 25 : 37) + slant(x), o - T.bot(x), c.fold);
+      const [t0, t1] = S.tray, seg = [[t0, Math.min(t1, J)], [J, t1]]; for (const [a, b] of seg) if (b > a) { const ox = a < J ? 25 : 37; c.ln(ox + slant(a), o - T.trayY, ox + slant(b), o - T.trayY, c.dash); }
+      c.txt(25 + slant(t0) + 4, o - T.trayY + 5, 'battery tray', 2.8);
+      c.ln(25 + slant(T.cgX), o - topY + 2, 25 + slant(T.cgX), o - topY + 16, c.ctr); if (!k) c.txt(25 + slant(T.cgX) + 2, o - topY + 12, `BALANCE x ${T.cgX}`, 3, true);
+      if (S.tail.through) c.txt(37 + slant(S.tail.le[0]) - 40, o - S.tail.y + 12, 'tailplane slides in here', 2.8);
+      y += h + 9;
     }
+    c.dim(25, y - 4, 25 + slant(J), y - 4, 4, `${r1(slant(J))} mm`); c.dim(37 + slant(J), y - 4, 37 + slant(S.len), y - 4, 4, `${r1(slant(S.len) - slant(J))} mm`);
+    y += 12;
+    // covers: two rows, longest first
+    const rows = [[25, y - 3], [25, y + 84]], list = T.covers.slice().sort((p, q) => q[1].len - p[1].len);
+    for (const [nm, v] of list) { const w = Math.max(...v.pts.map(p => p[1])), r = rows[0][0] + v.len < 815 ? rows[0] : rows[1]; const ox = r[0], oy = r[1] + 43;
+      c.poly(v.pts.map(([u, q]) => [ox + u, oy + q]), true, tPart(c, nm)); for (const [u, q] of v.folds) c.ln(ox + u, oy - q, ox + u, oy + q, c.fold); c.txt(ox + 4, oy - 2, `${nm.toUpperCase()}`, 3.3, true); c.txt(ox + 4, oy + 4, `x ${v.a} to ${v.b}`, 2.9); r[0] += v.len + 8; }
+    // formers, the tray, the doublers of the joint
+    const inBox = (w, hh) => { if (rows[1][0] + w > 815) { rows[1][0] = 25; rows[1][1] += 89; } const p = rows[1].slice(); rows[1][0] += w + 8; return p; };
+    { const [t0, t1] = S.tray, [x, y0] = inBox(t1 - t0), oy = y0 + 43; c.poly([...T.tray.map(([u, q]) => [x + u - t0, oy + q]), ...T.tray.slice().reverse().map(([u, q]) => [x + u - t0, oy - q])], true, tPart(c, 'Battery tray')); for (const u of [20, 60, 100, 140, 180].filter(u => u + 24 < t1 - t0)) for (const q of [-20, 16]) c.rect(x + u, oy + q, 18, 4); c.txt(x + 6, oy - 8, `BATTERY TRAY · x ${t0} to ${t1}`, 3.2); c.txt(x + 6, oy - 2, `battery's middle about x ${Math.round(HXTrainer.balance(T).battery)}`, 3); }
+    for (const f of T.formers) { const [x, y0] = inBox(f.w); c.rect(x, y0, f.w, f.h, tPart(c, f.name)); const cx = x + f.w / 2, cy = y0 + f.h / 2; if (f.open.round) c.circ(cx, cy - (f.open.round[1] - f.y), f.open.round[2]); if (f.open.rect) { const [a, b, w, hh] = f.open.rect; c.rect(cx + a, cy - (b + hh - f.y), w, hh); } c.txt(x + 2, y0 + f.h - 3, `${f.name} · ${r1(f.w)} × ${r1(f.h)}`, 2.7); }
+    for (let k = 0; k < 2; k++) { const hh = T.top(J) - T.bot(J) - 12, [x, y0] = inBox(60); c.rect(x, y0, 60, hh, tPart(c, `Joint doubler ${k + 1}`)); c.ln(x + 30, y0, x + 30, y0 + hh, c.ctr); c.txt(x + 2, y0 + hh / 2, 'JOINT\ninside', 2.8); }
     return c.out;
   }
-
-  function buildDa40Wing() {
-    const c = cutHelpers();
-    c.stamp(20, 22, 'PROJECT-C · DIAMOND DA-40 — 1140 MM TAPERED WING & WINGLETS (1:1)',
-      'Cut TWO tapered wing skins (515 mm panel + 65 mm canted winglets = 1140 mm span). Keep 5° dihedral + zero washout twist.');
-    // Unfolded tapered half-wing (515 mm span, 164 mm root -> 84 mm tip => 328 mm -> 168 mm unfolded)
-    const wx = 30, wy = 65, hw = 515, rc = 164, tc = 84;
-    c.poly([
-      [wx, wy], [wx + 140, wy + 12], [wx + hw, wy + (rc - tc)],        // bottom TE taper
-      [wx + hw, wy + rc + tc],                                          // tip TE top
-      [wx + 140, wy + rc * 2 - 12], [wx, wy + rc * 2],                  // top TE root
-    ]);
-    c.ln(wx, wy + rc, wx + hw, wy + rc, c.fold);                        // LE score fold
-    c.ln(wx, wy + rc - 41, wx + hw, wy + rc - 21, c.dash);              // Bottom spar (25% MAC)
-    c.ln(wx, wy + rc + 41, wx + hw, wy + rc + 21, c.dash);              // Top spar (25% MAC)
-    c.ln(wx, wy + rc + 48, wx + hw, wy + rc + 25, c.ctr);               // 29% MAC CG mark
-    c.poly([[wx + 255, wy + rc * 2 - 36], [wx + 505, wy + rc + tc - 21],
-            [wx + 505, wy + rc + tc], [wx + 255, wy + rc * 2 - 5]], true, c.fold);
-    c.rect(wx + 240, wy + rc - 82, 24, 13, c.dash);
-    c.dim(wx, wy, wx + hw, wy, -12, '515 mm tapered panel (×2 + winglets = 1140 mm)');
-    c.txt(wx + 14, wy + rc - 4, 'DA-40 LE FOLD LINE (5° dihedral splice @ root) · Spar @ 25% · CG @ 29%', 3.4);
-    c.txt(wx + 310, wy + rc + tc - 4, 'Outboard Aileron', 3.2);
-
-    // 2x Upswept DA-40 Winglets
-    for (let k = 0; k < 2; k++) {
-      const gx = 610 + k * 105, gy = 95;
-      c.poly([[gx, gy], [gx + 84, gy], [gx + 66, gy + 72], [gx + 30, gy + 72]]);
-      c.ln(gx + 6, gy + 6, gx + 78, gy + 6, c.fold);
-      c.txt(gx + 6, gy + 84, `DA-40 Winglet #${k + 1}\nGlue @ 75° up`, 3.2);
-    }
-
-    // DA-40 laminar airfoil ribs (2413)
-    c.ribCut(40,  475, 164, '2413', 'DA-40 Root Rib #1');
-    c.ribCut(235, 475, 148, '2413', 'Mid Rib #2 (140 mm)');
-    c.ribCut(415, 475, 114, '2413', 'Outer Rib #3 (350 mm)');
-    c.ribCut(560, 475, 84,  '2413', 'Tip Rib #4');
-    c.ribCut(675, 475, 84,  '2413', 'Tip Rib #5');
+  function buildTrainerWing(key) {
+    const c = cutHelpers(), T = HXTrainer.craft(key), { S, W } = T, wx = 30, half = W.half, root = T.chord(0), fy = 54 + root * T.kl;
+    c.stamp(20, 22, `PROJECT-C · ${S.name.toUpperCase()} · ${half * 2} MM WING, ONE HALF, AND RIBS (1:1)`, 'Cut every skin twice (flip the second). Score inside along the leading edge and fold. The leading edge is one straight line.');
+    const st = W.chord.map(p => p[0]), P = (s, k) => [wx + s, fy + T.chord(s) * k];    // k: below 0 = bottom skin, above 0 = top skin, as parts of the chord along the surface
+    c.poly([...st.map(s => P(s, -T.kl)), ...st.slice().reverse().map(s => P(s, T.ku))], true, tPart(c, 'Wing half skin', 2));
+    c.ln(wx, fy, wx + half, fy, c.fold); c.txt(wx + 12, fy - 3, 'LEADING EDGE FOLD', 3.5); c.txt(wx + 12, P(0, -T.kl)[1] + 8, 'BOTTOM SKIN', 4, true); c.txt(wx + 12, P(0, T.ku)[1] - 5, 'TOP SKIN', 4, true);
+    for (const k of [-1, 1]) c.ln(wx, fy + k * (W.spar + 3), wx + W.reach, fy + k * (W.spar + 3), c.dash); c.txt(wx + 60, fy + W.spar + 9, `SPAR · ${W.spar} mm behind the leading edge, out to ${W.reach} mm`, 3);
+    for (const [s, n] of W.ribs) if (s) { c.ln(...P(s, -T.kl), ...P(s, 0), c.dash); c.txt(wx + s + 2, fy - 10, `${n} ${s}`, 2.8); }
+    c.ln(wx + 34, fy - W.cg - 8, wx + 34, fy - W.cg + 8, c.ctr); c.ln(wx + 24, fy - W.cg, wx + 44, fy - W.cg, c.ctr); c.txt(wx + 47, fy - W.cg + 1, `BALANCE POINT, ${W.cg} mm`, 3.2, true);
+    const [a, b, k] = W.ail; c.poly([P(a, T.ku), P(a, T.ku * k), P(b, T.ku * k), P(b, T.ku)], false, c.fold); c.poly([P(a, -T.kl), P(a, -T.kl * k), P(b, -T.kl * k), P(b, -T.kl)], false, c.dash);
+    c.txt(wx + a + 30, P((a + b) / 2, T.ku * 0.88)[1], `AILERON ${b - a} mm · tape hinge on top`, 3.1); c.txt(wx + a + 40, P((a + b) / 2, -T.kl * 0.85)[1], 'cut away below it', 2.9);
+    const [vs, vx] = W.servo; c.rect(wx + vs - 15, fy - vx - 12, 30, 24); c.txt(wx + vs + 18, fy - vx - 2, `SERVO lies on its side, 30 × 24\n(check yours). Arm toward the tail`, 2.9);
+    c.dim(wx, P(0, -T.kl)[1], wx + half, P(0, -T.kl)[1], -5, `${half} mm, cut 2`);
+    // ribs: less one skin all round
+    let x = 30, y = P(0, T.ku)[1] + 30; for (const [s, n, ply] of W.ribs) { const r = T.rib(s), cut = s ? 2 : 1; if (x + r.c > 815) { x = 30; y += 46; } r.parts.forEach((q, i) => c.poly(q.map(([u, v]) => [x + u, y - v]), true, tPart(c, `Rib ${n} · ${s} mm${r.split ? (i ? ', rear' : ', front') : ''}`, cut, !!ply))); if (r.hole) c.circ(x + r.hole[0], y - r.hole[1], r.hole[2]); c.txt(x, y + 16, `Rib ${n} · ${s} mm · cut ${cut}${ply ? ' · 3 mm PLYWOOD' : ''}${r.split ? ' · 2 pieces, the spar runs between' : ''}`, 3); x += r.c + 18; }
+    const nx = 600; c.txt(nx, 60, `SPAR: 2 tubes, ${W.tube} mm carbon,\n${W.reach} mm long${W.tube === 8 ? ' (or hardwood dowel)' : ' (carbon only)'}.\nThey meet in the middle. Two plywood\nbraces hold them at ${W.dih}° each side.\n\nDIHEDRAL: lay one half flat, pack\nthe other tip up ${Math.round(2 * half * T.tan)} mm, then glue.\n\nRibs are drawn without the\n5 mm skins: that is right.`, 3.6);
+    if (S.winglet) for (let i = 0; i < 2; i++) { c.poly(S.winglet.map(([u, v]) => [nx + 10 + i * 104, 260 - v].map((q, j) => (j ? q : q + u))), true, tPart(c, `Winglet ${i + 1}`)); c.txt(nx + 24 + i * 104, 268, 'glue on, 75° up', 3); }
+    return c.out;
+  }
+  function buildTrainerTail(key) {
+    const c = cutHelpers(), T = HXTrainer.craft(key), { S, W } = T, t = S.tail;
+    c.stamp(15, 18, `PROJECT-C · ${S.name.toUpperCase()} · TAIL AND PLYWOOD PARTS (1:1)`, '5 mm foam board unless it says plywood. Solid = cut. Red dashed = hinge. Blue dashed = where another part goes.');
+    const all = [...T.fin, ...T.rudder, ...T.finTab], x0 = Math.min(...all.map(p => p[0])), y1 = Math.max(...all.map(p => p[1])), F = ([x, y]) => [20 + x - x0, 50 + y1 - y], [tb, ta] = T.finTab;
+    const fin = [...T.fin, [tb[0], T.top(tb[0])], tb, ta, [ta[0], T.top(ta[0])]]; c.poly(fin.map(F), true, tPart(c, 'Fin')); c.poly(T.rudder.map(([x, y]) => F([x + 10, y])), true, tPart(c, 'Rudder'));
+    c.txt(...F([S.tab[0] + (S.high ? 50 : 18), T.top(x0) + 12]), 'FIN · its tab goes\nthrough the top', 3); c.txt(...F([T.rudder[0][0] + 24, T.rudder[0][1] + 30]), 'RUDDER', 3);
+    const hx = 20 + t.half, hy = 50 + y1 - Math.min(...all.map(p => p[1])) + 22, H = ([s, x]) => [hx + s, hy + x - t.le[0]]; c.poly(T.stab.map(H), true, tPart(c, 'Tailplane')); c.poly(T.elev.map(([s, x]) => H([s, x + 6])), true, tPart(c, 'Elevator')); c.txt(hx - 60, hy + 34, `TAILPLANE · ${t.half * 2} mm`, 3.3); c.txt(hx - 60, hy + t.hinge - t.le[0] + 22, 'ELEVATOR · tape hinge on top', 3.1);
+    c.ln(...H([0, t.le[0]]), ...H([0, t.hinge]), c.ctr);
+    // right column: plywood
+    let x = 400, y = 54; const fw = T.firewall; c.rect(x, y, fw.w, fw.h, tPart(c, 'Firewall (plywood)', 1, true)); c.out.push(...mountTemplate('m2212', x + fw.w / 2, y + fw.h / 2 + fw.y).filter(o => o.type !== 'text' && o.type !== 'dim')); c.txt(x, y + fw.h + 6, `FIREWALL ${r1(fw.w)} × ${r1(fw.h)} · 3 mm ply\nmotor's shaft ${r1(fw.h / 2 - fw.y)} mm above the lower edge.\nHold your motor on it before you drill`, 2.9);
+    x = 490; for (let i = 0; i < 2; i++) { c.rect(x, 54 + i * 36, 50, 28, tPart(c, `Wing seat ${i + 1} (plywood)`, 1, true)); c.circ(x + 25, 68 + i * 36, 4.2); } c.txt(x, 130, 'WING SEATS · 3 mm ply\nM4 nylon bolt,\nnut glued on', 2.9);
+    y = 150; c.rect(400, y, 70, 40, tPart(c, 'Main gear plate (plywood)', 1, true)); for (const d of [15, 55]) for (const e of [14, 26]) c.circ(400 + d, y + e, 2); c.txt(400, y + 46, `MAIN GEAR PLATE · x ${S.gear.main}`, 2.9); c.rect(490, y, 50, 40, tPart(c, 'Nose gear plate (plywood)', 1, true)); c.circ(515, y + 20, 4); c.txt(490, y + 46, `NOSE PLATE · x ${S.gear.nose}`, 2.9);
+    const B = T.brace, q = B.half * B.tan; y = 222; for (let i = 0; i < 2; i++) { const o = y + i * 20; c.poly([[400, o], [400 + B.half, o + q], [400 + 2 * B.half, o], [400 + 2 * B.half, o + B.h], [400 + B.half, o + q + B.h], [400, o + B.h]].map(([a, b]) => [a, b]), true, tPart(c, `Spar brace ${i + 1} (plywood)`, 1, true)); } c.txt(400, y + 47, `SPAR BRACES · 3 mm ply · one on each side of the tubes · bends ${W.dih}° each way`, 2.9);
+    if (T.strut) for (let i = 0; i < 2; i++) { c.rect(290, 330 + i * 26, T.strut + 20, 18, tPart(c, `Wing strut ${i + 1}`)); c.txt(296, 342 + i * 26, `WING STRUT · ${r1(T.strut + 20)} mm`, 3); }
     return c.out;
   }
 
@@ -995,13 +875,10 @@
 
   function buildHwPack() {
     const c = cutHelpers();
-    c.stamp(15, 16, 'PROJECT-C · FIREWALL, SERVO POCKETS & CONTROL HORNS (A4 1:1)',
-      'Print at 100 % on standard A4/Letter. Glue firewall onto 3 mm plywood; trace horns onto rigid plastic.');
-    // 2814 Firewall with real cross pattern (16 / 19 mm M3 holes + 8 mm shaft center)
-    c.rect(20, 48, 60, 68, c.base, 4);
-    c.out.push(...mountTemplate('m2212', 50, 82));
-    c.rect(105, 52, 54, 54, c.base, 4);
-    c.out.push(...mountTemplate('m22xx', 132, 79));
+    c.stamp(15, 16, 'PROJECTS C AND Q400 · MOTOR DRILL PATTERNS, SERVO POCKETS & CONTROL HORNS (A4 1:1)',
+      'Print at 100 % on standard A4/Letter. The firewall itself is on your plane\'s own plan; trace the horns onto rigid plastic.');
+    // drill patterns only: the plywood's outline is on each plane's own plan
+    c.out.push(...mountTemplate('m2212', 50, 82)); c.out.push(...mountTemplate('m22xx', 132, 79));
 
     // 4x Control horns (22 mm arm, 3 adjustment clevis holes Ø 1.4 mm)
     for (let i = 0; i < 4; i++) {
@@ -1367,7 +1244,7 @@
   // =====================================================================
   const reqTpl = new URLSearchParams(location.search).get('template');
   if (reqTpl && CUT_PLANS[reqTpl]) {
-    let found = state.list.find(s => s.template === reqTpl || s.name === CUT_PLANS[reqTpl].label);
+    let found = state.list.find(s => (s.template === reqTpl && (s.planVer || 1) === (CUT_PLANS[reqTpl].ver || 1)) || s.name === CUT_PLANS[reqTpl].label)   // an older drawing of the same plan is kept, but not opened;
     if (!found) { found = makeSketch(CUT_PLANS[reqTpl].label, reqTpl); state.list.unshift(found); }
     sk = found; state.currentId = found.id;
   }

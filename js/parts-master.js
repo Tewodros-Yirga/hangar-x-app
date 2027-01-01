@@ -115,7 +115,7 @@ const HX_BOM = (() => {
   // ------------------------------------------------------------------ Plane
   const PLANE = { key: 'plane', title: 'Plane: airframe, motor, servos, power', items: [
     { id: 'c-foam', pid: 'foamboard', name: 'Foam board sheets, 5 mm', n: 4, need: 'req', shop: [], local: 'stationery or craft shop', mass: 45 },
-    { id: 'c-link', pid: 'pushrods', name: 'Control horns, pushrods, hinges, spar, tape', n: 1, need: 'req', shop: [], local: 'hobby shop, or reuse wire and plastic', mass: 45 },
+    { id: 'c-link', pid: 'pushrods', name: 'Wing spar tubes, control horns, pushrods, hinge tape, 2 × M4 nylon bolts', n: 1, need: 'req', shop: [], local: 'hobby or kite shop (tubes), or reuse wire and plastic', mass: 45, note: 'Spar: Cessna 2 × 34 cm of 8 mm carbon tube (or hardwood dowel), DA-40 2 × 25 cm of 6 mm carbon tube. Pushrods: 1.5 to 2 mm steel wire.' },
     { id: 'c-gear', pid: 'gear-tri', name: 'Landing gear: 2.5 mm wire + 3 wheels', n: 1, need: 'req', shop: [], local: 'hobby or hardware shop', mass: 36 },
     { id: 'c-firewall', pid: 'foam', name: 'Plywood firewall (3 mm) and hook-and-loop battery strap', n: 1, need: 'req', shop: [], local: 'hardware shop', mass: 15 },
     { id: 'c-motor', pid: 'motor2814', name: 'Brushless motor 2814 1400 KV + prop adapter', n: 1, need: 'req', shop: [['brushless-motor-2814-1400kv', 1]], mass: 70, sch: ['motor*1'], ask: 'Is the prop adapter included, and which size?' },
