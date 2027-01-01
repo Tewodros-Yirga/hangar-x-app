@@ -13,7 +13,7 @@
       ['project-q.html', 'Quadcopter', 'F450 frame + your own radio', pic(65), 'hangarx.project'],
       ['project-c.html', 'Cessna 172 and DA-40', 'Foam-board planes, same radio', pic(66), 'hangarx.project.c'],
       ['project-q400.html', 'Dash 8 Q400', 'Two motors: the second plane', pic(68), 'hangarx.project.q400'],
-      ['project-lora.html', 'Long-range link', 'LoRa tracker for the aircraft', `<i class="ws-art">${S('<path d="M10 25V11m0 0-3-4m3 4 3-4M38 25V11m0 0-3-4m3 4 3-4"/><path d="M16 12c5-5 11-5 16 0M19 16c3-3 7-3 10 0" stroke="#f1ab15"/><path d="M6 25h8M34 25h8"/>')}</i>`, 'hangarx.project.lora'],
+      ['project-lora.html', 'LoRa experiment', 'A transmitter and a receiver, far apart', `<i class="ws-art">${S('<path d="M10 25V11m0 0-3-4m3 4 3-4M38 25V11m0 0-3-4m3 4 3-4"/><path d="M16 12c5-5 11-5 16 0M19 16c3-3 7-3 10 0" stroke="#f1ab15"/><path d="M6 25h8M34 25h8"/>')}</i>`, 'hangarx.project.lora'],
     ]],
     ['Design tools', '', [
       ['design.html', '3D builder', 'Shapes, weight and balance', `<i class="ws-art">${S('<path d="M24 4 38 11v9l-14 7-14-7v-9z"/><path d="M10 11l14 7 14-7M24 18v9" stroke="#f1ab15"/>')}</i>`],

@@ -83,7 +83,7 @@ const HX_PART_ART = (() => {
       <rect x="25" y="35" width="13" height="14" rx="2" fill="#23252b" stroke="#64748b" stroke-width="0.8"/><path d="M38 36 L106 38.5 a3.5 3.5 0 0 1 0 7 L38 48 z" fill="#1b1d22" stroke="#64748b" stroke-width="0.8"/>
       <line x1="7" y1="42" x2="12" y2="42" stroke="#e2b94e" stroke-width="2"/><text x="64" y="26" text-anchor="middle" fill="#ffd27a" font-size="7.5" font-weight="700">868 / 915 MHz</text><text x="60" y="64" text-anchor="middle" fill="#9fb0c8" font-size="6.6">SMA male: pin in the middle</text>`;
   }
-  const e32Sch = () => schBox('#0f281f', '#34d399', '#6ee7b7', 'E32 LoRa', ['M0 M1', 'RXD', 'TXD'], ['AUX', 'VCC 5V', 'GND'], 'AIR / RX / GROUND');
+  const e32Sch = () => schBox('#0f281f', '#34d399', '#6ee7b7', 'E32 LoRa', ['M0 M1', 'RXD', 'TXD'], ['AUX', 'VCC 5V', 'GND'], '868 MHZ: ANTENNA!');
   const antSch = () => `<path d="M60 66 V30 M60 42 L44 20 M60 42 L76 20 M44 20 H76" fill="none" stroke="#f1ab15" stroke-width="2.2" stroke-linecap="round"/><text x="60" y="78" text-anchor="middle" fill="#9fb0c8" font-size="7.5">SMA MALE → E32</text>`;
 
   const REAL = {
@@ -372,7 +372,7 @@ const HX_PART_ART = (() => {
     // LoRa link
     'la-e32': e32Real, 'lg-e32': e32Real, 'lt-e32': e32Real, 'la-ant': smaAntReal, 'lg-ant': smaAntReal,
     'la-esp': esp32Real, 'lg-esp': esp32Real, 'lr-unit': e32Real, 'la-cap': () => elcoReal('100µF'), 'lg-cap': () => elcoReal('100µF'), 'la-tap': () => axialResReal(15, 28, '#7a4a21', '#111', '#c0392b', '1 kΩ'),
-    'la-led': rgbLedReal, 'lg-led': rgbLedReal, 'lg-oled': () => oledReal('312 m  NE', 'age 1s  98%'), 'lg-buzz': () => buzzReal(), 'lr-buzz': () => buzzReal(), 'lg-npn': () => REAL['tx-npn'](), 'lr-npn': () => REAL['tx-npn'](), 'lt-tx': () => REAL.case(),
+    'la-led': rgbLedReal, 'lg-led': rgbLedReal, 'lg-oled': () => oledReal('98%  no. 214', 'hello'), 'lg-buzz': () => buzzReal(), 'lr-buzz': () => buzzReal(), 'lg-npn': () => REAL['tx-npn'](), 'lr-npn': () => REAL['tx-npn'](), 'lt-tx': () => REAL.case(),
     // Q400 twin
     'q4-motors': () => REAL.motors(), 'q4-escs': () => REAL.escs(), 'q4-props': () => REAL.props(), 'q4-servos': () => REAL.servos(),
     'q4-ply': () => `<rect x="12" y="12" width="96" height="60" rx="2" fill="#c8a26a" stroke="#e7cfa3"/><path d="M12 26 C40 20 70 34 108 24 M12 44 C44 38 76 52 108 42 M12 60 C40 54 80 66 108 58" fill="none" stroke="#a37f49"/><rect x="24" y="24" width="30" height="30" fill="none" stroke="#17191d" stroke-dasharray="3 2"/><circle cx="39" cy="39" r="4" fill="none" stroke="#17191d"/><rect x="66" y="24" width="30" height="30" fill="none" stroke="#17191d" stroke-dasharray="3 2"/><circle cx="81" cy="39" r="4" fill="none" stroke="#17191d"/>`,
@@ -545,7 +545,7 @@ const HX_PART_ART = (() => {
     'pfc-buzz': () => SCH['fc-buzz'](),
     // LoRa link
     'la-e32': e32Sch, 'lg-e32': e32Sch, 'lt-e32': e32Sch, 'la-ant': antSch, 'lg-ant': antSch,
-    'la-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 AIR', ['34 TAP', '21/22 LED', 'VIN 5V'], ['4/5 M0 M1', '18 AUX', '19/23 UART']), 'lg-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 GROUND', ['14/15 OLED', '21/22 LED', '27 BUZ'], ['4/5 M0 M1', '18 AUX', '19/23 UART']),
+    'la-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 SEND', ['0 BOOT', '21/22 LED', 'VIN 5V'], ['4/5 M0 M1', '18 AUX', '19/23 UART']), 'lg-esp': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 LISTEN', ['14/15 OLED', '21/22 LED', '27 BUZ'], ['4/5 M0 M1', '18 AUX', '19/23 UART']),
     'lr-unit': () => schBox('#12223a', '#4da3ff', '#84c5ff', 'ESP32 + E32', ['VIN 5V', 'GND'], ['25 PPM →'], 'FC GPIO 34, NO 2k'), 'la-cap': () => schCap('100 µF', true, 'E32 VCC / GND'), 'lg-cap': () => schCap('100 µF', true, 'E32 VCC / GND'), 'la-tap': () => schRes('1 kΩ', 'FC GPIO 4 → GPIO 34'),
     'la-led': () => SCH['tx-led'](), 'lg-led': () => SCH['tx-led'](), 'lg-oled': () => SCH['tx-oled'](), 'lg-buzz': () => schBox('#231e14', '#fbbf24', '#fde68a', 'BUZZER', ['+ 5 V'], ['− Q1 C'], 'GPIO27 VIA NPN'), 'lr-buzz': () => SCH['lg-buzz'](), 'lg-npn': () => npnSch('GPIO27'), 'lr-npn': () => npnSch('GPIO27'), 'lt-tx': () => SCH['tx-esp'](),
     'q4-motors': () => schBox('#261f10', '#f1ab15', '#ffd27a', '2 × A2212', ['A', 'B', 'C'], ['LEFT CW', 'RIGHT CCW'], 'SEEN FROM BEHIND'),

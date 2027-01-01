@@ -8,17 +8,17 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Hangar-X · LoRa long-range link</title>
+<title>Hangar-X · LoRa experiment</title>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
-<style>.rc{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:18px;align-items:start}.rc .lora-calc{min-width:0}.rc .seg-btn{min-height:40px;padding:8px 6px}.rc .lora-calc>.seg{width:100%}.rc-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rc-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0}.rc-tile h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:1px;color:#b9bbc2}.rc-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y);overflow-wrap:anywhere}.rc-tile p{margin:6px 0 0;font-size:12.5px;color:#a3a5ad}.rc-say{margin:12px 0 0;font-size:14px}@media(max-width:1000px){.rc-out{grid-template-columns:1fr 1fr}}@media(max-width:720px){.rc{grid-template-columns:1fr}.rc-out{grid-template-columns:1fr}}</style>
+<style>.lora-key a,.noant a{color:var(--y)}#noant .lora-lead{margin-bottom:12px}.noant{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:0}.noant>div{border:1px solid #333;border-radius:10px;padding:14px;background:#111317}.noant b{display:block;font-size:1.02rem;margin-bottom:6px}.noant p{margin:0;color:#b9bdc6}.noant code{color:var(--y)}.ant-dont{margin:14px 0 0;padding-left:20px;line-height:1.6}.ant-shop{width:100%}.log-form{display:grid;grid-template-columns:120px 120px 1fr auto;gap:10px;align-items:end}.log-form label{display:grid;gap:5px;font-size:13px;color:#b9bdc6;min-width:0}.log-form input{min-height:42px;padding:0 12px;border:1px solid #3a3d45;border-radius:8px;background:#0b0c0f;color:#fff;font:600 15px var(--body,inherit);width:100%;box-sizing:border-box}.log-form .wide{grid-column:1/-1}#logChart{max-width:720px;margin:16px 0}#logChart svg{width:100%;height:auto;display:block}#logChart text{fill:#a3a5ad;font-size:11.5px}@media(max-width:720px){.log-form{grid-template-columns:1fr 1fr}.log-form .grow,.log-form .btn{grid-column:1/-1}}.rc{display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:18px;align-items:start}.rc .lora-calc{min-width:0}.rc .seg-btn{min-height:40px;padding:8px 6px}.rc .lora-calc>.seg{width:100%}.rc-out{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rc-tile{border:1px solid #333;border-radius:10px;padding:14px;background:rgba(0,0,0,.35);min-width:0}.rc-tile h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:1px;color:#b9bbc2}.rc-tile output{display:block;font:700 26px/1.15 var(--display);color:var(--y);overflow-wrap:anywhere}.rc-tile p{margin:6px 0 0;font-size:12.5px;color:#a3a5ad}.rc-say{margin:12px 0 0;font-size:14px}@media(max-width:1000px){.rc-out{grid-template-columns:1fr 1fr}}@media(max-width:720px){.rc{grid-template-columns:1fr}.rc-out{grid-template-columns:1fr}}</style>
 </head>
 <body class="design-page project-page" data-project="lora">
   <header class="topbar">
     <a class="brand" href="home.html" aria-label="Hangar-X, home"><img src="icons/icon-192.png" alt=""><span>HANGAR<b>-X</b></span></a>
     <div class="dz-title">
       <span class="dz-name">Hangar-X LoRa build manual</span>
-      <span class="dz-sub">Two E32 radios · find your aircraft from far away · long-range control later</span>
+      <span class="dz-sub">One transmitter, one receiver · start today, without antennas</span>
     </div>
     <div class="spacer"></div>
     <nav class="tabs" aria-label="Main">
@@ -43,25 +43,25 @@
     </div>
 
     <nav class="proj-toc" aria-label="Manual sections" id="toc">
-      <a href="#overview">Overview</a><a href="#module">My module</a><a href="#radios">Which radio</a><a href="#antenna">Antenna</a><a href="#range">Range</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#guides">Step by step</a><a href="#steps">Build steps</a><a href="#wiring">Wiring</a>
-      <a href="#schematics">Schematics</a><a href="#model">3D</a><a href="#settings">Settings</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
+      <a href="#overview">Overview</a><a href="#noant">No antenna yet</a><a href="#module">My module</a><a href="#antenna">Antenna</a><a href="#guides">Step by step</a><a href="#steps">All steps</a><a href="#schematics">Schematics</a><a href="#wiring">Wiring</a><a href="#model">3D</a>
+      <a href="#range">Range</a><a href="#log">Notebook</a><a href="#parts">Parts</a><a href="#buy">Buying</a><a href="#settings">Commands</a><a href="#trouble">Troubleshooting</a><a href="#status">Status</a>
       <span class="spacer"></span>
       <a class="btn" href="plan.html?example=hxlora">Budget plan</a>
-      <a class="btn" href="schematic.html?example=hxlorair">Edit schematic</a>
+      <a class="btn" href="schematic.html?example=hxlorasend">Edit schematic</a>
       <button class="btn" id="printBtn" type="button">Print</button>
     </nav>
 
     <!-- Overview -->
     <section class="proj-hero" id="overview">
       <div>
-        <h1>LoRa <span>long-range link</span>
-          <button type="button" class="info-btn" data-info-title="About this project" data-info-body="LoRa is a radio method that trades speed for range. Two EBYTE E32 modules make a link of their own, beside the nRF24 that flies the aircraft. Any E32 with a T in its name works; the programs find out which one is fitted. First use: a tracker that tells you where the aircraft is, even when it has landed far away. Later, maybe: long-range control. Firmware: lora-link/." aria-label="About this project">i</button>
+        <h1>LoRa <span>experiment</span>
+          <button type="button" class="info-btn" data-info-title="About this project" data-info-body="LoRa is a radio method that trades speed for distance: short messages, slowly, very far. Here you build one transmitter and one receiver from an ESP32 and an EBYTE E32 module each, and find out yourself how far they reach. Any E32 with a T in its name works. Programs: lora-link, send and listen." aria-label="About this project">i</button>
         </h1>
         <ul class="lora-key">
-          <li><b>Any E32-…T… works, but it takes two that share a band.</b> A 433 can never hear an 868, and none can talk to an nRF24. The program finds out what is fitted; compare it with the label.</li>
-          <li><b>First use: a tracker.</b> The nRF24 keeps flying the aircraft.</li>
-          <li><b>Antenna before power.</b> Sending without one can damage the module.</li>
-          <li><b>Never flown.</b> Tested on the laptop only. <button type="button" class="info-btn" data-info-title="What it is not for" data-info-body="The maker, EBYTE, says these modules are not for uses where a life depends on them. Treat the tracker as help, not as safety equipment. And check the radio rules first: we do not know what is allowed on 433, 868 or 915 MHz in Ethiopia, or how much power. A T30 type never sends with less than about 125 mW, and up to 1 W." aria-label="What it is not for">i</button></li>
+          <li><b>One transmitter, one receiver.</b> The transmitter sends a numbered message; the receiver shows it and counts the missing ones.</li>
+          <li><b>No antennas yet? Start anyway.</b> You can build, program and test nearly everything first. <a href="#noant">See how</a></li>
+          <li><b>The program stays silent</b> until you type <b>antenna yes</b>. Sending without an antenna can damage the module.</li>
+          <li><b>Tested on the laptop only.</b> No real module has been tried. <button type="button" class="info-btn" data-info-title="Before you go far" data-info-body="We don't know what is allowed on 433, 868 or 915 MHz in Ethiopia, or how much power: ask the communications regulator before long range. A T30 type never sends with less than about 125 mW, and up to 1 W. Messages are not secret: anyone with such a module can read them." aria-label="Before you go far">i</button></li>
         </ul>
         <div class="proj-progress" id="progress"></div>
       </div>
@@ -70,7 +70,26 @@
 
     <section class="dz-card proj-card">
       <div class="dz-card-head"><h3>How it fits together</h3><div class="proj-legend" id="legend"></div></div>
-      <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">How the nRF24 control link, the LoRa tracker and the later LoRa control link fit together</title></svg></div>
+      <div class="proj-diagram"><svg id="sysDiagram" viewBox="0 0 1000 440" role="img" aria-labelledby="sysTitle"><title id="sysTitle">Without antennas three wires join the two boards; later the same messages go over the air</title></svg></div>
+    </section>
+
+    <!-- No antenna yet -->
+    <section class="dz-card proj-card" id="noant">
+      <div class="dz-card-head"><h3>No antenna yet</h3><button type="button" class="info-btn" data-info-title="Why it matters" data-info-body="When a radio sends, its power must go somewhere. With an antenna it leaves as waves. Without one most of it bounces back into the module's last amplifier, which gets hot or sees too much voltage. At 10 mW it may survive, at 1 W probably not. Nobody can promise you either, so the program simply doesn't send. Receiving and reading the settings are harmless." aria-label="Why it matters">i</button></div>
+      <p class="lora-lead">Do these five now. None of them puts anything on the air.</p>
+      <div class="noant">
+        <div><b>1 · Ask the module</b><p>The Parts tester reads its type and settings. It never sends. <a href="settings.html#parts">Open the tester</a></p></div>
+        <div><b>2 · Light, buzzer, screen</b><p>Type <code>try</code>. Each one after the other.</p></div>
+        <div><b>3 · One board alone</b><p>E32 unplugged, one wire from GPIO 23 to GPIO 19. Type <code>loop</code>: 10 of 10 must come back.</p></div>
+        <div><b>4 · Two boards, three wires</b><p>Both E32 unplugged: 23 → 19, 19 → 23, GND → GND. Type <code>cable</code> on both. Text, button, answers and LOST all work, without radio.</p></div>
+        <div><b>5 · Solder both boards</b><p>The E32 sits in a socket, so the wires of 3 and 4 still fit afterwards.</p></div>
+      </div>
+      <ul class="ant-dont">
+        <li><b>May the module have power without an antenna?</b> Yes, with our programs: <b>send</b> and <b>listen</b> keep it in its silent mode, also after a restart.</li>
+        <li><b>Other programs</b> from the internet often send at once. Don't try them before you have antennas.</li>
+        <li><b>The receiver sends too:</b> it answers every message. So both need an antenna, not only the transmitter.</li>
+        <li><b>Antenna arrived?</b> USB out, screw it on, USB in, type <b>antenna yes</b>. Taking it off: type <b>antenna no</b> first.</li>
+      </ul>
     </section>
 
     <!-- My module -->
@@ -84,32 +103,30 @@
       </div>
     </section>
 
-    <!-- Which radio -->
-    <section class="dz-card proj-card" id="radios">
-      <div class="dz-card-head"><h3>Which radio when</h3><button type="button" class="info-btn" data-info-title="Which radio when" data-info-body="Estimates are marked. The speed of the LoRa link depends on the module and must be measured with the range program (type rate). We have not measured the range of either radio." aria-label="Which radio when">i</button></div>
-      <div class="proj-table-wrap"><table class="proj-table lora-cmp">
-        <thead><tr><th></th><th>nRF24 (flies now)</th><th>E32, T20 types</th><th>E32, T27 and T30 types</th></tr></thead>
-        <tbody>
-          <tr><th>Best for</th><td>Flying: fast sticks</td><td colspan="2">Finding the aircraft, far away</td></tr>
-          <tr><th>Band</th><td>2.4 GHz</td><td colspan="2">170, 400, 433, 868, 900 or 915 MHz: see My module</td></tr>
-          <tr><th>Power steps</th><td>Low on the bench, high in flight</td><td>10, 14, 17, 20 dBm (0.1 W)</td><td>From 18 or 21 up to 27 or 30 dBm (1 W)</td></tr>
-          <tr><th>Supply</th><td>3.3 V adapter</td><td>5 V, up to 150 mA</td><td>Its own 5 V, 1 A, and 5.2 V at most</td></tr>
-          <tr><th>Packets a second</th><td>100</td><td colspan="2">Tracker 1 or fewer · control about 20–35 <small>estimate, measure it</small></td></tr>
-          <tr><th>Range</th><td>Shorter</td><td colspan="2">Longer <small>not measured yet</small></td></tr>
-          <tr><th>Disturbed channel</th><td>Hops over 16 channels</td><td colspan="2">One channel, no hopping</td></tr>
-          <tr><th>Telemetry back</th><td>Yes</td><td colspan="2">Tracker only</td></tr>
-          <tr><th>Antenna</th><td>2.4 GHz</td><td colspan="2">For the module's own band, SMA male</td></tr>
-          <tr><th>Talks to the others?</th><td colspan="3">Never. nRF24 to nRF24, and E32 to an E32 on the same MHz.</td></tr>
-        </tbody></table></div>
-    </section>
-
     <!-- Antenna -->
     <section class="dz-card proj-card" id="antenna">
-      <div class="dz-card-head"><h3>Antenna</h3><button type="button" class="info-btn" data-info-title="Antenna rules" data-info-body="The module has a gold SMA-K socket (female). It needs an SMA-MALE antenna for its band (see My module): a pin in the middle and the thread inside the nut. RP-SMA has the pin and hole swapped, and 2.4 GHz Wi-Fi antennas are the wrong length. The shop listing says an 862–930 MHz antenna is included with the module: look in the box, or ask." aria-label="Antenna rules">i</button></div>
+      <div class="dz-card-head"><h3>Antenna</h3></div>
+      <h4 class="proj-h4">What to buy: two of them</h4>
+      <div class="proj-table-wrap"><table class="proj-table ant-shop">
+        <thead><tr><th>Look at</th><th>Right</th><th>Wrong</th></tr></thead>
+        <tbody>
+          <tr><th>Plug</th><td><b>SMA male</b>: a pin in the middle, thread inside the nut</td><td>RP-SMA: same nut, but a hole in the middle. It screws on and makes no contact</td></tr>
+          <tr><th>Band</th><td>The one on your label. 868 and 900 types: 868 MHz, often sold as 868/915</td><td>2.4 GHz (Wi-Fi, nRF24), or 433 on an 868 module</td></tr>
+          <tr><th>Gain</th><td>2 to 3 dBi, a stick of about 5 to 20 cm</td><td>"20 dBi" on a small stick: not believable</td></tr>
+          <tr><th>Ask in the shop</th><td colspan="2">"868 MHz LoRa antenna, SMA male, with the pin." Vector 4's page says one comes with this module: ask for the two that were missing.</td></tr>
+        </tbody></table></div>
+      <h4 class="proj-h4">Until then: a wire, for the table only</h4>
       <div class="lora-ant">
         <div>
-          <p class="lora-lead">No antenna yet? A straight wire works for tests on the table.</p>
-          <p class="hint">Short distance only, lowest power, away from metal. It stands in the middle hole of the socket and must not touch the outside. For flying: a real antenna.</p>
+          <ol class="ant-dont">
+            <li>Only a <b>T20</b> type, on its lowest power. Never a T27, T30 or T33.</li>
+            <li>Take one stiff solid wire that fits the middle hole firmly, about 0.5 to 0.9 mm thick. Don't force it: a thick one ruins the plug.</li>
+            <li>Cut it to the length on the right, measured from the plug's edge. Add the few mm that go into the hole.</li>
+            <li>Put tape or a bit of its insulation where it passes the gold ring. Measure with the multimeter: <b>no contact</b> between wire and ring.</li>
+            <li>Upright, 20 cm away from metal and from you. 1 to 3 m between the boards.</li>
+            <li>Type <b>antenna yes</b>, test for a few minutes, then <b>antenna no</b>.</li>
+          </ol>
+          <p class="hint">This gives the power a way out, but it isn't a matched antenna: there is some risk left, and the range says nothing about the real one. Solder nothing to the gold plug.</p>
         </div>
         <form class="lora-calc" onsubmit="return false" aria-label="Wire length calculator">
           <label for="antMhz">Frequency, MHz</label>
@@ -122,84 +139,21 @@
       </div>
     </section>
 
-    <!-- Range -->
-    <section class="dz-card proj-card" id="range">
-      <div class="dz-card-head"><h3>Range and airtime</h3><span class="pill">estimate, not measured</span><button type="button" class="info-btn" data-info-title="Where these numbers come from" data-info-body="For the E32-900T20D at 868 MHz, not the 433T30D. Theory only: the power you set, about 4 dB lost in two small antennas, the weakest signal a LoRa receiver can read at this speed (calculated: about −128 dBm for the tracker, −119 dBm for control), and the loss on the way, with the echo from the ground. The first number keeps 26 dB in hand (people, bushes, a badly turned antenna), the second 10 dB (open field, everything upright). Hills and houses can cut both to a small part. The walk test (step 2.4) gives you the real number. A long estimated range is no permission to fly out of sight." aria-label="Where these numbers come from">i</button></div>
-      <div class="rc" id="rangeCalc">
-        <form class="lora-calc" onsubmit="return false" aria-label="Range calculator">
-          <label id="rcLinkL">Link</label>
-          <div class="seg" role="group" aria-labelledby="rcLinkL"><button class="seg-btn" type="button" data-rc-link="track">Tracker</button><button class="seg-btn" type="button" data-rc-link="ctl">Control</button></div>
-          <label id="rcDbmL">Power, dBm</label>
-          <div class="seg" role="group" aria-labelledby="rcDbmL"><button class="seg-btn" type="button" data-rc-dbm="10">10</button><button class="seg-btn" type="button" data-rc-dbm="14">14</button><button class="seg-btn" type="button" data-rc-dbm="17">17</button><button class="seg-btn" type="button" data-rc-dbm="20">20</button></div>
-          <label for="rcHeight">Flying height, m</label>
-          <input id="rcHeight" type="number" min="1" max="400" step="1" inputmode="numeric">
-          <div id="rcEveryBox"><label for="rcEvery">One message every … s</label>
-          <input id="rcEvery" type="number" min="1" max="30" step="1" inputmode="numeric"></div>
-          <label for="rcMs">Measured ms per message (optional) <button type="button" class="info-btn" data-info-title="Your measured number" data-info-body="Tracker: the aircraft unit prints it over USB every two seconds: 'one message takes … ms'. Control: type rate in the range program. Leave it empty and you see the shortest time that is possible on paper; the real module takes longer." aria-label="Your measured number">i</button></label>
-          <input id="rcMs" type="number" min="1" max="5000" step="1" inputmode="numeric" placeholder="not measured yet">
-        </form>
-        <div>
-          <div class="rc-out" aria-live="polite">
-            <div class="rc-tile"><h4 id="rcFlyL">In the air</h4><output id="rcFly"></output><p>You hold the ground unit at 1.5 m.</p></div>
-            <div class="rc-tile"><h4>Lying in the grass</h4><output id="rcGrass"></output><p>Antenna 10 cm above the ground: this is the number that counts when you search.</p></div>
-            <div class="rc-tile"><h4>Room for the signal</h4><output id="rcRoom"></output><p id="rcRoomS"></p></div>
-            <div class="rc-tile"><h4 id="rcAirL">Time on the air</h4><output id="rcAir"></output><p id="rcAirS"></p></div>
-          </div>
-          <p class="rc-say" id="rcSay"></p>
-          <p class="hint">Frequency: the one in the antenna box above. Some countries limit the time on the air; we don't know the rule for Ethiopia.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Parts -->
-    <section class="dz-card proj-card" id="parts">
-      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="Two small units: one in the aircraft, one on the ground. The parts for the control link are later and need almost nothing new." aria-label="Parts info">i</button></div>
-      <div class="proj-parts-bar" id="partsBar"></div>
-      <div id="partsList"></div>
-      <p class="proj-total" id="partsTotal"></p>
-    </section>
-
-    <!-- Buying -->
-    <section class="dz-card proj-card" id="buy">
-      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. The second E32 and the antennas come first. Every part links to its Vector 4 page." aria-label="Buying info">i</button></div>
-      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
-      <p class="proj-total" id="buyChecked"></p>
-      <div id="buyList"></div>
-    </section>
-
     <!-- Step-by-step guides -->
     <section class="dz-card proj-card" id="guides">
       <div class="dz-card-head"><h3>Build it, step by step</h3><button type="button" class="info-btn" data-info-title="The guides" data-info-body="Each guide shows one part or one wire at a time in 3D, in the exact hole, and remembers where you stopped. Every wire comes from the schematics below and is checked against them: no hole used twice, no two connections touching. Nobody has built these boards yet, so measure as the steps tell you." aria-label="About the guides">i</button></div>
       <div class="step-guides">
-        <div><b><i>1</i>Try it without soldering</b><p>Both units on a breadboard. Proves that your two radios work and hear each other.</p>
-          <span><button class="btn primary" type="button" data-solder="lair" data-solder-mode="bb">Aircraft unit</button><button class="btn primary" type="button" data-solder="lground" data-solder-mode="bb">Ground unit</button></span></div>
-        <div><b><i>2</i>Solder the two boards</b><p>From the first resistor to the finished unit: in its box, or in the aircraft.</p>
-          <span><button class="btn primary" type="button" data-solder="lair">Aircraft unit</button><button class="btn primary" type="button" data-solder="lground">Ground unit</button></span></div>
-        <div><b><i>3</i>Later: control receiver</b><p>Bench only, never flown. The transmitter side needs no new board: see Wiring.</p>
-          <span><button class="btn" type="button" data-solder="lrx">Solder the receiver</button><a class="btn" href="#wiring">Transmitter wires</a></span></div>
+        <div><b><i>1</i>Breadboard, no soldering</b><p>Needs no antenna. Ends with the wire tests, and waits there until you have antennas.</p>
+          <span><button class="btn primary" type="button" data-solder="lsend" data-solder-mode="bb">Transmitter</button><button class="btn primary" type="button" data-solder="llisten" data-solder-mode="bb">Receiver</button></span></div>
+        <div><b><i>2</i>Solder the two boards</b><p>From the first resistor to the closed box. Also possible before the antennas arrive.</p>
+          <span><button class="btn primary" type="button" data-solder="lsend">Transmitter</button><button class="btn primary" type="button" data-solder="llisten">Receiver</button></span></div>
       </div>
     </section>
 
     <section class="dz-card proj-card" id="steps">
-      <div class="dz-card-head"><h3>Build steps</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Phase 0 comes before any power. Keep the props OFF in phase 3." aria-label="Build steps info">i</button></div>
+      <div class="dz-card-head"><h3>All steps, in order</h3><span class="pill" id="stepsCount"></span><button type="button" class="info-btn" data-info-title="Build steps" data-info-body="Follow in order. Phases 0 and 1 need no antenna." aria-label="Build steps info">i</button></div>
       <div class="proj-parts-bar" id="stepsBar"></div>
       <div id="stepsList"></div>
-    </section>
-
-    <!-- Wiring -->
-    <section class="dz-card proj-card" id="wiring">
-      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="The E32 uses the five pins of the nRF24 on the transmitter board (4, 5, 18, 19, 23), so sticks, switches, light, buzzer and screen keep their pins. One radio per board. All grounds joined. The module's signals are 3.3 V, like the ESP32." aria-label="Wiring info">i</button></div>
-      <div class="proj-two">
-        <div class="proj-figure">
-          <h4 class="proj-h4">Power for each unit</h4>
-          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: aircraft unit from the aircraft 5 V, ground unit from USB, transmitter module from the 3.3 V adapter board</title></svg></div>
-        </div>
-        <div class="proj-figure">
-          <h4 class="proj-h4">E32 pins</h4>
-          <svg id="motorMap" viewBox="0 0 320 300" role="img" aria-labelledby="motTitle"><title id="motTitle">E32 module from above: M0 to GPIO 4, M1 to 5, RXD to 23, TXD to 19, AUX to 18, VCC to 5 V, GND to GND</title></svg>
-        </div>
-      </div>
-      <div id="wiringTables"></div>
     </section>
 
     <!-- Schematics -->
@@ -208,25 +162,30 @@
       <div class="proj-wirekey" id="wireKey"></div>
       <div class="proj-sheets">
         <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-tracker-air.svg" data-title="1 · Tracker, in the aircraft"><img src="project-lora/schematic-tracker-air.svg" alt="Tracker, in the aircraft schematic"><span>1 · Tracker, in the aircraft</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-tracker-air">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-tracker-air">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-air.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-tracker-air">PDF</button></div>
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-transmitter.svg" data-title="1 · Transmitter"><img src="project-lora/schematic-transmitter.svg" alt="Transmitter schematic"><span>1 · Transmitter</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-transmitter">PDF</button></div>
         </div>
         <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-tracker-ground.svg" data-title="2 · Tracker, on the ground"><img src="project-lora/schematic-tracker-ground.svg" alt="Tracker, on the ground schematic"><span>2 · Tracker, on the ground</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-tracker-ground">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-tracker-ground">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-tracker-ground.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-tracker-ground">PDF</button></div>
+          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-receiver.svg" data-title="2 · Receiver"><img src="project-lora/schematic-receiver.svg" alt="Receiver schematic"><span>2 · Receiver</span></button>
+          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-receiver">PDF</button></div>
         </div>
       </div>
-      <h4 class="proj-alt-head">Later: long-range control <small>bench only, never flown</small></h4>
-      <div class="proj-sheets">
-        <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-control-receiver.svg" data-title="3 · Control receiver"><img src="project-lora/schematic-control-receiver.svg" alt="Control receiver schematic"><span>3 · Control receiver</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-control-receiver">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-control-receiver">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-receiver.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-control-receiver">PDF</button></div>
+    </section>
+
+    <!-- Wiring -->
+    <section class="dz-card proj-card" id="wiring">
+      <div class="dz-card-head"><h3>Wiring</h3><button type="button" class="info-btn" data-info-title="Wiring notes" data-info-body="The radio part is the same on both boards. All grounds joined. The module's signals are 3.3 V, like the ESP32." aria-label="Wiring info">i</button></div>
+      <div class="proj-two">
+        <div class="proj-figure">
+          <h4 class="proj-h4">Power, the same on both boards</h4>
+          <div class="proj-diagram"><svg id="powerMap" viewBox="0 0 760 400" role="img" aria-labelledby="pwrTitle"><title id="pwrTitle">Power wiring: USB to the ESP32, its VIN pin to the E32, its 3V3 pin to screen and buzzer</title></svg></div>
         </div>
-        <div class="proj-sheet-card">
-          <button class="proj-sheet" type="button" data-sheet="project-lora/schematic-control-transmitter.svg" data-title="4 · Control transmitter"><img src="project-lora/schematic-control-transmitter.svg" alt="Control transmitter schematic"><span>4 · Control transmitter</span></button>
-          <div class="proj-sheet-actions"><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="svg" data-dl-name="hangarx-lora-control-transmitter">SVG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="png" data-dl-name="hangarx-lora-control-transmitter">PNG</button><button class="btn sm" type="button" data-dl-sheet="project-lora/schematic-control-transmitter.svg" data-dl-fmt="pdf" data-dl-name="hangarx-lora-control-transmitter">PDF</button></div>
+        <div class="proj-figure">
+          <h4 class="proj-h4">E32 pins</h4>
+          <svg id="motorMap" viewBox="0 0 320 300" role="img" aria-labelledby="motTitle"><title id="motTitle">E32 module from above: M0 to GPIO 4, M1 to 5, RXD to 23, TXD to 19, AUX to 18, VCC to VIN, GND to GND</title></svg>
         </div>
       </div>
+      <div id="wiringTables"></div>
     </section>
 
     <!-- 3D -->
@@ -244,9 +203,70 @@
       </div>
     </section>
 
+    <!-- Range -->
+    <section class="dz-card proj-card" id="range">
+      <div class="dz-card-head"><h3>Range and airtime</h3><span class="pill">estimate, not measured</span><button type="button" class="info-btn" data-info-title="Where these numbers come from" data-info-body="Theory only: the power you set, about 4 dB lost in two small antennas, the weakest signal a LoRa receiver can read at this speed, and the loss on the way with the echo from the ground. The first number keeps 26 dB in hand (people, bushes, a badly turned antenna), the second 10 dB (open field, everything upright). Hills and houses can cut both to a small part. Your own walk gives the real number: write it in the notebook." aria-label="Where these numbers come from">i</button></div>
+      <div class="rc" id="rangeCalc">
+        <form class="lora-calc" onsubmit="return false" aria-label="Range calculator">
+          <label id="rcBpsL">Air speed, bit/s</label>
+          <div class="seg" role="group" aria-labelledby="rcBpsL"><button class="seg-btn" type="button" data-rc-bps="300">300</button><button class="seg-btn" type="button" data-rc-bps="2400">2400</button><button class="seg-btn" type="button" data-rc-bps="9600">9600</button><button class="seg-btn" type="button" data-rc-bps="19200">19200</button></div>
+          <label id="rcDbmL">Power, dBm</label>
+          <div class="seg" role="group" aria-labelledby="rcDbmL"><button class="seg-btn" type="button" data-rc-dbm="10">10</button><button class="seg-btn" type="button" data-rc-dbm="14">14</button><button class="seg-btn" type="button" data-rc-dbm="17">17</button><button class="seg-btn" type="button" data-rc-dbm="20">20</button></div>
+          <label for="rcHeight">Transmitter height, m</label>
+          <input id="rcHeight" type="number" min="1" max="400" step="1" inputmode="numeric">
+          <label for="rcEvery">One message every … s</label>
+          <input id="rcEvery" type="number" min="1" max="30" step="1" inputmode="numeric">
+        </form>
+        <div>
+          <div class="rc-out" aria-live="polite">
+            <div class="rc-tile"><h4 id="rcFlyL">Transmitter up</h4><output id="rcFly"></output><p>You hold the receiver at 1.5 m.</p></div>
+            <div class="rc-tile"><h4>Transmitter on the ground</h4><output id="rcGrass"></output><p>Antenna 10 cm up. Compare: height is worth a lot.</p></div>
+            <div class="rc-tile"><h4>Room for the signal</h4><output id="rcRoom"></output><p id="rcRoomS"></p></div>
+            <div class="rc-tile"><h4 id="rcAirL">Time on the air</h4><output id="rcAir"></output><p id="rcAirS"></p></div>
+          </div>
+          <p class="rc-say" id="rcSay"></p>
+          <p class="hint">Frequency: the one in the antenna box above. Some countries limit the time on the air; we don't know the rule for Ethiopia.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Notebook -->
+    <section class="dz-card proj-card" id="log">
+      <div class="dz-card-head"><h3>Notebook</h3><span class="pill" id="logCount"></span><button type="button" class="info-btn" data-info-title="Notebook" data-info-body="One line for every place you stood. The receiver prints a line that starts with RESULT when you type spot or result, or press BOOT: paste it and the percent fills itself in. Everything stays in this browser; Settings → Full backup includes it." aria-label="About the notebook">i</button></div>
+      <form class="log-form" id="logForm">
+        <label>Meters<input id="logM" type="number" min="0" max="100000" step="1" inputmode="numeric"></label>
+        <label>Arrived, %<input id="logPct" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+        <label class="grow">What was different?<input id="logWhat" type="text" maxlength="60" placeholder="behind the house, antenna flat…"></label>
+        <button class="btn primary" type="submit">Add</button>
+        <label class="wide">Or paste the receiver's RESULT line (optional)<input id="logPaste" type="text" autocomplete="off" placeholder="RESULT spot 1: 58 of 60 messages arrived…"></label>
+      </form>
+      <p class="hint" id="logGot" aria-live="polite"></p>
+      <div id="logOut" hidden>
+        <div id="logChart"></div>
+        <div class="proj-table-wrap"><table class="proj-table"><thead><tr><th>Distance</th><th>Arrived</th><th>What</th><th>Settings</th><th></th></tr></thead><tbody id="logRows"></tbody></table></div>
+        <p><button class="btn sm" type="button" id="logCsv">Save as CSV</button></p>
+      </div>
+    </section>
+
+    <!-- Parts -->
+    <section class="dz-card proj-card" id="parts">
+      <div class="dz-card-head"><h3>Parts &amp; visual guide</h3><span class="pill" id="partsCount"></span><button type="button" class="info-btn" data-info-title="Parts & visual guide" data-info-body="A transmitter and a receiver. What is really missing: two antennas and a second ESP32." aria-label="Parts info">i</button></div>
+      <div class="proj-parts-bar" id="partsBar"></div>
+      <div id="partsList"></div>
+      <p class="proj-total" id="partsTotal"></p>
+    </section>
+
+    <!-- Buying -->
+    <section class="dz-card proj-card" id="buy">
+      <div class="dz-card-head"><h3>Buying checklist</h3><span class="pill" id="buyCount"></span><button type="button" class="info-btn" data-info-title="Buying checklist" data-info-body="Tap a part when you have it: it's ticked and struck through. The second ESP32 and the two antennas come first. Every part links to its Vector 4 page." aria-label="Buying info">i</button></div>
+      <div class="proj-parts-bar"><button class="btn sm" type="button" id="buyAll" hidden>Show everything</button><button class="btn sm" type="button" id="buyCopy" hidden>Copy list</button><span class="spacer"></span><button class="btn sm" type="button" id="buyClear">Untick all</button></div>
+      <p class="proj-total" id="buyChecked"></p>
+      <div id="buyList"></div>
+    </section>
+
     <!-- Settings -->
     <section class="dz-card proj-card proj-settings-card" id="settings">
-      <div class="dz-card-head"><h3>Settings to check</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Settings to check" data-info-body="Frequency, pair number and power are typed in the serial monitor (115200) and stay saved in the ESP32. They must be the same on both boards. They can't be changed while armed." aria-label="Settings info">i</button></div>
+      <div class="dz-card-head"><h3>Commands</h3><span class="pill accent-cyan" id="settingsCount"></span><button type="button" class="info-btn" data-info-title="Commands" data-info-body="Typed in the serial monitor (115200). They stay saved in the ESP32, except cable mode: a restart ends it." aria-label="Settings info">i</button></div>
       <div class="proj-parts-bar" id="settingsBar"></div>
       <div class="proj-table-wrap"><table class="proj-table settings-table" id="settingsTable"></table></div>
     </section>
@@ -287,6 +307,7 @@
   <script src="js/lora-types.js"></script>
 <script src="js/lora-antenna.js"></script>
   <script src="js/lora-range.js"></script>
+  <script src="js/lora-log.js"></script>
   <script src="js/project-parts-art.js"></script>
   <script src="js/build-steps.js"></script>
   <script src="js/project.js"></script>

@@ -165,9 +165,9 @@
     const featureCount = st => DEVICES.flatMap(d => d.features).filter(f => f[0] === st).length;
     $('kpis').innerHTML = [
       ['Parts ticked', `${partsDone} / ${mainParts.length}`, 'saved on this device'],
-      ['Build steps done', `${stepsDone} / ${mainSteps.length}`, 'from software to first flights'],
+      ['Build steps done', `${stepsDone} / ${mainSteps.length}`, page?.words?.steps || 'from software to first flights'],
       ['Firmware', page?.firmware || '3 / 3', `${featureCount('sim')} features tested on the laptop`],
-      ['Hardware', partsDone ? 'started' : 'not yet', 'nothing flown yet'],
+      ['Hardware', partsDone ? 'started' : 'not yet', page?.words?.hw || 'nothing flown yet'],
     ].map(([l, v, sub]) => `<div class="kpi"><span class="kpi-label">${l}</span><span class="kpi-value">${v}</span><span class="kpi-sub">${sub}</span></div>`).join('');
     const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
     $('progress').innerHTML = [['Parts', pct(partsDone, mainParts.length)], ['Build', pct(stepsDone, mainSteps.length)]]
@@ -813,10 +813,10 @@
       { id: 'buy',      title: 'Buying Checklist',     sub: 'Tick off as you shop',    icon: '◎', pill: () => $('buyCount')?.textContent || '' },
       { id: 'steps',    title: 'Build Steps',          sub: 'Phases & safety checks',  icon: '▸', pill: () => $('stepsCount')?.textContent || '' },
       { id: 'wiring',   title: 'Wiring Tables',        sub: 'Pin-to-pin connections',  icon: '⇄', pill: () => `${D.WIRING.length} boards` },
-      { id: 'settings', title: 'Settings to Check',    sub: 'Firmware & airframe',     icon: '⚙', pill: () => `${D.SETTINGS.length} items` },
+      { id: 'settings', title: page?.words?.settingsTitle || 'Settings to Check',    sub: page?.words?.settings || 'Firmware & airframe',     icon: '⚙', pill: () => `${D.SETTINGS.length} items` },
       { id: 'trouble',  title: 'Troubleshooting',      sub: 'Symptoms & quick fixes',  icon: '⚡', pill: () => `${D.TROUBLE.length} checks` },
-      { id: 'status',   title: 'What\'s Done',         sub: 'TX, RX & airframe status', icon: '◉', pill: () => `${readyFeats} / ${totalFeats}` },
-      { id: 'roadmap',  title: 'Roadmap',              sub: 'Milestones & flight plan', icon: '◇', pill: () => `${roadDone} / ${ROAD.length}` },
+      { id: 'status',   title: 'What\'s Done',         sub: page?.words?.status || 'TX, RX & airframe status', icon: '◉', pill: () => `${readyFeats} / ${totalFeats}` },
+      { id: 'roadmap',  title: 'Roadmap',              sub: page?.words?.road || 'Milestones & flight plan', icon: '◇', pill: () => `${roadDone} / ${ROAD.length}` },
     ];
     const main = $('projMain'), hero = $('overview');
     if (!main || !hero) return;

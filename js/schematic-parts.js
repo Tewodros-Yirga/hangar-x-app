@@ -651,45 +651,25 @@ function hxRxPlane() {
 const e32Wires = (e, esp, cap, sup, supPin, gnd, gndPin) => [
   W(e, 'M0', esp, '4'), W(e, 'M1', esp, '5'), W(e, 'RXD', esp, '23', 'data'), W(e, 'TXD', esp, '19', 'data'), W(e, 'AUX', esp, '18'),
   W(e, 'VCC', sup, supPin, 'power'), W(e, 'GND', gnd, gndPin, 'ground'), W(cap, '1', e, 'VCC', 'power'), W(cap, '2', e, 'GND', 'ground')];
-const LORA_NOTES = ['PROTOTYPE, not flown. Fit the antenna BEFORE power: sending without one can destroy the module. It needs an SMA MALE 868/915 MHz antenna.',
-  'Pins: M0 4, M1 5, E32 RXD <- 23, E32 TXD -> 19, AUX -> 18. C1 100uF right at the module. E32 VCC 2.3-5.5 V, signals 3.3 V.'];
+const LORA_NOTES = ['Screw the antenna on BEFORE you type "antenna yes": sending without one can destroy the module. SMA MALE, for the band on the module\'s label.',
+  'Pins: M0 4, M1 5, E32 RXD <- 23, E32 TXD -> 19, AUX -> 18. C1 100uF right at the module. E32 VCC 5 V, signals 3.3 V.',
+  'Power: USB (laptop or power bank): the 5 V then comes out of the VIN pin.'];
 function loraSheet(label, title, page, extra, notes) {
   const esp = P('esp32', 62, 32, { label }), e = P('e32', 102, 34), cap = P('capacitor', 100, 26, { label: 'C1', value: '100uF' });
-  const sl = P('rgbled', 118, 62, { label: 'Status light' }), rr = P('resistor', 100, 62, { label: 'R3', value: '330' }), rg = P('resistor', 100, 66, { label: 'R4', value: '330' });
+  const sl = P('rgbled', 118, 62, { label: 'Status light' }), rr = P('resistor', 100, 62, { label: 'R1', value: '330' }), rg = P('resistor', 100, 66, { label: 'R2', value: '330' });
   const parts = [esp, e, cap, sl, rr, rg];
   const wires = [...e32Wires(e, esp, cap, esp, 'VIN', esp, 'GND_2'),
     W(esp, '21', rr, '1'), W(rr, '2', sl, 'R'), W(esp, '22', rg, '1'), W(rg, '2', sl, 'G'), W(sl, 'GND', esp, 'GND_2', 'ground')];
   extra(parts, wires, esp);
-  return { parts, wires, meta: { project: 'Hangar-X LoRa link', title, author: 'Tewodros', page }, notes: [...LORA_NOTES, ...notes] };
+  return { parts, wires, meta: { project: 'Hangar-X LoRa experiment', title, author: 'Tewodros', page }, notes: [...LORA_NOTES, ...notes] };
 }
-const hxLoraAir = () => loraSheet('ESP32 tracker (aircraft)', 'Tracker, in the aircraft', 'Page 1 of 4', (parts, wires, esp) => {
-  const fc = P('custom', 16, 38, { label: 'Flight controller', note: 'TLM = GPIO 4', left: '', right: 'TLM, 5V, GND' }), r = P('resistor', 46, 32, { label: 'R1', value: '1k' });
-  parts.push(fc, r); wires.push(W(fc, 'TLM', r, '1', 'data'), W(r, '2', esp, '34', 'data'), W(fc, '5V', esp, 'VIN', 'power'), W(fc, 'GND', esp, 'GND', 'ground'));
-}, ['Firmware: lora-link, env track_air. TLM joins the flight controller\'s GPIO 4 on ITS side of the receiver\'s diode D1. R1 + input-only pin 34: it can only listen.',
-    'No Hangar-X flight controller? env track_air_gps: GPS TX -> 16, GPS RX -> 17, VCC 3V3 or 5 V as printed on it, GND.']);
-const hxLoraGround = () => loraSheet('ESP32 ground unit', 'Tracker, on the ground', 'Page 2 of 4', (parts, wires, esp) => {
+const hxLoraSend = () => loraSheet('ESP32 LoRa transmitter', 'LoRa transmitter', 'Page 1 of 2', () => {},
+  ['Firmware: lora-link, env send. The button is BOOT on the ESP32 board: nothing to wire.']);
+const hxLoraListen = () => loraSheet('ESP32 LoRa receiver', 'LoRa receiver', 'Page 2 of 2', (parts, wires, esp) => {
   const oled = P('oled', 26, 72, { label: 'OLED' }), buz = P('buzzer', 16, 46, { label: 'Buzzer' }, 180);
   parts.push(oled, buz);
   wires.push(W(oled, 'SDA', esp, '14', 'sda'), W(oled, 'SCL', esp, '15', 'scl'), W(oled, 'VCC', esp, '3V3', 'power'), W(oled, 'GND', esp, 'GND', 'ground'), ...buzzerDriver(parts, buz, esp, '27', esp, '3V3', esp, 'GND'));
-}, ['Firmware: lora-link, env track_ground. Power: USB (laptop or power bank): the 5 V then comes out of the VIN pin.']);
-const hxLoraRx = () => loraSheet('ESP32 LoRa receiver', 'Control receiver', 'Page 3 of 4', (parts, wires, esp) => {
-  const fc = P('custom', 14, 30, { label: 'Flight controller', note: 'PPM = GPIO 34', left: '', right: 'PPM, 5V, GND' }), buz = P('buzzer', 16, 56, { label: 'Buzzer' }, 180);
-  parts.push(fc, buz);
-  wires.push(W(esp, '25', fc, 'PPM'), W(fc, '5V', esp, 'VIN', 'power'), W(fc, 'GND', esp, 'GND', 'ground'), ...buzzerDriver(parts, buz, esp, '27', esp, 'VIN', esp, 'GND'));
-}, ['Firmware: lora-link, env ctl_rx. PPM leaves at 3.3 V: take the 2k resistor (R2) OUT of the flight-controller board, or its GPIO 34 gets only 2.2 V.',
-    'Back to the 5 V Nano receiver: put that 2k back first. No telemetry comes back on this link.']);
-// The transmitter keeps everything except the radio (and the tag reader, which shares the radio's wires)
-function hxLoraTx() {
-  const t = hxTx(), nrf = t.parts.find(p => p.kind === 'nrf24'), esp = t.parts.find(p => p.kind === 'esp32'), adp = t.parts.find(p => p.kind === 'ams1117'), cap = t.parts.find(p => p.props.value === '100uF');
-  const gone = new Set(t.parts.filter(p => ['nrf24', 'rc522', 'finger', 'oled'].includes(p.kind) || p === cap).map(p => p.id));
-  const e = P('e32', 112, 36); cap.x = 116; cap.y = 31; adp.props.label = 'nRF adapter: 3.3 V for the E32';
-  t.parts = [...t.parts.filter(p => !gone.has(p.id)), e, cap];
-  t.wires = [...t.wires.filter(w => !gone.has(w.a.part) && !gone.has(w.b.part)), ...e32Wires(e, esp, cap, adp, 'VOUT', esp, 'GND_2')];
-  t.meta = { project: 'Hangar-X LoRa link', title: 'Control transmitter', author: 'Tewodros', page: 'Page 4 of 4' };
-  t.notes = [...LORA_NOTES, 'Firmware: lora-link, env ctl_tx. The nRF24 transmitter with its radio unplugged; sticks, switches and their calibration stay as they are.',
-    'E32 power: from the nRF24 adapter\'s 3.3 V socket pin. NOT from the 4xAA pack: fresh cells give over 6 V, the E32 takes 5.5 V at most.', 'The screen, fingerprint sensor and tag reader are not used by this program (unplug the tag reader: it shares the radio pins).'];
-  return t;
-}
+}, ['Firmware: lora-link, env listen.']);
 
 // Project Q400 (Dash 8, twin): the plane flight controller with a second ESC on GPIO 19 and a separate 5 V supply
 function hxQ400Fc() {
@@ -751,10 +731,8 @@ export const SCHEMATIC_TEMPLATES = {
   hxtx: { label: 'Hangar-X RC transmitter (ESP32 + nRF24)', build: () => labelNets(hxTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
   hxrx: { label: 'Hangar-X RC receiver (Nano + nRF24), quad and plane', build: () => labelNets(hxRx(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
   hxrxplane: { label: 'Hangar-X RC receiver, PWM outputs (plane without FC)', build: () => labelNets(hxRxPlane(), [['GND', ['arduino_nano', 'GND'], ['arduino_nano', 'GND_2']], ['5V', ['arduino_nano', '5V']]]) },
-  hxlorair: { label: 'LoRa tracker: in the aircraft (ESP32 + E32)', build: () => labelNets(hxLoraAir(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
-  hxloraground: { label: 'LoRa tracker: on the ground (ESP32 + E32)', build: () => labelNets(hxLoraGround(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
-  hxlorarx: { label: 'LoRa control: receiver (ESP32 + E32)', build: () => labelNets(hxLoraRx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
-  hxloratx: { label: 'LoRa control: transmitter (ESP32 + E32)', build: () => labelNets(hxLoraTx(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']]]) },
+  hxlorasend: { label: 'LoRa experiment: transmitter (ESP32 + E32)', build: () => labelNets(hxLoraSend(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
+  hxloralisten: { label: 'LoRa experiment: receiver (ESP32 + E32 + screen)', build: () => labelNets(hxLoraListen(), [['GND', ['esp32', 'GND'], ['esp32', 'GND_2']], ['3V3', ['esp32', '3V3']], ['5V', ['esp32', 'VIN']]]) },
   blank: { label: 'Blank sheet', build: () => ({ parts: [], wires: [], meta: { project: '', title: 'Schematic', author: '', page: 'Page 1 of 1' }, notes: [] }) },
 };
 export const newId = id;

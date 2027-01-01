@@ -866,9 +866,9 @@ function makeBbSteps(board, A) {
   const sup = board.checkRails || (tx ? 'right + rail' : 'left + rail');
   steps.push({ phase: 'Check', title: 'Look before power', view: 'top', frame: 'all',
     text: `USB still unplugged. Check the colored wires against the finished picture (<b>Finished</b> button). With a multimeter on beep: probe the <b>${sup}</b> and the <b>− rail</b>: it must <b>not</b> beep. A wire one row off is the usual mistake.`, done: 'No beep between + and −; every wire in its row.' });
-  if (board.tests) for (const [title, on, text, done] of board.tests) {
+  if (board.tests) for (const [title, on, text, done, extra] of board.tests) {
     const part = P(on), hs = part?.pins.map(p => p.hole);
-    steps.push({ phase: 'Test', title, view: 'top', frame: on && !part ? 'off' : 'all', ...(on && !part ? { off: on } : {}), ...(hs ? { holes: hs, focus: hs } : {}), text, done });
+    steps.push({ phase: 'Test', title, view: 'top', frame: on && !part ? 'off' : 'all', ...(on && !part ? { off: on } : {}), ...(hs ? { holes: hs, focus: hs } : {}), text, done, ...extra });
   } else if (tx) {
     steps.push({ phase: 'Test', title: 'Upload and start', view: 'top', frame: 'all',
       text: 'Plug USB into the ESP32. Upload <b>rc-link-new</b>, environment <b>tx</b> (PlatformIO on the Mac)' + (board.led === 'ca' ? ', with <b>STATUS_LED_COMMON_ANODE</b> set to <b>1</b> in include/status_led.h' : '') + ', then open the serial monitor at <b>115200</b>. You should hear the power-on chirp (3 quick rising beeps).', done: 'Serial shows <b>Hangar-X transmitter ready</b>.' });
@@ -1390,7 +1390,7 @@ function createUi() {
     <div class="sg-bar">
       <b class="sg-title" id="sgTitle">Solder it step by step</b>
       <div class="seg sg-modes" id="sgModes" title="Solder a perfboard, or plug everything into a breadboard first (no soldering) to test the parts"><button type="button" class="seg-btn" data-mode="pb">Perfboard</button><button type="button" class="seg-btn" data-mode="bb">Breadboard</button></div>
-      <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button><button type="button" class="seg-btn" data-board="fc">Quad FC</button><button type="button" class="seg-btn" data-board="pfc">Plane FC</button><button type="button" class="seg-btn" data-board="lair">Aircraft unit</button><button type="button" class="seg-btn" data-board="lground">Ground unit</button><button type="button" class="seg-btn" data-board="lrx">Control receiver</button></div>
+      <div class="seg sg-boards"><button type="button" class="seg-btn" data-board="tx">Transmitter</button><button type="button" class="seg-btn" data-board="rx">Receiver</button><button type="button" class="seg-btn" data-board="fc">Quad FC</button><button type="button" class="seg-btn" data-board="pfc">Plane FC</button><button type="button" class="seg-btn" data-board="lsend">LoRa transmitter</button><button type="button" class="seg-btn" data-board="llisten">LoRa receiver</button></div>
       <span class="sg-check" id="sgCheck"></span>
       <span class="spacer"></span>
       <button type="button" class="btn sm" id="sgFlip" title="Flip the board (F)">Flip ⟲</button>
@@ -1432,7 +1432,7 @@ function createUi() {
 
   let board, A, G, steps, idx = 0, boardKey = 'tx', espGap = loadState().espGap || 9, led = loadState().led === 'ca' ? 'ca' : 'cc', finished = false;
   let mode = loadState().mode === 'bb' ? 'bb' : 'pb', bbMode = false, e32 = loadState().e32 === 'r' ? 'r' : 'l';
-  const hasBb = () => ['tx', 'rx', 'lair', 'lground'].includes(boardKey), lora = () => LORA_KEYS.includes(boardKey);
+  const hasBb = () => ['tx', 'rx', 'lsend', 'llisten'].includes(boardKey), lora = () => LORA_KEYS.includes(boardKey);
   const twinFc = () => boardKey === 'pfc' && craft === 'q400';
   const progKey = () => (bbMode ? `bb-${boardKey}` : twinFc() ? 'pfc-q400' : boardKey);
   const OFF_PHASES = ['Harness', 'Finish', 'Off-board', 'Check', 'Test'];
@@ -1598,6 +1598,21 @@ function createUi() {
     if (!busy) { const a = anim; anim = null; if (steps[idx].asm?.wires && a.moved) mount.show(steps[idx].asm.ids, true); }   // wires to the settled parts
   }
 
+  // LoRa boards: the radio is out, in without antenna, or complete, and the test wires of "loop" and "cable"
+  function loraExtras(st, all) {
+    const u2 = board.parts.find(p => p.ref === 'U2'), o = bbMode ? partObjs.get('U2') : modules[1], radio = all ? 'full' : st.radio || 'bare';
+    if (radio === 'none') o.visible = false;
+    o.traverse(x => { if (x.userData.antenna) x.visible = radio === 'full'; });
+    if (!st.jump) return;
+    const used = new Set(A.links.flatMap(l => [l.a.hole, l.b.hole])); board.parts.forEach(p => p !== u2 && (p.pins || []).forEach(q => used.add(q.hole)));
+    const at = n => { const h = u2.pins.find(p => p.n === n).hole, free = bbMode && ['h', 'i', 'f', 'g'].map(c => c + h.slice(1)).find(x => !used.has(x)); return G.pos(free || h).clone().setY(TOP + (bbMode ? 0 : 8)); };
+    const wire = (a, b, col) => { const m = a.clone().add(b).multiplyScalar(0.5); m.y = Math.max(a.y, b.y) + 12; const t = tube([a, a.clone().add(new THREE.Vector3(0, 7, 0)), m, b.clone().add(new THREE.Vector3(0, 7, 0)), b], 0.7, std(col, 0.5)); t.castShadow = true; marks.add(t); };
+    const tag = (t, p, dy) => { const l = textSprite(t, { size: 2.6 }); l.position.set(p.x, p.y + dy, p.z); marks.add(l); };
+    if (st.jump === 'loop') { const a = at('RXD'), b = at('TXD'); wire(a, b, 0xf1ab15); tag('GPIO 23 to GPIO 19', a, 19); return; }
+    [['RXD', 'GPIO 23 → GPIO 19 over there', 0xf1ab15], ['TXD', 'GPIO 19 → GPIO 23 over there', 0xeeeeee], ['GND', 'GND → GND', 0x2b2e35]].forEach(([n, t, col], i) => {
+      const a = at(n), b = bbMode ? new THREE.Vector3(a.x + 52, TOP, a.z - 14 + i * 14) : new THREE.Vector3(a.x + (i - 1) * 14, TOP, a.z - 62); wire(a, b, col); tag(t, b, 4 + i * 4); });
+  }
+
   // ---------- step display
   const placedUpTo = i => { const s = new Set(); for (let k = 0; k <= i; k++) if (steps[k].place) s.add(steps[k].place); return s; };
   function apply() {
@@ -1647,6 +1662,7 @@ function createUi() {
         }
       });
     }
+    if (board.lora) loraExtras(showAll ? {} : st, showAll);
     flipTo = (showAll ? 0 : st.view === 'bottom') ? 1 : 0;
     syncLabels();
     // card
@@ -1875,7 +1891,7 @@ export function checkLayouts(gap = 9, led = 'cc') {
   return [...[txBoard(gap), rxBoard(), fcBoard(gap), planeFcBoard(gap), planeFcBoard(gap, true)].map(b => row(b.template === 'hxq400fc' ? 'pfc-q400' : b.key, analyse(withLed(normBoard(b), led)))),
     ...[bbTxBoard(gap), bbRxBoard()].map(b => row(`bb-${b.key}`, bbAnalyse(withLed(b, led)))),
     ...['l', 'r'].flatMap(d => [...LORA_KEYS.map(k => row(`${k}-${d}`, analyse(withLed(normBoard(loraBoard(KIT, k, gap, d)), led)))),
-      ...['lair', 'lground'].map(k => row(`bb-${k}-${d}`, bbAnalyse(withLed(loraBreadboard(KIT, k, gap, d), led))))])];
+      ...['lsend', 'llisten'].map(k => row(`bb-${k}-${d}`, bbAnalyse(withLed(loraBreadboard(KIT, k, gap, d), led))))])];
 }
 
 // The finished board as one model (mm, board centre = origin, row 1 towards -z), for the

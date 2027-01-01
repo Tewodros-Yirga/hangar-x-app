@@ -100,7 +100,7 @@ After that, Hangar-X opens **full screen from your home screen** and **works off
 
 **Range test** (Live, under the signal): stand beside the aircraft, press Start, walk away. You get the link for every distance, from the phone's GPS. Until the first arming the nRF24 radios run at low power, so the real range is longer.
 
-**The LoRa tracker:** the ground unit shows up as **HangarX-TRK** in the same place (**Aircraft (Bluetooth)**). You get the map, height, battery and signal; it sends no attitude.
+**The LoRa tracker** (older aircraft programs in `lora-link`, not the LoRa project): the ground unit shows up as **HangarX-TRK** in the same place (**Aircraft (Bluetooth)**). You get the map, height, battery and signal; it sends no attitude.
 
 **Find my aircraft** (Live, under the map): distance and an arrow to the last place a real aircraft was seen, over the transmitter or the tracker. The position is kept in this browser, also after the signal is gone. Needs location allowed; the arrow follows your phone's compass.
 

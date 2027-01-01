@@ -129,35 +129,24 @@ const HX_BOM = (() => {
   ] };
   const PLANEFC = { key: 'pfc', title: 'Plane flight controller and sensors', items: fcItems('c') };
 
-  // ------------------------------------------- LoRa long-range link (lora-link/)
+  // ------------------------------------------- LoRa experiment (lora-link/)
   const E32 = (id, pid, have, note) => ({ id, pid, name: 'E32-900T20D LoRa module (EBYTE, SX1276, 862–930 MHz, UART)', n: 1, need: 'req', shop: [['lora-e32-transmitter-receiver-module', 1]], have, sch: ['e32*1'], note,
     ask: 'E32-900T20D: "900" is the band, "20" the power (20 dBm), "D" the type with pins. The programs work with any E32 with a T in its name, but both must have the same band. Not E32-…M…, E22 or E220.' });
   const ANT = (id, pid) => ({ id, pid, name: 'Antenna 868/915 MHz with SMA-MALE plug', n: 1, need: 'req', shop: [], local: 'yours came without. Vector 4\'s page says an 862–930 MHz antenna comes with the module, so ask them for it. We saw no separate one in their shop. Other shops: "868 MHz antenna, SMA male". Another band on your label? Then an antenna for that one',
     ask: 'Is it for the band on your module\'s label (900 and 868: 868 MHz, 433: 433 MHz)? Is there a pin in the middle of the plug? The short black ones for Wi-Fi are the wrong band.',
     note: 'Never transmit without it: the power goes back into the module and can damage it, most of all at 1 W (T30 types). SMA male = a pin in the middle and the thread INSIDE the nut. Not an RP-SMA one, and not a 2.4 GHz Wi-Fi or nRF24 antenna: they look the same.' });
   const LCAP = (id, pid) => ({ id, pid, name: 'Capacitor 100 µF electrolytic (10 V or more)', n: 1, need: 'req', shop: [['electrolytic-capacitor', 1, '100 µF']], have: 'Check your box: two are already planned for the nRF24 radios.', sch: ['capacitor:100uF*1'], note: 'Right at the module, across VCC and GND. The long leg is +. For a T27 or T30 type take 470 µF: it can draw up to 750 mA.' });
-  const LAIR = { key: 'lair', title: 'LoRa: unit in the aircraft (tracker)', items: [
+  const LSEND = { key: 'lsend', title: 'LoRa transmitter', items: [
     E32('la-e32', 'la-e32', 'yes', 'You have two. Test both with the parts tester: that works without an antenna. They only talk to each other, never to an nRF24.'), ANT('la-ant', 'la-ant'),
-    { id: 'la-esp32', pid: 'la-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, aircraft)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], have: 'The one you have is meant for the transmitter. You can borrow it for the bench test.', mass: 10, sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
-    LCAP('la-cap', 'la-cap'),
-    { id: 'la-tap', pid: 'la-tap', name: 'Resistor 1 kΩ (telemetry tap)', n: 1, need: 'req', shop: [['resistor', 1, '1 kΩ']], have: 'yes', sch: ['resistor:1k*1'], note: 'Between the flight controller\'s GPIO 4 and this ESP32\'s GPIO 34. It only listens, so a fault here can\'t stop the normal telemetry.' },
-    LED('la-led', 'la-led', 'LoRa, aircraft', 'yes'),
+    { id: 'la-esp32', pid: 'la-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa transmitter)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], have: 'You have one, planned for the RC transmitter. Borrow it: everything up to the loop test needs only one.', sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
+    LCAP('la-cap', 'la-cap'), LED('la-led', 'la-led', 'LoRa transmitter', 'yes'),
   ] };
-  const LGROUND = { key: 'lground', title: 'LoRa: unit on the ground', items: [
+  const LLISTEN = { key: 'llisten', title: 'LoRa receiver', items: [
     E32('lg-e32', 'lg-e32', 'yes', 'Your second one.'), ANT('lg-ant', 'lg-ant'),
-    { id: 'lg-esp32', pid: 'lg-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa, ground)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], sch: ['esp32*1'], ask: '30 pins, WROOM module.' },
+    { id: 'lg-esp32', pid: 'lg-esp', name: 'ESP32 DevKit V1, 30-pin (LoRa receiver)', n: 1, need: 'req', shop: [['esp32-wroom-wifi-board', 1]], sch: ['esp32*1'], ask: '30 pins, WROOM module.', note: 'The one part besides antennas that is really missing: two radios need two ESP32.' },
     LCAP('lg-cap', 'lg-cap'),
-    OLED('lg-oled', 'lg-oled', 'LoRa, ground', 'You have two: one is for the transmitter, the other is free until the flight controller is built.'),
-    BUZ('lg-buzzer', 'lg-buzz', 'LoRa, ground', '5 V'), NPN('lg-npn', 'lg-npn', 'LoRa, ground', 'GPIO 27'), LED('lg-led', 'lg-led', 'LoRa, ground', 'yes'),
-  ] };
-  const LRX = { key: 'lrx', title: 'LoRa control link: receiver (later, after the tracker works)', items: [
-    { id: 'lr-unit', pid: 'lr-unit', name: 'The aircraft unit above, with another program and one wire moved', n: 1, need: 'opt', shop: [], local: 'nothing to buy', sch: ['esp32*1', 'e32*1', 'capacitor:100uF*1', 'rgbled*1', 'resistor:330*2'], note: 'It takes the place of the nRF24 receiver. On the flight controller, take the 2 kΩ of the PPM divider out: this receiver already gives 3.3 V.' },
-    BUZ('lr-buzzer', 'lr-buzz', 'LoRa receiver, lost-model alarm', '5 V'), NPN('lr-npn', 'lr-npn', 'LoRa receiver', 'GPIO 27'),
-  ] };
-  const LTX = { key: 'ltx', title: 'LoRa control link: transmitter (later, after the tracker works)', items: [
-    { id: 'lt-tx', pid: 'lt-tx', name: 'Your nRF24 transmitter, finished and calibrated', n: 1, need: 'opt', shop: [], local: 'Project-Q, phase 1',
-      sch: ['esp32*1', 'ams1117*1', 'thumbstick*2', 'switch*2', 'switch3*2', 'rgbled*1', 'resistor:330*2', 'buzzer*1', 'aapack*1', 'resistor:220k*1', 'resistor:100k*5', 'capacitor:100nF*1', 'npn*1', 'resistor:1k*5', 'resistor:470*4'], note: 'Sticks, switches and battery stay as they are. Only the radio is swapped, on the same five pins.' },
-    { id: 'lt-e32', pid: 'lt-e32', name: 'E32, antenna and 100 µF from the ground unit', n: 1, need: 'opt', shop: [], local: 'nothing to buy', sch: ['e32*1', 'capacitor:100uF*1'], note: 'In place of the nRF24, powered by the same 3.3 V adapter board.' },
+    OLED('lg-oled', 'lg-oled', 'LoRa receiver', 'You have two: one is for the RC transmitter, the other is free for this.'),
+    BUZ('lg-buzzer', 'lg-buzz', 'LoRa receiver', '5 V'), NPN('lg-npn', 'lg-npn', 'LoRa receiver', 'GPIO 27'), LED('lg-led', 'lg-led', 'LoRa receiver', 'yes'),
   ] };
 
   // ---------------------------------------------------------- Q400 twin airframe
@@ -194,11 +183,11 @@ const HX_BOM = (() => {
     { id: 't-pc', pid: 'pc', name: 'Windows PC with VS Code + PlatformIO (uploads the Nano)', n: 1, need: 'tool', shop: [], have: 'yes', local: '' },
   ] };
 
-  const DEVICES = { tx: TX, rx: RX, shared: SHARED, quad: QUAD, fc: QUADFC, plane: PLANE, pfc: PLANEFC, q400: Q400, tools: TOOLS, lair: LAIR, lground: LGROUND, lrx: LRX, ltx: LTX };
-  const PROJECT = { q: ['tx', 'rx', 'shared', 'quad', 'fc', 'tools'], c: ['tx', 'rx', 'shared', 'plane', 'pfc', 'tools'], q400: ['tx', 'rx', 'shared', 'q400', 'pfc', 'tools'], lora: ['lair', 'lground', 'lrx', 'ltx', 'tools'] };
+  const DEVICES = { tx: TX, rx: RX, shared: SHARED, quad: QUAD, fc: QUADFC, plane: PLANE, pfc: PLANEFC, q400: Q400, tools: TOOLS, lsend: LSEND, llisten: LLISTEN };
+  const PROJECT = { q: ['tx', 'rx', 'shared', 'quad', 'fc', 'tools'], c: ['tx', 'rx', 'shared', 'plane', 'pfc', 'tools'], q400: ['tx', 'rx', 'shared', 'q400', 'pfc', 'tools'], lora: ['lsend', 'llisten', 'tools'] };
   // schematic -> the lists that must cover it
   const SCHEMATICS = { hxtx: ['tx'], hxrx: ['rx'], hxfc: ['quad', 'fc'], hxplanefc: ['plane', 'pfc'], hxq400fc: ['q400', 'pfc'],
-    hxlorair: ['lair'], hxloraground: ['lground'], hxlorarx: ['lrx'], hxloratx: ['ltx'] };
+    hxlorasend: ['lsend'], hxloralisten: ['llisten'] };
 
   const shop = () => (typeof HX_SHOP !== 'undefined' ? HX_SHOP : globalThis.HX_SHOP);
   const url = slug => shop().base + slug + '/';

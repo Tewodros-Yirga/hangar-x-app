@@ -10,6 +10,7 @@ window.Uploader = (() => {
     rx_pwm: ['PROPELLER OFF, flight battery unplugged.', 'Nothing connected to D0 and D1.'],
     'fc-quad': ['PROPS OFF.', 'Flight battery unplugged.'], 'fc-plane': ['PROPELLER OFF.', 'Flight battery unplugged.'],
     tester: ['No aircraft or battery connected.'],
+    'lora-send': ['Nothing to fear without an antenna: it stays silent until you type  antenna yes.'], 'lora-listen': ['Nothing to fear without an antenna: it stays silent until you type  antenna yes.'],
     'lora-range': ['Antenna screwed onto the LoRa module.'], 'lora-ground': ['Antenna screwed onto the LoRa module.'],
     'lora-air': ['Antenna screwed onto the LoRa module.', 'Flight battery unplugged.'],
     'lora-tx': ['Antenna screwed onto the LoRa module.', 'Power switch OFF: USB powers the board.'], 'lora-rx': ['PROPS OFF.', 'Antenna screwed onto the LoRa module.', 'Flight battery unplugged.'],
@@ -31,7 +32,7 @@ window.Uploader = (() => {
     return p;
   }
 
-  const NAMES = { tx: 'transmitter', rx_ppm: 'receiver', rx_pwm: 'receiver without flight controller', 'fc-quad': 'quad flight controller', 'fc-plane': 'plane flight controller', tester: 'parts tester', 'lora-range': 'LoRa range test', 'lora-air': 'LoRa tracker, aircraft', 'lora-ground': 'LoRa tracker, ground', 'lora-tx': 'LoRa transmitter', 'lora-rx': 'LoRa receiver' };
+  const NAMES = { tx: 'transmitter', rx_ppm: 'receiver', rx_pwm: 'receiver without flight controller', 'fc-quad': 'quad flight controller', 'fc-plane': 'plane flight controller', tester: 'parts tester', 'lora-send': 'LoRa transmitter', 'lora-listen': 'LoRa receiver', 'lora-range': 'LoRa range test', 'lora-air': 'LoRa tracker, aircraft', 'lora-ground': 'LoRa tracker, ground', 'lora-tx': 'LoRa stick transmitter', 'lora-rx': 'LoRa stick receiver' };
   const PROTOCOL = 7;                              // RC_PROTOCOL_CURRENT in rc_link.h (tools/check-parts.mjs compares them)
   // "Hangar-X id=tx protocol=7 version=1a2b3c4": every program says this when it starts (hx_id.h)
   function readHello(text) {
