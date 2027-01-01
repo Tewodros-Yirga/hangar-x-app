@@ -27,6 +27,8 @@ export function build(k, propTex) {
   let zc = I.spec.heli ? 0 : all.max.z - a.len * 0.47; m.g.position.z -= zc; root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), eyeOf = o => { o.updateWorldMatrix(true, false); return o.getWorldPosition(v).applyMatrix4(inv).clone().divideScalar(S); };
   let eye = m.seat ? eyeOf(m.seat.eye) : null; if (!eye) eye = new THREE.Vector3(0, a.id === 'flyer' ? 1.35 : a.height ? a.height * 0.62 : 1.6, a.id === 'sr71' ? a.len * 0.33 : a.id === 'si2' ? 6.2 : 1.2).divideScalar(S);
+  // how far the pilot looks down at rest: far enough to read the whole panel, never so far that the horizon is lost
+  let look = 0.12; if (m.seat) m.g.traverse(o => { if (o.name !== 'Instrument panel' || o.userData.live?.hud) return; box.setFromObject(o); const e = m.seat.eye.getWorldPosition(new THREE.Vector3()), a2 = Math.atan2(e.y - box.min.y, box.min.z - e.z) - 0.5; look = Math.max(look, Math.min(0.25, a2)); });
   // turning parts: propellers and rotors blur into a disc, fans just turn
   const turn = m.spin.map(([o, axis, sp], i) => {
     o.updateWorldMatrix(true, true); box.setFromObject(o); const c = o.getWorldPosition(v), far = k => Math.max(box.max[k] - c[k], c[k] - box.min[k]), r = Math.max(axis === 'x' ? 0 : far('x'), axis === 'y' ? far('z') : far('y')), prop = axis === 'z' && Math.abs(sp) > 1, rotor = axis === 'y', blades = [], fade = prop || rotor; let disc = null;
@@ -45,7 +47,7 @@ export function build(k, propTex) {
   const spec = I.spec, heli = spec.heli, moving = [...m.spin.map(x => x[0]), ...m.gear, ...hands.map(h => h.o)]; let at = 0, cap = 0, was = null, trend = 0; const hudOn = panels.some(p => p.hud);
   m.g.traverse(o => { if (o.isMesh && o.material?.color) o.userData.partName ||= a.name; });
   m.g.traverse(o => { for (const q of [].concat(o.material || [])) for (const k of ['map', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap']) if (q[k] && q[k] !== propTex) q[k].userData.shared = false; });   // its pictures are its own: they go when it goes
-  return { root, eye, moving, info: I, seat: m.seat, box: all, heli,
+  return { root, eye, look, moving, info: I, seat: m.seat, box: all, heli,
     animate(st, dt, inside, dead) {
       cap = 0.3 * Math.PI / Math.max(1 / 240, dt); const n = turn.filter(t => t.prop).length || 1; let pi = 0;
       for (const t of turn) {

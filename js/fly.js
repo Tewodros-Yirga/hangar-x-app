@@ -2387,7 +2387,7 @@ function draw3d(dtS) {
     else if (aircraft > 0) _vEye.set(CK_EYE[aircraft][0] / 100, CK_EYE[aircraft][1] / 100, CK_EYE[aircraft][2] / 100);   // the left seat
     else _vEye.set(0, 0.125, 0.155);
     cockpitShake(_vEye, y, dtS);
-    const headAz = -camOff.az, headEl = -camOff.el - (aircraft !== 0 ? (big() ? 0.12 : 0.2) : 0);   // a pilot looks a little down: panel + horizon
+    const headAz = -camOff.az, headEl = -camOff.el - (aircraft !== 0 ? (bigModel ? bigModel.look : 0.2) : 0);   // a pilot looks a little down: panel + horizon
     _vLook.set(_vEye.x + Math.sin(headAz) * Math.cos(headEl) * 12, _vEye.y + Math.sin(headEl) * 12 - (aircraft === 0 ? 0.04 : 0.0), _vEye.z + Math.cos(headAz) * Math.cos(headEl) * 12);
     _vEye.applyQuaternion(quad.quaternion).add(quad.position);
     _vLook.applyQuaternion(quad.quaternion).add(quad.position);

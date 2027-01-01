@@ -14,7 +14,7 @@ export function pad(w, h, d) {
 }
 
 // ---- instrument panel, drawn once per style
-const GLASS = ['sf50', 'pc12', 'kingair', 'f16', 'h125', 'h145', 'uh60', 'da40', 'da42', 'sr22', 'rv7', 'rv8', 'rv12', 'zodiac'], FEW = ['j3', 'aircamper', 'vp1', 'kitfox', 'ch701', 'cricri', 'bd5', 'quickie', 'rv3', 'sonex', 'varieze', 'ask21', 'discus', 'spirit', 'an2'], OLD = ['spitfire', 'p51'];
+const GLASS = ['sf50', 'pc12', 'kingair', 'f16', 'h125', 'h145', 'uh60', 'da40', 'da42', 'sr22', 'rv7', 'rv8', 'rv12', 'zodiac'], FEW = ['si2', 'j3', 'aircamper', 'vp1', 'kitfox', 'ch701', 'cricri', 'bd5', 'quickie', 'rv3', 'sonex', 'varieze', 'ask21', 'discus', 'spirit', 'an2'], OLD = ['sr71', 'spitfire', 'p51'];
 // v = live values from the Sim ({ kt, ft, hdg, roll, pitch, vs (ft/min), pow 0..1, fuel %, vmax kt, home (deg, relative) }); without them a parked picture
 let rec = null;   // while set: where the dials and screens of a panel are (for the raised frames around them)
 function dial(q, x, y, r, kind, v) {
@@ -88,7 +88,7 @@ export function cabin(g, c) {
   const H = Math.min(0.42, top - floor - 0.06), face = new THREE.MeshStandardMaterial({ map: panelMap(id, c.side), roughness: 0.5, metalness: 0.1 }), at = []; rec = at; panelMap(id, c.side, null, canvas(1024, 400)); rec = null;
   if (c.heli && ['uh60', 'ch47', 'mi26', 'h145'].includes(id)) {   // two-pilot helicopters: screens across the whole width, low enough to see over
     const pw = Math.min(hw * 1.9, 1.9), ph = pw * 320 / 1536, t = texture(deckMap(), true), fm = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.5 }), m = mesh(g, new THREE.PlaneGeometry(pw, ph), fm, 0, top - 0.05 - ph / 2, zp, 0.1, PI); m.name = 'Instrument panel'; m.userData.live = { w: 1536, h: 320, draw: (k, v) => deckMap(v, k) };
-    mesh(g, pad(pw * 1.02, ph + 0.08, 0.14), M.blk, 0, top - 0.05 - ph / 2, zp + 0.105); { const q = []; rec = q; deckMap(); rec = null; frames(g, q, 1536, 320, pw / 2, ph, top - 0.05, zp - 0.012); } mesh(g, pad(pw * 1.04, 0.06, 0.26), M.blk, 0, top - 0.02, zp + 0.02); mesh(g, pad(0.26, Math.max(0.1, top - ph - floor), 0.2), M.blk, 0, (top - ph + floor) / 2, zp + 0.05); mesh(g, pad(0.28, 0.24, 0.9), M.blk, 0, floor + 0.12, zp - 0.5);
+    mesh(g, pad(pw * 1.02, ph + 0.08, 0.14), M.blk, 0, top - 0.05 - ph / 2, zp + 0.105); { const q = []; rec = q; deckMap(); rec = null; frames(g, q, 1536, 320, pw / 2, ph, top - 0.05, zp - 0.012); } mesh(g, pad(pw * 1.04, 0.05, 0.2), M.blk, 0, top - 0.005, zp + 0.055); mesh(g, pad(0.26, Math.max(0.1, top - ph - floor), 0.2), M.blk, 0, (top - ph + floor) / 2, zp + 0.05); mesh(g, pad(0.28, 0.24, 0.9), M.blk, 0, floor + 0.12, zp - 0.5);
   } else if (c.heli) {   // a narrow console between the pilots: they must see down past it
     const pw = Math.min(0.62, W * 0.42), ph = pw * 0.5, m = mesh(g, new THREE.PlaneGeometry(pw, ph), face, 0, top - ph / 2, zp, 0.12, PI); m.name = 'Instrument panel'; m.userData.live = { w: 1024, h: 400, draw: (k, v) => panelMap(id, c.side, v, k) };
     mesh(g, pad(pw * 1.1, ph * 1.12, 0.16), M.blk, 0, top - ph / 2, zp + 0.125); mesh(g, pad(pw * 1.12, 0.03, 0.17), M.blk, 0, top + 0.014, zp - 0.005); frames(g, at, 1024, 400, pw / 2, ph, top, zp - 0.012, 1, false); let y0 = floor; while (y0 < top - ph - 0.05 && c.half(zp + 0.16, y0) < pw * 0.21 + 0.05) y0 += 0.02; mesh(g, pad(pw * 0.42, Math.max(0.1, top - ph - y0 + 0.08), 0.2), M.blk, 0, (top - ph + y0 + 0.08) / 2, zp + 0.05); mesh(g, pad(0.2, 0.2, 0.7), M.blk, 0, floor + 0.1, zp - 0.45);
