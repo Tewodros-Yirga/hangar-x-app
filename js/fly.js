@@ -1261,10 +1261,10 @@ function setupLife(kind) {
   const sp = quad.position.clone(), sr = quad.rotation.clone(), sc = quad.scale.x; quad.scale.setScalar(1);
   quad.position.set(0, 0, 0); quad.rotation.set(0, 0, 0); quad.updateMatrixWorld(true);
   const shown = o => { for (let q = o; q && q !== quad; q = q.parent) if (!q.visible || q.userData.helper) return false; return true; };
-  let L = null, R = null, T = null, minZ = Infinity, maxZ = -Infinity;
+  let L = null, R = null, T = null, F = null, minZ = Infinity, maxZ = -Infinity;
   body.traverse(o => {
     if (!o.isMesh || o.isSprite || !shown(o)) return;   // (the cockpit is hidden here)
-    if (kind < 0) for (let q = o; q; q = q.parent) if (q.userData.ctrl || bigModel?.moving.includes(q)) return;   // (not on the turning rotor)
+    if (kind < 0 || bigModel) for (let q = o; q; q = q.parent) if (q.userData.ctrl || bigModel?.moving.includes(q)) return;   // (not on the turning rotor, nor on the propeller's blur disc: it is far wider than it looks)
     // reflections: glass and metal pick up the sky more
     for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial) m.envMapIntensity = m.roughness < 0.15 ? 1.8 : m.metalness > 0.6 ? 1.3 : 0.9;
     const p = o.geometry.attributes.position; if (!p) return;
@@ -1273,6 +1273,7 @@ function setupLife(kind) {
       if (!L || _lv.x > L.x) L = _lv.clone();
       if (!R || _lv.x < R.x) R = _lv.clone();
       if (!T || _lv.y > T.y) T = _lv.clone();
+      if (kind < 0 && _lv.z < -0.3 && (!F || _lv.y > F.y)) F = _lv.clone();   // a helicopter carries its beacon on the tail fin
       if (_lv.z < minZ) minZ = _lv.z; if (_lv.z > maxZ) maxZ = _lv.z;
     }
   });
@@ -1280,8 +1281,8 @@ function setupLife(kind) {
     const red = navLight(0xff2a2a, 0.22), green = navLight(0x2bff6a, 0.22);   // left wingtip red, right green (RIGHT = -x)
     red.position.copy(L).x += 0.01; green.position.copy(R).x -= 0.01;
     lights.nav.push(red, green);
-    for (const p of [L, R]) { const s = navLight(0xffffff, 0.7); s.position.copy(p).x += Math.sign(p.x) * 0.015; s.position.z -= 0.02; lights.strobes.push(s); }
-    lights.beacon = navLight(0xff3b2a, 0.35); lights.beacon.position.copy(T).y += 0.01;
+    for (const p of [L, R]) { const s = navLight(0xffffff, big() ? 0.7 * Math.min(1, 4.5 / Math.min(14, FULL[aircraft].S)) : 0.7); s.position.copy(p).x += Math.sign(p.x) * 0.015; s.position.z -= 0.02; lights.strobes.push(s); }
+    lights.beacon = navLight(0xff3b2a, 0.35); lights.beacon.position.copy(F || T).y += 0.01;
     blobSize.w = Math.abs(L.x - R.x) * 0.9; blobSize.l = (maxZ - minZ) * 0.9;
   } else {
     hubs.forEach(hb => {

@@ -29,10 +29,10 @@ export function build(k, propTex) {
   let eye = m.seat ? eyeOf(m.seat.eye) : null; if (!eye) eye = new THREE.Vector3(0, a.id === 'flyer' ? 1.35 : a.height ? a.height * 0.62 : 1.6, a.id === 'sr71' ? a.len * 0.33 : a.id === 'si2' ? 6.2 : 1.2).divideScalar(S);
   // turning parts: propellers and rotors blur into a disc, fans just turn
   const turn = m.spin.map(([o, axis, sp], i) => {
-    o.updateWorldMatrix(true, true); box.setFromObject(o); const c = box.getSize(v), r = Math.max(axis === 'x' ? 0 : c.x, axis === 'y' ? c.z : c.y) / 2, prop = axis === 'z' && Math.abs(sp) > 1, rotor = axis === 'y', blades = [], fade = prop || rotor; let disc = null;
+    o.updateWorldMatrix(true, true); box.setFromObject(o); const c = o.getWorldPosition(v), far = k => Math.max(box.max[k] - c[k], c[k] - box.min[k]), r = Math.max(axis === 'x' ? 0 : far('x'), axis === 'y' ? far('z') : far('y')), prop = axis === 'z' && Math.abs(sp) > 1, rotor = axis === 'y', blades = [], fade = prop || rotor; let disc = null;
     if (fade) {
       o.traverse(b => { if (!b.isMesh) return; q.setFromObject(b).getSize(v); if (Math.max(v.x, v.y, v.z) > r * 0.6) { b.material = b.material.clone(); b.material.transparent = true; blades.push(b); } });
-      disc = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshBasicMaterial({ map: propTex, color: 0x262b33, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); if (rotor) disc.rotation.x = -Math.PI / 2; disc.castShadow = false; disc.userData.disc = true; o.add(disc);
+      disc = new THREE.Mesh(new THREE.CircleGeometry(r / o.getWorldScale(v).x, 56), new THREE.MeshBasicMaterial({ map: propTex, color: 0x262b33, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); if (rotor) disc.rotation.x = -Math.PI / 2; disc.castShadow = false; disc.userData.disc = true; o.add(disc);
     }
     return { o, axis, dir: Math.sign(sp) || 1, prop, rotor, r, blades, disc, a: 0, i };
   });
