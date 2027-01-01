@@ -6,6 +6,7 @@ import { deepAbout, movesWhole } from './fleet-deep.js';
 import { bodyAbout } from './fleet-body.js';
 import { gearAbout } from './fleet-gear.js';
 import { panelAbout } from './fleet-panel.js';
+import { engineAbout, engineLine, cylinders } from './fleet-engine.js';
 import { canvas, texture } from './plane-skin.js';
 import { $, labels, mat, mesh, stage, still, whenNear } from './lab3d.js';
 
@@ -75,9 +76,9 @@ const PART = {
 };
 function about(n, a) {
   if (n === 'Tailplane' && movesWhole(a.id)) return ['Keeps the nose level. On this one the whole tailplane turns to move the nose up and down: there is no separate elevator.', 'Balance', 'physics'];
-  if (n !== 'Engine') return PART[n] || PART[n.split(' ').at(-1)] || PART.Body; const t = a.eng.type, six = /540|550|3300/.test(a.eng.name || '');
-  const w = { piston: 'Burns fuel in cylinders and turns the propeller.', turboprop: 'A small jet engine whose power goes into a gearbox and the propeller.', turbofan: 'The big fan in front makes most of the push. A small hot core turns it.', turbojet: 'All the air goes through the fire. Loud and thirsty, but good at high speed.', turboshaft: 'A jet engine that gives its power to a shaft, which turns the rotor.', electric: 'Electric motors: few moving parts, but heavy batteries.' }[t] || '';
-  return [`${a.eng.name && t !== 'electric' ? `${a.eng.name}. ` : ''}${w}${six ? ' Drawn with four cylinders; this one has six.' : ''}`, 'See it running', t === 'piston' ? 'engine3d' : 'jet3d'];
+  if (n !== 'Engine') return PART[n] || PART[n.split(' ').at(-1)] || PART.Body; const t = a.eng.type, N = cylinders(a.id), six = N && N !== 4 && /Lycoming|Continental|Rotax|Jabiru|Volkswagen/.test(a.eng.name || '') && !/^r44$/.test(a.id);
+  const w = { piston: `Burns fuel in cylinders and turns the ${a.shape?.rotors || /^r(22|44)$/.test(a.id) ? 'rotor' : 'propeller'}${a.id === 'flyer' ? 's' : ''}.`, turboprop: 'A small jet engine whose power goes into a gearbox and the propeller.', turbofan: 'The big fan in front makes most of the push. A small hot core turns it.', turbojet: 'All the air goes through the fire. Loud and thirsty, but good at high speed.', turboshaft: 'A jet engine that gives its power to a shaft, which turns the rotor.', electric: 'Electric motors: few moving parts, but heavy batteries.' }[t] || '';
+  return [`${a.eng.name && t !== 'electric' ? `${a.eng.name}. ` : ''}${w}${engineLine(a.id) ? ' ' + engineLine(a.id) : ''}${six ? ' Drawn here with four cylinders; take it apart to see all of them.' : ''}`, 'See it running', t === 'piston' ? 'engine3d' : 'jet3d'];
 }
 
 function init(host) {
@@ -111,12 +112,12 @@ function init(host) {
   const Lb = labels(host, S, $('flLegend'), 104, [146, 84]); Lb.show(false); let ap = null, apK = 0, apTo = 0, hot = '', bump = 0; const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let dp = null, dK = 0; const ease = k => k * k * (3 - 2 * k);   // dp = the wing, tail part or body that is open right now
   function tell(n) {
-    hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(dp.kind === 'body' ? bodyAbout(n, cur) : dp.kind === 'gear' ? gearAbout(n, ap.gear) : dp.kind === 'panel' ? panelAbout(n, ap.who) : deepAbout(n, cur))}</p>`; return; }
+    hot = n; bump = 1; const el = $('flPart'); el.hidden = false; if (dp) { el.innerHTML = `<b>${esc(n)}</b><p>${esc(dp.kind === 'body' ? bodyAbout(n, cur) : dp.kind === 'engine' ? engineAbout(n, cur) : dp.kind === 'gear' ? gearAbout(n, ap.gear) : dp.kind === 'panel' ? panelAbout(n, ap.who) : deepAbout(n, cur))}</p>`; return; }
     const [w, l, id] = about(n, byId(cur)); el.innerHTML = `<b>${esc(n)}</b><p>${esc(w)} <a href="#${id}">${esc(l)} ›</a></p>${ap?.opens(n) ? `<button type="button" class="btn sm primary" data-open="${esc(n)}">Take this apart</button>` : ''}`;
   }
   function openUp(n) {
     const d = ap?.deep(n); if (!d) return; dp = d; dK = 0; hot = ''; bump = 0; d.name = n; Lb.set(d.tags); $('flPart').innerHTML = `<b>Inside: ${esc(n.toLowerCase())}</b><p>${d.names.length} parts. Tap one to see what it does. Typical layout for this kind of aircraft; the real one can differ.</p>`;
-    const solo = d.kind === 'gear' || d.kind === 'panel'; d.set(1); mods[0].g.updateMatrixWorld(true); const b = d.kind === 'panel' ? d.frame(new THREE.Box3(), /Seats/) : new THREE.Box3().setFromObject(d.g), c = b.getCenter(new THREE.Vector3()), q = b.getSize(new THREE.Vector3()), v = (d.kind === 'gear' ? new THREE.Vector3(0.42, 0.3, 0.86) : d.kind === 'panel' ? new THREE.Vector3(0.26, 0.3, -0.92) : d.kind === 'body' ? new THREE.Vector3(0.84, 0.3, 0.5) : d.kind === 'fin' ? new THREE.Vector3(0.86, 0.22, 0.46) : d.kind === 'tailplane' ? new THREE.Vector3(0.42, 0.6, 0.68) : new THREE.Vector3(n[0] === 'L' ? 0.3 : -0.3, 0.62, 0.72)).normalize(), far = Math.max(q.length() * (d.kind === 'fin' ? 1.5 : d.kind === 'panel' ? 1.3 : d.kind === 'body' ? 1.2 : 1.28), d.kind === 'body' ? q.y * 1.9 : 0, solo ? 0.6 : 1.5) * (host.clientWidth < 640 ? 0.74 : 1); d.set(still ? 1 : 0);
+    const solo = d.kind === 'gear' || d.kind === 'panel' || d.kind === 'engine'; d.set(1); mods[0].g.updateMatrixWorld(true); const b = d.kind === 'panel' ? d.frame(new THREE.Box3(), /Seats/) : new THREE.Box3().setFromObject(d.g), c = b.getCenter(new THREE.Vector3()), q = b.getSize(new THREE.Vector3()), v = (d.dir ? new THREE.Vector3(...d.dir) : d.kind === 'gear' ? new THREE.Vector3(0.42, 0.3, 0.86) : d.kind === 'panel' ? new THREE.Vector3(0.26, 0.3, -0.92) : d.kind === 'body' ? new THREE.Vector3(0.84, 0.3, 0.5) : d.kind === 'fin' ? new THREE.Vector3(0.86, 0.22, 0.46) : d.kind === 'tailplane' ? new THREE.Vector3(0.42, 0.6, 0.68) : new THREE.Vector3(n[0] === 'L' ? 0.3 : -0.3, 0.62, 0.72)).normalize(), far = Math.max(q.length() * (d.kind === 'fin' ? 1.5 : d.kind === 'panel' ? 1.3 : d.kind === 'body' ? 1.2 : d.pad || 1.28), d.kind === 'body' ? q.y * 1.9 : d.kind === 'engine' ? q.y * 2.15 : 0, solo ? 0.6 : 1.5) * (host.clientWidth < 640 ? 0.74 : 1); d.set(still ? 1 : 0);
     S.controls.autoRotate = false; S.controls.minDistance = far * 0.18; v.multiplyScalar(far); S.look([c.x + v.x, c.y + v.y, c.z + v.z], [c.x, c.y - q.y * 0.06, c.z]); tools();
   }
   function closeUp(back = true) { if (!dp) return; const n = dp.name, a = byId(cur); ap.shut(); dp = null; S.controls.minDistance = Math.hypot(a.len, a.span) / 4; if (back) { Lb.set(ap.tags); view(true); tell(n); bump = 0; tools(); } }
