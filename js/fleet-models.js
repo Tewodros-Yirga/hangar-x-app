@@ -272,6 +272,9 @@ function make(a, kL, kS, probe = false) {
       if (s.wing === 'parasol') for (const sx of [-1, 1]) for (const dz of [0.3, -0.5]) rod(g, V(sx * W * 0.42, W * 0.35, zFor + dz), V(sx * W * 0.5, yW, zFor + dz * 0.8), 0.018, M.blk);
       if (s.strut && !bi) { const d = span * 0.27, B = w.at(d), up = yW > 0; for (const sx of [-1, 1]) for (const k of id === 'aircamper' || id === 'spirit' || id === 'j3' || id === 'kitfox' ? [0.18, 0.62] : [0.3]) { const o = rod(g, V(sx * W * 0.47, up ? -W * 0.42 : W * 0.42, zFor - 0.15 - (k - 0.3) * 0.5), V(sx * d, B.y, B.le - B.c * k), up ? 0.034 : 0.015, up ? M.body : M.steel); } }
     }
+    if (glider && id !== 'si2') for (const sx of [-1, 1]) {                         // airbrakes: a plate in a slot of each wing (js/fly-fleet.js lifts it)
+      const d = span * 0.2, q2 = w.at(d), o = new THREE.Group(); o.userData.move = 'plate'; o.position.set(sx * d, q2.y - q2.c * 0.012, q2.le - q2.c * 0.47); o.rotation.z = sx * Math.atan2(w.at(d + 0.5).y - w.at(d - 0.5).y, 1); g.add(o);
+      const b = mesh(o, new THREE.BoxGeometry(1.25, 0.075, 0.012), M.body); b.position.y = 0.0; for (const k of [-0.45, 0, 0.45]) mesh(o, new THREE.BoxGeometry(0.03, 0.1, 0.008), M.steel, k, -0.06, 0); }
     wings('wing'); inner.C = C;
     if (hollow && C?.airliner) {
       const { ze, zp, zA, zB, zd, cargo } = C, half = (z, y = 0) => insideAt(z, y) * 0.95; seat = deck(g, { id, half, engines: a.eng.n, prop: s.eng === 'wing', M, eye: C.eye, ze, zp, top: C.top, floor: C.floor, end: C.end });

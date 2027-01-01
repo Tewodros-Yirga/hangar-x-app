@@ -649,7 +649,7 @@ async function powerUp() {
   { const P = (FULL[aircraft] || FULL[1]).P; hangarOrg = fromHangar() ? { x: HANGAR.x + st.east * P, z: HANGAR.z - st.north * P } : null; }
   if (world.atc) { if (aircraft > 0 && (hangarOrg || viewScale().S > 1)) world.atc.start(aircraft, !!hangarOrg, big() ? PLANE[aircraft].tag.replace('-', '') : ''); else world.atc.stop(); }
   if (onFinal && !finalPossible()) onFinal = false;
-  if (onFinal) { if (putOnFinal()) { if (!planeFc) UI.toast(touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); } else onFinal = false; } else if (startsInAir()) putBigOnFinal(true);   // (with the flight controller the line at the bottom already says it)
+  if (onFinal) { if (putOnFinal()) { if (!planeFc) UI.toast(bigSpec()?.glider ? `On final · too high? ${touchDev ? 'left pad up' : 'W'} opens the airbrakes` : touchDev ? 'On final · left pad down over the runway, then right pad gently down to land' : 'On final · throttle down (S) over the runway, then pull ↓ gently to land', 6000); } else onFinal = false; } else if (startsInAir()) putBigOnFinal(true);   // (with the flight controller the line at the bottom already says it)
   booting = false;
   setTimeout(() => { if (!booting) $('booting').hidden = true; }, 450);   // (long enough to see it spin once)
   // on foot, and the aircraft now stands somewhere else (other aircraft, hangar or runway, other field): go there too
@@ -1971,7 +1971,7 @@ function loadAircraftModel(kind) {
   $('lGs').textContent = kind > 0 ? (bigModel ? 'IAS' : 'TAS') : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
-  const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : bigModel ? ['ROL', 'PIT', 'COL', 'PED'] : ['4', '1', '3', '2'];
+  const labels = kind > 0 ? ['AIL', 'ELE', bigModel && PLANE[kind]?.spec?.glider ? 'BRK' : 'THR', 'RUD'] : bigModel ? ['ROL', 'PIT', 'COL', 'PED'] : ['4', '1', '3', '2'];
   ['ml4', 'ml1', 'ml3', 'ml2'].forEach((id, idx) => { $(id).textContent = labels[idx]; });
   setupLife(kind);
   if (bigModel) for (const o of bigModel.moving) o.userData.ctrl = 'big';   // (moving parts stay parts)
@@ -2586,8 +2586,8 @@ function bigDoing() {
   if (st.phase === 14) return '<b>Return home</b> · AUX Off gives control back'; if (st.phase === 15) return '<b>Circling over home</b> · AUX Off gives control back';
   if (st.onGround) return st.tas > 2 ? (st.thrNow > 1500 ? `<b>Takeoff roll</b> · ${Math.round((st.ias ?? st.tas) * 1.944)} kt · ${pull} at <b>${I.rot}</b>` : '<b>Rolling out</b> · brakes on by themselves with the power off') : `Ready · full power, ${pull} at <b>${I.rot}</b>`;
   if ((st.ias ?? st.tas) < s.vs * 1.12) return `<b>Too slow!</b> · nose down${s.glider ? '' : ', power up'}`;
-  if (onFinal && st.mode < 2 && st.height < 400) return st.height > 14 ? `<b>On final</b> · it follows the glide path, keep the runway in the middle · about ${Math.round(s.vApp * 1.944)} kt with ${thr}` : `<b>Over the runway</b> · power off, then ${pull} until the wheels touch`;
-  if (s.glider) return '<b>Gliding</b> · circle under the birds, the air rises there · stick forward = faster';
+  if (onFinal && st.mode < 2 && st.height < 400) return st.height > 14 ? `<b>On final</b> · it follows the glide path, keep the runway in the middle · about ${Math.round(s.vApp * 1.944)} kt${s.glider ? ` · too high? open the airbrakes (${thr})` : ` with ${thr}`}` : `<b>Over the runway</b> · ${s.glider ? '' : 'power off, then '}${pull} until the wheels touch`;
+  if (s.glider) return st.plates > 0.05 ? `<b>Airbrakes ${Math.round(st.plates * 100)} %</b> · coming down steeply · ${touchDev ? 'left pad <b>down</b>' : '<b>S</b>'} closes them` : `<b>Gliding</b> · circle under the birds, the air rises there · ${touchDev ? 'left pad <b>up</b>' : '<b>W</b>'} opens the airbrakes`;
   return ['<b>Manual</b> · no help: the stick sets the wing angle and the roll, as in the real one', '<b>Level</b> · stick = bank and climb, let go and it flies straight', '<b>Cruise</b> · holds height and heading, the stick changes them'][st.mode];
 }
 function doingText() {
@@ -2700,7 +2700,7 @@ function updateUi(nowMs = performance.now()) {
     // Show live control deflections & throttle for Project-C
     const mapIds = [['m4', 'esc1'], ['m1', 'esc2'], ['m3', 'esc3'], ['m2', 'esc4']];
     mapIds.forEach(([elId, key], idx) => {
-      shown.m[idx] += (st[key] - shown.m[idx]) * barK;
+      shown.m[idx] += ((idx === 2 && bigModel && bigSpec()?.glider ? 1000 + 1000 * (st.plates || 0) : st[key]) - shown.m[idx]) * barK;   // (a glider: its airbrakes)
       setS($(elId), 'height', `${Math.round(Math.max(0, Math.min(100, (shown.m[idx] - 1000) / 10)))}%`);
     });
   } else {

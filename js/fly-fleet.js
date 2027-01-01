@@ -41,7 +41,7 @@ export function build(k, propTex) {
   const gear = m.gear.map(o => ({ o, y: o.position.y })); let gearAt = 1;
   const panels = []; m.g.traverse(o => { if (o.name === 'Instrument panel') { const d = FC.livePanel(o); if (d) { d.hud = !!o.userData.live.hud; panels.push(d); } } });
   // what the pilot moves: found by its name, with the way it stood when it was built
-  const hands = []; m.g.traverse(o => { if (o.userData.move) hands.push({ o, k: o.userData.move, x: o.rotation.x, z: o.rotation.z, pz: o.position.z }); }); const hs = { a: 0, e: 0, r: 0, t0: 0, t1: 0, c: 0, f: 0, sp: 0, tr: 0 };
+  const hands = []; m.g.traverse(o => { if (o.userData.move) hands.push({ o, k: o.userData.move, x: o.rotation.x, z: o.rotation.z, pz: o.position.z }); }); const plates = hands.filter(h => h.k === 'plate'); for (const h of plates) h.py = h.o.position.y; let plateAt = 0; const hs = { a: 0, e: 0, r: 0, t0: 0, t1: 0, c: 0, f: 0, sp: 0, tr: 0 };
   const spec = I.spec, heli = spec.heli, moving = [...m.spin.map(x => x[0]), ...m.gear, ...hands.map(h => h.o)]; let at = 0, cap = 0, was = null, trend = 0; const hudOn = panels.some(p => p.hud);
   m.g.traverse(o => { if (o.isMesh && o.material?.color) o.userData.partName ||= a.name; });
   m.g.traverse(o => { for (const q of [].concat(o.material || [])) for (const k of ['map', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap']) if (q[k] && q[k] !== propTex) q[k].userData.shared = false; });   // its pictures are its own: they go when it goes
@@ -54,8 +54,9 @@ export function build(k, propTex) {
         if (!t.disc) continue; const k = t.rotor ? Math.min(1, f * 1.1) : Math.max(0, Math.min(1, (f - 0.05) / 0.2)), bo = t.rotor ? 1 - 0.55 * k : Math.max(0, 1 - f / 0.28);
         for (const b of t.blades) { b.visible = bo > 0.02; b.material.opacity = bo; } t.disc.visible = k > 0.02; t.disc.material.opacity = k * (inside ? 0.1 : t.rotor ? 0.16 : 0.42);
       }
+      if (plates.length && Math.abs((st.plates || 0) - plateAt) > 1e-3) { plateAt = st.plates || 0; for (const h of plates) { h.o.position.y = h.py + plateAt * 0.15; h.o.updateMatrixWorld?.(); } }   // airbrakes rise out of the wings
       if (inside && hands.length) {   // hands and levers follow the real controls, softly
-        const n1 = x => Math.max(-1, Math.min(1, (x - 1500) / 500)), lev = x => Math.max(0, Math.min(1, (x - 1040) / 960)), k = 1 - Math.exp(-dt * 14), want = { a: n1(heli ? st.esc4 : st.esc1), e: n1(heli ? st.esc1 : st.esc2), r: n1(heli ? st.esc2 : st.esc4), t0: lev(st.esc3), t1: lev(st.escR), c: Math.max(0, Math.min(1, (st.esc3 - 1000) / 1000)), f: st.flap || 0, sp: st.onGround && st.tas > 12 && st.brake > 0.05 ? 1 : 0, tr: st.pitch };
+        const n1 = x => Math.max(-1, Math.min(1, (x - 1500) / 500)), lev = x => Math.max(0, Math.min(1, (x - 1040) / 960)), k = 1 - Math.exp(-dt * 14), want = { a: n1(heli ? st.esc4 : st.esc1), e: n1(heli ? st.esc1 : st.esc2), r: n1(heli ? st.esc2 : st.esc4), t0: spec.glider ? st.plates || 0 : lev(st.esc3), t1: lev(st.escR), c: Math.max(0, Math.min(1, (st.esc3 - 1000) / 1000)), f: st.flap || 0, sp: st.onGround && st.tas > 12 && st.brake > 0.05 ? 1 : 0, tr: st.pitch };
         for (const q in hs) hs[q] += ((Number.isFinite(want[q]) ? want[q] : 0) - hs[q]) * k;
         for (const h of hands) switch (h.k) {
           case 'stick': case 'side': h.o.rotation.z = h.z + hs.a * 0.24; h.o.rotation.x = h.x - hs.e * 0.24; break;
