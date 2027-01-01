@@ -159,7 +159,10 @@ export function createCoach(ctx) {
         }
       }
       // touchdown detection (armed, or a glide after the motor was cut)
-      if (air) { S.air = true; S.last = { st: { ...st }, x: ex.x, z: ex.z }; if (S.td && performance.now() - S.td.t < 3000 && st.height > 0.3) S.td.bounce = true; return; }
+      if (air) {
+        S.up = (S.air ? S.up || 0 : 0) + Math.max(0, ex?.dt || 0);          // seconds in the air since the wheels last touched
+        if (S.td && S.up > 3) S.td = null;                                // flew away again (a go-around, or a wheel brushed the runway at takeoff): that was not the landing
+        S.air = true; S.last = { st: { ...st }, x: ex.x, z: ex.z }; if (S.td && performance.now() - S.td.t < 3000 && st.height > 0.3) S.td.bounce = true; return; }
       if (S.td) {                                   // rolling out: count bounces, then report
         if (S.td.bounce) { S.td.bounces++; S.td.bounce = false; }
         const still = plane ? (st.tas ?? 0) < 1.5 : true;
@@ -177,6 +180,7 @@ export function createCoach(ctx) {
         }
         return;
       }
+      if (S.air && S.last && plane && !st.crashed && (S.up || 0) < 2) { S.air = false; S.last = null; return; }   // a hop during the takeoff roll
       if (S.air && S.last) {                        // just touched down: measure from the last airborne moment
         S.air = false;
         const a = S.last.st, hd = (ex.heading0 || 0) * Math.PI / 180;

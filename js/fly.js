@@ -1968,7 +1968,7 @@ function loadAircraftModel(kind) {
   document.body.classList.toggle('is-big', !!bigModel); document.body.classList.toggle('is-heli', !!bigModel && kind < 0);
   for (const b of document.querySelectorAll('[data-craftname]')) b.textContent = Fleet.nameOf(kind);
   { const u = bigModel ? ['ft', 'ft/min', 'kt'] : ['m', 'm/s', 'm/s']; ['rAlt', 'rVs', 'rGs'].forEach((id, i) => { $(id).nextElementSibling.textContent = u[i]; }); $('rBatt').previousElementSibling.textContent = bigModel ? 'FUEL' : 'BATT'; $('rBatt').nextElementSibling.firstChild.textContent = bigModel ? '% ' : 'V '; }
-  $('lGs').textContent = kind > 0 ? 'TAS' : 'GS';
+  $('lGs').textContent = kind > 0 ? (bigModel ? 'IAS' : 'TAS') : 'GS';
   $('lHome').textContent = kind > 0 ? 'AOA' : 'HOME';
   $('uHome').textContent = kind > 0 ? '°' : 'm';
   const labels = kind > 0 ? ['AIL', 'ELE', 'THR', 'RUD'] : bigModel ? ['ROL', 'PIT', 'COL', 'PED'] : ['4', '1', '3', '2'];
@@ -2584,8 +2584,8 @@ function bigDoing() {
   }
   if (!s.glider && !st.armed) return `Engines off · ${touchDev ? 'tap <b>ENGINES</b>, then left pad <b>up</b>' : '<b>Space</b> starts them, then full power (<b>W</b>)'} · ${pull} at <b>${I.rot}</b>`;
   if (st.phase === 14) return '<b>Return home</b> · AUX Off gives control back'; if (st.phase === 15) return '<b>Circling over home</b> · AUX Off gives control back';
-  if (st.onGround) return st.tas > 2 ? (st.thrNow > 1500 ? `<b>Takeoff roll</b> · ${Math.round(st.tas * 1.944)} kt · ${pull} at <b>${I.rot}</b>` : '<b>Rolling out</b> · brakes on by themselves with the power off') : `Ready · full power, ${pull} at <b>${I.rot}</b>`;
-  if (st.tas < s.vs * 1.12) return `<b>Too slow!</b> · nose down${s.glider ? '' : ', power up'}`;
+  if (st.onGround) return st.tas > 2 ? (st.thrNow > 1500 ? `<b>Takeoff roll</b> · ${Math.round((st.ias ?? st.tas) * 1.944)} kt · ${pull} at <b>${I.rot}</b>` : '<b>Rolling out</b> · brakes on by themselves with the power off') : `Ready · full power, ${pull} at <b>${I.rot}</b>`;
+  if ((st.ias ?? st.tas) < s.vs * 1.12) return `<b>Too slow!</b> · nose down${s.glider ? '' : ', power up'}`;
   if (onFinal && st.mode < 2 && st.height < 400) return st.height > 14 ? `<b>On final</b> · it follows the glide path, keep the runway in the middle · about ${Math.round(s.vApp * 1.944)} kt with ${thr}` : `<b>Over the runway</b> · power off, then ${pull} until the wheels touch`;
   if (s.glider) return '<b>Gliding</b> · circle under the birds, the air rises there · stick forward = faster';
   return ['<b>Manual</b> · no help: the stick sets the wing angle and the roll, as in the real one', '<b>Level</b> · stick = bank and climb, let go and it flies straight', '<b>Cruise</b> · holds height and heading, the stick changes them'][st.mode];
@@ -2650,7 +2650,7 @@ function updateUi(nowMs = performance.now()) {
   shown.p += (st.fcPitch - shown.p) * k; shown.r += (st.fcRoll - shown.r) * k;
   { // drawn at the screen's real pixel density (sharp on phones)
     const cv = $('flyAi'); if (nowMs - (cv.__at || 0) >= (touchDev ? 30 : 15) && !document.body.classList.contains('cam-cockpit')) { cv.__at = nowMs;
-      const B = !!bigModel, v = aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? 'TAS' : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI, text: far(st.homeM) } : null, W = simMap.target ? simMap.way() : null;
+      const B = !!bigModel, v = aircraft > 0 ? (B ? st.ias ?? st.tas : st.tas) : Math.hypot(st.vN, st.vE), gt = aircraft > 0 ? (B ? 'IAS' : 'TAS') : 'GS', home = !replay.on && st.homeM > 3 && st.homeLat && st.lat0 ? { brg: Math.atan2((st.homeLon - st.lon0) * 111320 * Math.cos(st.lat0 * Math.PI / 180) - st.east, (st.homeLat - st.lat0) * 111320 - st.north) * 180 / Math.PI, text: far(st.homeM) } : null, W = simMap.target ? simMap.way() : null;
       Pfd.draw(cv, { pitch: shown.p, roll: shown.r, heading: ((st.yaw % 360) + 360) % 360, speed: v * (B ? 1.94384 : 1), alt: st.baroH * (B ? 3.28084 : 1), vs: st.baroVs * 196.85, home: W ? { brg: W.brg, text: `${W.of > 1 ? `#${W.n} ` : ''}${far(W.dist / viewScale().P)}` } : home },
         { U: B ? HUD_BIG : HUD_RC, speedUnit: `${gt} ${B ? 'kt' : 'm/s'}`, bands: [], altMin: -1000, compact: true }); }
   }
@@ -2661,7 +2661,7 @@ function updateUi(nowMs = performance.now()) {
   if (world.on && inValley()) setT('satCredit', worldCredit());
   setT('rVs', big() ? String(Math.round(st.baroVs * 19.685) * 10) : num(st.baroVs));
   { const a = $('airTag'), v = airUp.now, show = Math.abs(v) > 0.25 && !st.onGround && !replay.on; a.hidden = !show; if (show) setT('airTag', `AIR ${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}`); }
-  setT('rGs', big() ? String(Math.round((aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)) * 1.94384)) : num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
+  setT('rGs', big() ? String(Math.round((aircraft > 0 ? st.ias ?? st.tas : Math.hypot(st.vN, st.vE)) * 1.94384)) : num(aircraft > 0 ? st.tas : Math.hypot(st.vN, st.vE)));
   setT('rHome', aircraft > 0 ? num(st.aoa) : (st.homeM >= 0 ? num(st.homeM, 0) : '--'));
   setT('rBatt', big() ? (bigSpec().glider ? '--' : String(Math.round(st.fuel))) : num(st.fcVolts, 2));
   setT('rFuel', !big() && Number.isFinite(st.fuel) && st.fuel >= 0 ? `${Math.round(st.fuel)}%` : '');
