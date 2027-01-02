@@ -7,7 +7,7 @@
 //   Other files (the Addis world): saved as they are used, refreshed in the background.
 //   Map tiles: saved as you view them, served from the copy when offline.
 // When you add or rename an app file, add it to ASSETS and bump VERSION.
-const VERSION = 'hx-v354';
+const VERSION = 'hx-v355';
 const SHELL = `hangarx-shell-${VERSION}`;
 const TILES = 'hangarx-tiles-v1';
 const MAX_TILES = 1500;                 // roughly 20-40 MB of map pictures
@@ -24,7 +24,7 @@ const ASSETS = [
   'project-lora.html', 'js/project-lora-data.js', 'js/lora-model.js', 'js/lora-solder.js', 'js/airframe-guide.js', 'js/airframe-trainers.js', 'js/trainer-plans.js', 'js/lora-types.js', 'js/lora-antenna.js', 'js/lora-log.js', 'js/lora-desk.js',
   'project-lora/schematic-transmitter.svg', 'project-lora/schematic-receiver.svg',
   'project-q400.html', 'js/project-q400-data.js', 'project-q400/schematic-flight-controller.svg', 'project-q400/schematic-transmitter.svg', 'project-q400/schematic-receiver.svg',
-  'project-engine.html', 'css/engine.css', 'js/project-engine-data.js', 'js/project-engine.js', 'js/lab-pop.js', 'js/aero-math.js', 'js/physics-lab.js', 'js/systems-lab.js', 'js/radio-lab.js', 'js/lab-videos.js', 'js/lab-quiz.js', 'js/aircraft-3d.js', 'js/airliners-3d.js', 'js/turbine-3d.js', 'js/heli-3d.js', 'js/space-3d.js', 'js/aircraft-library-data.js', 'js/fleet-models.js', 'js/fleet-deep.js', 'js/fleet-body.js', 'js/fleet-gear.js', 'js/fleet-panel.js', 'js/fleet-engine.js', 'js/fleet-rotor.js', 'js/blades.js', 'js/fleet-cabin.js', 'js/big-sim.js', 'js/fly-fleet.js', 'img/fleet.webp', 'img/p3d/hxtx.webp', 'img/p3d/hxquad.webp', 'img/p3d/hxc172.webp', 'img/p3d/hxda40.webp', 'img/p3d/hxq400.webp', 'img/p3d/hxlorasend.webp', 'img/p3d/hxloralisten.webp', 'img/p3d/hxlorae32.webp', 'js/air-lift.js', 'js/fleet-3d.js', 'js/lab-chapters.js', 'js/avionics-bus.js', 'js/lab3d.js', 'js/build-3d.js', 'js/engine-build-3d.js', 'js/engine-jobs-3d.js', 'js/parts-3d.js', 'js/parts-view.js', 'js/workshop-3d.js',
+  'project-engine.html', 'css/engine.css', 'js/project-engine-data.js', 'js/project-engine.js', 'js/lab-pop.js', 'js/aero-math.js', 'js/physics-lab.js', 'js/systems-lab.js', 'js/radio-lab.js', 'js/lab-videos.js', 'js/lab-quiz.js', 'js/aircraft-3d.js', 'js/airliners-3d.js', 'js/turbine-3d.js', 'js/heli-3d.js', 'js/space-3d.js', 'js/aircraft-library-data.js', 'js/fleet-models.js', 'js/fleet-deep.js', 'js/fleet-body.js', 'js/fleet-gear.js', 'js/fleet-panel.js', 'js/fleet-paint.js', 'js/fleet-engine.js', 'js/fleet-rotor.js', 'js/blades.js', 'js/fleet-cabin.js', 'js/big-sim.js', 'js/fly-fleet.js', 'img/fleet.webp', 'img/p3d/hxtx.webp', 'img/p3d/hxquad.webp', 'img/p3d/hxc172.webp', 'img/p3d/hxda40.webp', 'img/p3d/hxq400.webp', 'img/p3d/hxlorasend.webp', 'img/p3d/hxloralisten.webp', 'img/p3d/hxlorae32.webp', 'js/air-lift.js', 'js/fleet-3d.js', 'js/lab-chapters.js', 'js/avionics-bus.js', 'js/lab3d.js', 'js/build-3d.js', 'js/engine-build-3d.js', 'js/engine-jobs-3d.js', 'js/parts-3d.js', 'js/parts-view.js', 'js/workshop-3d.js',
   'img/aircraft/aircraft-cutaway.jpg', 'img/aircraft/aircraft-wing.jpg', 'img/aircraft/aircraft-cockpit.jpg', 'img/aircraft/aircraft-engine.jpg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png',

@@ -83,7 +83,8 @@ function about(n, a) {
 }
 
 function init(host) {
-  const S = stage(host, [14, 6, 18], [0, 1.2, 0], { min: 3, max: 420 }), hall = new THREE.Group(); S.scene.add(hall); S.camera.far = 2000; let mods = [], mode = 'one', spinT = true;
+  const S = stage(host, [14, 6, 18], [0, 1.2, 0], { min: 3, max: 420 }), hall = new THREE.Group(); S.scene.add(hall); S.camera.far = 2000; S.scene.environmentIntensity = 0.5; S.scene.traverse(o => { if (o.isHemisphereLight) o.intensity = 0.2; else if (o.isDirectionalLight) o.intensity *= 0.72; });   // mostly white aircraft: less light, so panel lines and roundness show
+  let mods = [], mode = 'one', spinT = true;
   // hangar floor with 10 m lines, so the size can be read off
   const floor = canvas(1024, 1024), q = floor.getContext('2d'), gr = q.createRadialGradient(512, 512, 60, 512, 512, 512); gr.addColorStop(0, 'rgba(30,31,35,1)'); gr.addColorStop(0.6, 'rgba(17,18,21,.92)'); gr.addColorStop(1, 'rgba(10,11,13,0)'); q.fillStyle = gr; q.fillRect(0, 0, 1024, 1024);
   const fl = mesh(S.scene, new THREE.CircleGeometry(1, 72), new THREE.MeshStandardMaterial({ map: texture(floor, true), transparent: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.35 }), 0, -0.02, 0, -PI / 2);

@@ -106,6 +106,7 @@
   ];
 
   const TROUBLE = [
+    ['It shakes or buzzes in the air', 'A propeller out of balance, or play in a control surface', 'Fly 10 s with the throttle held still, land, disarm. App: Settings → Bench (USB) → Shake spectrum (or type spectrum). If it is a propeller, balance both: it can\'t say which side.'],
     ['It swings to one side when the throttle goes up (take-off run)', 'One motor is weaker or starts later, or the nose wheel isn\'t straight', 'Throttle off first. Then: ESC calibration (setup e), same propeller on both sides, nose wheel straight, wheels turn freely. Raise the throttle slowly.'],
     ['One motor starts later than the other', 'The ESCs learned different end points', 'Setup e calibrates both together. Still different: use two ESCs of the same make, or compare the propellers and motor bearings.'],
     ['The right motor never turns', 'twin is 0, or its plug is on the wrong header', 'Type s: it must list two motors. If not: preset q400. Then check GPIO 19 / header J9.'],

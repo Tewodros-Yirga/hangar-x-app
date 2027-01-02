@@ -691,7 +691,7 @@ for (const b of document.querySelectorAll('[data-fault]')) b.onclick = () => {
 for (const b of document.querySelectorAll('[data-motor]')) b.onclick = () => {
   const on = !b.classList.contains('on'); b.classList.toggle('on', on);
   if (b.dataset.motor === 'weak') sim?.fault(FcSim.FAULT.MOTOR1 + 2, on ? 0.8 : 1);
-  else if (b.dataset.motor === 'prop') { sim?.fault(FcSim.FAULT.PROP1 + 2, on ? 1 : 0); if (on) UI.toast('Propeller 3 is out of balance. Hover for 10 s, land, then tap Shaking under FC messages', 6000); }
+  else if (b.dataset.motor === 'prop') { const pl = aircraft > 0; sim?.fault(FcSim.FAULT.PROP1 + (pl ? 0 : 2), on ? 1 : 0); if (on) UI.toast(pl ? 'The propeller is out of balance. Fly 10 s with the throttle held still, land, then tap Shaking under FC messages' : 'Propeller 3 is out of balance. Hover for 10 s, land, then tap Shaking under FC messages', 6000); }
   else if (b.dataset.motor === 'burst') { sim?.burst?.(on); if (on) UI.toast('A microburst ahead: a headwind first, then a strong tailwind. Full power, nose up'); }
   else if (b.dataset.motor === 'right') sim?.fault(FcSim.FAULT.MOTOR2, on ? 0 : 1);
   else sim?.fault(FcSim.FAULT.MOTOR1, on ? 0 : 1);
@@ -753,7 +753,7 @@ $('cmdSpec').onclick = () => {
   const old = sim.console().length; $('cmd').value = 'spectrum'; $('cmdForm').requestSubmit();
   let n = 0; const wait = setInterval(() => {
     const all = sim ? sim.console() : '', t = all.length >= old ? all.slice(old) : all;
-    if (/No spectrum yet/.test(t)) { clearInterval(wait); UI.toast('Nothing recorded yet: hover for 10 s, land, then tap Shaking', 5000); }
+    if (/No spectrum yet/.test(t)) { clearInterval(wait); UI.toast(`Nothing recorded yet: ${aircraft > 0 ? 'fly 10 s with the throttle held still' : 'hover for 10 s'}, land, then tap Shaking`, 5000); }
     else if (/\(spectrum end\)/.test(t)) { clearInterval(wait); SpectrumView.open(t); }
     else if (++n > 20) clearInterval(wait);
   }, 150);

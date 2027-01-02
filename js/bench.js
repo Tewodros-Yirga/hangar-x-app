@@ -125,16 +125,18 @@
   const cmd = (label, line) => button(grp, label, () => send(line));
   const risky = (label, line, title, message, confirmText = 'Start') =>
     button(grp, label, async () => { if (await UI.confirm({ title, message, confirmText })) return send(line); });
+  // which frequency it shook at in the last flight, as a picture
+  const shake = (how, kind) => button(grp, 'Shake spectrum', async () => {
+    try {
+      const t = await ask('spectrum', /\(spectrum end\)|No spectrum yet[^\n]*|Unknown|=== Hangar-X/, 4000);
+      if (!SpectrumView.open(t)) UI.toast(/No spectrum yet/.test(t) ? `Nothing recorded yet: ${how}, land, then try again` : `No answer: is the newest ${kind} program on the board?`, 5000);
+    } catch (e) { UI.toast(e.message === 'busy' ? 'Wait for the last command to finish' : e.message, 3500); }
+  });
   const BOARDS = {
     quad() {
       group('Look');
       cmd('Self test', 'check'); cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
-      button(grp, 'Shake spectrum', async () => {
-        try {
-          const t = await ask('spectrum', /\(spectrum end\)|No spectrum yet[^\n]*|Unknown|=== Hangar-X/, 4000);
-          if (!SpectrumView.open(t)) UI.toast(/No spectrum yet/.test(t) ? 'Nothing recorded yet: hover for 10 s, land, then try again' : 'No answer: is the newest quad program on the board?', 5000);
-        } catch (e) { UI.toast(e.message === 'busy' ? 'Wait for the last command to finish' : e.message, 3500); }
-      });
+      shake('hover for 10 s', 'quad');
       group('Set up');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', ''); cmd('Battery cal (v)', 'v'); cmd('RX order (p)', 'p');
       group('Motors', 'props off', 'warn');
@@ -145,6 +147,7 @@
     plane() {
       group('Look');
       cmd('Self test', 'check'); cmd('Status', 's'); cmd('Angles', 'i'); cmd('Receiver', 'r');
+      shake('fly 10 s with the throttle held still', 'plane');
       group('Set up');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', '');
       cmd('Learned trims', 'trim');

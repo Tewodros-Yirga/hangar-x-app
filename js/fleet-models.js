@@ -13,6 +13,7 @@ import { deepPanel } from './fleet-panel.js';
 import { deepEngine, opensEngine } from './fleet-engine.js';
 import { bladeTip } from './blades.js';
 import { deepRotor, opensRotor } from './fleet-rotor.js';
+import { dark, wingMap, tailplaneMap, finMap, letters, planar } from './fleet-paint.js';
 import { cabin, deck, benches, pad, spring, brake, noseLeg, pant } from './fleet-cabin.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
@@ -105,14 +106,9 @@ function make(a, kL, kS, probe = false) {
   const af = nacaAirfoil(big ? 0.11 : 0.13, 0.02, 0.4, 14), af0 = nacaAirfoil(0.09, 0, 0.35, 10), tan = d => Math.tan((d || 0) * PI / 180);
   // mean chord comes from the real wing area where it is known
   const area = a.area || span * span / (big ? 9.5 : 8.5), taper = s.taper || 0.6;
-  function wingPaint(sp, z0, z1, hinge) {   // seen from above
-    const c = canvas(1024, 256), q = c.getContext('2d'); q.fillStyle = base; q.fillRect(0, 0, 1024, 256); q.strokeStyle = 'rgba(20,24,30,.45)'; q.lineWidth = 2;
-    const X = x => (x / sp + 0.5) * 1024, Y = z => (z1 - z) / (z1 - z0) * 256;
-    if (!['flyer', 'sr71', 'f16', 'si2'].includes(id) && tailC) { q.fillStyle = tailC; for (const sx of [-1, 1]) q.fillRect(sx < 0 ? 0 : X(sp * 0.475), 0, 1024 * 0.025, 256); }
-    if (id === 'si2') { q.fillStyle = '#14233f'; q.fillRect(0, 0, 1024, 256); q.strokeStyle = 'rgba(140,165,210,.5)'; q.lineWidth = 1; for (let x = 0; x < 1024; x += 8) { q.beginPath(); q.moveTo(x, 0); q.lineTo(x, 256); q.stroke(); } }
-    q.strokeStyle = id === 'sr71' ? 'rgba(150,155,165,.25)' : 'rgba(20,24,30,.5)'; q.lineWidth = 2;
-    if (hinge) for (const sx of [-1, 1]) { q.beginPath(); for (const [t, first] of [[0.1, 1], [0.94]]) { const [zl, ch] = hinge(t); q[first ? 'moveTo' : 'lineTo'](X(sx * t * sp / 2), Y(zl - ch * 0.76)); } q.stroke(); for (const t of [0.1, 0.55, 0.94]) { const [zl, ch] = hinge(t); q.beginPath(); q.moveTo(X(sx * t * sp / 2), Y(zl - ch * 0.76)); q.lineTo(X(sx * t * sp / 2), Y(zl - ch)); q.stroke(); } }
-    q.strokeStyle = 'rgba(20,24,30,.13)'; q.lineWidth = 1; for (let i = 1; i < 26; i++) { q.beginPath(); q.moveTo(i * 1024 / 26, 0); q.lineTo(i * 1024 / 26, 256); q.stroke(); }
+  function wingPaint(sp, z0, z1, at) {   // seen from above
+    if (id !== 'si2') return wingMap(id, base, !['flyer', 'sr71', 'f16'].includes(id) && tailC ? tailC : '', sp, z0, z1, at, { big, walk: !big && s.wing === 'low' && s.body === 'cabin' });
+    const c = canvas(1024, 256), q = c.getContext('2d'); q.fillStyle = '#14233f'; q.fillRect(0, 0, 1024, 256); q.strokeStyle = 'rgba(140,165,210,.5)'; q.lineWidth = 1; for (let x = 0; x < 1024; x += 8) { q.beginPath(); q.moveTo(x, 0); q.lineTo(x, 256); q.stroke(); }   // solar cells
     return texture(c, true);
   }
   function wing({ sp = span, ar = area, tp = taper, sweep = s.sweep || 0, y = 0, zq = 0, dih = 0, foil = af, plain = false }) {
@@ -126,8 +122,9 @@ function make(a, kL, kS, probe = false) {
   }
   const inner = {};   // what "Take this apart" needs to know about the wing and the tail: see fleet-deep.js
   const winglets = (w, hgt, cant = 72) => { const t = w.at(w.h * 0.985); for (const sx of [-1, 1]) mesh(g, wingHalfGeo([[w.h * 0.97, t.y, t.le - t.c * 0.05, t.c * 0.95, 20, af0], [w.h + hgt * 0.12, t.y + hgt * 0.3, t.le - t.c * 0.3, t.c * 0.75, cant * 0.8, af0], [w.h + hgt * 0.3, t.y + hgt, t.le - t.c * 0.85, t.c * 0.4, cant, af0]], sx, true), M.tail); };
-  const tailplane = (sp, root, tip, sw, z, y) => (inner.Tailplane ||= { kind: 'tailplane', s0: 0.02 * sp, s1: sp / 2, at: d => { const k = d / (sp / 2); return { y, le: z - sw * k, c: lerp(root, tip, k) }; }, t: 0.09, m: 0, skin: M.body }) && as('Tailplane', mesh(g, horizTailGeo(sp, root, tip, sw, z, y, af0), M.body));
-  const fin = (rows, x = 0, m = M.tail) => { if (rows.length > 3 && !x) inner['Tail fin'] ||= { kind: 'fin', s0: rows[0][0] + 0.02, s1: rows.at(-1)[0], at: d => { let i = 0; while (i < rows.length - 2 && d > rows[i + 1][0]) i++; const A = rows[i], B = rows[i + 1], k = (d - A[0]) / (B[0] - A[0]), le = lerp(A[1], B[1], k); return { y: 0, le, c: Math.max(0.5, le - lerp(A[2], B[2], k)) }; }, t: 0.09, m: 0, skin: m }; const o = as('Tail fin', mesh(g, vertFinGeo(rows, af0), m, x)); return o; };
+  const tailplane = (sp, root, tip, sw, z, y) => (inner.Tailplane ||= { kind: 'tailplane', s0: 0.02 * sp, s1: sp / 2, at: d => { const k = d / (sp / 2); return { y, le: z - sw * k, c: lerp(root, tip, k) }; }, t: 0.09, m: 0, skin: M.body }) && as('Tailplane', tailSkin(horizTailGeo(sp, root, tip, sw, z, y, af0), sp, root, tip, sw, z));
+  const tailSkin = (geo, sp, root, tip, sw, z) => { if (probe) return mesh(g, geo, M.body); const z1 = z + 0.02, z0 = z - Math.max(root, sw + tip) - 0.02; return mesh(g, planar(geo, x => x / sp + 0.5, (x, y, Z) => (Z - z0) / (z1 - z0)), phys(0xffffff, { map: tailplaneMap(id, base, sp, z0, z1, t => [z - sw * t, lerp(root, tip, t)], big) })); };
+  const fin = (rows, x = 0, m = M.tail) => { if (rows.length > 3 && !x) inner['Tail fin'] ||= { kind: 'fin', s0: rows[0][0] + 0.02, s1: rows.at(-1)[0], at: d => { let i = 0; while (i < rows.length - 2 && d > rows[i + 1][0]) i++; const A = rows[i], B = rows[i + 1], k = (d - A[0]) / (B[0] - A[0]), le = lerp(A[1], B[1], k); return { y: 0, le, c: Math.max(0.5, le - lerp(A[2], B[2], k)) }; }, t: 0.09, m: 0, skin: m }; const geo = vertFinGeo(rows, af0); if (rows.length > 3 && !x && !probe) { const F = finMap(id, tailC || base, rows, big && !['c130', 'an124'].includes(id)); planar(geo, F.fu, F.fv); m = phys(0xffffff, { map: F.map }); } const o = as('Tail fin', mesh(g, geo, m, x)); return o; };
 
   // -------------------------------------------------------------- engines ---
   const pr = PROP[id] || (a.group === 'home' ? 0.86 : 0.96);
@@ -243,6 +240,11 @@ function make(a, kL, kS, probe = false) {
     }
     if (cut && C) cut.dark = C.zp - 0.02;
     bodySkin(rows, paint, hollow ? cut : null);
+    if (!probe && !f16 && !sr && id !== 'spirit' && id !== 'si2') {                     // our lettering: a name on the big ones, a made-up registration on all
+      const D = section(densifyStations(rows.map(r => [...r, 2, 2].slice(0, 7)), 5)), reg = `HX-${id.toUpperCase().replace(/NEO$/, '')}`, war = s.body === 'fighter' || id === 'c130', col = war ? '#3a3f45' : dark(base) ? '#e8eaee' : '#17191e';
+      if (big) { const low2 = id === 'a380' || id === 'b748', zc = L2 - (L > 30 ? 0.235 : 0.27) * L; if (id !== 'c130') letters(g, D, 'HANGAR-X', { z: zc, y: low2 ? -0.13 * H : 0.335 * H, h: (low2 ? 0.17 : 0.155) * H, max: 0.26 * L, lift: 0.014, rough }); letters(g, D, reg, { z: Math.min(-L * 0.17, -L2 + 4.3 * W), y: -0.09 * H, h: 0.085 * H, col, lift: 0.014, rough }); }
+      else { const z = glider ? L2 - 4.3 : -L2 + 0.25 * L, hb = D.at(z, 3) + D.at(z, 4), h = Math.min(0.42 * hb, 0.34); letters(g, D, reg, { z, y: D.at(z, 1) + (D.at(z, 3) - D.at(z, 4)) / 2 - (glider ? 0 : 0.04 * hb), h, col, max: 0.2 * L, edge: war ? '' : base, rough }); }
+    }
     part('Body');
     // canopies
     const canopy = (z, y, w2, h2, l2) => { const o = new THREE.SphereGeometry(1, 28, 16, 0, 2 * PI, 0, PI / 2); mesh(g, o, M.glass, 0, y, z).scale.set(w2, h2, l2); mesh(g, new THREE.BoxGeometry(w2 * 1.1, h2 * 0.5, l2 * 0.5), M.seat, 0, y + h2 * 0.1, z - l2 * 0.25); const fr = new THREE.TorusGeometry(1, 0.03, 6, 26, PI); mesh(g, fr, M.body, 0, y, z + l2 * 0.35).scale.set(w2 * 0.945, h2 * 0.945, 1); };
@@ -331,12 +333,14 @@ function make(a, kL, kS, probe = false) {
     else if (s.eng === 'wing') { const ds = nE === 4 ? [0.24, 0.5] : [big ? 0.29 : id === 'kingair' ? 0.3 : 0.27]; for (const d of ds) for (const sx of [-1, 1]) { const A = w.at(d * w.h), r = id === 'c130' ? 0.62 : big ? 0.6 : id === 'da42' ? 0.36 : 0.44, ln = A.c * (big ? 1.75 : 1.5), z = A.le + ln * 0.5 - A.c * (big ? 0.98 : 0.85), y = A.y - (high ? r * 0.55 : -r * 0.1); nacelle(sx * d * w.h, y, z, ln, r); prop(sx * d * w.h, y, z + ln * 0.5 + 0.03, pr, s.blades, 1); } }
     else if (id === 'concorde') for (const sx of [-1, 1]) { mesh(g, new THREE.BoxGeometry(3.4, 1.55, 11), M.body, sx * 5.2, -H * 0.32 - 0.85, -15.5); for (const dx of [-0.82, 0.82]) { mesh(g, new THREE.BoxGeometry(1.45, 1.25, 0.06), M.dark, sx * 5.2 + dx, -H * 0.32 - 0.85, -9.98); const n = new THREE.CylinderGeometry(0.62, 0.66, 1.6, 22); n.rotateX(PI / 2); mesh(g, n, M.hot, sx * 5.2 + dx, -H * 0.32 - 0.8, -21.6); reheat(sx * 5.2 + dx, -H * 0.32 - 0.8, -22.4, 0.56); } }
     else if (s.eng === 'underwing' && id === 'si2') for (const d of [0.16, 0.36]) for (const sx of [-1, 1]) { const A = w.at(d * w.h); nacelle(sx * d * w.h, A.y - 0.75, A.le - 0.4, 3.4, 0.42); prop(sx * d * w.h, A.y - 0.75, A.le + 1.35, pr, 2, 1, 0.07); }
-    else if (s.eng === 'underwing') { const R = { e190: 0.78, b738: 0.95, a320neo: 1.12, b757: 1.2, b763: 1.35, b77w: 1.85, b789: 1.65, b748: 1.55, a359: 1.75, a380: 1.75, an124: 1.4 }[id] || W * 0.3, ds = nE === 4 ? [0.38, 0.67] : [0.32]; for (const d of ds) for (const sx of [-1, 1]) { const A = w.at(d * w.h), ln = R * 3.5, y = A.y - R * (id === 'an124' ? 1.35 : 1.05), z = A.le + ln * 0.2; fanPod(sx * d * w.h, y, z, R, ln); const p = mesh(g, new THREE.BoxGeometry(R * 0.2, R * 0.75, ln * 0.75), M.body, sx * d * w.h, y + R * 1.0, z - ln * 0.24); p.rotation.x = 0.06; } }
+    else if (s.eng === 'underwing') { const R = { e190: 0.78, b738: 0.95, a320neo: 1.12, b757: 1.2, b763: 1.35, b77w: 1.85, b789: 1.65, b748: 1.55, a359: 1.75, a380: 1.75, an124: 1.4 }[id] || W * 0.3, ds = nE === 4 ? [0.38, 0.67] : [0.32]; for (const d of ds) for (const sx of [-1, 1]) { const A = w.at(d * w.h), ln = R * 3.5, y = A.y - R * (id === 'an124' ? 1.35 : 1.05), z = A.le + ln * 0.2; fanPod(sx * d * w.h, y, z, R, ln); const sh = new THREE.Shape([[z + ln * 0.27, y + R * 0.96], [z + ln * 0.05, y + R * 1.16], [A.le + A.c * 0.01, A.y + A.c * 0.004], [A.le - A.c * 0.1, A.y + A.c * 0.01], [A.le - A.c * 0.62, A.y - A.c * 0.012], [z - ln * 0.62, y + R * 0.62], [z - ln * 0.36, y + R * 0.7]].map(q2 => new THREE.Vector2(q2[0], q2[1]))), pg = new THREE.ExtrudeGeometry(sh, { depth: R * 0.14, bevelEnabled: true, bevelSize: R * 0.03, bevelThickness: R * 0.03, bevelSegments: 2 }); pg.translate(0, 0, -R * 0.07); pg.rotateY(-PI / 2); mesh(g, pg, M.body, sx * d * w.h, 0, 0); } }
     else if (s.eng === 'top') { fanPod(0, W * 0.98, -L2 * 0.42, 0.42, 1.9); mesh(g, new THREE.BoxGeometry(0.16, 0.5, 1.2), M.body, 0, W * 0.62, -L2 * 0.42); }
     else if (id === 'cj4') for (const sx of [-1, 1]) { fanPod(sx * W * 0.88, W * 0.22, -L2 * 0.42, 0.5, 2.5); mesh(g, new THREE.BoxGeometry(W * 0.45, 0.12, 1.2), M.body, sx * W * 0.52, W * 0.16, -L2 * 0.44); }
     else if (f16) { reheat(0, 0.1, -L2 - 0.02, 0.46); const n = new THREE.CylinderGeometry(0.56, 0.44, 1.0, 26, 1, true); n.rotateX(-PI / 2); mesh(g, n, mat(0x4d4a48, { r: 0.4, m: 0.8, x: { side: THREE.DoubleSide } }), 0, 0.1, -L2 + 0.5); mesh(g, new THREE.CircleGeometry(0.46, 24), M.dark, 0, 0.1, -L2 + 0.55).rotation.y = PI; // the air intake under the cockpit runs into the belly
       const zi = L2 - 4.3; mesh(g, loftRings(densifyStations([[zi, -0.72, 0.5, 0.22, 0.27, 2.6, 2.4], [zi - 0.5, -0.71, 0.55, 0.32, 0.31, 2.6, 2.4], [zi - 2.2, -0.62, 0.62, 0.42, 0.4, 2.4, 2.4], [zi - 4.4, -0.42, 0.62, 0.4, 0.46, 2.2, 2.2], [zi - 6.6, -0.12, 0.5, 0.3, 0.5]].map(q => (q.length < 7 ? [...q, 2, 2] : q)), 5).map(q => fuseRing(q, 32))), M.body);
-      mesh(g, new THREE.CircleGeometry(1, 32), M.dark, 0, -0.745, zi + 0.012).scale.set(0.45, 0.2, 1); const lip = new THREE.TorusGeometry(1, 0.05, 8, 40); mesh(g, lip, M.alu, 0, -0.745, zi).scale.set(0.485, 0.245, 0.6); for (const sx of [-1, 1]) { const m2 = new THREE.CapsuleGeometry(0.06, 2.7, 4, 12); m2.rotateX(PI / 2); mesh(g, m2, M.body, sx * span / 2, 0.1, -1.5); } }
+      mesh(g, new THREE.CircleGeometry(1, 32), M.dark, 0, -0.745, zi + 0.012).scale.set(0.45, 0.2, 1); const lip = new THREE.TorusGeometry(1, 0.05, 8, 40); mesh(g, lip, M.alu, 0, -0.745, zi).scale.set(0.485, 0.245, 0.6); for (const sx of [-1, 1]) {   // a missile on a rail at each wing tip: it goes with its wing
+        const T = w.at(w.h), o = as(sx > 0 ? 'Left wing' : 'Right wing', new THREE.Group()), m2 = new THREE.CapsuleGeometry(0.064, 2.7, 6, 16); m2.rotateX(PI / 2); o.position.set(sx * (w.h + 0.06), T.y, T.le - T.c * 0.35); g.add(o); mesh(o, m2, M.alu, sx * 0.07, 0, 0.1); mesh(o, pad(0.05, 0.09, 2.2), M.body, -sx * 0.01, 0, 0);
+        const vane = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 0], [0.32, 0], [0.3, 0.2], [0.16, 0.2]].map(q2 => new THREE.Vector2(...q2))), { depth: 0.01, bevelEnabled: false }); vane.rotateY(PI / 2); for (const [vz, k] of [[1.05, 0.7], [-0.9, 1.15]]) for (let i = 0; i < 4; i++) { const v = mesh(o, vane, M.blk, sx * 0.07, 0, vz); v.scale.setScalar(k); v.rotation.z = PI / 4 + i * PI / 2; } } }
     if (f16) for (const o of g.children) if (!o.userData.part && new THREE.Box3().setFromObject(o).getCenter(V(0, 0, 0)).z > 0) as('Body', o);     // the air intake stays on the body
     part(a.eng.n ? 'Engine' : 'Body');
 
@@ -416,7 +420,9 @@ function make(a, kL, kS, probe = false) {
       C = { rows: big2 ? 1 : clamp(Math.ceil((a.seats - 1) / 2), 1, id === 'uh60' ? 3 : 2 + (id === 'h145')), zp, top: Math.max(-hC * 0.12, eye - (['uh60', 'mi26', 'h145'].includes(id) ? 0.34 : 0.46)), eye, floor: Math.max(Q.lowAt(zp - 0.9) + 0.07, eye - 1.12), end: big2 ? zp - 2.2 : zc + F * 0.045, pitch: 0.95 };
       cut = { parts: [1, -1].map(sx => ({ poly: [[zb - 0.02, -hC * 0.72], [zb - 0.02, hC * 0.74], [zb - ww + 0.02, hC * 0.74], [zb - ww + 0.02, -hC * 0.72]], side: sx, at: [sx * Q.halfAt(zb), 0, zb - 0.02], axis: 'y', turn: -sx * 1.2 })) };
     }
-    if (cut && C) cut.dark = C.zp - 0.02; bodySkin(rows, paint, cut); part('Body');
+    if (cut && C) cut.dark = C.zp - 0.02; bodySkin(rows, paint, cut);
+    { const D = section(densifyStations(rows.map(r => [...r, 2, 2].slice(0, 7)), 5)), war = id === 'uh60' || tandem, z = tandem ? -1 : lerp(rows[6][0], -f2, 0.42), hb = D.at(z, 3) + D.at(z, 4); letters(g, D, `HX-${id.toUpperCase()}`, { z, y: tandem ? -0.25 : D.at(z, 1) + (D.at(z, 3) - D.at(z, 4)) / 2, h: tandem ? 0.42 : Math.min(0.5 * hb, 0.5), col: war ? '#15170f' : '#17191e', max: 0.22 * F, edge: war ? '' : base, rough }); }
+    part('Body');
     if (C) {
       while (C.rows > 1 && C.zp - 0.9 - C.pitch * (C.rows - 1) - 0.3 < C.end) { if (C.pitch > 0.7) C.pitch -= 0.04; else C.rows--; }
       seat = cabin(g, { id, W: w2 * 2, half: (z, y = 0) => Q.insideAt(z, y) * 0.95, side: true, heli: true, M, ...C }); Q.wall(C.end, Q.lowAt(C.end) + 0.02, Q.topAt(C.end) - 0.02);
@@ -432,7 +438,7 @@ function make(a, kL, kS, probe = false) {
       inner.gear = { heli, r: 0.33, h: Math.max(0.7, bot + 0.2 - ground - 0.33), dx: 0 };
       const A = rotor(0, top + 0.75, f2 - 2.1, R, 3, 1), B = rotor(0, yb + 0.15, -f2 + 1.8, R, 3, -1); B.rotation.y = PI / 3; for (const sx of [-1, 1]) { eng(sx * (w2 + 0.35), top - 0.1, -f2 + 2.2, 1.5, 0.42); const t = new THREE.CapsuleGeometry(0.45, 5.4, 8, 18); t.rotateX(PI / 2); as('Fuel tank', mesh(g, t, M.body, sx * (w2 + 0.36), -0.75, 0.4)); for (const z of [f2 - 4.2, -f2 + 3.4]) { leg([sx * w2 * 0.8, bot + 0.2, z], [sx * w2 * 1.0, ground + 0.33, z], 0.09); wheel(sx * (w2 + 0.1), ground + 0.33, z, 0.33); } }
     } else {
-      rod(g, V(0, top - 0.1, zr), V(0, rotY, zr), R * 0.017, M.steel); if (T.hump) mesh(g, new THREE.SphereGeometry(1, 26, 16), M.body, 0, top - hC * 0.02, zr - F * 0.05).scale.set(w2 * 0.6 * T.hump, hC * 0.42 * T.hump, F * 0.14 * T.hump);
+      rod(g, V(0, top - 0.1, zr), V(0, rotY, zr), R * 0.017, M.steel); if (T.hump) mesh(g, new THREE.SphereGeometry(1, 56, 36), M.body, 0, top - hC * 0.02, zr - F * 0.05).scale.set(w2 * 0.6 * T.hump, hC * 0.42 * T.hump, F * 0.14 * T.hump);
       if (T.fair) { const f = nacaAirfoil(0.3, 0, 0.35, 14); mesh(g, vertFinGeo([[top - 0.12, zr + F * 0.07, zr - F * 0.13], [top + (rotY - top) * 0.5, zr + F * 0.03, zr - F * 0.055], [rotY - 0.12, zr + F * 0.016, zr - F * 0.028]], f), M.body); mesh(g, new THREE.SphereGeometry(1, 22, 14), M.body, 0, top - hC * 0.12, zr - F * 0.06).scale.set(w2 * 0.55, hC * 0.3, F * 0.13); }
       part('Rotor mast'); rotor(0, rotY, zr, R, s.blades, 1); for (const k of [0, 1, 2]) rod(g, V(Math.cos(k * 2.1) * R * 0.022, rotY - R * 0.07, zr + Math.sin(k * 2.1) * R * 0.022), V(Math.cos(k * 2.1 + 0.3) * R * 0.03, rotY - 0.02, zr + Math.sin(k * 2.1 + 0.3) * R * 0.03), 0.013, M.steel); const sw = new THREE.CylinderGeometry(R * 0.026, R * 0.026, 0.04, 22); mesh(g, sw, M.alu, 0, rotY - R * 0.07, zr); part('Main rotor');
       if (a.eng.type === 'turboshaft') { if (a.eng.n > 1) for (const sx of [-1, 1]) eng(sx * w2 * 0.55, top + hC * 0.08, zr + (id === 'mi26' ? F * 0.05 : 0), F * 0.09, w2 * 0.24); else eng(0, top + hC * 0.12, zr - F * 0.09, F * 0.07, w2 * 0.2); }
@@ -502,9 +508,24 @@ function make(a, kL, kS, probe = false) {
 }
 
 // A person, 1.75 m tall: the best ruler there is.
+// A ground crew member, 1.78 m, for the scale: vest with reflecting bands, ear defenders, a hand on the hip.
 export function person(col = 0xf1ab15) {
-  const g = new THREE.Group(), v = mat(col, { r: 0.8, m: 0 }), d = mat(0x23262c, { r: 0.85, m: 0 }), k = mat(0xa87a58, { r: 0.7, m: 0 });
-  for (const s of [-1, 1]) { mesh(g, new THREE.CapsuleGeometry(0.075, 0.68, 6, 12), d, s * 0.1, 0.44, 0); const a = mesh(g, new THREE.CapsuleGeometry(0.05, 0.52, 6, 12), v, s * 0.265, 1.12, 0); a.rotation.z = s * 0.1; mesh(g, new THREE.SphereGeometry(0.055, 10, 8), k, s * 0.3, 0.8, 0); mesh(g, new THREE.BoxGeometry(0.1, 0.08, 0.27), d, s * 0.1, 0.04, 0.05); }
-  const t = mesh(g, new THREE.CapsuleGeometry(0.17, 0.36, 8, 16), v, 0, 1.13, 0); t.scale.z = 0.68; mesh(g, new THREE.CylinderGeometry(0.05, 0.055, 0.1, 12), k, 0, 1.46, 0); mesh(g, new THREE.SphereGeometry(0.105, 18, 14), k, 0, 1.6, 0).scale.y = 1.2; mesh(g, new THREE.SphereGeometry(0.112, 18, 10, 0, 2 * PI, 0, PI / 2), d, 0, 1.63, -0.008).scale.y = 1.1; return g;
+  const g = new THREE.Group(), v = mat(col, { r: 0.75, m: 0 }), d = mat(0x262a33, { r: 0.9, m: 0 }), sh = mat(0x39414f, { r: 0.9, m: 0 }), k = mat(0x8a5f43, { r: 0.6, m: 0 }), b = mat(0x15161a, { r: 0.6, m: 0 }), w = mat(0xdfe3e8, { r: 0.3, m: 0.3 }), N = 22;
+  // limbs and body: smooth tubes through [x, y, z, half width, half depth]
+  const tube = (rows, m) => { const c = new THREE.CatmullRomCurve3(rows.map(r => V(r[0], r[1], r[2]))), rings = []; for (let i = 0; i <= 18; i++) { const t = i / 18, f = t * (rows.length - 1), a = Math.min(rows.length - 2, Math.floor(f)), q = f - a, e = q * q * (3 - 2 * q), p = c.getPoint(t), rx = lerp(rows[a][3], rows[a + 1][3], e), rz = lerp(rows[a][4], rows[a + 1][4], e); rings.push(Array.from({ length: N }, (_, j) => { const u = j / N * 2 * PI; return [p.x + Math.cos(u) * rx, p.y, p.z + Math.sin(u) * rz]; })); } return mesh(g, loftRings(rings, { flip: rows[0][1] > rows.at(-1)[1] }), m); };
+  for (const s of [-1, 1]) {
+    tube([[s * 0.12, 0.07, -0.01, 0.055, 0.06], [s * 0.115, 0.3, -0.012, 0.062, 0.068], [s * 0.105, 0.5, 0.008, 0.066, 0.07], [s * 0.092, 0.74, 0.002, 0.08, 0.084], [s * 0.075, 0.9, 0, 0.072, 0.07]], d);
+    const boot = mesh(g, new THREE.SphereGeometry(1, 18, 12, 0, 2 * PI, 0, PI / 2), b, s * 0.125, 0, 0.045); boot.scale.set(0.055, 0.1, 0.145); boot.rotation.y = s * 0.15;
+  }
+  tube([[0, 0.86, 0, 0.165, 0.115], [0, 1.0, 0, 0.158, 0.108], [0, 1.14, 0.006, 0.165, 0.112], [0, 1.3, 0.008, 0.195, 0.122], [0, 1.42, 0, 0.17, 0.1], [0, 1.475, -0.004, 0.07, 0.062]], v);
+  for (const y of [1.03, 1.13]) { const t = mesh(g, new THREE.CylinderGeometry(1, 1, 0.035, 30, 1, true), w, 0, y, 0.004); t.scale.set(0.169, 1, 0.117); }
+  tube([[0.205, 1.385, 0, 0.062, 0.066], [0.27, 1.25, -0.02, 0.05, 0.054], [0.33, 1.13, -0.035, 0.043, 0.047], [0.27, 1.05, 0.03, 0.036, 0.04], [0.19, 0.985, 0.075, 0.032, 0.036]], sh);           // one hand on the hip
+  tube([[-0.205, 1.385, 0, 0.062, 0.066], [-0.245, 1.24, 0, 0.05, 0.054], [-0.268, 1.1, 0.005, 0.043, 0.047], [-0.28, 0.97, 0.03, 0.036, 0.04], [-0.285, 0.86, 0.06, 0.031, 0.034]], sh);
+  for (const [x, y, z] of [[0.17, 0.965, 0.085], [-0.286, 0.8, 0.073]]) mesh(g, new THREE.SphereGeometry(1, 14, 10), k, x, y, z).scale.set(0.032, 0.052, 0.042);
+  tube([[0, 1.45, -0.004, 0.056, 0.056], [0, 1.57, 0.012, 0.05, 0.052]], k);
+  tube([[0, 1.535, 0.022, 0.03, 0.034], [0, 1.57, 0.018, 0.06, 0.07], [0, 1.64, 0.008, 0.074, 0.092], [0, 1.71, 0, 0.074, 0.094], [0, 1.77, -0.004, 0.035, 0.045]], k); mesh(g, new THREE.SphereGeometry(1, 10, 8), k, 0, 1.635, 0.102).scale.set(0.012, 0.022, 0.018);
+  const cap = mesh(g, new THREE.SphereGeometry(1, 24, 12, 0, 2 * PI, 0, PI / 2), b, 0, 1.685, -0.004); cap.scale.set(0.083, 0.105, 0.102); const peak = mesh(g, new THREE.CylinderGeometry(1, 1, 0.01, 22), b, 0, 1.692, 0.1); peak.scale.set(0.066, 1, 0.062); peak.rotation.x = 0.16;
+  for (const s of [-1, 1]) { const e = mesh(g, new THREE.CylinderGeometry(0.034, 0.03, 0.03, 18), v, s * 0.088, 1.65, 0); e.rotation.z = -s * PI / 2; }
+  const band = mesh(g, new THREE.TorusGeometry(0.098, 0.007, 8, 28, PI), v, 0, 1.68, 0); band.scale.y = 1.22; return g;
 }
 export function freeModel(o, keepMaps = false) { o.traverse(x => { if (x.isMesh) { x.geometry.dispose(); if (!keepMaps) for (const k of ['map', 'roughnessMap', 'alphaMap', 'emissiveMap']) x.material[k]?.dispose(); x.material.dispose(); if (x.isInstancedMesh) x.dispose(); } }); }

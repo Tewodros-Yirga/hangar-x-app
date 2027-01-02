@@ -296,6 +296,7 @@ const HX_PROJECTS = (() => {
   ];
 
   const C_TROUBLE = [
+    ['It shakes or buzzes in the air', 'Propeller out of balance, or play in a control surface', 'Fly 10 s with the throttle held still, land, disarm. App: Settings → Bench (USB) → Shake spectrum (or type spectrum). It says whether it is the propeller or a surface, and what to do.'],
     ['Servos twitch or the FC / Nano resets when sticks move fast', 'ESC BEC overloaded or loose 5 V wire', 'Use a separate 5 V / 3 A supply instead of the ESC\'s 2 A one (ESC red wire out); pushrods free, no binding at full travel.'],
     ['In Level the plane rolls the WRONG way (or fights you)', 'Servo reversed or IMU mounting not measured', 'Setup menu t (surface directions) and o (IMU mounting). Tilt right in Level: right aileron must go DOWN.'],
     ['Plane FC won\'t arm', 'IMU mounting not measured, AUX not off, or throttle up', 'Type s in the FC serial monitor: it says why. Mounting: setup o.'],

@@ -200,7 +200,7 @@ export function benches(g, c) {
     const list = []; for (let r = 0; r < N; r++) { const z = z0 - 0.55 - r * pitch; for (const X of xs) if (fits(X, z)) list.push([X, z]); }
     const im = new THREE.InstancedMesh(sg, mat(0xffffff, { r: 0.9, m: 0 }), list.length), hd = new THREE.InstancedMesh(new THREE.BoxGeometry(sw * 0.62, 0.2 * hs, 0.02), mat(0xf1ab15, { r: 0.9, m: 0 }), list.length), col = new THREE.Color();
     list.forEach(([X, z], i) => { o.position.set(X, y, z); o.rotation.set(0, 0, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.set(i % 7 === 3 ? 0x39455a : 0x2f3a4c)); o.position.set(X, y + 1.0 * hs, z - 0.085); o.rotation.x = -0.18; o.updateMatrix(); hd.setMatrixAt(i, o.matrix); }); g.add(im, hd); im.computeBoundingSphere(); hd.computeBoundingSphere();
-    const bh = roof - 0.28, bw = c.half(zm, bh); if (c.bins !== false && roof - y > 1.75) for (const sx of [-1, 1]) { mesh(g, pad(0.44, 0.3, len), mat(0xeceae4, { r: 0.6, m: 0 }), sx * (bw - 0.16), bh - 0.05, zm); }
+    const bh = roof - 0.28, bw = Math.min(...[z0, zm, z1].map(z => c.half(z, bh + 0.1))) - 0.06; if (c.bins !== false && roof - y > 1.75) for (const sx of [-1, 1]) { mesh(g, pad(0.44, 0.3, len), mat(0xeceae4, { r: 0.6, m: 0 }), sx * (bw - 0.16), bh - 0.05, zm); }
     mesh(g, new THREE.BoxGeometry(0.16, 0.02, len * 0.96), lite, 0, roof + 0.02, zm);
   }
   const lamp = new THREE.PointLight(0xfff0d8, 5, Math.min(26, len * 0.8), 1.4); lamp.position.set(0, roof - 0.25, z0 - Math.min(5, len * 0.4)); lamp.visible = false; lamp.name = 'cabin light'; g.add(lamp);

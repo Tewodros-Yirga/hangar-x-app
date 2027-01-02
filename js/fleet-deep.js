@@ -14,6 +14,8 @@ export const opens = (id, n) => !has(NEVER, id) && (/^(Left|Right) wing$/.test(n
 
 const build = id => (has(WOOD, id) ? 'wood' : has(CLOTH, id) ? 'cloth' : has(COMP, id) ? 'comp' : has(FOAM, id) ? 'foam' : 'metal');
 const SKIN = { wood: 'Fabric or thin plywood over the frame. It holds the shape and the air, the frame carries the load.', cloth: 'Fabric, pulled tight and painted. It is light, and a tear can be sewn or patched. The frame carries the load.', comp: 'Fiber and resin with a light core between two layers: one large, very smooth shell.', foam: 'Glass fiber and resin laid straight on the foam, by hand. That is why people can build it at home.', metal: 'Thin aluminum sheet with rows of rivets. It carries part of the load, so a dent matters.' };
+// the moving parts of this type's wing and tail, for the paintwork (fleet-paint.js)
+export const surfaces = id => ({ flap: !has(NOFLAP, id), flaperon: has(FLAPERON, id), from: has(NOFLAP, id) ? 0.5 : 0.6, whole: has(WHOLE, id) });
 export function deepAbout(n, id) {
   const b = build(id);
   const T = {
