@@ -129,6 +129,12 @@
     quad() {
       group('Look');
       cmd('Self test', 'check'); cmd('Status', 's'); cmd('IMU live', 'i'); cmd('Receiver live', 'r'); cmd('Compass live', 'c'); cmd('Stop live view', 'x');
+      button(grp, 'Shake spectrum', async () => {
+        try {
+          const t = await ask('spectrum', /\(spectrum end\)|No spectrum yet[^\n]*|Unknown|=== Hangar-X/, 4000);
+          if (!SpectrumView.open(t)) UI.toast(/No spectrum yet/.test(t) ? 'Nothing recorded yet: hover for 10 s, land, then try again' : 'No answer: is the newest quad program on the board?', 5000);
+        } catch (e) { UI.toast(e.message === 'busy' ? 'Wait for the last command to finish' : e.message, 3500); }
+      });
       group('Set up');
       cmd('IMU mounting (o)', 'o'); cmd('Next pose ⏎', ''); cmd('Battery cal (v)', 'v'); cmd('RX order (p)', 'p');
       group('Motors', 'props off', 'warn');

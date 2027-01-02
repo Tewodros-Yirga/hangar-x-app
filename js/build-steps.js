@@ -356,8 +356,29 @@
     root.querySelector('.bs-next').focus();
   }
 
+  // Tap a wire on a sheet: everything it joins. -> (x, y) => { els, pins: [{x, y, text}], name } or null
+  async function tracer(svg, url) {
+    const key = keyFor(url); if (!key) return null;
+    const L = await loadLib(), sch = L.SCHEMATIC_TEMPLATES[key].build(), m = mapSvg(svg, sch, L), by = new Map(sch.parts.map(p => [p.id, p]));
+    const nets = L.wiringNets(sch), netOf = new Map(); nets.forEach((n, i) => n.forEach(e => netOf.set(`${e.part}|${e.pin}`, i)));
+    const spot = e => { const w = L.pinWorld(by.get(e.part), e.pin); return w && { x: w.x * G, y: w.y * G }; };
+    const say = e => { const p = by.get(e.part); let n = L.pinWorld(p, e.pin)?.name ?? e.pin; if (p.kind === 'esp32') n = /^\d+$/.test(n) ? `GPIO ${n}` : n.replace(/^([A-Z]+)\/(\d+)$/, 'GPIO $2 ($1)'); else if (/^\d$/.test(n)) n = `pin ${n}`; return [p.props?.label || L.LIBRARY[p.kind]?.label || p.kind, n]; };
+    const far = (x, y, [ax, ay], [bx, by2]) => { const dx = bx - ax, dy = by2 - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+    return (x, y, reach = 9) => {
+      let best = reach, net = -1;
+      for (const w of sch.wires) {
+        const q = m.wires.get(w.id); if (!q) continue; const i = netOf.get(`${w.a.part}|${w.a.pin}`);
+        if (q.rail) { for (const p of q.pts) { const d = Math.hypot(x - p[0], y - p[1]); if (d < Math.min(best, reach) || (d < 26 && net < 0)) { best = Math.min(best, d); net = i; } } }
+        else for (let k = 0; k + 1 < q.pts.length; k++) { const d = far(x, y, q.pts[k], q.pts[k + 1]); if (d < best) { best = d; net = i; } }
+      }
+      if (net < 0) return null;
+      const mine = sch.wires.filter(w => netOf.get(`${w.a.part}|${w.a.pin}`) === net);
+      return { name: mine.find(w => w.net)?.net || L.WIRE_TYPES[mine[0]?.type]?.label || 'Wire', els: mine.flatMap(w => m.wires.get(w.id)?.els || []), pins: nets[net].map(e => ({ ...spot(e), text: say(e) })) };
+    };
+  }
+
   window.BuildSteps = {
-    open, has: url => !!keyFor(url),
+    open, tracer, has: url => !!keyFor(url),
     // for tests: the step list of a template key
     async plan(key) { const L = await loadLib(); return buildSteps(L.SCHEMATIC_TEMPLATES[key].build(), L).steps; },
     async coverage(url) {

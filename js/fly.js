@@ -691,6 +691,7 @@ for (const b of document.querySelectorAll('[data-fault]')) b.onclick = () => {
 for (const b of document.querySelectorAll('[data-motor]')) b.onclick = () => {
   const on = !b.classList.contains('on'); b.classList.toggle('on', on);
   if (b.dataset.motor === 'weak') sim?.fault(FcSim.FAULT.MOTOR1 + 2, on ? 0.8 : 1);
+  else if (b.dataset.motor === 'prop') { sim?.fault(FcSim.FAULT.PROP1 + 2, on ? 1 : 0); if (on) UI.toast('Propeller 3 is out of balance. Hover for 10 s, land, then tap Shaking under FC messages', 6000); }
   else if (b.dataset.motor === 'burst') { sim?.burst?.(on); if (on) UI.toast('A microburst ahead: a headwind first, then a strong tailwind. Full power, nose up'); }
   else if (b.dataset.motor === 'right') sim?.fault(FcSim.FAULT.MOTOR2, on ? 0 : 1);
   else sim?.fault(FcSim.FAULT.MOTOR1, on ? 0 : 1);
@@ -734,7 +735,7 @@ $('loss').addEventListener('input', () => { $('lossV').textContent = $('loss').v
 
 // Setup menu over "USB": only the commands that answer at once (the live views
 // wait for a key forever, which would freeze the page).
-const SAFE = /^(h|\?|s|b|check|trim|trim save|params|defaults|set \S+ -?[\d.]+)$/;
+const SAFE = /^(h|\?|s|b|check|spectrum|trim|trim save|params|defaults|set \S+ -?[\d.]+)$/;
 $('cmdForm').onsubmit = e => {
   e.preventDefault();
   const c = $('cmd').value.trim();
@@ -744,6 +745,19 @@ $('cmdForm').onsubmit = e => {
   sim.key(`${c}\n`); $('cmd').value = '';
 };
 $('cmdCheck').onclick = () => { $('cmd').value = 'check'; $('cmdForm').requestSubmit(); };
+// The shake spectrum as a picture: the firmware prints it, this waits for its last line.
+$('cmdSpec').onclick = () => {
+  if (!sim || !st) return;
+  if (st.armed) { UI.toast('Land and disarm first: it is worked out after the flight.'); return; }
+  if (paused) { UI.toast('Press Resume first'); return; }
+  const old = sim.console().length; $('cmd').value = 'spectrum'; $('cmdForm').requestSubmit();
+  let n = 0; const wait = setInterval(() => {
+    const all = sim ? sim.console() : '', t = all.length >= old ? all.slice(old) : all;
+    if (/No spectrum yet/.test(t)) { clearInterval(wait); UI.toast('Nothing recorded yet: hover for 10 s, land, then tap Shaking', 5000); }
+    else if (/\(spectrum end\)/.test(t)) { clearInterval(wait); SpectrumView.open(t); }
+    else if (++n > 20) clearInterval(wait);
+  }, 150);
+};
 
 // --------------------------------------------------------- after landing ---
 // The flight controller disarmed by itself (landed, IMU, battery...) while the ARM
@@ -768,7 +782,7 @@ function resetControls() {
   fault.link = 0; sim.link(0);
   for (const b of document.querySelectorAll('.fly-faults button.on')) b.classList.remove('on');
   for (const id of [FcSim.FAULT.IMU, FcSim.FAULT.BARO, FcSim.FAULT.COMPASS, FcSim.FAULT.GPS]) sim.fault(id, 0);
-  for (let m = 0; m < 4; m++) sim.fault(FcSim.FAULT.MOTOR1 + m, 1);
+  for (let m = 0; m < 4; m++) { sim.fault(FcSim.FAULT.MOTOR1 + m, 1); sim.fault(FcSim.FAULT.PROP1 + m, 0); }
   if (sim.tx) sim.tx.broken = 255;                   // (its button was reset, the broken throttle wire was not: the next flight could not arm)
 }
 
@@ -2982,7 +2996,7 @@ $('txScreen').onclick = oledTap;
 function txHdData() {
   const t = sim?.tx, s = t ? t.state({}) : {}, z = st || {}, L = t ? t.oledRaw().split('\n') : [], word = o => (L.find(l => l.startsWith(o)) || '').split(' ').slice(3).join(' ');
   let title = word('1 0 12') || 'No transmitter program', msg = (L.find(l => /^7 -?\d+ 62 /.test(l)) || '').split(' ').slice(3).join(' '), lines = null;
-  if (/^(Link|Flight|Sticks|Timers|Model)$/.test(title)) title = s.armed > 0 ? 'ARMED' : 'Disarmed';
+  if (/^(Link|Flight|Sticks|Timers|Model|Last flight)$/.test(title)) title = s.armed > 0 ? 'ARMED' : 'Disarmed';
   else if (/^(CALIB|BINDING|ADD F|LEARN|PHONE|RX FW|Booting)/.test(title)) lines = L.filter(l => /^[089] /.test(l) && !/^. \d+ 11 /.test(l)).map(l => l.split(' ').slice(3).join(' '));
   if (!t) lines = ['Tick “Real transmitter firmware”', 'in Power-up, then power up again'];
   if (paused) msg = 'paused';

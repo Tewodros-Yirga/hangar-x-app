@@ -25,7 +25,7 @@ class FcSim {
   };
   static KEYS = Object.keys(FcSim.S);
   static DEC = new TextDecoder();
-  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, MOTOR2: 11, BATTERY: 20, RADIO_LOSS: 30 };
+  static FAULT = { IMU: 1, BARO: 2, COMPASS: 3, GPS: 4, MOTOR1: 10, MOTOR2: 11, PROP1: 14, BATTERY: 20, RADIO_LOSS: 30 };
   static LINK = { OK: 0, LOST: 1, NO_PPM: 2 };
 
   static async load(url = FcSim.URL) {

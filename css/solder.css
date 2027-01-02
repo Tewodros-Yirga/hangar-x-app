@@ -63,3 +63,5 @@
 .af-plans { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .af-plans:empty { display: none; }
 .af-modal .btn.on { border-color: #f1ab15; color: #f1ab15; }
 @media (max-width: 640px) { .af-modal .sg-title { flex: 1 1 calc(100% - 120px); } .af-modal .sg-bar .btn:not(#sgClose) { flex: 1 1 28%; white-space: nowrap; } .af-tags span { font-size: 11.5px; padding: 2px 7px; } }
+
+.sg-beep { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.14); }

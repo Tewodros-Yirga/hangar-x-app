@@ -2938,3 +2938,13 @@ html.fx-lite .kpi-meter i, html.fx-lite .buy-meter i, html.fx-lite .fly-led, htm
 /* settings: room under the profile buttons, hint text readable over the backdrop */
 .set-list-gap { margin-bottom: 10px; }
 p.count { background: rgba(10, 12, 17, .82); border-radius: 8px; padding: 4px 8px; width: fit-content; }
+
+/* hx-v354: shake spectrum, traced wires */
+.sp-chart { width: 100%; height: auto; display: block; touch-action: pan-y; } .sp-chart text { fill: var(--dim, #a9adb5); font: 12px system-ui, sans-serif; }
+.sp-grid { stroke: rgba(255,255,255,.09); } .sp-slow { fill: rgba(255,255,255,.045); } .sp-area { fill: rgba(241,171,21,.16); } .sp-line { fill: none; stroke: #f1ab15; stroke-width: 2; stroke-linejoin: round; }
+.sp-dot { fill: #f1ab15; stroke: #14161b; stroke-width: 2; } .sp-chart .sp-peak { fill: #fff; font-weight: 700; } .sp-cur { stroke: rgba(255,255,255,.55); stroke-dasharray: 3 3; }
+.sp-read { margin: 4px 0 8px; font-variant-numeric: tabular-nums; min-height: 1.4em; } .sp-view ul { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 5px; }
+svg.sv-tracing path.wire:not(.sv-net), svg.sv-tracing g.rail:not(.sv-net) { opacity: .16; } svg.sv-tracing path.sv-net { stroke: #f1ab15 !important; stroke-width: 4 !important; } svg.sv-tracing g.sv-net * { stroke: #f1ab15; }
+.sv-pins circle { fill: none; stroke: #f1ab15; stroke-width: 2.5; pointer-events: none; }
+.sv-net-list { max-height: 30vh; overflow: auto; max-width: min(560px, 78vw); } .sv-net-list ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 8px; } .sv-net-list li { padding: 2px 8px; border: 1px solid rgba(255,255,255,.16); border-radius: 6px; font-size: 13px; }
+.sv-tip { transform: none; left: 0; right: 0; width: fit-content; margin-inline: auto; max-width: calc(100vw - 24px); }   /* (the opening animation replaced the centering transform) */

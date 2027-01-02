@@ -47,6 +47,7 @@
               <input id="cmd" autocomplete="off" spellcheck="false" placeholder="h · s · check · params" aria-label="Setup-menu command">
               <button type="submit">Send</button>
               <button type="button" id="cmdCheck" title="The flight controller checks its sensors, receiver, sticks, switches and battery (while disarmed)">Self test</button>
+              <button type="button" id="cmdSpec" class="quad-only" title="Which frequency it shook at in the last flight (hover 10 s, land, then look)">Shaking</button>
             </form>
           </details>
         </div>
@@ -360,6 +361,7 @@
           <button type="button" data-fault="3" class="quad-only rc-only" title="The compass stops answering">Compass fails</button>
           <button type="button" data-fault="1" class="fc-only rc-only" title="The IMU stops answering">IMU fails</button>
           <button type="button" data-motor="weak" class="quad-only rc-only" title="Motor 3 gives 20 % less thrust">Weak motor 3</button>
+          <button type="button" data-motor="prop" class="quad-only rc-only" title="Propeller 3 is out of balance: hover for 10 s, land, then tap Shaking under FC messages">Unbalanced prop 3</button>
           <button type="button" data-motor="dead" class="quad-only rc-only" title="Motor 1 stops in flight">Motor 1 stops</button>
           <button type="button" data-motor="left" class="twin-only" title="The left motor stops: fly on with the other one">Left engine fails</button>
           <button type="button" data-motor="right" class="twin-only" title="The right motor stops: fly on with the other one">Right engine fails</button>
@@ -417,6 +419,7 @@
   <script src="js/db.js"></script>
   <script src="js/sessions.js"></script>
   <script src="js/ui.js"></script>
+<script src="js/spectrum-view.js"></script>
 <script src="js/fx.js"></script>
   <script src="js/anim.js"></script>
   <script src="js/pwa.js"></script>

@@ -1708,6 +1708,7 @@ function createUi() {
       if (!b.isEmpty()) return [b.min.clone(), b.max.clone()];
     }
     const flipNow = flipTo ? -1 : 1;
+    boardGroup.rotation.z = flipTo * Math.PI; boardGroup.position.y = 0; boardGroup.updateMatrixWorld(true);   // measure it where it will end up (the loop sets the turn again)
     const w = v => new THREE.Vector3(v.x * flipNow, v.y * flipNow, v.z);
     if (!showAll && st.focus && st.focus.filter(Boolean).length) st.focus.filter(Boolean).forEach(h => { const p = G.pos(h); add(w(p)); });
     else if (!showAll && st.frame === 'esp') board.parts.find(p => p.ref === 'U1').pins.forEach(pp => add(w(G.pos(pp.hole))));
@@ -1776,6 +1777,17 @@ function createUi() {
     camera.updateProjectionMatrix();
   }
 
+  // Tap a hole: rings on every hole that is the same connection (both sides of the board)
+  const ringG = new THREE.TorusGeometry(1.9, 0.42, 8, 28).rotateX(Math.PI / 2), ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+  let rings = null;
+  function beepRings(list) {
+    if (rings) { rings.removeFromParent(); rings.dispose(); rings = null; }
+    if (!list) return;
+    rings = new THREE.InstancedMesh(ringG, ringM, list.length); rings.renderOrder = 20; rings.raycast = () => {}; rings.frustumCulled = false;
+    const m = new THREE.Matrix4(); list.forEach((k, i) => { const p = G.pos(k); rings.setMatrixAt(i, m.makeTranslation(p.x, flipTo ? -0.6 : TOP + 0.4, p.z)); });
+    boardGroup.add(rings);
+  }
+
   // ---------- tap a pin / part
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let downAt = null;
@@ -1785,7 +1797,7 @@ function createUi() {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const pick = $('sgPick');
+    const pick = $('sgPick'); beepRings(null);
     if (!finished && steps[idx].asm && mount) {      // name the part that was tapped
       const h = ray.intersectObject(mount.root, true).find(x => x.object.isMesh && isVisible(x.object) && !(x.object.material.opacity < 0.3));
       let o = h?.object, piece = '', part = '';
@@ -1815,7 +1827,10 @@ function createUi() {
     if (info) {
       const others = A.links.filter(l => l.a.pin === info.pin || l.b.pin === info.pin).map(l => (l.a.pin === info.pin ? l.b : l.a)).map(x => `${pinWords(x.part, x.pin)} (${x.pin.hole})`);
       const harnessTo = board.off.flatMap(o => o.wires.filter(w => w[1][0] === info.part.ref && w[1][1] === info.pin.n).map(w => `${o.name}: ${w[0]}`));
-      html = `<b>${h}</b> · ${pinWords(info.part, info.pin)}${others.length || harnessTo.length ? `<br>→ ${[...others, ...harnessTo].join('<br>→ ')}` : '<br><i>not connected</i>'}`;
+      const mates = bbMode ? [] : [...A.holes].filter(([k, v]) => k !== h && v.pin.net != null && v.pin.net >= 0 && v.pin.net === info.pin.net).map(([k]) => k);
+      if (mates.length) beepRings([h, ...mates]);
+      const q = bbMode ? null : parseHole(h), by = q ? [...A.holes].filter(([k, v]) => { const o = parseHole(k); return Math.abs(o.c - q.c) + Math.abs(o.r - q.r) === 1 && v.pin.net !== info.pin.net; }).map(([k]) => k) : [];
+      html = `<b>${h}</b> · ${pinWords(info.part, info.pin)}${others.length || harnessTo.length ? `<br>→ ${[...others, ...harnessTo].join('<br>→ ')}` : '<br><i>not connected</i>'}${mates.length ? `<div class="sg-beep"><b>Meter on beep, power off</b><br>Beeps with: ${mates.join(', ')}${by.length ? `<br>Silent with its neighbors: ${by.join(', ')}` : ''}</div>` : ''}`;
     } else if (hit.object.userData.part) {
       const part = board.parts.find(p => p.ref === hit.object.userData.part);
       html = `<b>${part.ref}</b> · ${esc(part.kind === 'male' ? part.title : part.label)}<br>holes ${part.pins[0].hole}–${part.pins[part.pins.length - 1].hole}`;

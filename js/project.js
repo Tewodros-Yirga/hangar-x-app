@@ -708,11 +708,27 @@
           });
         }
         // Enable clicking specific boards, parts, labels & lines to highlight and inspect
-        let activeEl = null;
+        let activeEl = null, trace = null;
+        window.BuildSteps?.tracer(svg, url).then(t => { trace = t; }).catch(() => {});
+        const untrace = () => { svg.classList.remove('sv-tracing'); svg.querySelectorAll('.sv-net').forEach(e => e.classList.remove('sv-net')); svg.querySelector('.sv-pins')?.remove(); };
         svg.style.cursor = 'crosshair';
         svg.addEventListener('click', ev => {
           const hit = ev.target?.closest?.('g[id], rect, path, line, polyline, polygon, circle, ellipse, text');
-          if (!hit || hit === svg) return;
+          untrace();
+          // A wire, or a GND / 3V3 symbol: light up everything it joins
+          const M = svg.getScreenCTM(), at = trace && M && new DOMPoint(ev.clientX, ev.clientY).matrixTransform(M.inverse());
+          const net = at && hit?.tagName.toLowerCase() !== 'text' ? trace(at.x, at.y, Math.max(7, 12 / (M.a || 1))) : null;
+          if (net) {
+            if (activeEl) activeEl.classList.remove('sv-hit'); activeEl = null;
+            svg.classList.add('sv-tracing'); net.els.forEach(e => e.classList.add('sv-net'));
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'sv-pins');
+            g.innerHTML = net.pins.map(p => `<circle cx="${p.x}" cy="${p.y}" r="7"/>`).join(''); svg.appendChild(g);
+            let tip = viewer.querySelector('.sv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'sv-tip'; viewer.appendChild(tip); }
+            tip.innerHTML = `<div class="sv-net-list"><b>${esc(net.name)}</b> joins ${net.pins.length} points<ul>${net.pins.map(p => `<li>${esc(p.text[0])} <b>${esc(p.text[1])}</b></li>`).join('')}</ul></div><button type="button" class="sv-tip-x" aria-label="Clear highlight">×</button>`;
+            tip.hidden = false; tip.querySelector('.sv-tip-x').onclick = () => { untrace(); tip.hidden = true; };
+            return;
+          }
+          if (!hit || hit === svg) { const t = viewer.querySelector('.sv-tip'); if (t) t.hidden = true; return; }
           if (activeEl) activeEl.classList.remove('sv-hit');
           activeEl = hit;
           hit.classList.add('sv-hit');
