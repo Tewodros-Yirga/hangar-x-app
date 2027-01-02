@@ -154,13 +154,13 @@
   let cmp = null;
   (async () => {
     let all = [];
-    try { all = (await Sessions.all()).filter(x => String(x.id) !== String(session.id) && !isTrk(x) && Array.isArray(x.frames) && x.frames.length >= 2).sort((a, b) => b.start - a.start); }
+    try { all = (await Sessions.heads()).filter(x => String(x.id) !== String(session.id) && !isTrk(x) && x.n >= 2).sort((a, b) => b.start - a.start); }
     catch { return; }
     const sel = $('cmp');
     for (const x of all) { const o = document.createElement('option'); o.value = x.id; o.textContent = `${new Date(x.start).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${x.aircraft || ''}`; sel.appendChild(o); }
     sel.closest('.compare').hidden = !all.length;
-    sel.onchange = () => {
-      const other = all.find(x => String(x.id) === sel.value), out = $('cmpOut');
+    sel.onchange = async () => {
+      const want = sel.value, other = want ? await Sessions.get(want).catch(() => null) : null, out = $('cmpOut'); if (sel.value !== want) return;   // another one was chosen meanwhile
       if (!other) { cmp = null; out.hidden = true; return; }
       const r2 = Sessions.rows(other);
       const q2 = isQuad(other);
@@ -182,8 +182,22 @@
 
   // ---------- Timeline chart ----------
   const chart = $('chart');
+  // A chart has thousands of points and stays the same during the whole replay: it is drawn once (again when its size or
+  // the compared flight changes) and kept as a picture; each new moment only puts the white line on top.
+  const kept = new Map();
+  function drawChartOnce(canvas, mark, t, fn) {
+    const { w, h, dpr } = fit(canvas); if (w < 2 || h < 2) return;
+    const c = canvas.getContext('2d'); let k = kept.get(canvas);
+    if (!k || k.w !== canvas.width || k.h !== canvas.height || k.mark !== mark) {
+      const pic = k ? k.pic : document.createElement('canvas'); pic.width = canvas.width; pic.height = canvas.height;
+      const g = pic.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); fn(g, w, h);
+      kept.set(canvas, k = { pic, w: canvas.width, h: canvas.height, mark });
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(k.pic, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const x = (t / T) * w; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke();
+  }
   function drawChart(t) {
-    drawScaled(chart, (c, w, h) => {
+    drawChartOnce(chart, cmp, t, (c, w, h) => {
       c.clearRect(0, 0, w, h);
       c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
       const X = tt => (tt / T) * w;
@@ -222,9 +236,6 @@
       // Events from the quad (reason codes): a thin red line where each starts
       c.strokeStyle = 'rgba(255,90,90,0.85)'; c.lineWidth = 1.5;
       for (const ev of events) { c.beginPath(); c.moveTo(X(ev.t), 0); c.lineTo(X(ev.t), h); c.stroke(); }
-      // Playhead
-      c.strokeStyle = '#fff'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
     });
   }
 
@@ -236,7 +247,7 @@
     $('motorBox').querySelectorAll('.motor-legend span').forEach((sp, i) => { if (names[i]) sp.lastChild.textContent = names[i]; });
   }
   function drawMotors(t) {
-    drawScaled($('chart2'), (c, w, h) => {
+    drawChartOnce($('chart2'), 0, t, (c, w, h) => {
       c.clearRect(0, 0, w, h); c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
       const X = tt => (tt / T) * w, Y = us => h - (Math.max(1000, Math.min(2000, us)) - 1000) / 1000 * (h - 8) - 4;
       c.strokeStyle = '#2a2a2a'; c.lineWidth = 1;
@@ -258,7 +269,6 @@
         c.stroke();
         c.fillStyle = '#c792ea'; c.fillText(`${hi.toFixed(1)} V`, w - 44, 12); c.fillText(`${lo.toFixed(1)} V`, w - 44, h - 4);
       }
-      c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
     });
   }
 
@@ -295,7 +305,7 @@
     $('healthNotes').innerHTML = notes.join('<br>');
   }
   function drawHealth(t) {
-    drawScaled($('chart3'), (c, w, h) => {
+    drawChartOnce($('chart3'), 0, t, (c, w, h) => {
       c.clearRect(0, 0, w, h); c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
       // Scale to the usual values (a touchdown jolt of 2-3 g would flatten everything): spikes above are clipped
       const pk = rows.map(r => r.accPeak || 0).sort((x, y) => x - y);
@@ -311,7 +321,6 @@
         rows.forEach(r => { if (r[key] == null) return; const y = Y(r[key]); first ? c.moveTo(X(r.t), y) : c.lineTo(X(r.t), y); first = false; });
         c.stroke();
       }
-      c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(t), 0); c.lineTo(X(t), h); c.stroke();
     });
   }
 
@@ -329,6 +338,8 @@
     seek((e.clientX - r.left) / r.width * T);
   });
 
+  let drawn = -1, beat = -1e9;
+  const say = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = last ? Math.min(100, now - last) : 0; last = now;
@@ -336,6 +347,9 @@
       t += dt * +$('speed').value;
       if (t >= T) { t = T; playing = false; $('play').textContent = '▶ Play'; }
     }
+    // paused = nothing moves: look again 3 times a second (the window's size, the map coming online, the compared flight)
+    if (t === drawn && now - beat < 330) return;
+    drawn = t; beat = now;
     try { draw(); } catch (e) { console.error(e); }
   }
   function draw() {
@@ -346,12 +360,12 @@
     drawChart(t);
     if (hasMotors) drawMotors(t);
     if (hasVib) drawHealth(t);
-    $('clock').textContent = `${fmt(t)} / ${fmt(T)}`;
+    say($('clock'), `${fmt(t)} / ${fmt(T)}`);
     if (document.activeElement !== $('scrub')) $('scrub').value = Math.round(t / T * 1000);
 
     const holdingNow = A && (A.axes.roll.holding[s.i] && A.axes.pitch.holding[s.i]);
     const inDev = devs.some(d => t >= d.t0 && t <= d.t1);
-    $('pbPhase').textContent = !A ? '' : inDev ? 'DEVIATION' : rows[s.i].altitude <= (quad ? 5 : 10) ? 'ON GROUND' : holdingNow ? 'HOLDING' : 'MANEUVERING';
+    say($('pbPhase'), !A ? '' : inDev ? 'DEVIATION' : rows[s.i].altitude <= (quad ? 5 : 10) ? 'ON GROUND' : holdingNow ? 'HOLDING' : 'MANEUVERING');
 
     if (homeRow) {
       // Before the first GPS fix (e.g. the first seconds on the ground), show the plane at home

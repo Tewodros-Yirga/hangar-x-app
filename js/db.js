@@ -60,16 +60,23 @@ const DB = (() => {
     return out;
   };
 
+  // A changed or deleted flight must be read again for the list (Sessions.heads keeps a short note of each flight)
+  const HEADS = 'hx.heads';
+  const changed = ids => { try { if (!ids) return localStorage.removeItem(HEADS); const c = JSON.parse(localStorage.getItem(HEADS)); if (!c?.s) return; for (const i of ids) delete c.s[i]; localStorage.setItem(HEADS, JSON.stringify(c)); } catch { /* only a cache */ } };
+  const then = (p, ids) => p.then(r => { changed(ids); return r; });
+
   return {
+    HEADS,
+    keys: () => run('readonly', s => s.getAllKeys()),
     all: () => run('readonly', s => s.getAll()).then(list => list.sort((a, b) => b.start - a.start)),
     async get(id) {
       for (const k of variants(id)) { const v = await run('readonly', s => s.get(k)); if (v) return v; }
       return undefined;
     },
-    putAll: list => run('readwrite', s => { list.forEach(x => s.put(x)); }),      // one transaction: all or none
-    put: session => run('readwrite', s => s.put(session)),
-    async remove(id) { for (const k of variants(id)) await run('readwrite', s => s.delete(k)); },
-    clear: () => run('readwrite', s => s.clear()),
+    putAll: list => run('readwrite', s => { list.forEach(x => s.put(x)); }).then(r => { changed(list.map(x => x.id)); return r; }),      // one transaction: all or none
+    put: session => then(run('readwrite', s => s.put(session)), [session.id]),
+    async remove(id) { for (const k of variants(id)) await run('readwrite', s => s.delete(k)); changed([id]); },
+    clear: () => then(run('readwrite', s => s.clear())),
     count: () => run('readonly', s => s.count()),
     async usage() {
       if (!(navigator.storage && navigator.storage.estimate)) return null;

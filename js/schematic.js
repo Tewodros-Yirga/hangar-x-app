@@ -430,6 +430,23 @@ function markRoute(U, pts, net) {
   for (let k = 1; k < pts.length - 1; k++) { const [x, y] = pts[k]; if (ok(x, y)) set(U.c, y * GW + x); }
 }
 const sheetRouteCache = new Map();                         // layout key -> the whole sheet's routes
+// Routed sheets are also remembered between visits (finding the ways takes most of a second on a phone). The mark covers
+// everything the router looks at: every wire end, the occupied grid and the router itself, so a changed part is routed anew.
+const ROUTER = 1, routeStore = {                           // change ROUTER when astar(), markRoute() or the retry order changes
+  list: null,
+  mark(key, ends, blocked) {
+    let a = 2166136261, b = 5381; const eat = c => { a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; };
+    const t = ROUTER + key + ends.map(e => [e.w.id, e.w.net || '', e.net, e.a.x, e.a.y, e.a.dir, e.b.x, e.b.y, e.b.dir]).join(';');
+    for (let i = 0; i < t.length; i++) eat(t.charCodeAt(i)); for (let i = 0; i < blocked.length; i++) eat(blocked[i]);
+    return `${t.length}.${a >>> 0}.${b >>> 0}`;
+  },
+  read() { if (!this.list) { try { this.list = JSON.parse(localStorage.getItem('hx.routes')) || []; } catch { this.list = []; } if (!Array.isArray(this.list)) this.list = []; } return this.list; },
+  get(k) { const x = this.read().find(e => e.k === k); return x ? { out: new Map(x.r), report: x.p } : null; },
+  put(k, best) {
+    this.list = [{ k, r: [...best.out], p: best.report }, ...this.read().filter(e => e.k !== k)].slice(0, 6);
+    clearTimeout(this.t); this.t = setTimeout(() => { try { localStorage.setItem('hx.routes', JSON.stringify(this.list)); } catch { /* full: it only saves time */ } }, 800);
+  },
+};
 function smartRoutes() {
   const nets = wiringNets(sch);
   const netOf = e => nets.findIndex(n => n.some(x => x.part === e.part && x.pin === e.pin));
@@ -444,6 +461,8 @@ function smartRoutes() {
     const a = endPoint(w.a), b = endPoint(w.b); if (!a || !b) return null;
     return { w, a, b, net: netOf(w.a), A1: [a.x + STEP[a.dir][0], a.y + STEP[a.dir][1]], B1: [b.x + STEP[b.dir][0], b.y + STEP[b.dir][1]] };
   }).filter(Boolean);
+  const mark = routeStore.mark(key0, ends, blockedGrid()), kept = routeStore.get(mark);
+  if (kept) { routeReport = kept.report; sheetRouteCache.set(key0, kept); return kept.out; }
   const inside = q => q[0] >= 0 && q[1] >= 0 && q[0] <= SHEET.w && q[1] <= SHEET.h;
   // One pass in a given order. Wires that can't get a clean route are reported.
   const pass = order => {
@@ -483,6 +502,7 @@ function smartRoutes() {
   routeReport = best.report;
   sheetRouteCache.set(key0, best);
   if (sheetRouteCache.size > 40) sheetRouteCache.clear();
+  routeStore.put(mark, best);
   return best.out;
 }
 const partById = id => sch.parts.find(p => p.id === id);

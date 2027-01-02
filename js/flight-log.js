@@ -26,11 +26,11 @@ const FlightLog = (() => {
   async function render() {
     const u = U();
     let list;
-    try { list = await Sessions.all(); }
+    try { list = await Sessions.heads(); }
     catch (e) { el.list.innerHTML = ''; el.empty.hidden = false; const h2 = el.empty.querySelector('h2'); if (h2) h2.textContent = `Can't open flight storage: ${e.message}`; return; }
     el.count.textContent = list.length ? `${list.length} flight${list.length > 1 ? 's' : ''}` : '';
     el.empty.hidden = list.length > 0;
-    const sums = new Map(list.map(s => [s, Sessions.summary(s)]));
+    const sums = new Map(list.map(s => [s, s.sum]));
     totals(list, sums, u);
     el.list.innerHTML = list.filter(s => show === 'all' || isReal(s) === (show === 'real')).map(s => {
       const m = sums.get(s);

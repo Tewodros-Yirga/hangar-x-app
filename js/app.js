@@ -9,9 +9,10 @@
 
   // ---------- Data in ----------
   let source = null, kind = 'sim', srcGen = 0;
-  let frame = null, lastAt = 0;
+  let frame = null, lastAt = 0, before = null, shown = null, gap = 50;
   const onFrame = f => {
-    frame = f; lastAt = performance.now();
+    const at = performance.now(); gap = Math.max(30, Math.min(250, at - lastAt)); before = at - lastAt < 400 ? shown : null;
+    frame = f; lastAt = at;
     if (kind === 'quad') {                     // a real aircraft: remember where it was last seen
       if (f.last) Finder.seen({ ...f.last, altFt: f.fresh ? f.altitude : null, name: SET.aircraftName });
       else if (f.fresh && Sessions.hasFix(f)) Finder.seen({ lat: f.lat, lon: f.lon, altFt: f.altitude, name: SET.aircraftName });
@@ -264,6 +265,21 @@
 
   // ---------- Render loop ----------
   const ai = $('ai');
+  // The display is redrawn when a new frame has arrived (or its size changed); cards and labels 10 times a second. Writing
+  // them on every screen refresh made the browser lay the page out 60 times a second for nothing.
+  // Data comes 10 to 20 times a second; the display glides from one frame to the next so the horizon doesn't move in steps.
+  let drawnAt = -1, resized = true, textAt = -1e9, pfdAt = 0;
+  const thumb = matchMedia('(pointer: coarse)').matches;
+  new ResizeObserver(() => { resized = true; }).observe(ai);
+  const put = (id, v) => { const e = $(id); v = String(v); if (e.textContent !== v) e.textContent = v; };   // writing the same words again still costs a layout
+  const glide = (f, now) => {
+    const k = before ? Math.min(1, (now - lastAt) / gap) : 1, o = {};
+    for (const q of ['pitch', 'roll', 'heading', 'airspeed', 'altitude', 'vs']) {
+      const a = before?.[q], b = f[q]; if (k >= 1 || !Number.isFinite(a) || !Number.isFinite(b)) { o[q] = b; continue; }
+      const d = b - a; o[q] = a + (q === 'heading' || q === 'roll' ? ((d + 540) % 360 + 360) % 360 - 180 : d) * k;
+    }
+    o.done = k >= 1; return o;
+  };
   function render() {
     requestAnimationFrame(render);          // schedule first, so one bad frame can't stop the screen
     try { draw(); } catch (e) { console.error(e); }
@@ -279,15 +295,23 @@
     const stale = silent || (isQuad && frame && !f.fresh);   // or only the last values, repeated
     const ground = isPhone || isQuad;          // speed is GPS ground speed: no airspeed bands or stall warnings
 
+    const fresh = (lastAt !== drawnAt || resized) && (!thumb || now - pfdAt > 24), text = now - textAt >= 95;   // phones: 30 pictures a second
+    if (!fresh && !text) return;
+    const g = shown = glide(f, now);
+    if (g.done) drawnAt = lastAt;
+    resized = false; pfdAt = now;
+
     // Instruments
     let big = null;                            // what "Big numbers" needs from below
     $('pfd').classList.toggle('no-att', isTrk);
     $('c3d').hidden = !isQuad || isTrk || !!f.plane;          // the 3D twin is the Hangar-X quad
-    if (isQuad && !isTrk && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: f.pitch, roll: f.roll, heading: f.heading } }));
+    if (isQuad && !isTrk && !f.plane) dispatchEvent(new CustomEvent('live-attitude', { detail: { pitch: g.pitch, roll: g.roll, heading: g.heading } }));
     const away = gps.pos && gps.homeTrue ? Math.hypot(gps.pos[0], gps.pos[1]) : null;
-    Pfd.draw(ai, { pitch: f.pitch, roll: f.roll, heading: f.heading, speed: U.speed(f.airspeed), alt: U.alt(f.altitude), vs: isTrk ? NaN : f.vs,
+    Pfd.draw(ai, { pitch: g.pitch, roll: g.roll, heading: g.heading, speed: U.speed(g.airspeed), alt: U.alt(g.altitude), vs: isTrk ? NaN : g.vs,
       home: away > 5 ? { brg: Math.atan2(-gps.pos[0], -gps.pos[1]) * 180 / Math.PI, text: away >= 1000 ? `${(away / 1000).toFixed(1)} km` : `${Math.round(away)} m` } : null },
       { U, speedUnit: f.speedType === 'GS' ? 'GS ' + U.speedShort : U.speedUnit, bands: ground ? [] : BANDS, altMin: ground ? -1000 : 0, noAtt: isTrk });
+    if (!text) return;
+    textAt = now;
     if (nextPoint && gps.posLL && kind !== 'sim' && uiSlow()) { const n = nextPoint(gps.posLL), t = n.done ? 'Planned route: done' : `Next: point ${n.n} · ${Math.round(n.m)} m · heading ${String(Math.round(n.brg) % 360).padStart(3, '0')}°`; if ($('rpNext').textContent !== t) $('rpNext').textContent = t; $('rpNext').hidden = false; }
     if (realMap) MapView.update({ homeLL: gps.home && gps.homeTrue ? [gps.home.lat, gps.home.lon] : null, posLL: gps.posLL, heading: f.heading, trackLL: gps.trackLL, maxDistM: SET.maxDistM });
     else if (MapView.online === false) drawScaled($('map'), (c, w, h) => Instruments.map(c, w, h, { track: gps.track, pos: gps.pos, heading: f.heading, stale, quad: isQuad ? !f.plane : SET.aircraftType === 'Quadcopter' }));
@@ -297,10 +321,11 @@
     const badge = $('badge');
     let link = 'searching';
     if (frame) link = silent || (isQuad && f.radioLost) ? 'lost' : (stale || age > (isTrk ? 1300 : 300) || (f.rssi != null && f.rssi < WEAK_RSSI) || (f.linkq != null && f.linkq < 80)) ? 'weak' : 'live';
-    badge.className = 'badge ' + link;
-    badge.textContent = innerWidth <= 520 ? { searching: 'Wait', live: 'Live', weak: 'Weak', lost: 'Lost' }[link] : { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
+    if (badge.className !== 'badge ' + link) badge.className = 'badge ' + link;
+    const word = innerWidth <= 520 ? { searching: 'Wait', live: 'Live', weak: 'Weak', lost: 'Lost' }[link] : { searching: isPhone ? 'Waiting for sensors' : isQuad ? 'Connecting' : 'Searching',
                           live: isPhone ? 'Live · phone' : isTrk ? 'Live · tracker' : isQuad ? (f.plane ? 'Live · plane' : 'Live · quad') : 'Live · sim',
                           weak: 'Weak signal', lost: isPhone ? 'Sensors stopped' : 'Signal lost' }[link];
+    if (badge.textContent !== word) badge.textContent = word;
 
     if (frame) {
       // Battery
@@ -308,16 +333,16 @@
       const cellV = hasV ? f.voltage / Math.max(1, SET.cells || 3) : null;
       const hasBatt = f.battery != null && Number.isFinite(f.battery);             // the quad may have no battery sensing fitted
       const low = hasBatt && (f.battery <= LOW_BATTERY || (cellV != null && cellV < SET.lowCellV));
-      $('batt').textContent = hasBatt ? Math.round(f.battery) : '--';
-      $('battUnit').textContent = f.fuel != null ? '% fuel' : '%';   // the FC's fuel gauge: sag-compensated, steadier than raw volts
-      $('volt').textContent = hasV ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
-        : isQuad ? 'Not measured on the aircraft' : 'Phone battery';
+      put('batt', hasBatt ? Math.round(f.battery) : '--');
+      put('battUnit', f.fuel != null ? '% fuel' : '%');   // the FC's fuel gauge: sag-compensated, steadier than raw volts
+      put('volt', hasV ? `${f.voltage.toFixed(2)} V · ${SET.cells}S · ${cellV.toFixed(2)} V/cell`
+        : isQuad ? 'Not measured on the aircraft' : 'Phone battery');
       $('battBar').style.width = `${hasBatt ? Math.max(0, Math.min(100, f.battery)) : 0}%`;
       // Quad over the radio: the transmitter's own 1S battery too (both matter at the field)
       const txV = isQuad && Number.isFinite(f.txVolts) ? f.txVolts : null, txLow = txV != null && txV < 4.6;   // 4 x AA pack: same level as the transmitter's LOW beep (1.15 V per cell)
       $('txBatt').hidden = txV == null;
-      if (txV != null) $('txBatt').textContent = `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, replace or charge the AAs' : ''}`;
-      $('battState').textContent = low ? 'LOW' : txLow ? 'TX LOW' : '';
+      if (txV != null) put('txBatt', `Transmitter ${txV.toFixed(2)} V${txLow ? ' · LOW, replace or charge the AAs' : ''}`);
+      put('battState', low ? 'LOW' : txLow ? 'TX LOW' : '');
       $('cBatt').classList.toggle('warn', low || txLow);
 
       // GPS: satellites (sim/ESP32) or accuracy (phone)
@@ -330,42 +355,42 @@
         fixLabel = f.sats >= 6 ? '3D FIX' : f.sats >= 4 ? '2D FIX' : 'NO FIX';
         satsText = f.sats;
       } else { fixLabel = 'NO FIX'; satsText = '--'; }
-      $('satsLabel').textContent = f.acc != null ? 'Accuracy' : 'Sats';
-      $('sats').textContent = satsText;
-      $('gpsFix').textContent = fixLabel;
-      $('pos').textContent = fixOk ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`
+      put('satsLabel', f.acc != null ? 'Accuracy' : 'Sats');
+      put('sats', satsText);
+      put('gpsFix', fixLabel);
+      put('pos', fixOk ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`
         : f.last ? `Last seen: ${f.last.lat.toFixed(5)}, ${f.last.lon.toFixed(5)}`
-        : (isPhone && source && source.gpsError) ? `GPS: ${source.gpsError}` : 'Waiting for fix…';
+        : (isPhone && source && source.gpsError) ? `GPS: ${source.gpsError}` : 'Waiting for fix…');
       $('cGps').classList.toggle('warn', !fixOk);
       if (isQuad && f.homeM != null && Number.isFinite(f.homeM)) {               // the quad knows its real home (set at arming)
-        $('homeDist').textContent = f.homeM >= 1000 ? `${(f.homeM / 1000).toFixed(2)} km` : `${Math.round(f.homeM)} m`;
-        $('homeBrg').textContent = '--';
+        put('homeDist', f.homeM >= 1000 ? `${(f.homeM / 1000).toFixed(2)} km` : `${Math.round(f.homeM)} m`);
+        put('homeBrg', '--');
       } else if (gps.pos) {
         const [e, n] = gps.pos, dist = Math.hypot(e, n);
-        $('homeDist').textContent = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
-        $('homeBrg').textContent = dist < 5 ? '--' : String(Math.round((Math.atan2(-e, -n) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '°';
+        put('homeDist', dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`);
+        put('homeBrg', dist < 5 ? '--' : String(Math.round((Math.atan2(-e, -n) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0') + '°');
       }
 
       // Signal: radio link (sim/ESP32) or local sensors (phone)
       if (f.linkq != null) {                          // quad: radio link quality in % (the nRF24 has no dBm)
-        $('rssi').textContent = silent ? '--' : f.linkq;
-        $('rssiUnit').textContent = '% link';
+        put('rssi', silent ? '--' : f.linkq);
+        put('rssiUnit', '% link');
         const bars = silent ? 0 : f.linkq >= 95 ? 4 : f.linkq >= 85 ? 3 : f.linkq >= 60 ? 2 : f.linkq > 0 ? 1 : 0;
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', i < bars));
       } else if (f.rssi != null) {
-        $('rssi').textContent = stale ? '--' : f.rssi;
-        $('rssiUnit').textContent = 'dBm';
+        put('rssi', stale ? '--' : f.rssi);
+        put('rssiUnit', 'dBm');
         const bars = stale ? 0 : f.rssi > -60 ? 4 : f.rssi > -72 ? 3 : f.rssi > WEAK_RSSI ? 2 : 1;
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', i < bars));
       } else {
-        $('rssi').textContent = 'Local';
-        $('rssiUnit').textContent = '';
+        put('rssi', 'Local');
+        put('rssiUnit', '');
         [...$('sigBars').children].forEach((b, i) => b.classList.toggle('on', !stale));
       }
-      $('age').textContent = silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? (isTrk ? 'Tracker connected, no aircraft' : 'Transmitter connected, no aircraft') : isQuad && !f.fresh ? 'No telemetry'
-        : isTrk && f.trk ? `${f.trk.heard} messages, ${f.trk.missed} missed · longest gap ${f.trk.gapS} s` : `Updated ${Math.round(age)} ms ago`;
+      put('age', silent ? `No data for ${(age / 1000).toFixed(1)} s` : isQuad && f.radioLost ? (isTrk ? 'Tracker connected, no aircraft' : 'Transmitter connected, no aircraft') : isQuad && !f.fresh ? 'No telemetry'
+        : isTrk && f.trk ? `${f.trk.heard} messages, ${f.trk.missed} missed · longest gap ${f.trk.gapS} s` : `Updated ${Math.round(age)} ms ago`);
       $('cSig').classList.toggle('warn', link === 'weak' || link === 'lost');
-      $('phase').textContent = f.phase || '';
+      put('phase', f.phase || '');
 
       // Alerts: impossible to miss
       const alert = $('alert');
@@ -400,7 +425,7 @@
       big = { alert: msg, info: alert.classList.contains('info'), low, cellV };
     }
 
-    $('timer').textContent = rec.on ? fmtTime(Date.now() - rec.start) : '00:00';
+    put('timer', rec.on ? fmtTime(Date.now() - rec.start) : '00:00');
     $('timer').style.color = rec.on ? 'var(--y)' : 'var(--mute)';
     FlightView.update({ alert: '', info: false, low: false, cellV: null, ...big, f: frame, U, link, stale, real: isQuad, recOn: rec.on, recMs: rec.on ? Date.now() - rec.start : 0 });
   }

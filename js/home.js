@@ -29,7 +29,7 @@
   function tiles() {
     const p = progress(cur), n = p.next, ph = read('hangarx.physics').done || {}, sy = read('hangarx.systems').done || {}, nv = read('hangarx.nav').done || {}, qz = read('hangarx.quiz').right || {}, seen = localStorage.getItem('hangarx.seen');
     const tried = [ph, sy, nv].reduce((t, o) => t + Object.keys(o).length, 0), right = Object.keys(qz).length; let films = 0; try { const v = JSON.parse(seen); films = Array.isArray(v) ? v.length : Object.keys(v || {}).length; } catch {}
-    const f = flights?.[0], when = f && new Date(f.start), sum = f && Sessions.summary(f), dur = f && Math.round((f.end - f.start) / 1000);
+    const f = flights?.[0], when = f && new Date(f.start), sum = f?.sum, dur = f && Math.round((f.end - f.start) / 1000);
     $('hmTiles').innerHTML =
       tile('hm-next', 'Next build step', n
         ? `${ring(p.done / p.steps, `${p.done}`, `of ${p.steps}`)}<div><b class="hm-big">${esc(n.s[1])}</b><p>${esc(n.ph.phase || '')}</p><p class="hm-first">${esc(n.s[2]?.[0] || '')}</p></div>`
@@ -66,7 +66,7 @@
     ['settings.html#bench', 'USB bench', '<path d="M12 21V6M12 3l-3 4h6zM12 16l-5-3v-3M12 14l5-3V8"/>'],
   ].map(([h, t, d]) => `<a href="${h}">${I(d)}<span>${t}</span></a>`).join('');
   show(true);
-  Sessions.all().then(l => { flights = l.filter(s => s.frames?.length).sort((a, b) => b.start - a.start); tiles(); }).catch(() => { flights = []; tiles(); });
+  Sessions.heads().then(l => { flights = l.filter(s => s.n).sort((a, b) => b.start - a.start); tiles(); }).catch(() => { flights = []; tiles(); });
   addEventListener('pageshow', e => { if (e.persisted) tiles(); });
   window.HxHome = { get craft() { return cur.id; }, progress: id => progress(CRAFT.find(c => c.id === id)) };
 })();

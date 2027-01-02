@@ -4,7 +4,7 @@
 // app falls back to the self-drawn map (Instruments.map).
 const MapView = (() => {
   let map, plane, home, path, followBtn, homeLine, ring, layers = [];
-  let follow = true, online = null, loads = 0, lastPan = 0, lastPath = 0;
+  let follow = true, online = null, loads = 0, lastPan = 0, lastPath = 0, pathEnd = null, pathN = -1;
   let onStatus = () => {};
 
   const PLANE_SVG = `<svg viewBox="0 0 28 28" width="28" height="28">
@@ -71,8 +71,9 @@ const MapView = (() => {
     if (el) el.firstChild.style.transform = `rotate(${Number.isFinite(heading) ? heading : 0}deg)`;
 
     const now = performance.now();
-    if (now - lastPath > 250) {
-      const n = trackLL.length, P = path.length;
+    const mark = trackLL.at(-1);                       // the replay's track never changes: laying it out again costs a lot
+    if (now - lastPath > 250 && (mark !== pathEnd || trackLL.length !== pathN)) {
+      const n = trackLL.length, P = path.length; pathEnd = mark; pathN = n;
       path.forEach((pl, i) => pl.setLatLngs(trackLL.slice(Math.floor(n * i / P), Math.min(n, Math.floor(n * (i + 1) / P) + 1))));
       lastPath = now;
     }
@@ -80,6 +81,7 @@ const MapView = (() => {
   }
 
   function reset() {
+    pathEnd = null; pathN = -1;
     if (path) path.forEach(pl => pl.setLatLngs([]));
     if (homeLine) homeLine.setLatLngs([]);
     if (ring) { map.removeLayer(ring); ring = null; }

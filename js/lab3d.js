@@ -106,12 +106,16 @@ export function stage(host, cam, target, { min = 5, max = 60, wide = 1.75 } = {}
   return { scene, camera, el: cv, controls, look, run, paused: () => !seen };
 }
 // Runs `init` the first time the view comes near the screen (three canvases at once is a lot for a phone).
+// Building one takes a moment, so they go one after the other and wait (1.5 s at most) until the page has stopped scrolling.
+const queue = [], next = since => requestAnimationFrame(now => {
+  if (now - scrolled < 160 && now - since < 1500) return next(since);
+  queue[0](); queue.shift(); if (queue.length) next(performance.now());
+});
 export function whenNear(id, init) {
   const host = $(id); if (!host) return;
   const io = new IntersectionObserver(e => {
     if (!e[0].isIntersecting) return;
-    io.disconnect();
-    try { init(host); } catch (err) { console.error(err); host.innerHTML = '<p class="hint eng-3d-fail">This device could not start the 3D view. Everything else on the page still works.</p>'; }
+    io.disconnect(); queue.push(() => { try { init(host); } catch (err) { console.error(err); host.innerHTML = '<p class="hint eng-3d-fail">This device could not start the 3D view. Everything else on the page still works.</p>'; } }); if (queue.length === 1) next(performance.now());
   }, { rootMargin: '500px' });
   io.observe(host);
 }

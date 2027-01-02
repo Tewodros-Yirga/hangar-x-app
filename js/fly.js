@@ -3205,7 +3205,7 @@ $('rpSeek').oninput = () => { replay.seeking = true; replay.t = +$('rpSeek').val
 $('rpSeek').onchange = () => { replay.seeking = false; };
 $('replayBtn').onclick = async e => {
   let list = [];
-  try { list = (await Sessions.all()).filter(x => x.frames && x.frames.length > 10); } catch {}
+  try { list = (await Sessions.heads()).filter(x => x.n > 10); } catch {}
   const pick = await UI.modal({
     title: 'Replay a flight', origin: e.currentTarget,
     message: 'Watch a recorded flight in 3D with its real attitude, motors, battery and the reasons (WHY) for every automatic action.',
@@ -3236,7 +3236,8 @@ $('replayBtn').onclick = async e => {
     },
     buttons: [{ label: 'Cancel', onClick: api => api.close(null) }],
   });
-  if (pick) startReplay(pick);
+  const whole = pick && !pick.frames ? await Sessions.get(pick.id).catch(() => null) : pick;     // the list only holds short notes
+  if (whole) startReplay(whole); else if (pick) UI.toast('That flight is not on this device');
 };
 
 // --------------------------------------------- start choice, walk-around ---
@@ -3459,7 +3460,7 @@ powerUp().then(async () => {
   requestAnimationFrame(frame);
   const rid = new URLSearchParams(location.search).get('replay');   // from a flight's page: "Replay in 3D"
   if (rid) {
-    try { const s = (await Sessions.all()).find(x => String(x.id) === rid); if (s) startReplay(s); else UI.toast('That flight is not on this device'); }
+    try { const s = await Sessions.get(rid); if (s) startReplay(s); else UI.toast('That flight is not on this device'); }
     catch { UI.toast('Could not open that flight'); }
   }
 });

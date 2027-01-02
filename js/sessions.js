@@ -86,6 +86,22 @@ const Sessions = (() => {
     };
   }
 
+  // The flights without their rows, newest first: { ...flight, n: number of rows, sum: summary }. A long flight has
+  // thousands of rows, and reading all of them only to list the flights froze a phone for seconds. Each flight is read
+  // once; the short note stays in localStorage (only a cache, db.js drops it when that flight changes).
+  const HEAD_VER = 1;                                      // change when summary() changes
+  async function heads() {
+    let had = {}; try { const c = JSON.parse(localStorage.getItem(DB.HEADS)); if (c?.v === HEAD_VER) had = c.s || {}; } catch { /* read them again */ }
+    const out = {}; let fresh = false;
+    for (const id of await DB.keys()) {
+      if (had[id]) { out[id] = had[id]; continue; }
+      const s = await DB.get(id); if (!s) continue;
+      const { frames, ...head } = s; out[id] = { ...head, n: Array.isArray(frames) ? frames.length : 0, sum: summary(s) }; fresh = true;
+    }
+    if (fresh || Object.keys(had).length !== Object.keys(out).length) try { localStorage.setItem(DB.HEADS, JSON.stringify({ v: HEAD_VER, s: out })); } catch { /* full: read again next time */ }
+    return Object.values(out).sort((a, b) => b.start - a.start);
+  }
+
   // Record a sample flight instantly by running the simulator off-screen
   async function generateSample(seconds = 110) {
     const sim = new SimSource();
@@ -105,7 +121,7 @@ const Sessions = (() => {
   }
 
   return {
-    all: DB.all, get: DB.get, add: DB.put, addAll: DB.putAll, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
+    all: DB.all, heads, get: DB.get, add: DB.put, addAll: DB.putAll, remove: DB.remove, clear: DB.clear, count: DB.count, usage: DB.usage,
     rows, summary, generateSample, hasFix, FIELDS, fromBlackbox, isCopy,
   };
 })();
